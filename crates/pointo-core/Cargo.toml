@@ -1,0 +1,21 @@
+[package]
+name = "pointo-core"
+description = "Modèle et règles métier de Pointo : comptes, opérations, ventilation, échéances, virements, pointage et rapprochement."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

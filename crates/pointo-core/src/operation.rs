@@ -1,0 +1,193 @@
+//! Opérations du registre (§ 3.4) et états de pointage (§ 5.1).
+
+use crate::date::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::erreur::{Erreur, Resultat};
+use crate::ids::*;
+use crate::montant::{Devise, Montant};
+use crate::ventilation::LigneVentilation;
+
+/// État de pointage, repris de Microsoft Money (§ 5.1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EtatPointage {
+    /// Saisie ou importée, pas encore vérifiée.
+    #[default]
+    NonPointe,
+    /// Vérifiée contre le relevé ou le ticket ; rapprochement en cours.
+    Pointe,
+    /// Incluse dans un rapprochement clôturé ; modifiable sur confirmation seulement.
+    Rapproche,
+}
+
+impl EtatPointage {
+    /// Symbole affiché dans la colonne d'état du registre.
+    pub fn symbole(self) -> &'static str {
+        match self {
+            EtatPointage::NonPointe => "",
+            EtatPointage::Pointe => "C",
+            EtatPointage::Rapproche => "R",
+        }
+    }
+
+    /// Clic ou barre d'espace dans la colonne d'état (F-38) :
+    /// non pointé ↔ pointé. Une opération rapprochée ne bascule pas.
+    pub fn basculer(self) -> Resultat<Self> {
+        match self {
+            EtatPointage::NonPointe => Ok(EtatPointage::Pointe),
+            EtatPointage::Pointe => Ok(EtatPointage::NonPointe),
+            EtatPointage::Rapproche => Err(Erreur::OperationRapprochee),
+        }
+    }
+}
+
+/// Moyens de paiement (F-15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoyenPaiement {
+    Carte,
+    Prelevement,
+    Virement,
+    Cheque,
+    Especes,
+    Tip,
+}
+
+/// Montant d'origine d'une opération en devise étrangère (F-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MontantOrigine {
+    pub devise: Devise,
+    pub montant: Montant,
+    /// Taux appliqué, en millionièmes (1 USD = 0,921350 EUR → 921_350), sans flottant.
+    pub taux_micro: i64,
+}
+
+/// Une opération du registre. Correspond à la table `operation`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Operation {
+    pub id: OperationId,
+    pub compte_id: CompteId,
+    pub date: Date,
+    pub date_valeur: Option<Date>,
+    pub tiers_id: Option<TiersId>,
+    /// Montant dans la devise du compte ; négatif = débit.
+    pub montant: Montant,
+    pub origine: Option<MontantOrigine>,
+    pub moyen_paiement: Option<MoyenPaiement>,
+    /// N° de chèque ou référence.
+    pub numero: Option<String>,
+    pub memo: String,
+    /// Catégorie simple. Ignorée si `ventilation` n'est pas vide (F-19).
+    pub categorie_id: Option<CategorieId>,
+    pub ventilation: Vec<LigneVentilation>,
+    pub etat: EtatPointage,
+    pub rapprochement_id: Option<RapprochementId>,
+    pub virement_id: Option<VirementId>,
+    pub echeance_id: Option<EcheanceId>,
+    pub import_id: Option<ImportId>,
+    /// Identifiant bancaire unique (FITID en OFX), pour la détection des doublons (§ 4.2).
+    pub id_bancaire: Option<String>,
+    /// Libellé d'origine du relevé, conservé lors d'une fusion (F-34).
+    pub libelle_bancaire: Option<String>,
+}
+
+impl Operation {
+    /// Opération minimale, non pointée.
+    pub fn nouvelle(id: OperationId, compte_id: CompteId, date: Date, montant: Montant) -> Self {
+        Operation {
+            id,
+            compte_id,
+            date,
+            date_valeur: None,
+            tiers_id: None,
+            montant,
+            origine: None,
+            moyen_paiement: None,
+            numero: None,
+            memo: String::new(),
+            categorie_id: None,
+            ventilation: Vec::new(),
+            etat: EtatPointage::NonPointe,
+            rapprochement_id: None,
+            virement_id: None,
+            echeance_id: None,
+            import_id: None,
+            id_bancaire: None,
+            libelle_bancaire: None,
+        }
+    }
+
+    pub fn est_virement(&self) -> bool {
+        self.virement_id.is_some()
+    }
+
+    pub fn est_ventilee(&self) -> bool {
+        !self.ventilation.is_empty()
+    }
+
+    /// Bascule non pointé ↔ pointé (F-38).
+    pub fn basculer_pointage(&mut self) -> Resultat<()> {
+        self.etat = self.etat.basculer()?;
+        Ok(())
+    }
+
+    /// Vérifie qu'une modification sensible (montant, date, suppression) est permise.
+    /// Une opération rapprochée exige une confirmation explicite, tracée au journal (F-39).
+    pub fn verifier_modifiable(&self, confirme: bool) -> Resultat<()> {
+        if self.etat == EtatPointage::Rapproche && !confirme {
+            return Err(Erreur::OperationRapprochee);
+        }
+        Ok(())
+    }
+
+    /// Répartition par catégorie : les lignes de ventilation, ou la catégorie simple.
+    /// Sert au récapitulatif (F-43) : une opération ventilée compte pour sa part dans chaque catégorie.
+    pub fn parts_par_categorie(&self) -> Vec<(Option<CategorieId>, Montant)> {
+        if self.est_ventilee() {
+            self.ventilation
+                .iter()
+                .map(|l| (Some(l.categorie_id), l.montant))
+                .collect()
+        } else {
+            vec![(self.categorie_id, self.montant)]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn op() -> Operation {
+        Operation::nouvelle(
+            OperationId(1),
+            CompteId(1),
+            crate::date::nouvelle(2026, 11, 29).unwrap(),
+            Montant::centimes(-1999),
+        )
+    }
+
+    #[test]
+    fn pointage_bascule_dans_les_deux_sens() {
+        let mut o = op();
+        assert_eq!(o.etat.symbole(), "");
+        o.basculer_pointage().unwrap();
+        assert_eq!(o.etat, EtatPointage::Pointe);
+        assert_eq!(o.etat.symbole(), "C");
+        o.basculer_pointage().unwrap();
+        assert_eq!(o.etat, EtatPointage::NonPointe);
+    }
+
+    #[test]
+    fn operation_rapprochee_protegee() {
+        let mut o = op();
+        o.etat = EtatPointage::Rapproche;
+        assert_eq!(o.basculer_pointage(), Err(Erreur::OperationRapprochee));
+        assert_eq!(
+            o.verifier_modifiable(false),
+            Err(Erreur::OperationRapprochee)
+        );
+        assert_eq!(o.verifier_modifiable(true), Ok(()));
+    }
+}

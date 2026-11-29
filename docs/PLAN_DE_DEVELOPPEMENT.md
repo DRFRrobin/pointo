@@ -1,0 +1,192 @@
+# Plan de développement de Pointo
+
+## Frise chronologique
+
+Ordre relatif des étapes. Les durées sont des **estimations** pour une personne qui code à temps partiel, à réviser après l'étape 1a ; ce ne sont pas des engagements et aucune date calendaire n'est fixée.
+
+```mermaid
+gantt
+    title Pointo : étapes dans l'ordre (durées estimées, sans dates)
+    dateFormat  X
+    axisFormat  %s
+    section Fondations
+    0 Squelette (fait)                  :done,   e0, 0, 1
+    section Lot 1 (MVP)
+    1a Comptes, registre, virements     :active, e1a, 1, 9
+    1b Import et doublons               :        e1b, 9, 14
+    1c Échéances, pointage, rapprochement :      e1c, 14, 19
+    1d Récap, export, guide, installateur :      e1d, 19, 25
+    section Lot 2
+    2 IA tickets, MCP, .mny             :        e2, 25, 33
+    section Lot 3
+    3 Budgets, assistant, placements    :        e3, 33, 40
+```
+
+(Unité du graphique : environ une semaine de travail à temps partiel.)
+
+| Ordre | Étape | Durée estimée | Jalon de fin (condition de passage) |
+|---|---|---|---|
+| 1 | **0** Squelette | fait | Dépôt GitHub créé, CI verte, nom « Pointo » vérifié |
+| 2 | **1a** Fichier, comptes, registre, catégories, ventilation, virements | ≈ 8 semaines | Un mois réel de compte courant + Livret A tenu à la main |
+| 3 | **1b** Import OFX / QIF / CSV et doublons | ≈ 5 semaines | Réimport d'un mois déjà saisi sans aucun doublon |
+| 4 | **1c** Échéances, pointage, rapprochement | ≈ 5 semaines | Un mois réel rapproché à 0,00 € d'écart |
+| 5 | **1d** Récapitulatif, export, sauvegarde, guide, installateur | ≈ 6 semaines | Installation sur un PC vierge, usage avec le seul guide : **MVP** |
+| 6 | **2** IA tickets, serveur MCP, catégorisation IA, lecture .mny | ≈ 8 semaines | 20 tickets réels lus, total juste dans au moins 18 cas |
+| 7 | **3** Budgets, assistant, autres idées d'IA, placements | ≈ 7 semaines | Selon les retours d'usage des lots 1 et 2 |
+
+Total estimé : environ 39 semaines à temps partiel, dont 24 pour atteindre le MVP (fin de l'étape 1d). Chaque étape ne démarre que lorsque la condition de passage de la précédente est remplie.
+
+**Jalons à surveiller**
+- Avant 1b : fournir un relevé Crédit Mutuel (CSV et OFX) et un export QIF de Money, anonymisés.
+- Avant toute publication : vérifier la disponibilité du nom « Pointo » et obtenir une signature de code Windows.
+- Étape 2 : valider la lecture du .mny sur un fichier réel (risque le plus élevé).
+
+---
+
+Ce plan découpe le cahier des charges en **petites tâches codables une par une**, dans l'ordre.
+Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés et sa
+**définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
+`cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
+
+Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
+
+Légende : ✅ fait dans le squelette · ⬜ à faire
+
+---
+
+## Étape 0 — Squelette (fait)
+
+- ✅ **0.1** Workspace Cargo, 6 bibliothèques + application Tauri, lints communs.
+- ✅ **0.2** Types de base dans `pointo-core` : `Montant`, `Devise`, `Compte`, `TypeCompte`,
+  `Operation`, `EtatPointage`, `Categorie`, `LigneVentilation`, `Regle`, `Tiers`, `Echeance`,
+  `Virement`, `Rapprochement`, `Soldes`.
+- ✅ **0.3** Schéma SQLite complet (§ 10.2) et migrations par `PRAGMA user_version`.
+- ✅ **0.4** Moteur de doublons, lecteur CSV par profil.
+- ✅ **0.5** CI (fmt, clippy, tests Linux + Windows, build Tauri Windows, cargo deny), licence GPL-3.0.
+- ✅ **0.6** Dépôt GitHub public créé, squelette poussé (PR n°1), CI verte sur Linux et Windows, build de l'application Tauri validé sous Windows.
+- 🟡 **0.7** Nom « Pointo » : aucun dépôt GitHub ni crate crates.io du même nom, aucun logiciel de comptes homonyme trouvé. **Reste à faire par Damien** : recherche de marque sur data.inpi.fr (classes 9 et 42) avant toute publication.
+  toute publication (§ 11.3).
+- ✅ **0.8** `chrono` (non maintenu, RUSTSEC-2026-0543) remplacé par `jiff` ; toutes les dates passent par `pointo-core::date`.
+
+---
+
+## Étape 1a — Fichier, comptes, registre, catégories, ventilation, virements
+
+**Condition de passage : tenir un mois réel de compte courant + Livret A à la main.**
+
+| # | Tâche | Exigences | Où | Fini quand |
+|---|---|---|---|---|
+| ⬜ 1a.1 | Choisir le cadriciel web (Svelte recommandé : léger) et le brancher sur Tauri (`npm create vite`, `frontendDist`, `devUrl`). Embarquer Archivo et Inter. | § 9 bis | `app/ui` | `cargo tauri dev` affiche l'Accueil avec les polices |
+| ⬜ 1a.2 | Créer / ouvrir / fermer un fichier `.pointo`, fichiers récents, un seul ouvert à la fois. | F-01 | `pointo-store`, `pointo-app` | Test : créer, fermer, rouvrir, retrouver les données |
+| ⬜ 1a.3 | Verrou de fichier (fichier `.lock` avec nom du PC + horodatage) ; ouverture en lecture seule si déjà ouvert ailleurs. | F-03 | `pointo-store` | Test : deux ouvertures → la seconde est en lecture seule |
+| ⬜ 1a.4 | CRUD complet des comptes (tous les champs F-05), y compris fermeture d'un compte. | F-04, F-05 | `pointo-store`, écran Comptes | Tests d'aller-retour pour chaque type |
+| ⬜ 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement. | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
+| ⬜ 1a.6 | Vue Accueil : comptes groupés, 3 soldes, total du patrimoine converti. | F-07 | `pointo-core::solde`, `app/ui` | Les soldes du critère § 11.2 sont justes au centime |
+| ⬜ 1a.7 | Taux de change saisis à la main ; conversion en devise de référence ; opération en devise étrangère (montant d'origine + taux). | F-09, F-10, F-11 (sans BCE) | `pointo-core::montant` (nouveau `change.rs`), `pointo-store` | Test : 100 USD à 0,92 → 92,00 € ; arrondi bancaire documenté |
+| ⬜ 1a.8 | Registre d'un compte : chargement complet des opérations (ventilation incluse), solde courant ligne à ligne. | F-12 | `pointo-store`, `app/ui` | Test : solde courant = solde d'ouverture + cumul |
+| ⬜ 1a.9 | Saisie rapide au clavier (ligne vierge, Tab, Entrée) ; modification et suppression. | F-13 | `app/ui` | Saisir 20 opérations sans souris |
+| ⬜ 1a.10 | Tiers : création à la volée, saisie semi-automatique avec dernière catégorie et dernier montant. | F-14 | `pointo-core::tiers`, `pointo-store` | « Carr » propose « Carrefour » et pré-remplit |
+| ⬜ 1a.11 | Moyens de paiement, n° de chèque. | F-15 | registre | — |
+| ⬜ 1a.12 | Tri, filtre, recherche (texte, montant exact ou plage, période, catégorie, état). | F-16 | `pointo-store` (requêtes), `app/ui` | Tests des filtres SQL |
+| ⬜ 1a.13 | Catégories : arbre sur 2 niveaux, ajout, renommage, fusion de deux catégories. | F-18 | `pointo-store` | Test : fusion → toutes les opérations et lignes basculent |
+| ⬜ 1a.14 | Ventilation : écran de saisie, reste non affecté signalé en direct. | F-19 | `app/ui` (règle déjà dans `pointo-core::ventilation`) | Ticket 42,10 + 12,90 + 6,50 = 61,50 € accepté |
+| ⬜ 1a.15 | Règles d'affectation : écran de gestion, application à la saisie. | F-20 | `pointo-core::regle`, `pointo-store` | — |
+| ⬜ 1a.16 | Virements : création, modification et suppression synchronisées des deux opérations (transaction). Virement entre devises. | F-26, F-27, F-28 | `pointo-store` | Test : supprimer la sortie supprime l'entrée ; virement absent des dépenses |
+| ⬜ 1a.17 | Annuler / rétablir sur la session (Ctrl+Z / Ctrl+Y), enregistrement immédiat. | F-02 | `pointo-store` (journal de commandes) | Test : 3 modifications, 3 annulations → état initial |
+| ⬜ 1a.18 | Pièces jointes : photo ou PDF par opération, stockée dans le fichier, miniature. | F-17 | `pointo-store::piece_jointe`, `app/ui` | Une photo de 4 Mo est réduite à ~300 Ko |
+
+---
+
+## Étape 1b — Import des relevés et doublons
+
+**Condition de passage : réimporter un mois déjà saisi sans aucun doublon.**
+
+Prérequis : un relevé Crédit Mutuel (CSV **et** OFX) et un export QIF de Money, anonymisés,
+fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees/`.
+
+| # | Tâche | Exigences | Où | Fini quand |
+|---|---|---|---|---|
+| ⬜ 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID. | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
+| ⬜ 1b.2 | Lecteur QIF (dates JJ/MM/AA, ventilations `S`/`$`, états `*`/`X`). | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
+| ⬜ 1b.3 | Encodages (UTF-8, Windows-1252) avec `encoding_rs` ; lecteur XLSX avec `calamine`. | F-30 | `formats::csv` | — |
+| ⬜ 1b.4 | Profil Crédit Mutuel / CIC définitif à partir du vrai relevé. | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` |
+| ⬜ 1b.5 | Assistant CSV : séparateur, encodage, format de date, colonnes, aperçu, profil mémorisé. | F-30 | `app/ui`, `pointo-store` (table profils, nouvelle migration) | — |
+| ⬜ 1b.6 | Empreinte de fichier (SHA-256) et avertissement de réimport. | § 4.2 | `pointo-store` (table `import`) | Test : même fichier → avertissement |
+| ⬜ 1b.7 | Écran de validation : Nouvelles / Déjà saisies / Ignorées, déplacement entre groupes. | F-33 | `app/ui` (moteur déjà dans `doublons.rs`) | — |
+| ⬜ 1b.8 | Fusion : l'opération manuelle garde catégorie, ventilation, mémo, photo et reçoit libellé, date de valeur, FITID. | F-34 | `pointo-store` | Critère § 11.2 n° 2 |
+| ⬜ 1b.9 | Catégorisation des nouvelles opérations par règles puis par historique du tiers ; échéances attendues reconnues. | F-35 | `pointo-core::regle` | — |
+| ⬜ 1b.10 | Option « pointer les opérations importées » (désactivée par défaut). | F-36 | — | — |
+| ⬜ 1b.11 | Import = lot annulable en une fois ; sauvegarde avant import. | F-37 | `pointo-store` | Test : annuler l'import restaure l'état d'avant |
+
+---
+
+## Étape 1c — Échéances, pointage, rapprochement
+
+**Condition de passage : rapprocher un mois réel à 0,00 € d'écart.**
+
+| # | Tâche | Exigences | Où | Fini quand |
+|---|---|---|---|---|
+| ⬜ 1c.1 | Persistance des échéances (le calcul des dates est déjà dans `pointo-core::echeance`). | F-21 à F-23 | `pointo-store` | Aller-retour de chaque variante de `JourEcheance` |
+| ⬜ 1c.2 | Génération au démarrage : saisie automatique ou rappel à valider (montant ajustable). | F-24 | `pointo-core`, `app/ui` | Test : Pointo fermé 2 mois → 2 loyers générés, pas 3 |
+| ⬜ 1c.3 | Échéances à 30 jours sur l'Accueil, solde prévisionnel. | F-25 | `solde.rs` | — |
+| ⬜ 1c.4 | Virements récurrents. | F-29 | `echeance.rs` (`compte_destination`) | — |
+| ⬜ 1c.5 | Pointage dans le registre : clic ou barre d'espace. | F-38 | `app/ui` (règle déjà dans `EtatPointage::basculer`) | — |
+| ⬜ 1c.6 | Protection des opérations rapprochées + journal des modifications. | F-39 | `pointo-store` (table `journal`) | Test : modification sans confirmation refusée, avec confirmation tracée |
+| ⬜ 1c.7 | Écran de rapprochement : bandeau solde relevé / total pointé / écart, deux colonnes, pause, ajustement « Écart de rapprochement ». | § 5.2 | `app/ui`, `pointo-store` | Critère § 11.2 n° 6 |
+| ⬜ 1c.8 | Historique des rapprochements, annulation du dernier. | F-40 | `pointo-store` | — |
+| ⬜ 1c.9 | Aide à l'écart : montant = écart, moitié de l'écart, doublons probables. | F-41 | `rapprochement.rs` (2 cas faits, ajouter les doublons) | — |
+| ⬜ 1c.10 | Rapprochement des comptes espèces et cartes à débit différé. | F-42 | — | — |
+
+---
+
+## Étape 1d — Récapitulatif, export, sauvegarde, guide, installateur
+
+**Condition de passage : installer sur un PC vierge et utiliser le logiciel avec le seul guide.**
+
+| # | Tâche | Exigences | Où |
+|---|---|---|---|
+| ⬜ 1d.1 | Récapitulatif mensuel par catégorie (virements exclus, ventilation au prorata — déjà dans `solde::totaux_par_categorie`), comparaisons M-1 et moyenne 12 mois. | F-43, F-44 | `pointo-core` |
+| ⬜ 1d.2 | Graphiques, clic sur un total → opérations, période libre, PDF. | F-45 à F-47 | `app/ui`, `pointo-export` |
+| ⬜ 1d.3 | Export complet ZIP (CSV par table + JSON + photos). | F-48, F-50 | `pointo-export` |
+| ⬜ 1d.4 | Exports partiels CSV, XLSX, QIF, OFX. | F-49 | `pointo-export` |
+| ⬜ 1d.5 | Sauvegarde à la fermeture et avant import / migration, 10 conservées, restauration en 2 clics. | § 9 | `pointo-store::sauvegarde` |
+| ⬜ 1d.6 | Chiffrement optionnel par mot de passe (SQLCipher). | § 2 | `pointo-store` |
+| ⬜ 1d.7 | Taux BCE automatiques (désactivables). | F-11 | `pointo-core` + client HTTP |
+| ⬜ 1d.8 | Guide intégré (F1, bouton « ? », recherche hors ligne), format des fichiers documenté. | F-51 à F-54 | `docs/guide`, `app/ui` |
+| ⬜ 1d.9 | Fichier de démonstration (3 mois fictifs), visite guidée. | F-55, F-56 | `pointo-store` |
+| ⬜ 1d.10 | Performance : 100 000 opérations ouvertes en < 2 s, import de 1 000 lignes en < 5 s (bancs d'essai). | § 9 | `benches/` |
+| ⬜ 1d.11 | Publication : étiquette `v*` → installateur signé + GitHub Release ; mise à jour automatique Tauri signée, canaux Stable / Bêta. | F-77 à F-83 | `.github/workflows/publication.yml` |
+
+---
+
+## Étape 2 — IA tickets, catégorisation IA, lecture .mny
+
+**Condition de passage : 20 tickets réels lus avec un total juste dans au moins 18 cas.**
+
+| # | Tâche | Exigences | Où |
+|---|---|---|---|
+| ⬜ 2.1 | Client LM Studio (API OpenAI locale) et client Anthropic ; clé dans le gestionnaire d'identifiants Windows ; « Tester la connexion ». | F-57 à F-59 | `pointo-ia` |
+| ⬜ 2.2 | Prétraitement d'image (redressement, réduction), extraction structurée, contrôles (déjà dans `verifier_coherence`). | § 7.2 | `pointo-ia` |
+| ⬜ 2.3 | Écran de validation photo / opération, rattachement à une opération existante. | F-60, F-63 | `app/ui` |
+| ⬜ 2.4 | Mémorisation des corrections comme exemples ; traitement par lot de 20. | F-61, F-62 | `pointo-ia`, `pointo-store` |
+| ⬜ 2.5 | Serveur MCP (`rmcp`) avec les 5 outils, boîte « À valider ». | F-64, F-65 | `pointo-mcp` |
+| ⬜ 2.6 | Catégorisation IA des imports et libellés lisibles. | § 8.4 | `pointo-ia`, `pointo-import` |
+| ⬜ 2.7 | Lecture directe des fichiers Money `.mny` (à valider sur un fichier réel). | F-31 | nouveau crate `pointo-money` |
+
+---
+
+## Étape 3 — Budgets, assistant, autres idées d'IA, placements
+
+Selon les retours d'usage des lots 1 et 2 : budgets (F-69 à F-72), assistant de questions
+(F-66 à F-68), détection des abonnements, alertes d'anomalies, suivi titre par titre,
+prévisionnel, tableau d'amortissement.
+
+---
+
+## Comment travailler une tâche
+
+1. Créer une branche `tache/1a-2-ouvrir-fichier`.
+2. Écrire d'abord le test qui décrit le comportement attendu (dans le module concerné).
+3. Coder jusqu'à ce que le test passe ; garder la logique dans `pointo-core` autant que possible.
+4. `cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test`.
+5. Cocher la tâche ici, compléter le CHANGELOG, ouvrir une demande de fusion.

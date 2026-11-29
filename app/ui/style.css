@@ -1,0 +1,30 @@
+/* Identité visuelle (cahier des charges § 9 bis). Polices Archivo et Inter à embarquer (étape 1a). */
+:root {
+  --encre: #1d3bd1;
+  --papier: #ffffff;
+  --ardoise: #1b1f2a;
+  --crayon: #ff4d4d;
+  --brume: #eef1fb;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  color: var(--ardoise);
+  background: var(--papier);
+}
+@media (prefers-color-scheme: dark) {
+  :root { color: #e8ebf5; background: var(--ardoise); }
+  tbody tr:nth-child(even) { background: #252a38; }
+}
+body { margin: 0; }
+header {
+  display: flex; align-items: center; gap: .75rem;
+  padding: .75rem 1.25rem; background: var(--encre); color: var(--papier);
+}
+header h1 { font-family: "Archivo", sans-serif; font-weight: 800; font-size: 1.4rem; margin: 0; }
+#version { opacity: .7; font-size: .85rem; }
+main { padding: 1.25rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .5rem .75rem; text-align: left; }
+th { border-bottom: 2px solid var(--encre); }
+tbody tr:nth-child(even) { background: var(--brume); }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.negatif { color: var(--crayon); }
+.note { opacity: .7; font-size: .85rem; margin-top: 2rem; }
