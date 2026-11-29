@@ -47,6 +47,14 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+      # L'interface Svelte doit être construite avant Rust : Tauri lit app/dist à la compilation.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: app
       - run: cargo clippy -p pointo-app --all-targets
       - run: cargo build -p pointo-app
 

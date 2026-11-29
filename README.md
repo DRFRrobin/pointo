@@ -1,4 +1,4 @@
-<p align="center"><img src="app/ui/logo.svg" alt="Logo Pointo" width="96"></p>
+<p align="center"><img src="app/public/logo.svg" alt="Logo Pointo" width="96"></p>
 
 # Pointo
 
@@ -35,7 +35,7 @@ pointo/
 │   └── pointo-mcp      Serveur MCP : outils en lecture + brouillons (lot 2)
 ├── app/
 │   ├── src-tauri       Application de bureau Tauri 2 (binaire `pointo`)
-│   └── ui              Interface web (HTML/CSS/JS provisoire)
+│   └── (racine)        Interface web Svelte 5 + Vite : src/, public/, package.json
 └── docs/               Plan de développement
 ```
 
@@ -57,7 +57,8 @@ pointo/
 2. Les [outils de compilation C++ de Visual Studio](https://visualstudio.microsoft.com/fr/visual-cpp-build-tools/)
    (charge de travail « Développement Desktop en C++ »).
 3. WebView2 (déjà présent sur Windows 10 à jour et Windows 11).
-4. Pour lancer l'application en mode développement : `cargo install tauri-cli --version "^2" --locked`.
+4. [Node.js](https://nodejs.org) 22 ou plus récent (interface Svelte).
+5. Pour lancer l'application en mode développement : `cargo install tauri-cli --version "^2" --locked`.
 
 ### Commandes
 
@@ -65,8 +66,9 @@ pointo/
 cargo test                      # tests des bibliothèques (rapide)
 cargo clippy --workspace --all-targets
 cargo fmt --all
-cargo run -p pointo-app         # lance l'application (fichier de démonstration en mémoire)
-cargo tauri dev                 # idem, avec rechargement (depuis app/src-tauri)
+cd app && npm ci                # une seule fois : dépendances de l'interface
+cd app && npm run build         # construit app/dist, requis avant de compiler pointo-app
+cargo tauri dev                 # lance l'application avec rechargement (depuis app/src-tauri)
 cargo tauri build               # installateurs MSI et NSIS (depuis app/src-tauri)
 ```
 
@@ -78,8 +80,7 @@ l'application se construit avec `-p pointo-app`.
 Ce sont les propositions par défaut du cahier des charges (§ 11.3), appliquées en attendant
 une décision contraire :
 
-- **Interface : Tauri 2** (cœur Rust + interface web dans WebView2). Le cadriciel web (Svelte
-  ou React) sera choisi à l'étape 1a ; l'interface actuelle est en HTML/JS simple.
+- **Interface : Tauri 2** (cœur Rust + interface web dans WebView2). L'interface est en Svelte 5 + Vite (proposition par défaut, à confirmer).
 - **Stockage : SQLite** embarqué, un fichier `.pointo` par dossier de comptes.
 - **Licence : GPL-3.0** ou ultérieure.
 - **Langue** : interface, documentation et code en français (vocabulaire métier repris du

@@ -1,0 +1,29 @@
+/* Identité visuelle (cahier des charges § 9 bis). Archivo et Inter seront embarquées (tâche 1a.1). */
+:root {
+  --encre: #1d3bd1;
+  --papier: #ffffff;
+  --ardoise: #1b1f2a;
+  --crayon: #ff4d4d;
+  --brume: #eef1fb;
+  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  color: var(--ardoise);
+  background: var(--papier);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #e8ebf5;
+    background: var(--ardoise);
+    --brume: #252a38;
+  }
+}
+body {
+  margin: 0;
+}
+.montant {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.negatif {
+  color: var(--crayon);
+}

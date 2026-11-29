@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::compte::Compte;
 use crate::ids::CategorieId;
-use crate::montant::Montant;
+use crate::montant::{Devise, Montant};
 use crate::operation::{EtatPointage, Operation};
 
 /// Les trois soldes affichés sur l'Accueil (F-07).
@@ -39,6 +39,26 @@ pub fn calculer(compte: &Compte, operations: &[Operation], aujourd_hui: Date) ->
         }
     }
     soldes
+}
+
+/// Additionne des soldes par devise : le patrimoine de l'Accueil (F-07).
+/// La conversion vers la devise de référence viendra avec les taux de change (tâche 1a.7) ;
+/// en attendant, chaque devise a son propre total.
+pub fn totaux_par_devise(
+    soldes: impl IntoIterator<Item = (Devise, Soldes)>,
+) -> BTreeMap<Devise, Soldes> {
+    let mut totaux: BTreeMap<Devise, Soldes> = BTreeMap::new();
+    for (devise, s) in soldes {
+        let t = totaux.entry(devise).or_insert(Soldes {
+            actuel: Montant::ZERO,
+            pointe: Montant::ZERO,
+            a_venir: Montant::ZERO,
+        });
+        t.actuel += s.actuel;
+        t.pointe += s.pointe;
+        t.a_venir += s.a_venir;
+    }
+    totaux
 }
 
 /// Totaux par catégorie sur un ensemble d'opérations : les virements internes sont exclus
@@ -102,6 +122,22 @@ mod tests {
             s.a_venir,
             Montant::centimes(100_000 - 2_500 - 1_999 - 4_000 + 250_000)
         );
+    }
+
+    #[test]
+    fn patrimoine_par_devise() {
+        let s = |a, p, v| Soldes {
+            actuel: Montant::centimes(a),
+            pointe: Montant::centimes(p),
+            a_venir: Montant::centimes(v),
+        };
+        let totaux = totaux_par_devise([
+            (Devise::EUR, s(100, 90, 110)),
+            (Devise::USD, s(5, 5, 5)),
+            (Devise::EUR, s(-30, 0, -30)),
+        ]);
+        assert_eq!(totaux[&Devise::EUR], s(70, 90, 80));
+        assert_eq!(totaux[&Devise::USD], s(5, 5, 5));
     }
 
     #[test]

@@ -42,6 +42,19 @@ pub enum GroupeCompte {
     Biens,
 }
 
+impl GroupeCompte {
+    /// Titre du groupe sur l'Accueil (F-07).
+    pub fn libelle(self) -> &'static str {
+        match self {
+            GroupeCompte::Courants => "Comptes courants",
+            GroupeCompte::Epargne => "Épargne",
+            GroupeCompte::Placements => "Placements",
+            GroupeCompte::Credits => "Crédits",
+            GroupeCompte::Biens => "Biens",
+        }
+    }
+}
+
 impl TypeCompte {
     /// Libellé affiché dans l'interface.
     pub fn libelle(self) -> &'static str {
