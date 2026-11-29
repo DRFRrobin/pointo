@@ -1,0 +1,33 @@
+# Compilation automatique : à chaque fusion dans `main`, construit l'installateur Windows (NON SIGNÉ)
+# et le garde comme artefact du run (téléchargeable 30 jours). Aucune release n'est créée ni modifiée.
+# Pour une vraie release (tag v*), voir release.yml.
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installateur-windows:
+    name: Installateur Windows (non signé)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Construire l'installateur
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          uploadWorkflowArtifacts: true
+          workflowArtifactNamePattern: "pointo-[platform]-[arch]-[bundle]"
+          uploadPlainBinary: false

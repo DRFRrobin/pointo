@@ -6,6 +6,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 ## [Non publié]
 
 ### Ajouté
+- Compilation automatique de l'installateur Windows non signé à chaque fusion dans `main` (artefact du run).
 - Workflow de release : construit l'installateur Windows non signé (MSI et NSIS) sur un tag `v*` ou à la main.
 
 ## [0.1.0] - 2026-11-29
