@@ -1,0 +1,259 @@
+<script>
+  import { onMount } from "svelte";
+  import {
+    listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
+    enregistrerProfilImport, supprimerProfilImport, annuler,
+  } from "./lib/api.js";
+
+  let { lectureSeule = false, onmodifie = () => {} } = $props();
+
+  let comptes = $state([]);
+  let compteId = $state(null);
+  let chemin = $state("");
+  let apercu = $state(null);
+  let profil = $state(null);
+  let moisEnPremier = $state(false);
+  let analyse = $state(null);
+  let decisions = $state([]); // { action, operation }
+  let pointer = $state(false);
+  let resultat = $state(null);
+  let erreur = $state("");
+  let occupe = $state(false);
+
+  onMount(async () => {
+    comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
+    compteId = comptes[0]?.id ?? null;
+  });
+
+  const options = $derived({ profil, qif_mois_en_premier: moisEnPremier });
+  const SEPARATEURS = [[59, "point-virgule ;"], [44, "virgule ,"], [9, "tabulation"], [124, "barre |"]];
+  const FORMATS_DATE = ["%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"];
+  const colonnes = $derived(apercu?.cellules?.length ? Math.max(...apercu.cellules.map((l) => l.length)) : 0);
+  const typeMontant = $derived(profil && "Unique" in profil.montant ? "unique" : "debit_credit");
+
+  async function choisir() {
+    erreur = "";
+    resultat = null;
+    analyse = null;
+    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx"]);
+    if (!c) return;
+    chemin = c;
+    await ouvrirApercu();
+  }
+
+  async function ouvrirApercu(separateur = null) {
+    try {
+      apercu = await apercuFichier(chemin, separateur);
+      profil = apercu.besoin_profil ? (apercu.profil_devine ?? null) : null;
+      if (profil) profil.nom = apercu.nom.replace(/\.[^.]+$/, "") || "Mon profil";
+      if (!apercu.besoin_profil) await lancerAnalyse();
+    } catch (e) {
+      erreur = String(e);
+      apercu = null;
+    }
+  }
+
+  async function relireAvecSeparateur() {
+    const garde = profil;
+    await ouvrirApercu(garde.separateur);
+    if (apercu && garde) profil = { ...(apercu.profil_devine ?? garde), ...garde, separateur: garde.separateur };
+  }
+
+  function changerTypeMontant(t) {
+    profil.montant = t === "unique" ? { Unique: 2 } : { DebitCredit: { debit: 2, credit: 3 } };
+  }
+
+  async function lancerAnalyse() {
+    erreur = "";
+    occupe = true;
+    try {
+      analyse = await analyserImport(compteId, chemin, options);
+      decisions = analyse.lignes.map((l) =>
+        l.groupe === "ignoree"
+          ? { action: "ignorer", operation: null }
+          : l.groupe === "deja_saisie"
+            ? { action: "fusionner", operation: l.existante?.id ?? null }
+            : { action: "creer", operation: null },
+      );
+    } catch (e) {
+      erreur = String(e);
+    }
+    occupe = false;
+  }
+
+  async function memoriser() {
+    try {
+      await enregistrerProfilImport(profil);
+      apercu = await apercuFichier(chemin, profil.separateur);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  function choisirProfil(nom) {
+    const p = apercu.profils_memorises.find((x) => x.nom === nom);
+    if (p) profil = structuredClone(p);
+  }
+
+  async function valider() {
+    erreur = "";
+    occupe = true;
+    try {
+      resultat = await validerImport(
+        compteId, chemin, options,
+        decisions.map((d, index) => ({ index, ...d })),
+        pointer,
+      );
+      analyse = null;
+      apercu = null;
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+    occupe = false;
+  }
+
+  async function annulerImport() {
+    await annuler();
+    resultat = null;
+    onmodifie();
+  }
+
+  const groupe = (d) => (d.action === "creer" ? "Nouvelles" : d.action === "fusionner" ? "Déjà saisies" : "Ignorées");
+  const decompte = $derived({
+    creer: decisions.filter((d) => d.action === "creer").length,
+    fusionner: decisions.filter((d) => d.action === "fusionner").length,
+    ignorer: decisions.filter((d) => d.action === "ignorer").length,
+  });
+
+  function changerAction(i, action) {
+    const d = decisions[i];
+    d.action = action;
+    if (action === "fusionner" && d.operation === null) d.operation = analyse.non_liees[0]?.id ?? null;
+  }
+</script>
+
+<h2>Importer un relevé</h2>
+{#if lectureSeule}
+  <p class="erreur">Le fichier est en lecture seule : l'import est impossible.</p>
+{:else}
+  {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+
+  {#if resultat}
+    <div class="carte">
+      <p><strong>Import terminé.</strong> {resultat.creees} opération(s) créée(s), {resultat.fusionnees} fusionnée(s), {resultat.ignorees} ignorée(s).</p>
+      <p><small>Une copie du fichier a été faite dans le dossier « Sauvegardes ». L'import entier s'annule d'un coup (Ctrl+Z).</small></p>
+      <button onclick={annulerImport}>Annuler cet import</button>
+      <button class="primaire" onclick={() => (resultat = null)}>Importer un autre relevé</button>
+    </div>
+  {:else if !analyse}
+    <div class="barre">
+      <label>Compte
+        <select bind:value={compteId}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
+      </label>
+      <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier (OFX, QIF, CSV, XLSX)…</button>
+    </div>
+    {#if apercu?.format === "QIF"}
+      <label><input type="checkbox" bind:checked={moisEnPremier} /> Dates américaines (mois/jour/année)</label>
+    {/if}
+
+    {#if apercu?.besoin_profil}
+      <div class="carte">
+        <h3>Colonnes du fichier {apercu.nom}</h3>
+        {#if apercu.profils_memorises.length}
+          <label>Profil mémorisé
+            <select onchange={(e) => choisirProfil(e.target.value)}>
+              <option value="">—</option>
+              {#each apercu.profils_memorises as p}<option value={p.nom}>{p.nom}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        {#if profil}
+          <div class="barre">
+            <label>Séparateur
+              <select bind:value={profil.separateur} onchange={() => relireAvecSeparateur()}>
+                {#each SEPARATEURS as [code, nom]}<option value={code}>{nom}</option>{/each}
+              </select>
+            </label>
+            <label>Lignes d'en-tête <input type="number" min="0" bind:value={profil.lignes_entete} style="width:4rem" /></label>
+            <label>Format de date
+              <select bind:value={profil.format_date}>{#each FORMATS_DATE as f}<option>{f}</option>{/each}</select>
+            </label>
+          </div>
+          <div class="barre">
+            <label>Colonne date <input type="number" min="0" bind:value={profil.colonne_date} style="width:4rem" /></label>
+            <label>Colonne libellé <input type="number" min="0" bind:value={profil.colonne_libelle} style="width:4rem" /></label>
+            <label>Montant
+              <select value={typeMontant} onchange={(e) => changerTypeMontant(e.target.value)}>
+                <option value="unique">Une colonne signée</option>
+                <option value="debit_credit">Débit et crédit séparés</option>
+              </select>
+            </label>
+            {#if "Unique" in profil.montant}
+              <label>Colonne <input type="number" min="0" bind:value={profil.montant.Unique} style="width:4rem" /></label>
+            {:else}
+              <label>Débit <input type="number" min="0" bind:value={profil.montant.DebitCredit.debit} style="width:4rem" /></label>
+              <label>Crédit <input type="number" min="0" bind:value={profil.montant.DebitCredit.credit} style="width:4rem" /></label>
+            {/if}
+            <label><input type="checkbox" bind:checked={profil.inverser_signe} /> Inverser le signe</label>
+          </div>
+          <small>Numérotation des colonnes à partir de 0 ; le profil est deviné d'après le contenu, corrigez-le si besoin.</small>
+        {:else}
+          <p class="erreur">Colonnes non reconnues automatiquement : renseignez-les ci-dessous.</p>
+        {/if}
+        <table>
+          <thead><tr>{#each Array(colonnes) as _, c}<th>{c}</th>{/each}</tr></thead>
+          <tbody>{#each apercu.cellules as l}<tr>{#each Array(colonnes) as _, c}<td>{l[c] ?? ""}</td>{/each}</tr>{/each}</tbody>
+        </table>
+        {#if profil}
+          <div class="barre">
+            <label>Nom du profil <input bind:value={profil.nom} /></label>
+            <button onclick={memoriser}>Mémoriser ce profil</button>
+            <button class="primaire" onclick={lancerAnalyse} disabled={occupe}>Analyser le fichier</button>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  {:else}
+    <p><strong>{analyse.nom}</strong> ({analyse.format}) : {analyse.lignes.length} ligne(s) —
+      {decompte.creer} nouvelle(s), {decompte.fusionner} déjà saisie(s), {decompte.ignorer} ignorée(s).</p>
+    {#if analyse.avertissement_reimport}
+      <p class="erreur" role="alert">⚠ {analyse.avertissement_reimport} Les lignes déjà importées sont ignorées.</p>
+    {/if}
+    <table>
+      <thead><tr><th>Groupe</th><th>Date</th><th>Libellé du relevé</th><th class="montant">Montant</th><th>Décision</th><th>Détail</th></tr></thead>
+      <tbody>
+        {#each analyse.lignes as l, i}
+          <tr>
+            <td>{groupe(decisions[i])}</td>
+            <td>{l.date}</td>
+            <td>{l.libelle}</td>
+            <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
+            <td>
+              <select value={decisions[i].action} onchange={(e) => changerAction(i, e.target.value)}>
+                <option value="creer">Créer</option>
+                <option value="fusionner">Fusionner avec une saisie</option>
+                <option value="ignorer">Ignorer</option>
+              </select>
+            </td>
+            <td>
+              {#if decisions[i].action === "fusionner"}
+                <select bind:value={decisions[i].operation}>
+                  {#each analyse.non_liees as o}<option value={o.id}>{o.date} {o.libelle} {o.montant}</option>{/each}
+                </select>
+                {#if l.confiance && decisions[i].operation === l.existante?.id}<small>confiance {l.confiance} %</small>{/if}
+              {:else if decisions[i].action === "creer" && l.origine_categorie}
+                <small>catégorie proposée ({l.origine_categorie}){l.tiers ? ` · tiers ${l.tiers}` : ""}</small>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <div class="barre">
+      <label><input type="checkbox" bind:checked={pointer} /> Pointer les opérations importées</label>
+      <button onclick={() => { analyse = null; }}>Retour</button>
+      <button class="primaire" onclick={valider} disabled={occupe}>Valider l'import</button>
+    </div>
+  {/if}
+{/if}

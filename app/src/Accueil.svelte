@@ -2,15 +2,21 @@
   import { onMount } from "svelte";
   import { accueil } from "./lib/api.js";
 
+  let { rafraichir = 0 } = $props();
   let donnees = $state(null);
   let erreur = $state("");
 
-  onMount(async () => {
+  async function charger() {
     try {
       donnees = await accueil();
     } catch (e) {
       erreur = String(e);
     }
+  }
+  onMount(charger);
+  $effect(() => {
+    rafraichir;
+    charger();
   });
 </script>
 
@@ -44,20 +50,32 @@
       </tbody>
     {/each}
     <tfoot>
-      {#each donnees.totaux as total}
+      {#if donnees.patrimoine}
         <tr>
-          <th>Patrimoine ({total.devise})</th>
-          <th class="montant">{total.actuel}</th>
-          <th class="montant">{total.pointe}</th>
-          <th class="montant">{total.a_venir}</th>
+          <th>Patrimoine ({donnees.patrimoine.devise})</th>
+          <th class="montant">{donnees.patrimoine.actuel}</th>
+          <th class="montant">{donnees.patrimoine.pointe}</th>
+          <th class="montant">{donnees.patrimoine.a_venir}</th>
         </tr>
-      {/each}
+      {/if}
+      {#if !donnees.patrimoine || donnees.totaux.length > 1}
+        {#each donnees.totaux as total}
+          <tr>
+            <th>Total {total.devise}</th>
+            <th class="montant">{total.actuel}</th>
+            <th class="montant">{total.pointe}</th>
+            <th class="montant">{total.a_venir}</th>
+          </tr>
+        {/each}
+      {/if}
     </tfoot>
   </table>
-  <p class="note">
-    Fichier de démonstration en mémoire. Les totaux sont par devise tant que les taux de change
-    ne sont pas saisis (tâche 1a.7).
-  </p>
+  {#if donnees.devises_sans_taux.length}
+    <p class="note">
+      Patrimoine converti indisponible : saisissez un taux de change pour {donnees.devises_sans_taux.join(", ")}
+      (onglet « Taux de change »).
+    </p>
+  {/if}
 {/if}
 
 <style>

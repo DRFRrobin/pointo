@@ -1,11 +1,11 @@
-/* Identité visuelle (cahier des charges § 9 bis). Archivo et Inter seront embarquées (tâche 1a.1). */
+/* Identité visuelle (cahier des charges § 9 bis). Archivo et Inter sont embarquées (@fontsource-variable). */
 :root {
   --encre: #1d3bd1;
   --papier: #ffffff;
   --ardoise: #1b1f2a;
   --crayon: #ff4d4d;
   --brume: #eef1fb;
-  font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
   color: var(--ardoise);
   background: var(--papier);
 }
@@ -27,3 +27,19 @@ body {
 .negatif {
   color: var(--crayon);
 }
+
+/* Éléments communs aux écrans */
+button, select, input { font: inherit; }
+button.primaire { background: var(--encre); color: #fff; border: 0; border-radius: 6px; padding: 0.4rem 0.9rem; cursor: pointer; }
+button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: underline; }
+button:disabled { opacity: 0.5; cursor: default; }
+input, select { padding: 0.3rem 0.4rem; border: 1px solid #b9c0d8; border-radius: 5px; background: transparent; color: inherit; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 0.3rem 0.5rem; text-align: left; border-bottom: 1px solid var(--brume); }
+th { font-weight: 600; font-size: 0.85rem; }
+.erreur { color: var(--crayon); }
+.barre { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.carte { background: var(--brume); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+dialog { border: 1px solid #b9c0d8; border-radius: 10px; padding: 1rem 1.25rem; max-width: 46rem; width: 92vw; background: var(--papier); color: inherit; }
+@media (prefers-color-scheme: dark) { dialog { background: var(--ardoise); } }
+dialog::backdrop { background: rgba(0, 0, 0, 0.4); }

@@ -3,7 +3,7 @@
   import { listeComptes, typesDeCompte, enregistrerCompte, fermerCompte, supprimerCompte } from "./lib/api.js";
   import CompteFormulaire from "./CompteFormulaire.svelte";
 
-  let { lectureSeule = false } = $props();
+  let { lectureSeule = false, onmodifie = () => {} } = $props();
   let comptes = $state([]);
   let types = $state([]);
   let edition = $state(null); // compte en cours d'édition, ou null
@@ -32,6 +32,7 @@
     try {
       await f();
       await charger();
+      onmodifie();
     } catch (e) {
       erreur = String(e);
     }

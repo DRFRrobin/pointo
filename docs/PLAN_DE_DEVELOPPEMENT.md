@@ -12,8 +12,8 @@ gantt
     section Fondations
     0 Squelette (fait)                  :done,   e0, 0, 1
     section Lot 1 (MVP)
-    1a Comptes, registre, virements     :active, e1a, 1, 9
-    1b Import et doublons               :        e1b, 9, 14
+    1a Comptes, registre, virements (code fait) :done, e1a, 1, 9
+    1b Import et doublons (code fait, reste les vrais relevés) :active, e1b, 9, 14
     1c Échéances, pointage, rapprochement :      e1c, 14, 19
     1d Récap, export, guide, installateur :      e1d, 19, 25
     section Lot 2
@@ -48,11 +48,13 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1`, puis `v0.1.2` (incrément de patch), avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
-Légende : ✅ fait dans le squelette · ⬜ à faire
+Légende : ✅ fait et testé · 🟡 fait en partie (le reste est précisé dans la tâche) · ⬜ à faire
+
+**État (v0.1.2) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
 
 ---
 
@@ -79,24 +81,24 @@ Légende : ✅ fait dans le squelette · ⬜ à faire
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| 🟡 1a.1 | Cadriciel web : **Svelte 5 + Vite choisi** (proposition par défaut, à confirmer) et branché sur Tauri. **Reste** : embarquer les polices Archivo et Inter. | § 9 bis | `app/` | `cargo tauri dev` affiche l'Accueil avec les polices |
+| ✅ 1a.1 | Cadriciel web : **Svelte 5 + Vite choisi** (proposition par défaut, à confirmer) et branché sur Tauri. Polices Archivo et Inter embarquées (`@fontsource-variable`). | § 9 bis | `app/` | `cargo tauri dev` affiche l'Accueil avec les polices |
 | ✅ 1a.2 | Créer / ouvrir / fermer un fichier `.pointo`, fichiers récents, un seul ouvert à la fois. | F-01 | `pointo-store`, `pointo-app` | Test : créer, fermer, rouvrir, retrouver les données |
 | ✅ 1a.3 | Verrou de fichier (fichier `.lock` avec nom du PC + horodatage) ; ouverture en lecture seule si déjà ouvert ailleurs. | F-03 | `pointo-store` | Test : deux ouvertures → la seconde est en lecture seule |
 | ✅ 1a.4 | CRUD complet des comptes (tous les champs F-05), y compris fermeture d'un compte. | F-04, F-05 | `pointo-store`, écran Comptes | Tests d'aller-retour pour chaque type |
-| 🟡 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement (calcul fait et testé ; **reste** l’enregistrement du virement généré, avec 1a.16). | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
-| 🟡 1a.6 | Vue Accueil : comptes groupés, 3 soldes, totaux par devise (fait, sur un fichier de démonstration). **Reste** : lecture d'un vrai fichier (1a.2) et patrimoine converti dans la devise de référence (1a.7). | F-07 | `pointo-core::solde`, `app/src` | Les soldes du critère § 11.2 sont justes au centime |
-| ⬜ 1a.7 | Taux de change saisis à la main ; conversion en devise de référence ; opération en devise étrangère (montant d'origine + taux). | F-09, F-10, F-11 (sans BCE) | `pointo-core::montant` (nouveau `change.rs`), `pointo-store` | Test : 100 USD à 0,92 → 92,00 € ; arrondi bancaire documenté |
-| ⬜ 1a.8 | Registre d'un compte : chargement complet des opérations (ventilation incluse), solde courant ligne à ligne. | F-12 | `pointo-store`, `app/ui` | Test : solde courant = solde d'ouverture + cumul |
-| ⬜ 1a.9 | Saisie rapide au clavier (ligne vierge, Tab, Entrée) ; modification et suppression. | F-13 | `app/ui` | Saisir 20 opérations sans souris |
-| ⬜ 1a.10 | Tiers : création à la volée, saisie semi-automatique avec dernière catégorie et dernier montant. | F-14 | `pointo-core::tiers`, `pointo-store` | « Carr » propose « Carrefour » et pré-remplit |
-| ⬜ 1a.11 | Moyens de paiement, n° de chèque. | F-15 | registre | — |
-| ⬜ 1a.12 | Tri, filtre, recherche (texte, montant exact ou plage, période, catégorie, état). | F-16 | `pointo-store` (requêtes), `app/ui` | Tests des filtres SQL |
-| ⬜ 1a.13 | Catégories : arbre sur 2 niveaux, ajout, renommage, fusion de deux catégories. | F-18 | `pointo-store` | Test : fusion → toutes les opérations et lignes basculent |
-| ⬜ 1a.14 | Ventilation : écran de saisie, reste non affecté signalé en direct. | F-19 | `app/ui` (règle déjà dans `pointo-core::ventilation`) | Ticket 42,10 + 12,90 + 6,50 = 61,50 € accepté |
-| ⬜ 1a.15 | Règles d'affectation : écran de gestion, application à la saisie. | F-20 | `pointo-core::regle`, `pointo-store` | — |
-| ⬜ 1a.16 | Virements : création, modification et suppression synchronisées des deux opérations (transaction). Virement entre devises. | F-26, F-27, F-28 | `pointo-store` | Test : supprimer la sortie supprime l'entrée ; virement absent des dépenses |
-| ⬜ 1a.17 | Annuler / rétablir sur la session (Ctrl+Z / Ctrl+Y), enregistrement immédiat. | F-02 | `pointo-store` (journal de commandes) | Test : 3 modifications, 3 annulations → état initial |
-| ⬜ 1a.18 | Pièces jointes : photo ou PDF par opération, stockée dans le fichier, miniature. | F-17 | `pointo-store::piece_jointe`, `app/ui` | Une photo de 4 Mo est réduite à ~300 Ko |
+| ✅ 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement (calcul et enregistrement du virement, sans doublon si on relance). | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
+| ✅ 1a.6 | Vue Accueil : comptes groupés, 3 soldes, totaux par devise, patrimoine converti dans la devise de référence quand les taux sont saisis. | F-07 | `pointo-core::solde`, `app/src` | Les soldes du critère § 11.2 sont justes au centime |
+| ✅ 1a.7 | Taux de change saisis à la main ; conversion en devise de référence ; opération en devise étrangère (montant d'origine + taux). | F-09, F-10, F-11 (sans BCE) | `pointo-core::montant` (nouveau `change.rs`), `pointo-store` | Test : 100 USD à 0,92 → 92,00 € ; arrondi bancaire documenté |
+| ✅ 1a.8 | Registre d'un compte : chargement complet des opérations (ventilation incluse), solde courant ligne à ligne. | F-12 | `pointo-store`, `app/ui` | Test : solde courant = solde d'ouverture + cumul |
+| ✅ 1a.9 | Saisie rapide au clavier (ligne vierge, Tab, Entrée) ; modification et suppression. | F-13 | `app/ui` | Saisir 20 opérations sans souris |
+| ✅ 1a.10 | Tiers : création à la volée, saisie semi-automatique avec dernière catégorie et dernier montant. | F-14 | `pointo-core::tiers`, `pointo-store` | « Carr » propose « Carrefour » et pré-remplit |
+| ✅ 1a.11 | Moyens de paiement, n° de chèque. | F-15 | registre | — |
+| ✅ 1a.12 | Tri, filtre, recherche (texte, montant exact ou plage, période, catégorie, état). | F-16 | `pointo-store` (requêtes), `app/ui` | Tests des filtres SQL |
+| ✅ 1a.13 | Catégories : arbre sur 2 niveaux, ajout, renommage, fusion de deux catégories. | F-18 | `pointo-store` | Test : fusion → toutes les opérations et lignes basculent |
+| ✅ 1a.14 | Ventilation : écran de saisie, reste non affecté signalé en direct. | F-19 | `app/ui` (règle déjà dans `pointo-core::ventilation`) | Ticket 42,10 + 12,90 + 6,50 = 61,50 € accepté |
+| ✅ 1a.15 | Règles d'affectation : écran de gestion, application à la saisie. | F-20 | `pointo-core::regle`, `pointo-store` | — |
+| ✅ 1a.16 | Virements : création, modification et suppression synchronisées des deux opérations (transaction). Virement entre devises. | F-26, F-27, F-28 | `pointo-store` | Test : supprimer la sortie supprime l'entrée ; virement absent des dépenses |
+| ✅ 1a.17 | Annuler / rétablir sur la session (Ctrl+Z / Ctrl+Y), enregistrement immédiat. | F-02 | `pointo-store` (journal de commandes) | Test : 3 modifications, 3 annulations → état initial |
+| ✅ 1a.18 | Pièces jointes : photo ou PDF par opération, stockée dans le fichier, miniature. | F-17 | `pointo-store::piece_jointe`, `app/ui` | Une photo de 4 Mo est réduite à ~300 Ko |
 
 ---
 
@@ -109,17 +111,17 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| 🟡 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID : **écrit et testé sur des exemples fictifs**. Reste : valider sur le relevé réel anonymisé. | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
-| 🟡 1b.2 | Lecteur QIF (dates JJ/MM/AA, montants, N° de chèque) : **écrit et testé sur des exemples fictifs**. Reste : ventilations `S`/`$`, états `C`, validation sur l'export Money réel. | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
-| ⬜ 1b.3 | Encodages (UTF-8, Windows-1252) avec `encoding_rs` ; lecteur XLSX avec `calamine`. | F-30 | `formats::csv` | — |
-| ⬜ 1b.4 | Profil Crédit Mutuel / CIC définitif à partir du vrai relevé. | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` |
-| ⬜ 1b.5 | Assistant CSV : séparateur, encodage, format de date, colonnes, aperçu, profil mémorisé. | F-30 | `app/ui`, `pointo-store` (table profils, nouvelle migration) | — |
-| ⬜ 1b.6 | Empreinte de fichier (SHA-256) et avertissement de réimport. | § 4.2 | `pointo-store` (table `import`) | Test : même fichier → avertissement |
-| ⬜ 1b.7 | Écran de validation : Nouvelles / Déjà saisies / Ignorées, déplacement entre groupes. | F-33 | `app/ui` (moteur déjà dans `doublons.rs`) | — |
-| ⬜ 1b.8 | Fusion : l'opération manuelle garde catégorie, ventilation, mémo, photo et reçoit libellé, date de valeur, FITID. | F-34 | `pointo-store` | Critère § 11.2 n° 2 |
-| ⬜ 1b.9 | Catégorisation des nouvelles opérations par règles puis par historique du tiers ; échéances attendues reconnues. | F-35 | `pointo-core::regle` | — |
-| ⬜ 1b.10 | Option « pointer les opérations importées » (désactivée par défaut). | F-36 | — | — |
-| ⬜ 1b.11 | Import = lot annulable en une fois ; sauvegarde avant import. | F-37 | `pointo-store` | Test : annuler l'import restaure l'état d'avant |
+| 🟡 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID : **écrit et testé sur des exemples fictifs**. Reste : valider sur le relevé réel anonymisé (à fournir par Damien). | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
+| 🟡 1b.2 | Lecteur QIF (dates JJ/MM/AA, montants, N° de chèque) : **écrit et testé sur des exemples fictifs**. Ventilations `S`/`$`, catégories `L` et états `C` lus (exemples fictifs). Reste : validation sur l'export Money réel (à fournir par Damien). | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
+| ✅ 1b.3 | Encodages (UTF-8, Windows-1252) avec `encoding_rs` ; lecteur XLSX avec `calamine`. | F-30 | `formats::csv` | — |
+| 🟡 1b.4 | Profil Crédit Mutuel / CIC définitif à partir du vrai relevé. **Fait** : détection automatique du séparateur, des colonnes et du format de date. **Reste** : profil définitif sur le vrai relevé (remplace `credit_mutuel_provisoire`). | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` |
+| ✅ 1b.5 | Assistant CSV : séparateur, encodage, format de date, colonnes, aperçu, profil mémorisé. | F-30 | `app/ui`, `pointo-store` (table profils, nouvelle migration) | — |
+| ✅ 1b.6 | Empreinte de fichier (SHA-256) et avertissement de réimport. | § 4.2 | `pointo-store` (table `import`) | Test : même fichier → avertissement |
+| ✅ 1b.7 | Écran de validation : Nouvelles / Déjà saisies / Ignorées, déplacement entre groupes. | F-33 | `app/ui` (moteur déjà dans `doublons.rs`) | — |
+| ✅ 1b.8 | Fusion : l'opération manuelle garde catégorie, ventilation, mémo, photo et reçoit libellé, date de valeur, FITID. | F-34 | `pointo-store` | Critère § 11.2 n° 2 |
+| 🟡 1b.9 | Catégorisation des nouvelles opérations par règles puis par historique du tiers (fait). **Reste** : reconnaissance des échéances attendues, qui dépend de la persistance des échéances (1c.1). | F-35 | `pointo-core::regle` | — |
+| ✅ 1b.10 | Option « pointer les opérations importées » (désactivée par défaut). | F-36 | — | — |
+| ✅ 1b.11 | Import = lot annulable en une fois ; sauvegarde avant import. | F-37 | `pointo-store` | Test : annuler l'import restaure l'état d'avant |
 
 ---
 

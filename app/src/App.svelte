@@ -1,18 +1,72 @@
 <script>
   import { onMount } from "svelte";
-  import { version, etatFichier, fermerFichier, ouvrirFichier } from "./lib/api.js";
+  import { version, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
+  import Registre from "./Registre.svelte";
+  import Categories from "./Categories.svelte";
+  import Regles from "./Regles.svelte";
+  import Taux from "./Taux.svelte";
+  import Import from "./Import.svelte";
 
   let numero = $state("");
   let fichier = $state(null);
   let onglet = $state("accueil");
   let erreur = $state("");
 
+  // Compteur incrémenté à chaque modification : les écrans qui l'écoutent se rechargent.
+  let rafraichir = $state(0);
+  let peutAnnuler = $state(false);
+  let peutRefaire = $state(false);
+
   onMount(async () => {
     numero = await version();
     fichier = await etatFichier();
+  });
+
+  async function majAnnuler() {
+    try {
+      const e = await etatAnnuler();
+      peutAnnuler = e.annuler;
+      peutRefaire = e.refaire;
+    } catch {
+      peutAnnuler = peutRefaire = false;
+    }
+  }
+
+  function modifie() {
+    rafraichir += 1;
+    majAnnuler();
+  }
+
+  async function defaire(f) {
+    erreur = "";
+    try {
+      await f();
+      modifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  // Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) : sauf dans un champ de saisie, où ils gardent leur sens.
+  function clavier(e) {
+    if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
+    const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
+    if (dansChamp) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) {
+      e.preventDefault();
+      defaire(annuler);
+    } else if (k === "y" || (k === "z" && e.shiftKey)) {
+      e.preventDefault();
+      defaire(refaire);
+    }
+  }
+
+  $effect(() => {
+    if (fichier?.ouvert) majAnnuler();
   });
 
   async function fermer() {
@@ -30,6 +84,8 @@
   }
 </script>
 
+<svelte:window onkeydown={clavier} />
+
 <header>
   <img src="/logo.svg" alt="" width="32" height="32" />
   <h1>Pointo</h1>
@@ -37,8 +93,19 @@
     <span class="fichier">{fichier.nom}{fichier.demo ? " (démonstration)" : ""}</span>
     <nav>
       <button class:actif={onglet === "accueil"} onclick={() => (onglet = "accueil")}>Accueil</button>
+      <button class:actif={onglet === "registre"} onclick={() => (onglet = "registre")}>Registre</button>
+      <button class:actif={onglet === "import"} onclick={() => (onglet = "import")}>Importer</button>
+      <button class:actif={onglet === "categories"} onclick={() => (onglet = "categories")}>Catégories</button>
+      <button class:actif={onglet === "regles"} onclick={() => (onglet = "regles")}>Règles</button>
+      <button class:actif={onglet === "taux"} onclick={() => (onglet = "taux")}>Taux de change</button>
       <button class:actif={onglet === "comptes"} onclick={() => (onglet = "comptes")}>Comptes</button>
     </nav>
+    {#if !fichier.lecture_seule}
+      <span class="annuler">
+        <button onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)">↶ Annuler</button>
+        <button onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)">↷ Rétablir</button>
+      </span>
+    {/if}
     <button class="fermer" onclick={fermer}>Fermer le fichier</button>
   {/if}
   <span class="version">v{numero}</span>
@@ -62,9 +129,19 @@
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
   {:else if onglet === "accueil"}
-    <Accueil />
+    <Accueil {rafraichir} />
+  {:else if onglet === "registre"}
+    <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "import"}
+    <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
+  {:else if onglet === "categories"}
+    <Categories lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "regles"}
+    <Regles lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "taux"}
+    <Taux lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else}
-    <Comptes lectureSeule={fichier.lecture_seule} />
+    <Comptes lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
   {/if}
 </main>
 
@@ -78,7 +155,7 @@
     color: var(--papier);
   }
   h1 {
-    font-family: "Archivo", sans-serif;
+    font-family: "Archivo Variable", "Archivo", sans-serif;
     font-weight: 800;
     font-size: 1.4rem;
     margin: 0;
@@ -94,6 +171,7 @@
   }
   nav button,
   .fermer {
+    white-space: nowrap;
     background: transparent;
     color: inherit;
     border: 1px solid transparent;
@@ -104,6 +182,23 @@
   }
   nav button.actif {
     background: rgba(255, 255, 255, 0.2);
+  }
+  .annuler {
+    margin-left: 1rem;
+    display: flex;
+    gap: 0.25rem;
+  }
+  .annuler button {
+    background: transparent;
+    color: inherit;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 6px;
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
+  .annuler button:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
   .fermer {
     margin-left: auto;

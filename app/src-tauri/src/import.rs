@@ -56,6 +56,7 @@ impl OptionsImportForm {
 #[derive(Debug, Serialize)]
 pub struct ApercuDto {
     pub nom: String,
+    pub separateur: u8,
     pub format: &'static str,
     /// CSV ou tableur : l'assistant de colonnes est nécessaire.
     pub besoin_profil: bool,
@@ -64,18 +65,23 @@ pub struct ApercuDto {
     pub profils_memorises: Vec<ProfilCsv>,
 }
 
-pub fn apercu_dans(f: &Fichier, chemin: &str) -> Resultat<ApercuDto> {
+pub fn apercu_dans(f: &Fichier, chemin: &str, separateur: Option<u8>) -> Resultat<ApercuDto> {
     let (nom, octets) = lire(chemin)?;
     let format = formats::detecter(&nom, &octets)
         .ok_or("Format de fichier non reconnu (OFX, QIF, CSV ou XLSX attendus).")?;
-    let (cellules, separateur) = match format {
+    let (cellules, separateur_utilise) = match format {
         Format::Csv => {
             let texte = formats::texte::decoder(&octets);
-            let sep = detecter_separateur(&texte);
+            let sep = separateur.unwrap_or_else(|| detecter_separateur(&texte));
             (lire_cellules(&octets, sep).map_err(msg)?, sep)
         }
         Format::Xlsx => (formats::xlsx::lire_cellules(&octets).map_err(msg)?, b';'),
         _ => (Vec::new(), b';'),
+    };
+    let separateur = if format == Format::Csv {
+        separateur_utilise
+    } else {
+        b';'
     };
     let profil_devine = deviner_profil(&cellules, separateur).map(|mut p| {
         if format == Format::Xlsx {
@@ -84,6 +90,7 @@ pub fn apercu_dans(f: &Fichier, chemin: &str) -> Resultat<ApercuDto> {
         p
     });
     Ok(ApercuDto {
+        separateur,
         nom,
         format: etiquette(format),
         besoin_profil: matches!(format, Format::Csv | Format::Xlsx),
@@ -271,8 +278,12 @@ pub fn valider_dans(
 }
 
 #[tauri::command]
-pub fn apercu_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<ApercuDto> {
-    etat.avec(|s| apercu_dans(s.fichier()?, &chemin))
+pub fn apercu_fichier(
+    etat: tauri::State<'_, Etat>,
+    chemin: String,
+    separateur: Option<u8>,
+) -> Resultat<ApercuDto> {
+    etat.avec(|s| apercu_dans(s.fichier()?, &chemin, separateur))
 }
 
 #[tauri::command]
@@ -348,7 +359,7 @@ mod tests {
         let chemin = chemin.to_str().unwrap();
         let (mut f, c) = fichier_avec_compte();
 
-        let apercu = apercu_dans(&f, chemin).unwrap();
+        let apercu = apercu_dans(&f, chemin, None).unwrap();
         assert_eq!((apercu.format, apercu.besoin_profil), ("CSV", true));
         let profil = apercu.profil_devine.unwrap();
         let options = OptionsImportForm {
