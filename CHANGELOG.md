@@ -10,6 +10,8 @@ _Prochaines versions : v0.1.1, puis v0.1.2 (incrément de patch), avant de passe
 ## [0.1.1] - à venir
 
 ### Ajouté
+
+- Étape 1a (lot A) : création/ouverture/fermeture de fichiers `.pointo`, fichiers récents, verrou avec ouverture en lecture seule, CRUD des comptes (écran Comptes), calcul du prélèvement de carte à débit différé.
 - Lecteurs OFX (1.x et 2.x) et QIF dans `pointo-import`, avec décodage Windows-1252.
 - Interface Svelte 5 + Vite et page d'accueil reliée à `pointo-core` (comptes groupés, trois soldes, totaux par devise).
 - Compilation automatique de l'installateur Windows non signé à chaque fusion dans `main` (artefact du run).

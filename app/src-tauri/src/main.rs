@@ -1,14 +1,19 @@
 //! Point d'entrée de l'application de bureau Pointo (Tauri 2).
 //!
-//! L'interface (dossier `app/ui`) appelle les commandes ci-dessous via `invoke`.
-//! Toute la logique vit dans `pointo-core` / `pointo-store` : ce fichier ne fait que relayer.
+//! L'interface (dossier `app/src`, Svelte) appelle les commandes ci-dessous via `invoke`.
+//! Toute la logique vit dans `pointo-core` / `pointo-store` ; ce crate ne fait que relayer
+//! (la logique propre à l'application est dans `session` et `comptes`, testée sans fenêtre).
 
 // Pas de console noire derrière la fenêtre sous Windows, en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod comptes;
+mod session;
+
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use comptes::CompteForm;
 use pointo_core::date::Date;
 use pointo_core::{
     solde, Compte, CompteId, Devise, EtatPointage, GroupeCompte, Montant, Operation, OperationId,
@@ -16,10 +21,19 @@ use pointo_core::{
 };
 use pointo_store::Fichier;
 use serde::Serialize;
+use session::{EtatFichier, Resultat, Session};
+use tauri::Manager;
 
-/// Fichier de comptes ouvert (un seul à la fois, F-01).
+/// État partagé de l'application.
 struct Etat {
-    fichier: Mutex<Fichier>,
+    session: Mutex<Session>,
+}
+
+impl Etat {
+    fn avec<T>(&self, f: impl FnOnce(&mut Session) -> Resultat<T>) -> Resultat<T> {
+        let mut s = self.session.lock().map_err(|e| e.to_string())?;
+        f(&mut s)
+    }
 }
 
 /// Un compte sur l'Accueil.
@@ -57,18 +71,125 @@ struct Accueil {
     totaux: Vec<TotalAccueil>,
 }
 
+#[derive(Serialize)]
+struct TypeCompteDto {
+    code: TypeCompte,
+    libelle: &'static str,
+    groupe: GroupeCompte,
+}
+
+#[tauri::command]
+fn etat_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| Ok(s.etat()))
+}
+
+#[tauri::command]
+fn fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
+    etat.avec(|s| Ok(s.recents()))
+}
+
+#[tauri::command]
+fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.creer(&chemin)?;
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn ouvrir_fichier(
+    etat: tauri::State<'_, Etat>,
+    chemin: String,
+    forcer: bool,
+) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.ouvrir(&chemin, forcer)?;
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.ouvrir_demo(fichier_de_demo().map_err(|e| e.to_string())?);
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn fermer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.fermer();
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn types_de_compte() -> Vec<TypeCompteDto> {
+    TypeCompte::TOUS
+        .iter()
+        .map(|t| TypeCompteDto {
+            code: *t,
+            libelle: t.libelle(),
+            groupe: t.groupe_par_defaut(),
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
+    etat.avec(|s| {
+        let comptes = s.fichier()?.lister_comptes().map_err(|e| e.to_string())?;
+        Ok(comptes.iter().map(CompteForm::depuis_compte).collect())
+    })
+}
+
+/// Crée (`id` = 0) ou modifie un compte (F-04, F-05).
+#[tauri::command]
+fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resultat<i64> {
+    etat.avec(|s| {
+        let compte = compte.vers_compte()?;
+        let fichier = s.fichier_mut()?;
+        if compte.id.0 == 0 {
+            Ok(fichier.creer_compte(&compte).map_err(|e| e.to_string())?.0)
+        } else {
+            fichier
+                .modifier_compte(&compte)
+                .map_err(|e| e.to_string())?;
+            Ok(compte.id.0)
+        }
+    })
+}
+
+#[tauri::command]
+fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .fermer_compte(CompteId(id), ferme)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_compte(CompteId(id))
+            .map_err(|e| e.to_string())
+    })
+}
+
 #[tauri::command]
 fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
 #[tauri::command]
-fn accueil(etat: tauri::State<'_, Etat>) -> Result<Accueil, String> {
-    let fichier = etat.fichier.lock().map_err(|e| e.to_string())?;
-    construire_accueil(&fichier, pointo_core::date::aujourd_hui())
+fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
+    etat.avec(|s| construire_accueil(s.fichier()?, pointo_core::date::aujourd_hui()))
 }
 
-fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Result<Accueil, String> {
+fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil> {
     let mut par_groupe: BTreeMap<GroupeCompte, Vec<LigneAccueil>> = BTreeMap::new();
     let mut a_totaliser = Vec::new();
     for compte in fichier.lister_comptes().map_err(|e| e.to_string())? {
@@ -157,12 +278,34 @@ fn fichier_de_demo() -> Result<Fichier, Box<dyn std::error::Error>> {
 }
 
 fn main() {
-    let fichier = fichier_de_demo().expect("création du fichier de démonstration");
     tauri::Builder::default()
-        .manage(Etat {
-            fichier: Mutex::new(fichier),
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let recents = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .map(|d| d.join("fichiers_recents.json"));
+            app.manage(Etat {
+                session: Mutex::new(Session::nouvelle(recents)),
+            });
+            Ok(())
         })
-        .invoke_handler(tauri::generate_handler![version, accueil])
+        .invoke_handler(tauri::generate_handler![
+            version,
+            accueil,
+            etat_fichier,
+            fichiers_recents,
+            nouveau_fichier,
+            ouvrir_fichier,
+            ouvrir_demo,
+            fermer_fichier,
+            types_de_compte,
+            liste_comptes,
+            enregistrer_compte,
+            fermer_compte,
+            supprimer_compte,
+        ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Pointo");
 }

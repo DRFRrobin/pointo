@@ -21,7 +21,7 @@ pub struct Virement {
 }
 
 /// Paramètres d'un nouveau virement.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NouveauVirement {
     pub id: VirementId,
     pub date: Date,

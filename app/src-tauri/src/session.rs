@@ -1,0 +1,210 @@
+//! Session de l'application : le fichier ouvert (un seul à la fois, F-01) et les fichiers
+//! récents. Toute la logique est ici, sans Tauri, pour pouvoir être testée.
+
+use std::path::{Path, PathBuf};
+
+use pointo_store::recents::Recents;
+use pointo_store::Fichier;
+use serde::Serialize;
+
+pub type Resultat<T> = Result<T, String>;
+
+/// Ce que l'interface doit savoir du fichier ouvert.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct EtatFichier {
+    pub ouvert: bool,
+    pub nom: String,
+    pub chemin: Option<String>,
+    pub lecture_seule: bool,
+    /// « NOM-DU-PC depuis … » quand le fichier est occupé ailleurs.
+    pub occupant: Option<String>,
+    pub demo: bool,
+}
+
+#[derive(Default)]
+pub struct Session {
+    fichier: Option<Fichier>,
+    demo: bool,
+    recents: Recents,
+    recents_chemin: Option<PathBuf>,
+}
+
+impl Session {
+    /// Session qui mémorise les fichiers récents dans `recents_chemin` (JSON).
+    pub fn nouvelle(recents_chemin: Option<PathBuf>) -> Self {
+        let recents = recents_chemin
+            .as_ref()
+            .and_then(|c| std::fs::read_to_string(c).ok())
+            .map(|t| Recents::depuis_json(&t))
+            .unwrap_or_default();
+        Session {
+            fichier: None,
+            demo: false,
+            recents,
+            recents_chemin,
+        }
+    }
+
+    pub fn fichier(&self) -> Resultat<&Fichier> {
+        self.fichier
+            .as_ref()
+            .ok_or_else(|| "Aucun fichier de comptes n'est ouvert.".to_owned())
+    }
+
+    pub fn fichier_mut(&mut self) -> Resultat<&mut Fichier> {
+        self.fichier
+            .as_mut()
+            .ok_or_else(|| "Aucun fichier de comptes n'est ouvert.".to_owned())
+    }
+
+    pub fn etat(&self) -> EtatFichier {
+        match &self.fichier {
+            None => EtatFichier {
+                ouvert: false,
+                nom: String::new(),
+                chemin: None,
+                lecture_seule: false,
+                occupant: None,
+                demo: false,
+            },
+            Some(f) => EtatFichier {
+                ouvert: true,
+                nom: f
+                    .chemin()
+                    .and_then(|c| c.file_stem())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Démonstration".to_owned()),
+                chemin: f.chemin().map(|c| c.display().to_string()),
+                lecture_seule: f.lecture_seule(),
+                occupant: f
+                    .occupant()
+                    .map(|o| format!("{} depuis {}", o.machine, o.depuis)),
+                demo: self.demo,
+            },
+        }
+    }
+
+    pub fn recents(&self) -> Vec<String> {
+        self.recents.chemins.clone()
+    }
+
+    /// Crée un fichier (un seul fichier ouvert à la fois : l'ancien est fermé d'abord).
+    pub fn creer(&mut self, chemin: &str) -> Resultat<()> {
+        let chemin = Self::avec_extension(chemin);
+        self.fermer();
+        let f = Fichier::creer(&chemin).map_err(|e| e.to_string())?;
+        self.installer(f, &chemin);
+        Ok(())
+    }
+
+    /// Ouvre un fichier ; `forcer` reprend un verrou resté après un plantage.
+    pub fn ouvrir(&mut self, chemin: &str, forcer: bool) -> Resultat<()> {
+        let chemin = PathBuf::from(chemin);
+        self.fermer();
+        let ouvert = if forcer {
+            Fichier::ouvrir_en_forcant(&chemin)
+        } else {
+            Fichier::ouvrir(&chemin)
+        };
+        match ouvert {
+            Ok(f) => {
+                self.installer(f, &chemin);
+                Ok(())
+            }
+            Err(e) => {
+                if matches!(e, pointo_store::ErreurStockage::Introuvable(_)) {
+                    self.recents.retirer(&chemin.display().to_string());
+                    self.enregistrer_recents();
+                }
+                Err(e.to_string())
+            }
+        }
+    }
+
+    /// Fichier de démonstration en mémoire.
+    pub fn ouvrir_demo(&mut self, fichier: Fichier) {
+        self.fermer();
+        self.fichier = Some(fichier);
+        self.demo = true;
+    }
+
+    pub fn fermer(&mut self) {
+        if let Some(f) = self.fichier.take() {
+            f.fermer();
+        }
+        self.demo = false;
+    }
+
+    fn installer(&mut self, f: Fichier, chemin: &Path) {
+        self.fichier = Some(f);
+        self.demo = false;
+        self.recents.ajouter(&chemin.display().to_string());
+        self.enregistrer_recents();
+    }
+
+    fn enregistrer_recents(&self) {
+        if let Some(chemin) = &self.recents_chemin {
+            if let Some(dossier) = chemin.parent() {
+                let _ = std::fs::create_dir_all(dossier);
+            }
+            let _ = std::fs::write(chemin, self.recents.vers_json());
+        }
+    }
+
+    fn avec_extension(chemin: &str) -> PathBuf {
+        let mut p = PathBuf::from(chemin);
+        if p.extension().is_none() {
+            p.set_extension(pointo_store::EXTENSION);
+        }
+        p
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creer_fermer_rouvrir_et_recents() {
+        let dossier = tempfile::tempdir().unwrap();
+        let recents = dossier.path().join("donnees").join("recents.json");
+        let chemin = dossier.path().join("Famille");
+        let mut s = Session::nouvelle(Some(recents.clone()));
+        assert!(!s.etat().ouvert);
+        assert!(s.fichier().is_err());
+
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        let etat = s.etat();
+        assert!(etat.ouvert && !etat.lecture_seule && !etat.demo);
+        assert_eq!(etat.nom, "Famille");
+        assert!(etat.chemin.unwrap().ends_with("Famille.pointo"));
+
+        s.fermer();
+        assert!(!s.etat().ouvert);
+        let fichier = dossier.path().join("Famille.pointo");
+        s.ouvrir(fichier.to_str().unwrap(), false).unwrap();
+        assert_eq!(s.recents().len(), 1);
+
+        // Les récents survivent à un redémarrage.
+        let s2 = Session::nouvelle(Some(recents));
+        assert_eq!(s2.recents(), s.recents());
+    }
+
+    #[test]
+    fn un_seul_fichier_ouvert_a_la_fois_et_fichier_disparu() {
+        let dossier = tempfile::tempdir().unwrap();
+        let a = dossier.path().join("A.pointo");
+        let b = dossier.path().join("B.pointo");
+        let mut s = Session::nouvelle(None);
+        s.creer(a.to_str().unwrap()).unwrap();
+        s.creer(b.to_str().unwrap()).unwrap();
+        assert!(s.etat().chemin.unwrap().ends_with("B.pointo"));
+        // A a été fermé : son verrou est libéré, on peut le rouvrir en écriture.
+        s.ouvrir(a.to_str().unwrap(), false).unwrap();
+        assert!(!s.etat().lecture_seule);
+
+        std::fs::remove_file(&b).unwrap();
+        assert!(s.ouvrir(b.to_str().unwrap(), false).is_err());
+        assert!(!s.recents().iter().any(|r| r.ends_with("B.pointo")));
+    }
+}
