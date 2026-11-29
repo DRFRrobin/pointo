@@ -80,10 +80,10 @@ Légende : ✅ fait dans le squelette · ⬜ à faire
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
 | 🟡 1a.1 | Cadriciel web : **Svelte 5 + Vite choisi** (proposition par défaut, à confirmer) et branché sur Tauri. **Reste** : embarquer les polices Archivo et Inter. | § 9 bis | `app/` | `cargo tauri dev` affiche l'Accueil avec les polices |
-| ⬜ 1a.2 | Créer / ouvrir / fermer un fichier `.pointo`, fichiers récents, un seul ouvert à la fois. | F-01 | `pointo-store`, `pointo-app` | Test : créer, fermer, rouvrir, retrouver les données |
-| ⬜ 1a.3 | Verrou de fichier (fichier `.lock` avec nom du PC + horodatage) ; ouverture en lecture seule si déjà ouvert ailleurs. | F-03 | `pointo-store` | Test : deux ouvertures → la seconde est en lecture seule |
-| ⬜ 1a.4 | CRUD complet des comptes (tous les champs F-05), y compris fermeture d'un compte. | F-04, F-05 | `pointo-store`, écran Comptes | Tests d'aller-retour pour chaque type |
-| ⬜ 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement. | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
+| ✅ 1a.2 | Créer / ouvrir / fermer un fichier `.pointo`, fichiers récents, un seul ouvert à la fois. | F-01 | `pointo-store`, `pointo-app` | Test : créer, fermer, rouvrir, retrouver les données |
+| ✅ 1a.3 | Verrou de fichier (fichier `.lock` avec nom du PC + horodatage) ; ouverture en lecture seule si déjà ouvert ailleurs. | F-03 | `pointo-store` | Test : deux ouvertures → la seconde est en lecture seule |
+| ✅ 1a.4 | CRUD complet des comptes (tous les champs F-05), y compris fermeture d'un compte. | F-04, F-05 | `pointo-store`, écran Comptes | Tests d'aller-retour pour chaque type |
+| 🟡 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement (calcul fait et testé ; **reste** l’enregistrement du virement généré, avec 1a.16). | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
 | 🟡 1a.6 | Vue Accueil : comptes groupés, 3 soldes, totaux par devise (fait, sur un fichier de démonstration). **Reste** : lecture d'un vrai fichier (1a.2) et patrimoine converti dans la devise de référence (1a.7). | F-07 | `pointo-core::solde`, `app/src` | Les soldes du critère § 11.2 sont justes au centime |
 | ⬜ 1a.7 | Taux de change saisis à la main ; conversion en devise de référence ; opération en devise étrangère (montant d'origine + taux). | F-09, F-10, F-11 (sans BCE) | `pointo-core::montant` (nouveau `change.rs`), `pointo-store` | Test : 100 USD à 0,92 → 92,00 € ; arrondi bancaire documenté |
 | ⬜ 1a.8 | Registre d'un compte : chargement complet des opérations (ventilation incluse), solde courant ligne à ligne. | F-12 | `pointo-store`, `app/ui` | Test : solde courant = solde d'ouverture + cumul |

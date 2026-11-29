@@ -56,6 +56,29 @@ impl GroupeCompte {
 }
 
 impl TypeCompte {
+    /// Tous les types, dans l'ordre d'affichage du formulaire de création de compte.
+    pub const TOUS: [TypeCompte; 19] = [
+        TypeCompte::CompteCourant,
+        TypeCompte::CarteDebitDiffere,
+        TypeCompte::Especes,
+        TypeCompte::LivretA,
+        TypeCompte::Ldds,
+        TypeCompte::Lep,
+        TypeCompte::LivretJeune,
+        TypeCompte::CompteSurLivret,
+        TypeCompte::Pel,
+        TypeCompte::Cel,
+        TypeCompte::AssuranceVie,
+        TypeCompte::Pea,
+        TypeCompte::CompteTitres,
+        TypeCompte::Per,
+        TypeCompte::PretImmobilier,
+        TypeCompte::PretConsommation,
+        TypeCompte::Bien,
+        TypeCompte::AutreActif,
+        TypeCompte::AutrePassif,
+    ];
+
     /// Libellé affiché dans l'interface.
     pub fn libelle(self) -> &'static str {
         use TypeCompte::*;
