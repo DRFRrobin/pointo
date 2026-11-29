@@ -9,6 +9,7 @@
 
 pub mod carte;
 pub mod categorie;
+pub mod change;
 pub mod compte;
 pub mod date;
 pub mod echeance;

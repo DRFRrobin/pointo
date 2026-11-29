@@ -8,18 +8,21 @@
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
 mod conversion;
+pub mod journal;
 pub mod migrations;
+pub mod operations;
+pub mod pieces;
 pub mod recents;
+pub mod referentiel;
 pub mod sauvegarde;
+pub mod taux;
 pub mod verrou;
+pub mod virements;
 
 use std::path::{Path, PathBuf};
 
 use pointo_core::date::Date;
-use pointo_core::{
-    Categorie, CategorieId, Compte, CompteId, Devise, Montant, NatureCategorie, Operation,
-    OperationId,
-};
+use pointo_core::{Categorie, CategorieId, Compte, CompteId, Devise, Montant, NatureCategorie};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 use crate::conversion::*;
@@ -173,6 +176,7 @@ impl Fichier {
         if nouveau {
             fichier.inserer_categories_par_defaut()?;
         }
+        journal::vider(&fichier.connexion)?;
         Ok(fichier)
     }
 
@@ -194,12 +198,13 @@ impl Fichier {
     /// Ferme le fichier et libère le verrou (`Drop` fait la même chose ; ceci le rend explicite).
     pub fn fermer(self) {}
 
-    fn verifier_ecriture(&self) -> ResultatStockage<()> {
+    /// À appeler au début de toute commande qui modifie le fichier : refuse en lecture seule
+    /// et ouvre un nouveau lot d'annulation (une commande = un Ctrl+Z).
+    pub(crate) fn ecrire(&mut self) -> ResultatStockage<()> {
         if self.lecture_seule {
-            Err(ErreurStockage::LectureSeule)
-        } else {
-            Ok(())
+            return Err(ErreurStockage::LectureSeule);
         }
+        journal::nouveau_lot(&self.connexion)
     }
 
     /// Version du format du fichier.
@@ -219,7 +224,7 @@ impl Fichier {
 
     /// Ajoute un compte ; l'identifiant fourni est ignoré et remplacé par celui de la base.
     pub fn creer_compte(&mut self, compte: &Compte) -> ResultatStockage<CompteId> {
-        self.verifier_ecriture()?;
+        self.ecrire()?;
         self.connexion.execute(
             "INSERT INTO compte (nom, type, banque, numero, devise, solde_ouverture, date_ouverture,
                                  taux_interet_pb, plafond, compte_lie, jour_prelevement, groupe,
@@ -325,7 +330,7 @@ impl Fichier {
 
     /// Met à jour tous les champs d'un compte (sauf son identifiant).
     pub fn modifier_compte(&mut self, compte: &Compte) -> ResultatStockage<()> {
-        self.verifier_ecriture()?;
+        self.ecrire()?;
         let modifies = self.connexion.execute(
             "UPDATE compte SET nom = ?2, type = ?3, banque = ?4, numero = ?5, devise = ?6,
                     solde_ouverture = ?7, date_ouverture = ?8, taux_interet_pb = ?9, plafond = ?10,
@@ -362,7 +367,7 @@ impl Fichier {
 
     /// Ferme un compte (il disparaît de l'Accueil mais son historique est conservé) ou le rouvre.
     pub fn fermer_compte(&mut self, id: CompteId, ferme: bool) -> ResultatStockage<()> {
-        self.verifier_ecriture()?;
+        self.ecrire()?;
         self.connexion.execute(
             "UPDATE compte SET ferme = ?2 WHERE id = ?1",
             params![id.0, ferme],
@@ -373,7 +378,7 @@ impl Fichier {
     /// Supprime un compte **sans opération**. Un compte qui a un historique doit être fermé,
     /// jamais supprimé : cela ferait disparaître des opérations.
     pub fn supprimer_compte(&mut self, id: CompteId) -> ResultatStockage<()> {
-        self.verifier_ecriture()?;
+        self.ecrire()?;
         let nombre: i64 = self.connexion.query_row(
             "SELECT COUNT(*) FROM operation WHERE compte_id = ?1",
             [id.0],
@@ -385,89 +390,6 @@ impl Fichier {
         self.connexion
             .execute("DELETE FROM compte WHERE id = ?1", [id.0])?;
         Ok(())
-    }
-
-    // --- Opérations ----------------------------------------------------------------------
-
-    /// Ajoute une opération (et sa ventilation) dans une transaction.
-    pub fn ajouter_operation(&mut self, op: &Operation) -> ResultatStockage<OperationId> {
-        self.verifier_ecriture()?;
-        pointo_core::ventilation::verifier(op.montant, &op.ventilation)?;
-        let tx = self.connexion.transaction()?;
-        tx.execute(
-            "INSERT INTO operation (compte_id, date, date_valeur, tiers_id, montant, moyen_paiement,
-                                    numero, memo, categorie_id, etat, id_bancaire, libelle_bancaire,
-                                    import_id, echeance_id, virement_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-            params![
-                op.compte_id.0,
-                op.date.to_string(),
-                op.date_valeur.map(|d| d.to_string()),
-                op.tiers_id.map(|t| t.0),
-                op.montant.en_centimes(),
-                op.moyen_paiement.as_ref().map(vers_texte).transpose()?,
-                op.numero,
-                op.memo,
-                op.categorie_id.map(|c| c.0),
-                vers_texte(&op.etat)?,
-                op.id_bancaire,
-                op.libelle_bancaire,
-                op.import_id.map(|i| i.0),
-                op.echeance_id.map(|e| e.0),
-                op.virement_id.map(|v| v.0),
-            ],
-        )?;
-        let id = tx.last_insert_rowid();
-        for ligne in &op.ventilation {
-            tx.execute(
-                "INSERT INTO ligne_ventilation (operation_id, categorie_id, montant, memo, article)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    id,
-                    ligne.categorie_id.0,
-                    ligne.montant.en_centimes(),
-                    ligne.memo,
-                    ligne.article
-                ],
-            )?;
-        }
-        tx.commit()?;
-        Ok(OperationId(id))
-    }
-
-    /// Opérations d'un compte, triées par date. La ventilation n'est pas encore chargée (étape 1a).
-    pub fn operations_du_compte(&self, compte: CompteId) -> ResultatStockage<Vec<Operation>> {
-        let mut req = self.connexion.prepare(
-            "SELECT id, date, montant, memo, categorie_id, etat, id_bancaire
-             FROM operation WHERE compte_id = ?1 ORDER BY date, id",
-        )?;
-        let lignes = req.query_map([compte.0], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, Option<i64>>(4)?,
-                r.get::<_, String>(5)?,
-                r.get::<_, Option<String>>(6)?,
-            ))
-        })?;
-        let mut ops = Vec::new();
-        for ligne in lignes {
-            let (id, date, montant, memo, categorie, etat, id_bancaire) = ligne?;
-            let mut op = Operation::nouvelle(
-                OperationId(id),
-                compte,
-                date_depuis(&date)?,
-                Montant::centimes(montant),
-            );
-            op.memo = memo;
-            op.categorie_id = categorie.map(CategorieId);
-            op.etat = depuis_texte(&etat)?;
-            op.id_bancaire = id_bancaire;
-            ops.push(op);
-        }
-        Ok(ops)
     }
 
     // --- Catégories ----------------------------------------------------------------------
@@ -535,9 +457,12 @@ fn date_depuis(texte: &str) -> ResultatStockage<Date> {
 }
 
 #[cfg(test)]
+mod tests_1a;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use pointo_core::{EtatPointage, TypeCompte};
+    use pointo_core::{EtatPointage, Operation, OperationId, TypeCompte};
 
     fn date(a: i32, m: u32, j: u32) -> Date {
         pointo_core::date::nouvelle(a, m, j).unwrap()
