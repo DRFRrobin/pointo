@@ -1,0 +1,468 @@
+//! Opérations du registre : lecture complète, saisie, modification, suppression, filtres (F-12 à F-16).
+
+use std::collections::HashMap;
+
+use pointo_core::date::Date;
+use pointo_core::operation::MontantOrigine;
+use pointo_core::{
+    CategorieId, CompteId, Devise, Erreur, EtatPointage, LigneVentilation, Montant, Operation,
+    OperationId, TiersId,
+};
+use rusqlite::types::Value;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+
+use crate::conversion::{depuis_texte, vers_texte};
+use crate::{ErreurStockage, Fichier, ResultatStockage};
+
+const COLONNES: &str = "id, compte_id, date, date_valeur, tiers_id, montant, devise_origine,
+    montant_origine, taux_micro, moyen_paiement, numero, memo, categorie_id, etat,
+    rapprochement_id, virement_id, echeance_id, import_id, id_bancaire, libelle_bancaire";
+
+fn date_depuis(texte: &str) -> ResultatStockage<Date> {
+    texte
+        .parse()
+        .map_err(|_| ErreurStockage::DonneeInvalide(format!("date « {texte} »")))
+}
+
+fn operation_depuis(r: &Row<'_>) -> ResultatStockage<Operation> {
+    let date: String = r.get(2)?;
+    let date_valeur: Option<String> = r.get(3)?;
+    let devise: Option<String> = r.get(6)?;
+    let montant_origine: Option<i64> = r.get(7)?;
+    let taux: Option<i64> = r.get(8)?;
+    let moyen: Option<String> = r.get(9)?;
+    let etat: String = r.get(13)?;
+    let origine = match (devise, montant_origine, taux) {
+        (Some(d), Some(m), Some(t)) => Some(MontantOrigine {
+            devise: Devise::nouvelle(&d)?,
+            montant: Montant::centimes(m),
+            taux_micro: t,
+        }),
+        _ => None,
+    };
+    let mut op = Operation::nouvelle(
+        OperationId(r.get(0)?),
+        CompteId(r.get(1)?),
+        date_depuis(&date)?,
+        Montant::centimes(r.get(5)?),
+    );
+    op.date_valeur = date_valeur.as_deref().map(date_depuis).transpose()?;
+    op.tiers_id = r.get::<_, Option<i64>>(4)?.map(TiersId);
+    op.origine = origine;
+    op.moyen_paiement = moyen.as_deref().map(depuis_texte).transpose()?;
+    op.numero = r.get(10)?;
+    op.memo = r.get(11)?;
+    op.categorie_id = r.get::<_, Option<i64>>(12)?.map(CategorieId);
+    op.etat = depuis_texte(&etat)?;
+    op.rapprochement_id = r
+        .get::<_, Option<i64>>(14)?
+        .map(pointo_core::RapprochementId);
+    op.virement_id = r.get::<_, Option<i64>>(15)?.map(pointo_core::VirementId);
+    op.echeance_id = r.get::<_, Option<i64>>(16)?.map(pointo_core::EcheanceId);
+    op.import_id = r.get::<_, Option<i64>>(17)?.map(pointo_core::ImportId);
+    op.id_bancaire = r.get(18)?;
+    op.libelle_bancaire = r.get(19)?;
+    Ok(op)
+}
+
+fn lignes_de(c: &Connection, op: OperationId) -> ResultatStockage<Vec<LigneVentilation>> {
+    let mut req = c.prepare(
+        "SELECT categorie_id, montant, memo, article FROM ligne_ventilation
+         WHERE operation_id = ?1 ORDER BY id",
+    )?;
+    let lignes = req.query_map([op.0], |r| {
+        Ok(LigneVentilation {
+            categorie_id: CategorieId(r.get(0)?),
+            montant: Montant::centimes(r.get(1)?),
+            memo: r.get(2)?,
+            article: r.get(3)?,
+        })
+    })?;
+    Ok(lignes.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn lire_operation(c: &Connection, id: OperationId) -> ResultatStockage<Operation> {
+    let mut op = c
+        .query_row(
+            &format!("SELECT {COLONNES} FROM operation WHERE id = ?1"),
+            [id.0],
+            |r| Ok(operation_depuis(r)),
+        )
+        .optional()?
+        .ok_or_else(|| ErreurStockage::Introuvable(format!("opération {id}")))??;
+    op.ventilation = lignes_de(c, id)?;
+    Ok(op)
+}
+
+pub(crate) fn inserer_operation(c: &Connection, op: &Operation) -> ResultatStockage<OperationId> {
+    pointo_core::ventilation::verifier(op.montant, &op.ventilation)?;
+    c.execute(
+        "INSERT INTO operation (compte_id, date, date_valeur, tiers_id, montant, devise_origine,
+                                montant_origine, taux_micro, moyen_paiement, numero, memo,
+                                categorie_id, etat, rapprochement_id, virement_id, echeance_id,
+                                import_id, id_bancaire, libelle_bancaire)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
+        params![
+            op.compte_id.0,
+            op.date.to_string(),
+            op.date_valeur.map(|d| d.to_string()),
+            op.tiers_id.map(|t| t.0),
+            op.montant.en_centimes(),
+            op.origine.map(|o| o.devise.code().to_owned()),
+            op.origine.map(|o| o.montant.en_centimes()),
+            op.origine.map(|o| o.taux_micro),
+            op.moyen_paiement.as_ref().map(vers_texte).transpose()?,
+            op.numero,
+            op.memo,
+            op.categorie_id.map(|x| x.0),
+            vers_texte(&op.etat)?,
+            op.rapprochement_id.map(|x| x.0),
+            op.virement_id.map(|x| x.0),
+            op.echeance_id.map(|x| x.0),
+            op.import_id.map(|x| x.0),
+            op.id_bancaire,
+            op.libelle_bancaire,
+        ],
+    )?;
+    let id = OperationId(c.last_insert_rowid());
+    ecrire_ventilation(c, id, &op.ventilation)?;
+    Ok(id)
+}
+
+fn ecrire_ventilation(
+    c: &Connection,
+    id: OperationId,
+    lignes: &[LigneVentilation],
+) -> ResultatStockage<()> {
+    for l in lignes {
+        c.execute(
+            "INSERT INTO ligne_ventilation (operation_id, categorie_id, montant, memo, article)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                id.0,
+                l.categorie_id.0,
+                l.montant.en_centimes(),
+                l.memo,
+                l.article
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn mettre_a_jour_operation(c: &Connection, op: &Operation) -> ResultatStockage<()> {
+    pointo_core::ventilation::verifier(op.montant, &op.ventilation)?;
+    let n = c.execute(
+        "UPDATE operation SET compte_id=?2, date=?3, date_valeur=?4, tiers_id=?5, montant=?6,
+                devise_origine=?7, montant_origine=?8, taux_micro=?9, moyen_paiement=?10,
+                numero=?11, memo=?12, categorie_id=?13, etat=?14, rapprochement_id=?15,
+                virement_id=?16, echeance_id=?17, import_id=?18, id_bancaire=?19,
+                libelle_bancaire=?20
+         WHERE id=?1",
+        params![
+            op.id.0,
+            op.compte_id.0,
+            op.date.to_string(),
+            op.date_valeur.map(|d| d.to_string()),
+            op.tiers_id.map(|t| t.0),
+            op.montant.en_centimes(),
+            op.origine.map(|o| o.devise.code().to_owned()),
+            op.origine.map(|o| o.montant.en_centimes()),
+            op.origine.map(|o| o.taux_micro),
+            op.moyen_paiement.as_ref().map(vers_texte).transpose()?,
+            op.numero,
+            op.memo,
+            op.categorie_id.map(|x| x.0),
+            vers_texte(&op.etat)?,
+            op.rapprochement_id.map(|x| x.0),
+            op.virement_id.map(|x| x.0),
+            op.echeance_id.map(|x| x.0),
+            op.import_id.map(|x| x.0),
+            op.id_bancaire,
+            op.libelle_bancaire,
+        ],
+    )?;
+    if n == 0 {
+        return Err(ErreurStockage::Introuvable(format!("opération {}", op.id)));
+    }
+    c.execute(
+        "DELETE FROM ligne_ventilation WHERE operation_id = ?1",
+        [op.id.0],
+    )?;
+    ecrire_ventilation(c, op.id, &op.ventilation)
+}
+
+/// Filtres du registre (F-16). Tous les critères renseignés s'appliquent ensemble.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Filtre {
+    /// Cherché dans le tiers, le mémo, le libellé bancaire, le n° de chèque et la catégorie.
+    pub texte: Option<String>,
+    /// Montant exact en valeur absolue (centimes).
+    pub montant_exact: Option<i64>,
+    pub montant_min: Option<i64>,
+    pub montant_max: Option<i64>,
+    pub du: Option<Date>,
+    pub au: Option<Date>,
+    /// Catégorie ou l'une de ses sous-catégories, y compris dans une ventilation.
+    pub categorie: Option<CategorieId>,
+    pub tiers: Option<TiersId>,
+    pub etat: Option<EtatPointage>,
+}
+
+/// Colonne de tri du registre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ColonneTri {
+    #[default]
+    Date,
+    Tiers,
+    Categorie,
+    Montant,
+    Etat,
+}
+
+/// Une ligne du registre, prête à afficher.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LigneRegistre {
+    pub operation: Operation,
+    pub tiers: Option<String>,
+    /// « Parent : Enfant », ou « Ventilation » si l'opération est ventilée.
+    pub categorie: Option<String>,
+    /// Solde du compte après cette opération (F-12), indépendant des filtres.
+    pub solde_courant: Montant,
+}
+
+impl Filtre {
+    fn sql(&self, compte: CompteId) -> (String, Vec<Value>) {
+        let mut conditions = vec!["o.compte_id = ?".to_owned()];
+        let mut valeurs = vec![Value::Integer(compte.0)];
+        if let Some(t) = self
+            .texte
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            let motif = format!("%{}%", t.replace('%', "\\%").replace('_', "\\_"));
+            conditions.push(
+                "(t.nom LIKE ? ESCAPE '\\' OR o.memo LIKE ? ESCAPE '\\'
+                  OR o.libelle_bancaire LIKE ? ESCAPE '\\' OR o.numero LIKE ? ESCAPE '\\'
+                  OR c.nom LIKE ? ESCAPE '\\')"
+                    .to_owned(),
+            );
+            for _ in 0..5 {
+                valeurs.push(Value::Text(motif.clone()));
+            }
+        }
+        if let Some(m) = self.montant_exact {
+            conditions.push("ABS(o.montant) = ?".into());
+            valeurs.push(Value::Integer(m.abs()));
+        }
+        if let Some(m) = self.montant_min {
+            conditions.push("ABS(o.montant) >= ?".into());
+            valeurs.push(Value::Integer(m.abs()));
+        }
+        if let Some(m) = self.montant_max {
+            conditions.push("ABS(o.montant) <= ?".into());
+            valeurs.push(Value::Integer(m.abs()));
+        }
+        if let Some(d) = self.du {
+            conditions.push("o.date >= ?".into());
+            valeurs.push(Value::Text(d.to_string()));
+        }
+        if let Some(d) = self.au {
+            conditions.push("o.date <= ?".into());
+            valeurs.push(Value::Text(d.to_string()));
+        }
+        if let Some(cat) = self.categorie {
+            let famille = "(SELECT id FROM categorie WHERE id = ?1 OR parent_id = ?1)";
+            conditions.push(format!(
+                "(o.categorie_id IN {f} OR EXISTS (SELECT 1 FROM ligne_ventilation l
+                   WHERE l.operation_id = o.id AND l.categorie_id IN {f}))",
+                f = famille.replace("?1", "?")
+            ));
+            // la famille apparaît deux fois, chacune avec deux « ? »
+            for _ in 0..4 {
+                valeurs.push(Value::Integer(cat.0));
+            }
+        }
+        if let Some(t) = self.tiers {
+            conditions.push("o.tiers_id = ?".into());
+            valeurs.push(Value::Integer(t.0));
+        }
+        if let Some(e) = self.etat {
+            conditions.push("o.etat = ?".into());
+            valeurs.push(Value::Text(vers_texte(&e).unwrap_or_default()));
+        }
+        (conditions.join(" AND "), valeurs)
+    }
+}
+
+pub(crate) fn operations_du_compte_tx(
+    c: &Connection,
+    compte: CompteId,
+) -> ResultatStockage<Vec<Operation>> {
+    let mut req = c.prepare(&format!(
+        "SELECT {COLONNES} FROM operation WHERE compte_id = ?1 ORDER BY date, id"
+    ))?;
+    let mut lignes = req.query([compte.0])?;
+    let mut ops = Vec::new();
+    while let Some(l) = lignes.next()? {
+        ops.push(operation_depuis(l)?);
+    }
+    let mut par_op: HashMap<i64, Vec<LigneVentilation>> = HashMap::new();
+    let mut req = c.prepare(
+        "SELECT l.operation_id, l.categorie_id, l.montant, l.memo, l.article
+         FROM ligne_ventilation l JOIN operation o ON o.id = l.operation_id
+         WHERE o.compte_id = ?1 ORDER BY l.id",
+    )?;
+    let lignes = req.query_map([compte.0], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            LigneVentilation {
+                categorie_id: CategorieId(r.get(1)?),
+                montant: Montant::centimes(r.get(2)?),
+                memo: r.get(3)?,
+                article: r.get(4)?,
+            },
+        ))
+    })?;
+    for l in lignes {
+        let (op, ligne) = l?;
+        par_op.entry(op).or_default().push(ligne);
+    }
+    for op in &mut ops {
+        op.ventilation = par_op.remove(&op.id.0).unwrap_or_default();
+    }
+    Ok(ops)
+}
+
+impl Fichier {
+    /// Ajoute une opération (et sa ventilation) dans une transaction.
+    pub fn ajouter_operation(&mut self, op: &Operation) -> ResultatStockage<OperationId> {
+        self.ecrire()?;
+        let tx = self.connexion.transaction()?;
+        let id = inserer_operation(&tx, op)?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    pub fn obtenir_operation(&self, id: OperationId) -> ResultatStockage<Operation> {
+        lire_operation(&self.connexion, id)
+    }
+
+    /// Modifie une opération. Une opération **rapprochée** n'est modifiable qu'avec
+    /// `confirme = true` (F-39). Une opération de virement doit passer par `modifier_virement`
+    /// pour ses montants et sa date ; ici seuls tiers, mémo, catégorie, état… sont libres.
+    pub fn modifier_operation(&mut self, op: &Operation, confirme: bool) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let avant = lire_operation(&self.connexion, op.id)?;
+        if avant.etat == EtatPointage::Rapproche && !confirme {
+            return Err(Erreur::OperationRapprochee.into());
+        }
+        if let Some(v) = avant.virement_id {
+            if avant.montant != op.montant
+                || avant.date != op.date
+                || avant.compte_id != op.compte_id
+            {
+                return Err(ErreurStockage::DonneeInvalide(format!(
+                    "l'opération fait partie du virement {v} : modifiez le virement"
+                )));
+            }
+        }
+        let tx = self.connexion.transaction()?;
+        mettre_a_jour_operation(&tx, op)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Supprime une opération ; pour un virement, supprime aussi l'autre jambe (F-26).
+    pub fn supprimer_operation(&mut self, id: OperationId, confirme: bool) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let op = lire_operation(&self.connexion, id)?;
+        if op.etat == EtatPointage::Rapproche && !confirme {
+            return Err(Erreur::OperationRapprochee.into());
+        }
+        let tx = self.connexion.transaction()?;
+        if let Some(v) = op.virement_id {
+            crate::virements::supprimer_virement_tx(&tx, v)?;
+        } else {
+            tx.execute("DELETE FROM operation WHERE id = ?1", [id.0])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Toutes les opérations d'un compte, ventilation comprise, triées par date puis saisie.
+    pub fn operations_du_compte(&self, compte: CompteId) -> ResultatStockage<Vec<Operation>> {
+        operations_du_compte_tx(&self.connexion, compte)
+    }
+
+    /// Le registre d'un compte : opérations filtrées et triées, avec le solde courant ligne à
+    /// ligne (F-12, F-16). Le solde courant est celui du compte, qu'un filtre soit actif ou non.
+    pub fn registre(
+        &self,
+        compte: CompteId,
+        filtre: &Filtre,
+        tri: ColonneTri,
+        decroissant: bool,
+    ) -> ResultatStockage<Vec<LigneRegistre>> {
+        let infos = self.obtenir_compte(compte)?;
+        let ops = self.operations_du_compte(compte)?;
+        let mut soldes = HashMap::new();
+        let mut courant = infos.solde_ouverture;
+        for op in &ops {
+            courant += op.montant;
+            soldes.insert(op.id, courant);
+        }
+        let (condition, valeurs) = filtre.sql(compte);
+        let retenues: std::collections::HashSet<i64> = {
+            let mut req = self.connexion.prepare(&format!(
+                "SELECT o.id FROM operation o
+                 LEFT JOIN tiers t ON t.id = o.tiers_id
+                 LEFT JOIN categorie c ON c.id = o.categorie_id
+                 WHERE {condition}"
+            ))?;
+            let ids = req.query_map(params_from_iter(valeurs), |r| r.get::<_, i64>(0))?;
+            ids.collect::<Result<_, _>>()?
+        };
+        let noms_tiers: HashMap<i64, String> = self
+            .lister_tiers()?
+            .into_iter()
+            .map(|t| (t.id.0, t.nom))
+            .collect();
+        let libelles = self.libelles_categories()?;
+        let mut lignes: Vec<LigneRegistre> = ops
+            .into_iter()
+            .filter(|o| retenues.contains(&o.id.0))
+            .map(|o| LigneRegistre {
+                solde_courant: soldes[&o.id],
+                tiers: o.tiers_id.and_then(|t| noms_tiers.get(&t.0).cloned()),
+                categorie: if o.ventilation.is_empty() {
+                    o.categorie_id.and_then(|c| libelles.get(&c.0).cloned())
+                } else {
+                    Some("Ventilation".to_owned())
+                },
+                operation: o,
+            })
+            .collect();
+        lignes.sort_by(|a, b| {
+            let ordre = match tri {
+                ColonneTri::Date => {
+                    (a.operation.date, a.operation.id).cmp(&(b.operation.date, b.operation.id))
+                }
+                ColonneTri::Tiers => a.tiers.cmp(&b.tiers),
+                ColonneTri::Categorie => a.categorie.cmp(&b.categorie),
+                ColonneTri::Montant => a.operation.montant.cmp(&b.operation.montant),
+                ColonneTri::Etat => (a.operation.etat as u8).cmp(&(b.operation.etat as u8)),
+            };
+            if decroissant {
+                ordre.reverse()
+            } else {
+                ordre
+            }
+        });
+        Ok(lignes)
+    }
+}

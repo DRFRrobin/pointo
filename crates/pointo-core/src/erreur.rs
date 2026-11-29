@@ -33,6 +33,9 @@ pub enum Erreur {
     #[error("le rapprochement ne peut pas être terminé : écart restant {ecart}")]
     EcartNonNul { ecart: crate::montant::Montant },
 
+    #[error("carte à débit différé incomplète : {0}")]
+    CarteIncomplete(String),
+
     #[error("échéance invalide : {0}")]
     EcheanceInvalide(String),
 }

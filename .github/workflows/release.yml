@@ -1,5 +1,5 @@
 # Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et le joint à la release du tag.
-# Se lance sur un tag `v*` (ex. v0.1.1) ou à la main depuis l'onglet Actions (workflow_dispatch).
+# Se lance sur un tag `v*` (ex. v0.1.2) ou à la main depuis l'onglet Actions (workflow_dispatch).
 # La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
 name: Release
 
@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release (ex. v0.1.1). Il doit exister, ou sera créé sur la branche choisie."
+        description: "Tag de la release (ex. v0.1.2). Il doit exister, ou sera créé sur la branche choisie."
         required: true
-        default: "v0.1.1"
+        default: "v0.1.2"
 
 permissions:
   contents: write

@@ -1,0 +1,200 @@
+<script>
+  import { onMount } from "svelte";
+  import {
+    detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
+    listePieces, ajouterPiece, supprimerPiece, choisirFichier,
+  } from "./lib/api.js";
+
+  let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
+
+  let op = $state(null);
+  let erreur = $state("");
+  let pieces = $state([]);
+  let confirmeRapproche = $state(false);
+  let suggestions = $state([]);
+  let devise = $state(false);
+  let dialogue;
+
+  const MOYENS = [
+    ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
+    ["cheque", "Chèque"], ["especes", "Espèces"], ["tip", "TIP"],
+  ];
+
+  onMount(async () => {
+    try {
+      op = id
+        ? await detailOperation(id)
+        : {
+            id: 0, compte_id: compteId, date: aujourdHui(), tiers: "", montant: "", moyen_paiement: null,
+            numero: "", memo: "", categorie_id: null, ventilation: [], etat: "non_pointe",
+            virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "",
+          };
+      devise = !!op.origine_devise;
+      if (id) pieces = await listePieces(id);
+    } catch (e) {
+      erreur = String(e);
+    }
+    dialogue?.showModal();
+  });
+
+  const parseCentimes = (t) => {
+    const n = Number(String(t).replace(/\s| /g, "").replace(",", "."));
+    return Number.isFinite(n) ? Math.round(n * 100) : 0;
+  };
+  const reste = $derived(
+    op && op.ventilation.length ? parseCentimes(op.montant) - op.ventilation.reduce((s, l) => s + parseCentimes(l.montant), 0) : 0,
+  );
+  const formater = (c) => (c / 100).toFixed(2).replace(".", ",");
+
+  function ventiler() {
+    op.ventilation = [{ categorie_id: op.categorie_id ?? categories[0]?.id, montant: op.montant, memo: "" }];
+    op.categorie_id = null;
+  }
+  function ajouterLigne() {
+    op.ventilation.push({ categorie_id: categories[0]?.id, montant: reste ? formater(reste) : "", memo: "" });
+  }
+
+  async function chercherTiers() {
+    suggestions = op.tiers ? await suggestionsTiers(op.tiers, op.compte_id).catch(() => []) : [];
+  }
+
+  async function enregistrer() {
+    erreur = "";
+    try {
+      await enregistrerOperation(op, confirmeRapproche);
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  async function supprimer() {
+    erreur = "";
+    try {
+      await supprimerOperation(op.id, confirmeRapproche);
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  async function joindre() {
+    const chemin = await choisirFichier("Photo ou PDF", ["jpg", "jpeg", "png", "pdf"]);
+    if (!chemin) return;
+    try {
+      await ajouterPiece(op.id, chemin);
+      pieces = await listePieces(op.id);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function retirer(pid) {
+    await supprimerPiece(pid);
+    pieces = await listePieces(op.id);
+  }
+
+  const rapprochee = $derived(op?.etat === "rapproche");
+</script>
+
+<dialog bind:this={dialogue} onclose={onferme}>
+  {#if op}
+    <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
+    {#if op.virement_id}
+      <p>
+        Cette opération fait partie d'un virement : la date et le montant se modifient avec le virement.
+        <button class="lien" onclick={() => onvirement(op.virement_id)}>Modifier le virement</button>
+      </p>
+    {/if}
+    {#if rapprochee}
+      <p class="erreur">
+        Opération rapprochée : la modifier demande une confirmation.
+        <label><input type="checkbox" bind:checked={confirmeRapproche} /> Je confirme</label>
+      </p>
+    {/if}
+    <div class="grille">
+      <label>Date <input type="date" bind:value={op.date} disabled={!!op.virement_id} /></label>
+      <label>Tiers
+        <input list="tiers-edition" bind:value={op.tiers} oninput={chercherTiers} />
+        <datalist id="tiers-edition">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
+      </label>
+      <label>Montant <input class="montant" bind:value={op.montant} disabled={!!op.virement_id} placeholder="-12,50" /></label>
+      <label>Moyen de paiement
+        <select bind:value={op.moyen_paiement}>
+          <option value={null}>—</option>
+          {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
+        </select>
+      </label>
+      {#if op.moyen_paiement === "cheque"}<label>N° de chèque <input bind:value={op.numero} /></label>{/if}
+      <label>Mémo <input bind:value={op.memo} /></label>
+      {#if !op.ventilation.length}
+        <label>Catégorie
+          <select bind:value={op.categorie_id}>
+            <option value={null}>—</option>
+            {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
+          </select>
+        </label>
+      {/if}
+    </div>
+
+    <label class="ligne"><input type="checkbox" bind:checked={devise} /> Montant dans une autre devise</label>
+    {#if devise}
+      <div class="grille">
+        <label>Devise <input bind:value={op.origine_devise} size="4" placeholder="USD" /></label>
+        <label>Montant d'origine <input class="montant" bind:value={op.origine_montant} placeholder="-100,00" /></label>
+        <label>Taux (vide = dernier taux saisi) <input bind:value={op.origine_taux} placeholder="0,92" /></label>
+      </div>
+      <small>Laissez le montant en euros vide pour qu'il soit calculé (arrondi au centime pair le plus proche en cas d'égalité).</small>
+    {/if}
+
+    <h3>Ventilation</h3>
+    {#if op.ventilation.length}
+      {#each op.ventilation as l, i}
+        <div class="barre">
+          <select bind:value={l.categorie_id}>{#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}</select>
+          <input class="montant" bind:value={l.montant} size="9" />
+          <input bind:value={l.memo} placeholder="Article / mémo" />
+          <button class="lien" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
+        </div>
+      {/each}
+      <button onclick={ajouterLigne}>+ Ajouter une ligne</button>
+      <p class:erreur={reste !== 0}>
+        {reste === 0 ? "Ventilation complète." : `Reste non affecté : ${formater(reste)}`}
+      </p>
+    {:else}
+      <button onclick={ventiler} disabled={!op.montant}>Ventiler sur plusieurs catégories</button>
+    {/if}
+
+    {#if op.id}
+      <h3>Pièces jointes</h3>
+      <div class="barre">
+        {#each pieces as p}
+          <figure>
+            {#if p.miniature}<img src={p.miniature} alt={p.nom} />{:else}<span>📄</span>{/if}
+            <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
+              {#if !lectureSeule}<button class="lien" onclick={() => retirer(p.id)}>Retirer</button>{/if}
+            </figcaption>
+          </figure>
+        {/each}
+        {#if !lectureSeule}<button onclick={joindre}>Joindre une photo ou un PDF…</button>{/if}
+      </div>
+    {/if}
+
+    {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+    <div class="barre">
+      {#if !lectureSeule}<button class="primaire" onclick={enregistrer}>Enregistrer</button>{/if}
+      {#if op.id && !lectureSeule}<button onclick={supprimer}>Supprimer</button>{/if}
+      <button onclick={() => dialogue.close()}>Fermer</button>
+    </div>
+  {:else if erreur}
+    <p class="erreur">{erreur}</p>
+    <button onclick={() => dialogue?.close()}>Fermer</button>
+  {/if}
+</dialog>
+
+<style>
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
+  label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
+  figure { margin: 0; max-width: 9rem; font-size: 0.75rem; }
+  figure img { max-width: 100%; border-radius: 4px; }
+</style>

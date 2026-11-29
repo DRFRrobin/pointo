@@ -1,14 +1,21 @@
 //! Point d'entrée de l'application de bureau Pointo (Tauri 2).
 //!
-//! L'interface (dossier `app/ui`) appelle les commandes ci-dessous via `invoke`.
-//! Toute la logique vit dans `pointo-core` / `pointo-store` : ce fichier ne fait que relayer.
+//! L'interface (dossier `app/src`, Svelte) appelle les commandes ci-dessous via `invoke`.
+//! Toute la logique vit dans `pointo-core` / `pointo-store` ; ce crate ne fait que relayer
+//! (la logique propre à l'application est dans `session` et `comptes`, testée sans fenêtre).
 
 // Pas de console noire derrière la fenêtre sous Windows, en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod comptes;
+mod import;
+mod registre;
+mod session;
+
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use comptes::CompteForm;
 use pointo_core::date::Date;
 use pointo_core::{
     solde, Compte, CompteId, Devise, EtatPointage, GroupeCompte, Montant, Operation, OperationId,
@@ -16,11 +23,8 @@ use pointo_core::{
 };
 use pointo_store::Fichier;
 use serde::Serialize;
-
-/// Fichier de comptes ouvert (un seul à la fois, F-01).
-struct Etat {
-    fichier: Mutex<Fichier>,
-}
+use session::{Etat, EtatFichier, Resultat, Session};
+use tauri::Manager;
 
 /// Un compte sur l'Accueil.
 #[derive(Serialize)]
@@ -55,6 +59,118 @@ struct TotalAccueil {
 struct Accueil {
     groupes: Vec<GroupeAccueil>,
     totaux: Vec<TotalAccueil>,
+    /// Patrimoine converti dans la devise de référence (F-07, F-09), si tous les taux sont connus.
+    patrimoine: Option<TotalAccueil>,
+    /// Devises dont aucun taux n'est saisi : le patrimoine converti est alors incomplet.
+    devises_sans_taux: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct TypeCompteDto {
+    code: TypeCompte,
+    libelle: &'static str,
+    groupe: GroupeCompte,
+}
+
+#[tauri::command]
+fn etat_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| Ok(s.etat()))
+}
+
+#[tauri::command]
+fn fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
+    etat.avec(|s| Ok(s.recents()))
+}
+
+#[tauri::command]
+fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.creer(&chemin)?;
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn ouvrir_fichier(
+    etat: tauri::State<'_, Etat>,
+    chemin: String,
+    forcer: bool,
+) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.ouvrir(&chemin, forcer)?;
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.ouvrir_demo(fichier_de_demo().map_err(|e| e.to_string())?);
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn fermer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
+    etat.avec(|s| {
+        s.fermer();
+        Ok(s.etat())
+    })
+}
+
+#[tauri::command]
+fn types_de_compte() -> Vec<TypeCompteDto> {
+    TypeCompte::TOUS
+        .iter()
+        .map(|t| TypeCompteDto {
+            code: *t,
+            libelle: t.libelle(),
+            groupe: t.groupe_par_defaut(),
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
+    etat.avec(|s| {
+        let comptes = s.fichier()?.lister_comptes().map_err(|e| e.to_string())?;
+        Ok(comptes.iter().map(CompteForm::depuis_compte).collect())
+    })
+}
+
+/// Crée (`id` = 0) ou modifie un compte (F-04, F-05).
+#[tauri::command]
+fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resultat<i64> {
+    etat.avec(|s| {
+        let compte = compte.vers_compte()?;
+        let fichier = s.fichier_mut()?;
+        if compte.id.0 == 0 {
+            Ok(fichier.creer_compte(&compte).map_err(|e| e.to_string())?.0)
+        } else {
+            fichier
+                .modifier_compte(&compte)
+                .map_err(|e| e.to_string())?;
+            Ok(compte.id.0)
+        }
+    })
+}
+
+#[tauri::command]
+fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .fermer_compte(CompteId(id), ferme)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_compte(CompteId(id))
+            .map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]
@@ -63,14 +179,16 @@ fn version() -> &'static str {
 }
 
 #[tauri::command]
-fn accueil(etat: tauri::State<'_, Etat>) -> Result<Accueil, String> {
-    let fichier = etat.fichier.lock().map_err(|e| e.to_string())?;
-    construire_accueil(&fichier, pointo_core::date::aujourd_hui())
+fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
+    etat.avec(|s| construire_accueil(s.fichier()?, pointo_core::date::aujourd_hui()))
 }
 
-fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Result<Accueil, String> {
+fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil> {
     let mut par_groupe: BTreeMap<GroupeCompte, Vec<LigneAccueil>> = BTreeMap::new();
     let mut a_totaliser = Vec::new();
+    let reference = fichier.devise_reference().map_err(|e| e.to_string())?;
+    let mut converti = [Montant::ZERO; 3];
+    let mut sans_taux: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for compte in fichier.lister_comptes().map_err(|e| e.to_string())? {
         if compte.ferme {
             continue;
@@ -80,6 +198,25 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Result<Accueil, S
             .map_err(|e| e.to_string())?;
         let s = solde::calculer(&compte, &ops, aujourd_hui);
         a_totaliser.push((compte.devise, s));
+        let en_reference = |montant: Montant| {
+            fichier
+                .convertir_en_reference(montant, compte.devise, aujourd_hui)
+                .map_err(|e| e.to_string())
+        };
+        match (
+            en_reference(s.actuel)?,
+            en_reference(s.pointe)?,
+            en_reference(s.a_venir)?,
+        ) {
+            (Some(a), Some(p), Some(v)) => {
+                converti[0] += a;
+                converti[1] += p;
+                converti[2] += v;
+            }
+            _ => {
+                sans_taux.insert(compte.devise.code().to_owned());
+            }
+        }
         par_groupe
             .entry(compte.groupe)
             .or_default()
@@ -110,7 +247,18 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Result<Accueil, S
             a_venir: t.a_venir.formater(devise),
         })
         .collect();
-    Ok(Accueil { groupes, totaux })
+    let patrimoine = sans_taux.is_empty().then(|| TotalAccueil {
+        devise: reference.code().to_owned(),
+        actuel: converti[0].formater(reference),
+        pointe: converti[1].formater(reference),
+        a_venir: converti[2].formater(reference),
+    });
+    Ok(Accueil {
+        groupes,
+        totaux,
+        patrimoine,
+        devises_sans_taux: sans_taux.into_iter().collect(),
+    })
 }
 
 /// Fichier de démonstration en mémoire, en attendant l'écran « Ouvrir un fichier » (tâche 1a.2).
@@ -157,12 +305,65 @@ fn fichier_de_demo() -> Result<Fichier, Box<dyn std::error::Error>> {
 }
 
 fn main() {
-    let fichier = fichier_de_demo().expect("création du fichier de démonstration");
     tauri::Builder::default()
-        .manage(Etat {
-            fichier: Mutex::new(fichier),
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let recents = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .map(|d| d.join("fichiers_recents.json"));
+            app.manage(Etat {
+                session: Mutex::new(Session::nouvelle(recents)),
+            });
+            Ok(())
         })
-        .invoke_handler(tauri::generate_handler![version, accueil])
+        .invoke_handler(tauri::generate_handler![
+            version,
+            accueil,
+            etat_fichier,
+            fichiers_recents,
+            nouveau_fichier,
+            ouvrir_fichier,
+            ouvrir_demo,
+            fermer_fichier,
+            types_de_compte,
+            liste_comptes,
+            enregistrer_compte,
+            fermer_compte,
+            supprimer_compte,
+            registre::registre,
+            registre::detail_operation,
+            registre::enregistrer_operation,
+            registre::supprimer_operation,
+            registre::suggestions_tiers,
+            registre::liste_categories,
+            registre::creer_categorie,
+            registre::renommer_categorie,
+            registre::fusionner_categories,
+            registre::supprimer_categorie,
+            registre::liste_regles,
+            registre::enregistrer_regle,
+            registre::supprimer_regle,
+            registre::liste_taux,
+            registre::definir_taux,
+            registre::supprimer_taux,
+            registre::enregistrer_virement,
+            registre::detail_virement,
+            registre::supprimer_virement,
+            registre::generer_prelevements_carte,
+            registre::etat_annuler,
+            registre::annuler,
+            registre::refaire,
+            registre::liste_pieces,
+            registre::ajouter_piece,
+            registre::supprimer_piece,
+            import::apercu_fichier,
+            import::analyser_import,
+            import::valider_import,
+            import::enregistrer_profil_import,
+            import::supprimer_profil_import,
+        ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Pointo");
 }
@@ -185,5 +386,33 @@ mod tests {
         assert_eq!(courant.actuel_centimes, 68_481);
         assert_eq!(courant.solde_pointe, "704,80\u{a0}€".replace('\u{a0}', " "));
         assert_eq!(a.totaux.len(), 1);
+        let p = a
+            .patrimoine
+            .expect("une seule devise : conversion triviale");
+        assert_eq!(p.devise, "EUR");
+        assert!(a.devises_sans_taux.is_empty());
+    }
+
+    #[test]
+    fn patrimoine_converti_avec_une_devise_etrangere() {
+        let mut f = fichier_de_demo().unwrap();
+        f.creer_compte(&Compte::nouveau(
+            CompteId(0),
+            "Compte USD",
+            TypeCompte::CompteCourant,
+            Devise::USD,
+            Montant::centimes(10_000),
+            pointo_core::date::nouvelle(2026, 11, 1).unwrap(),
+        ))
+        .unwrap();
+        let jour = pointo_core::date::nouvelle(2026, 11, 29).unwrap();
+        let a = construire_accueil(&f, jour).unwrap();
+        assert!(a.patrimoine.is_none());
+        assert_eq!(a.devises_sans_taux, ["USD"]);
+        f.definir_taux(Devise::USD, jour, 920_000).unwrap();
+        let b = construire_accueil(&f, jour).unwrap();
+        // 684,81 + 5 000 + 12 000 − 98 000 = −80 315,19 ; plus 100 USD à 0,92 = 92,00 €.
+        let attendu = Montant::centimes(-8_031_519 + 9_200).formater(Devise::EUR);
+        assert_eq!(b.patrimoine.unwrap().actuel, attendu);
     }
 }

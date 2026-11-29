@@ -7,9 +7,12 @@ Rust, qui reprend la logique de Microsoft Money (comptes, opérations, pointage,
 dans un outil moderne, rapide et **entièrement local**. Une IA optionnelle pourra lire les
 tickets de caisse photographiés ; le logiciel reste complet sans elle.
 
-> 🚧 **État : squelette (v0.1.0).** Les structures de données et les règles métier de base
-> sont en place et testées ; l'interface n'est qu'une page de démonstration. La suite se code
-> étape par étape en suivant le [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md).
+> 🚧 **État : étapes 1a et 1b codées (v0.1.2).** On peut créer un fichier de comptes, saisir au
+> clavier un registre (catégories, ventilation, virements, devises, pièces jointes), annuler avec
+> Ctrl+Z et importer des relevés OFX, QIF, CSV ou XLSX sans doublon. Ces fonctions sont testées
+> automatiquement, **mais pas encore sur de vrais relevés ni lancées sur un Windows réel** : la
+> suite (échéances, pointage, rapprochement…) se code étape par étape selon le
+> [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md).
 
 ## Principes
 
@@ -42,12 +45,12 @@ pointo/
 | Crate | Ce qui est déjà là | Étape qui le complète |
 |---|---|---|
 | `pointo-core` | Montants en centimes et format français, devises ISO, 19 types de comptes, états non pointé / pointé (C) / rapproché (R), ventilation, règles d'affectation, échéances (fréquences, dernier jour du mois, « 2e mardi », jours fériés), virements liés, soldes actuel / pointé / à venir, rapprochement et aide à l'écart | 1a, 1c |
-| `pointo-store` | Schéma SQLite complet (§ 10.2), migrations versionnées, catégories par défaut, comptes et opérations | 1a, 1d |
-| `pointo-import` | Lecteur CSV par profil, détection du format, moteur de doublons (montant, ± 3 jours, libellé, un pour un) | 1b |
+| `pointo-store` | Schéma SQLite (§ 10.2), migrations, verrou de fichier, comptes, registre filtré, catégories, tiers, règles, taux de change, virements, pièces jointes, annuler / rétablir, import en un lot, sauvegardes | 1c, 1d |
+| `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) | profil du vrai relevé |
 | `pointo-export` | Format CSV pour Excel français | 1d |
 | `pointo-ia` | Réglages, schéma d'un ticket extrait, contrôles de cohérence | 2 |
 | `pointo-mcp` | Liste des outils et règle « lecture + brouillons seulement » | 2 |
-| `pointo-app` | Fenêtre Tauri, commandes `version` et `accueil`, icônes du logo | 1a |
+| `pointo-app` | Fenêtre Tauri : Accueil, Registre, Importer, Catégories, Règles, Taux de change, Comptes | 1c, 1d |
 
 ## Développer
 

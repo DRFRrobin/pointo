@@ -9,7 +9,11 @@ use rusqlite::Connection;
 use crate::{ErreurStockage, ResultatStockage};
 
 /// Migrations dans l'ordre ; l'indice + 1 est le numéro de version atteint.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_initial.sql"),
+    include_str!("../migrations/0002_profils_import.sql"),
+    include_str!("../migrations/0003_annuler.sql"),
+];
 
 /// Version de format produite par cette version de Pointo.
 pub const VERSION_COURANTE: i64 = MIGRATIONS.len() as i64;

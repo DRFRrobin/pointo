@@ -1,0 +1,435 @@
+//! Catégories (F-18), tiers (F-14) et règles d'affectation (F-20).
+
+use std::collections::HashMap;
+
+use pointo_core::regle::{premiere_regle, Regle};
+use pointo_core::{CategorieId, Montant, MoyenPaiement, NatureCategorie, RegleId, Tiers, TiersId};
+use rusqlite::{params, OptionalExtension};
+use serde::Serialize;
+
+use crate::conversion::{depuis_texte, vers_texte};
+use crate::{ErreurStockage, Fichier, ResultatStockage};
+
+/// Proposition de saisie semi-automatique (F-14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SuggestionTiers {
+    pub tiers: Tiers,
+    /// Catégorie de la dernière opération avec ce tiers (à défaut, sa catégorie par défaut).
+    pub derniere_categorie: Option<CategorieId>,
+    pub dernier_montant: Option<Montant>,
+    pub dernier_moyen: Option<MoyenPaiement>,
+}
+
+/// Résultat de l'application des règles à un libellé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Affectation {
+    pub categorie: Option<CategorieId>,
+    pub tiers: Option<TiersId>,
+}
+
+impl Fichier {
+    // --- Catégories ----------------------------------------------------------------------
+
+    /// Crée une catégorie (ou, avec `parent`, une sous-catégorie : deux niveaux au plus).
+    pub fn creer_categorie(
+        &mut self,
+        parent: Option<CategorieId>,
+        nom: &str,
+        nature: NatureCategorie,
+    ) -> ResultatStockage<CategorieId> {
+        self.ecrire()?;
+        let nom = nom.trim();
+        if nom.is_empty() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "le nom de la catégorie est vide".into(),
+            ));
+        }
+        let nature = match parent {
+            Some(p) => {
+                let (grand_parent, nature_parent): (Option<i64>, String) = self
+                    .connexion
+                    .query_row(
+                        "SELECT parent_id, nature FROM categorie WHERE id = ?1",
+                        [p.0],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?
+                    .ok_or_else(|| ErreurStockage::Introuvable(format!("catégorie {p}")))?;
+                if grand_parent.is_some() {
+                    return Err(ErreurStockage::DonneeInvalide(
+                        "les catégories n'ont que deux niveaux".into(),
+                    ));
+                }
+                depuis_texte(&nature_parent)?
+            }
+            None => nature,
+        };
+        self.connexion.execute(
+            "INSERT INTO categorie (parent_id, nom, nature) VALUES (?1, ?2, ?3)",
+            params![parent.map(|p| p.0), nom, vers_texte(&nature)?],
+        )?;
+        Ok(CategorieId(self.connexion.last_insert_rowid()))
+    }
+
+    pub fn renommer_categorie(&mut self, id: CategorieId, nom: &str) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let n = self.connexion.execute(
+            "UPDATE categorie SET nom = ?2 WHERE id = ?1",
+            params![id.0, nom.trim()],
+        )?;
+        if n == 0 {
+            return Err(ErreurStockage::Introuvable(format!("catégorie {id}")));
+        }
+        Ok(())
+    }
+
+    /// Fusionne `source` dans `cible` : opérations, lignes de ventilation, règles, tiers et
+    /// sous-catégories basculent, puis `source` disparaît (F-18).
+    pub fn fusionner_categories(
+        &mut self,
+        source: CategorieId,
+        cible: CategorieId,
+    ) -> ResultatStockage<()> {
+        self.ecrire()?;
+        if source == cible {
+            return Err(ErreurStockage::DonneeInvalide(
+                "choisissez deux catégories différentes".into(),
+            ));
+        }
+        let tx = self.connexion.transaction()?;
+        let parent_cible: Option<i64> = tx
+            .query_row(
+                "SELECT parent_id FROM categorie WHERE id = ?1",
+                [cible.0],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ErreurStockage::Introuvable(format!("catégorie {cible}")))?;
+        let enfants: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM categorie WHERE parent_id = ?1",
+            [source.0],
+            |r| r.get(0),
+        )?;
+        if enfants > 0 && parent_cible.is_some() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "la catégorie à fusionner a des sous-catégories : fusionnez-la dans une catégorie de premier niveau".into(),
+            ));
+        }
+        if parent_cible == Some(source.0) {
+            return Err(ErreurStockage::DonneeInvalide(
+                "on ne peut pas fusionner une catégorie dans sa propre sous-catégorie".into(),
+            ));
+        }
+        for (table, colonne) in [
+            ("operation", "categorie_id"),
+            ("ligne_ventilation", "categorie_id"),
+            ("regle", "categorie"),
+            ("tiers", "categorie_par_defaut"),
+            ("echeance", "categorie_id"),
+            ("categorie", "parent_id"),
+        ] {
+            tx.execute(
+                &format!("UPDATE {table} SET {colonne} = ?2 WHERE {colonne} = ?1"),
+                [source.0, cible.0],
+            )?;
+        }
+        tx.execute("DELETE FROM categorie WHERE id = ?1", [source.0])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Supprime une catégorie inutilisée.
+    pub fn supprimer_categorie(&mut self, id: CategorieId) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let utilisations: i64 = self.connexion.query_row(
+            "SELECT (SELECT COUNT(*) FROM operation WHERE categorie_id = ?1)
+                  + (SELECT COUNT(*) FROM ligne_ventilation WHERE categorie_id = ?1)
+                  + (SELECT COUNT(*) FROM categorie WHERE parent_id = ?1)",
+            [id.0],
+            |r| r.get(0),
+        )?;
+        if utilisations > 0 {
+            return Err(ErreurStockage::DonneeInvalide(
+                "cette catégorie est utilisée : fusionnez-la dans une autre".into(),
+            ));
+        }
+        self.connexion
+            .execute("DELETE FROM categorie WHERE id = ?1", [id.0])?;
+        Ok(())
+    }
+
+    /// « Parent : Enfant » pour chaque catégorie.
+    pub fn libelles_categories(&self) -> ResultatStockage<HashMap<i64, String>> {
+        let cats = self.lister_categories()?;
+        let noms: HashMap<i64, &str> = cats.iter().map(|c| (c.id.0, c.nom.as_str())).collect();
+        Ok(cats
+            .iter()
+            .map(|c| {
+                let libelle = match c.parent_id.and_then(|p| noms.get(&p.0)) {
+                    Some(p) => format!("{p} : {}", c.nom),
+                    None => c.nom.clone(),
+                };
+                (c.id.0, libelle)
+            })
+            .collect())
+    }
+
+    /// Nombre d'opérations (ou lignes de ventilation) par catégorie, pour l'écran Catégories.
+    pub fn usages_categories(&self) -> ResultatStockage<HashMap<i64, i64>> {
+        let mut req = self.connexion.prepare(
+            "SELECT categorie_id, COUNT(*) FROM (
+                 SELECT categorie_id FROM operation WHERE categorie_id IS NOT NULL
+                 UNION ALL SELECT categorie_id FROM ligne_ventilation)
+             GROUP BY categorie_id",
+        )?;
+        let lignes = req.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+        Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
+    // --- Tiers ---------------------------------------------------------------------------
+
+    pub fn lister_tiers(&self) -> ResultatStockage<Vec<Tiers>> {
+        let mut libelles: HashMap<i64, Vec<String>> = HashMap::new();
+        let mut req = self
+            .connexion
+            .prepare("SELECT tiers_id, libelle FROM tiers_libelle ORDER BY libelle")?;
+        for l in req.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
+            let (t, l) = l?;
+            libelles.entry(t).or_default().push(l);
+        }
+        let mut req = self.connexion.prepare(
+            "SELECT id, nom, categorie_par_defaut FROM tiers ORDER BY nom COLLATE NOCASE",
+        )?;
+        let lignes = req.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+            ))
+        })?;
+        let mut tiers = Vec::new();
+        for l in lignes {
+            let (id, nom, cat) = l?;
+            tiers.push(Tiers {
+                id: TiersId(id),
+                nom,
+                categorie_par_defaut: cat.map(CategorieId),
+                libelles_bancaires: libelles.remove(&id).unwrap_or_default(),
+            });
+        }
+        Ok(tiers)
+    }
+
+    /// Retrouve un tiers par son nom (sans tenir compte de la casse) ou le crée « à la volée ».
+    pub fn tiers_ou_creer(&mut self, nom: &str) -> ResultatStockage<TiersId> {
+        self.ecrire()?;
+        let nom = nom.trim();
+        if nom.is_empty() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "le nom du tiers est vide".into(),
+            ));
+        }
+        if let Some(id) = self
+            .connexion
+            .query_row(
+                "SELECT id FROM tiers WHERE nom = ?1 COLLATE NOCASE",
+                [nom],
+                |r| r.get(0),
+            )
+            .optional()?
+        {
+            return Ok(TiersId(id));
+        }
+        self.connexion
+            .execute("INSERT INTO tiers (nom) VALUES (?1)", [nom])?;
+        Ok(TiersId(self.connexion.last_insert_rowid()))
+    }
+
+    pub fn renommer_tiers(&mut self, id: TiersId, nom: &str) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.connexion.execute(
+            "UPDATE tiers SET nom = ?2 WHERE id = ?1",
+            params![id.0, nom.trim()],
+        )?;
+        Ok(())
+    }
+
+    pub fn definir_categorie_du_tiers(
+        &mut self,
+        id: TiersId,
+        categorie: Option<CategorieId>,
+    ) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.connexion.execute(
+            "UPDATE tiers SET categorie_par_defaut = ?2 WHERE id = ?1",
+            params![id.0, categorie.map(|c| c.0)],
+        )?;
+        Ok(())
+    }
+
+    /// Mémorise qu'un libellé bancaire désigne ce tiers (reconnu ensuite à l'import).
+    pub fn associer_libelle(&mut self, id: TiersId, libelle: &str) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.connexion.execute(
+            "INSERT OR IGNORE INTO tiers_libelle (tiers_id, libelle) VALUES (?1, ?2)",
+            params![id.0, libelle.trim()],
+        )?;
+        Ok(())
+    }
+
+    pub fn tiers_du_libelle(&self, libelle: &str) -> ResultatStockage<Option<TiersId>> {
+        Ok(self
+            .connexion
+            .query_row(
+                "SELECT tiers_id FROM tiers_libelle WHERE libelle = ?1 COLLATE NOCASE",
+                [libelle.trim()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .map(TiersId))
+    }
+
+    /// Saisie semi-automatique : « Carr » propose « Carrefour » avec sa dernière catégorie et
+    /// son dernier montant (F-14).
+    pub fn suggerer_tiers(&self, saisie: &str) -> ResultatStockage<Vec<SuggestionTiers>> {
+        let tous = self.lister_tiers()?;
+        let trouves: Vec<Tiers> = pointo_core::tiers::suggerer(&tous, saisie)
+            .into_iter()
+            .take(8)
+            .cloned()
+            .collect();
+        let mut suggestions = Vec::new();
+        for t in trouves {
+            let derniere: Option<(Option<i64>, i64, Option<String>)> = self
+                .connexion
+                .query_row(
+                    "SELECT categorie_id, montant, moyen_paiement FROM operation
+                     WHERE tiers_id = ?1 ORDER BY date DESC, id DESC LIMIT 1",
+                    [t.id.0],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            let (cat, montant, moyen) = match derniere {
+                Some((c, m, mp)) => (
+                    c.map(CategorieId).or(t.categorie_par_defaut),
+                    Some(Montant::centimes(m)),
+                    mp.as_deref().map(depuis_texte).transpose()?,
+                ),
+                None => (t.categorie_par_defaut, None, None),
+            };
+            suggestions.push(SuggestionTiers {
+                tiers: t,
+                derniere_categorie: cat,
+                dernier_montant: montant,
+                dernier_moyen: moyen,
+            });
+        }
+        Ok(suggestions)
+    }
+
+    // --- Règles --------------------------------------------------------------------------
+
+    pub fn lister_regles(&self) -> ResultatStockage<Vec<Regle>> {
+        let mut req = self.connexion.prepare(
+            "SELECT id, champ, operateur, valeur, categorie, tiers, priorite
+             FROM regle ORDER BY priorite, id",
+        )?;
+        let lignes = req.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+                r.get::<_, Option<i64>>(5)?,
+                r.get::<_, i32>(6)?,
+            ))
+        })?;
+        let mut regles = Vec::new();
+        for l in lignes {
+            let (id, champ, operateur, valeur, cat, tiers, priorite) = l?;
+            regles.push(Regle {
+                id: RegleId(id),
+                champ: depuis_texte(&champ)?,
+                operateur: depuis_texte(&operateur)?,
+                valeur,
+                categorie: cat.map(CategorieId),
+                tiers: tiers.map(TiersId),
+                priorite,
+            });
+        }
+        Ok(regles)
+    }
+
+    /// Crée une règle (l'identifiant fourni est ignoré).
+    pub fn creer_regle(&mut self, regle: &Regle) -> ResultatStockage<RegleId> {
+        self.ecrire()?;
+        Self::verifier_regle(regle)?;
+        self.connexion.execute(
+            "INSERT INTO regle (champ, operateur, valeur, categorie, tiers, priorite)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                vers_texte(&regle.champ)?,
+                vers_texte(&regle.operateur)?,
+                regle.valeur.trim(),
+                regle.categorie.map(|c| c.0),
+                regle.tiers.map(|t| t.0),
+                regle.priorite
+            ],
+        )?;
+        Ok(RegleId(self.connexion.last_insert_rowid()))
+    }
+
+    pub fn modifier_regle(&mut self, regle: &Regle) -> ResultatStockage<()> {
+        self.ecrire()?;
+        Self::verifier_regle(regle)?;
+        self.connexion.execute(
+            "UPDATE regle SET champ=?2, operateur=?3, valeur=?4, categorie=?5, tiers=?6, priorite=?7
+             WHERE id = ?1",
+            params![
+                regle.id.0,
+                vers_texte(&regle.champ)?,
+                vers_texte(&regle.operateur)?,
+                regle.valeur.trim(),
+                regle.categorie.map(|c| c.0),
+                regle.tiers.map(|t| t.0),
+                regle.priorite
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn supprimer_regle(&mut self, id: RegleId) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.connexion
+            .execute("DELETE FROM regle WHERE id = ?1", [id.0])?;
+        Ok(())
+    }
+
+    fn verifier_regle(regle: &Regle) -> ResultatStockage<()> {
+        if regle.valeur.trim().is_empty() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "la règle n'a pas de texte à chercher".into(),
+            ));
+        }
+        if regle.categorie.is_none() && regle.tiers.is_none() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "la règle doit choisir une catégorie ou un tiers".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Première règle qui s'applique à ce libellé / mémo (F-20).
+    pub fn appliquer_regles(
+        &self,
+        libelle: &str,
+        memo: &str,
+    ) -> ResultatStockage<Option<Affectation>> {
+        let regles = self.lister_regles()?;
+        Ok(premiere_regle(&regles, libelle, memo).map(|r| Affectation {
+            categorie: r.categorie,
+            tiers: r.tiers,
+        }))
+    }
+}

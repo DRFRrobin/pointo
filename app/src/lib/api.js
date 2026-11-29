@@ -4,29 +4,37 @@ const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in wind
 
 async function appeler(commande, args) {
   if (dansTauri) {
-    const { invoke } = window.__TAURI__.core;
-    return invoke(commande, args);
+    return window.__TAURI__.core.invoke(commande, args);
   }
-  return factice[commande];
+  if (commande in factice) return structuredClone(factice[commande]);
+  throw new Error(`« ${commande} » n'est disponible que dans l'application Pointo.`);
 }
+
+const comptesFactices = [
+  {
+    id: 1, nom: "Compte courant (factice)", type_compte: "compte_courant", libelle_type: "Compte courant",
+    banque: "", numero: "", numero_masque: "", devise: "EUR", solde_ouverture: "1 500,00",
+    date_ouverture: "2026-11-01", taux_interet: "", plafond: "", compte_lie: null,
+    jour_prelevement: null, groupe: "courants", couleur: "", notes: "", ferme: false,
+  },
+];
 
 const factice = {
   version: "dev",
+  etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
+  fichiers_recents: [],
+  liste_comptes: comptesFactices,
+  types_de_compte: [
+    { code: "compte_courant", libelle: "Compte courant", groupe: "courants" },
+    { code: "livret_a", libelle: "Livret A", groupe: "epargne" },
+  ],
   accueil: {
     groupes: [
       {
         titre: "Comptes courants",
         comptes: [
-          {
-            id: 1,
-            nom: "Compte courant (factice)",
-            type_compte: "Compte courant",
-            devise: "EUR",
-            solde_actuel: "684,81 €",
-            solde_pointe: "704,80 €",
-            solde_a_venir: "934,81 €",
-            actuel_centimes: 68481,
-          },
+          { id: 1, nom: "Compte courant (factice)", type_compte: "Compte courant", devise: "EUR",
+            solde_actuel: "684,81 €", solde_pointe: "704,80 €", solde_a_venir: "934,81 €", actuel_centimes: 68481 },
         ],
       },
     ],
@@ -36,3 +44,84 @@ const factice = {
 
 export const version = () => appeler("version");
 export const accueil = () => appeler("accueil");
+export const etatFichier = () => appeler("etat_fichier");
+export const fichiersRecents = () => appeler("fichiers_recents");
+export const nouveauFichier = (chemin) => appeler("nouveau_fichier", { chemin });
+export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier", { chemin, forcer });
+export const ouvrirDemo = () => appeler("ouvrir_demo");
+export const fermerFichier = () => appeler("fermer_fichier");
+export const typesDeCompte = () => appeler("types_de_compte");
+export const listeComptes = () => appeler("liste_comptes");
+export const enregistrerCompte = (compte) => appeler("enregistrer_compte", { compte });
+export const fermerCompte = (id, ferme) => appeler("fermer_compte", { id, ferme });
+export const supprimerCompte = (id) => appeler("supprimer_compte", { id });
+
+const FILTRE = [{ name: "Fichier de comptes Pointo", extensions: ["pointo"] }];
+
+/** Boîte « Enregistrer sous » ; renvoie le chemin choisi ou null. */
+export async function choisirNouveauFichier() {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({ title: "Nouveau fichier de comptes", defaultPath: "Mes comptes.pointo", filters: FILTRE });
+}
+
+/** Boîte « Ouvrir » ; renvoie le chemin choisi ou null. */
+export async function choisirFichierExistant() {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.open({ title: "Ouvrir un fichier de comptes", multiple: false, filters: FILTRE });
+}
+
+// --- Étape 1a : registre et référentiels ---------------------------------------------------
+export const registre = (compte_id, filtre, tri, decroissant) =>
+  appeler("registre", { compteId: compte_id, filtre, tri, decroissant });
+export const detailOperation = (id) => appeler("detail_operation", { id });
+export const enregistrerOperation = (operation, confirme = false) =>
+  appeler("enregistrer_operation", { operation, confirme });
+export const supprimerOperation = (id, confirme = false) => appeler("supprimer_operation", { id, confirme });
+export const suggestionsTiers = (saisie, compte_id) => appeler("suggestions_tiers", { saisie, compteId: compte_id });
+export const listeCategories = () => appeler("liste_categories");
+export const creerCategorie = (parent_id, nom, nature) => appeler("creer_categorie", { parentId: parent_id, nom, nature });
+export const renommerCategorie = (id, nom) => appeler("renommer_categorie", { id, nom });
+export const fusionnerCategories = (source, cible) => appeler("fusionner_categories", { source, cible });
+export const supprimerCategorie = (id) => appeler("supprimer_categorie", { id });
+export const listeRegles = () => appeler("liste_regles");
+export const enregistrerRegle = (regle) => appeler("enregistrer_regle", { regle });
+export const supprimerRegle = (id) => appeler("supprimer_regle", { id });
+export const listeTaux = () => appeler("liste_taux");
+export const definirTaux = (devise, date, taux) => appeler("definir_taux", { devise, date, taux });
+export const supprimerTaux = (devise, date) => appeler("supprimer_taux", { devise, date });
+export const enregistrerVirement = (virement, confirme = false) => appeler("enregistrer_virement", { virement, confirme });
+export const detailVirement = (id) => appeler("detail_virement", { id });
+export const supprimerVirement = (id, confirme = false) => appeler("supprimer_virement", { id, confirme });
+export const genererPrelevementsCarte = (annee, mois) => appeler("generer_prelevements_carte", { annee, mois });
+export const etatAnnuler = () => appeler("etat_annuler");
+export const annuler = () => appeler("annuler");
+export const refaire = () => appeler("refaire");
+export const listePieces = (operation_id) => appeler("liste_pieces", { operationId: operation_id });
+export const ajouterPiece = (operation_id, chemin) => appeler("ajouter_piece", { operationId: operation_id, chemin });
+export const supprimerPiece = (id) => appeler("supprimer_piece", { id });
+
+// --- Étape 1b : import ---------------------------------------------------------------------
+export const apercuFichier = (chemin, separateur = null) => appeler("apercu_fichier", { chemin, separateur });
+export const analyserImport = (compte_id, chemin, options) =>
+  appeler("analyser_import", { compteId: compte_id, chemin, options });
+export const validerImport = (compte_id, chemin, options, decisions, pointer) =>
+  appeler("valider_import", { compteId: compte_id, chemin, options, decisions, pointer });
+export const enregistrerProfilImport = (profil) => appeler("enregistrer_profil_import", { profil });
+export const supprimerProfilImport = (nom) => appeler("supprimer_profil_import", { nom });
+
+/** Boîte « Ouvrir » pour un relevé ou une pièce jointe ; renvoie le chemin ou null. */
+export async function choisirFichier(titre, extensions) {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.open({
+    title: titre,
+    multiple: false,
+    filters: extensions ? [{ name: titre, extensions }] : undefined,
+  });
+}
+
+/** Date du jour au format AAAA-MM-JJ (fuseau local). */
+export function aujourdHui() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

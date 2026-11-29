@@ -5,11 +5,33 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 ## [Non publié]
 
-_Prochaines versions : v0.1.1, puis v0.1.2 (incrément de patch), avant de passer à 0.2.0 avec le lot 1 complet._
+_Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
+
+## [0.1.2] - à venir
+
+### Ajouté
+
+- **Étape 1a** (fichier, comptes, registre) :
+  - création, ouverture et fermeture de fichiers `.pointo`, fichiers récents ;
+  - verrou de fichier et ouverture en lecture seule quand le fichier est utilisé ailleurs ;
+  - gestion des comptes (écran Comptes) et carte à débit différé : calcul **et enregistrement** du prélèvement mensuel en virement ;
+  - taux de change saisis à la main, opérations en devise étrangère, patrimoine converti sur l'Accueil ;
+  - registre avec solde courant, saisie rapide au clavier, saisie semi-automatique des tiers, moyens de paiement, tri, filtres et recherche ;
+  - catégories sur deux niveaux (ajout, renommage, fusion), ventilation avec reste non affecté en direct, règles d'affectation ;
+  - virements entre comptes (y compris entre devises) créés, modifiés et supprimés en synchronisation ;
+  - annuler / rétablir (Ctrl+Z / Ctrl+Y) sur la session ;
+  - pièces jointes (photo réduite à environ 300 Ko, PDF), polices Archivo et Inter embarquées.
+- **Étape 1b** (import) :
+  - import OFX, QIF (catégories, ventilations, état pointé), CSV et XLSX avec assistant de colonnes et profils mémorisés ;
+  - encodages UTF-8, UTF-16 et Windows-1252 ;
+  - empreinte de fichier et avertissement de réimport, détection des doublons, écran de validation en trois groupes, fusion avec la saisie manuelle ;
+  - catégorisation par règles puis par historique du tiers, option « pointer les opérations importées » ;
+  - import en un seul lot annulable, avec sauvegarde préalable du fichier.
 
 ## [0.1.1] - à venir
 
 ### Ajouté
+
 - Lecteurs OFX (1.x et 2.x) et QIF dans `pointo-import`, avec décodage Windows-1252.
 - Interface Svelte 5 + Vite et page d'accueil reliée à `pointo-core` (comptes groupés, trois soldes, totaux par devise).
 - Compilation automatique de l'installateur Windows non signé à chaque fusion dans `main` (artefact du run).

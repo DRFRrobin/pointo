@@ -7,7 +7,9 @@
 //! Règle d'or (§ 9) : **aucun montant en nombre à virgule flottante**. Les montants sont
 //! des entiers dans la plus petite unité de la devise (centimes pour l'euro), voir [`Montant`].
 
+pub mod carte;
 pub mod categorie;
+pub mod change;
 pub mod compte;
 pub mod date;
 pub mod echeance;

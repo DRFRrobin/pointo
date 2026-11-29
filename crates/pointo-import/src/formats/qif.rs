@@ -4,14 +4,16 @@
 //! `C` état (`*` pointé, `X` rapproché), `^` fin d'enregistrement.
 //! Les dates dépendent des réglages régionaux de Money : jour en premier par défaut
 //! (JJ/MM/AAAA, JJ/MM/AA, JJ/MM'AA), réglable avec [`LecteurQif::mois_en_premier`].
-//! Non géré pour l'instant (étape 1b) : ventilations (`S`, `$`, `E`), catégories (`L`),
-//! virements, en-têtes de comptes (`!Account`).
+//! Lus aussi : catégorie (`L`), ventilations (`S` catégorie, `E` mémo, `$` montant de la part).
+//! Une catégorie entre crochets (`[Livret A]`) désigne un virement : elle n'est pas reprise
+//! comme catégorie. Les en-têtes de comptes (`!Account`) sont ignorés : exportez compte par compte.
 
 use pointo_core::date::{self, Date};
 use pointo_core::Devise;
 
 use super::texte;
 use super::Lecteur;
+use crate::LigneVentilationImportee;
 use crate::{ErreurImport, LigneImportee};
 
 #[derive(Debug, Default)]
@@ -27,6 +29,9 @@ struct Brouillon {
     tiers: String,
     memo: String,
     numero: Option<String>,
+    pointee: bool,
+    categorie: Option<String>,
+    parts: Vec<(String, Option<String>, String)>,
 }
 
 impl Lecteur for LecteurQif {
@@ -51,13 +56,26 @@ impl Lecteur for LecteurQif {
                 'P' => courant.tiers = valeur.to_owned(),
                 'M' => courant.memo = valeur.to_owned(),
                 'N' => courant.numero = Some(valeur.to_owned()).filter(|n| !n.is_empty()),
+                'C' => courant.pointee = matches!(valeur, "*" | "c" | "C" | "X" | "R"),
+                'L' => courant.categorie = Some(valeur.to_owned()).filter(|n| !n.is_empty()),
+                'S' => courant.parts.push((valeur.to_owned(), None, String::new())),
+                'E' => {
+                    if let Some(p) = courant.parts.last_mut() {
+                        p.2 = valeur.to_owned();
+                    }
+                }
+                '$' => {
+                    if let Some(p) = courant.parts.last_mut() {
+                        p.1 = Some(valeur.to_owned());
+                    }
+                }
                 '^' => {
                     let fini = std::mem::take(&mut courant);
                     if fini.date.is_some() || fini.montant.is_some() {
                         lignes.push(self.convertir(fini)?);
                     }
                 }
-                _ => {} // C, L, A, S, $, E… ignorés pour l'instant
+                _ => {} // A (adresse), etc. : sans intérêt ici
             }
         }
         Ok(lignes)
@@ -87,17 +105,39 @@ impl LecteurQif {
             })?;
         let libelle = match (b.tiers.is_empty(), b.memo.is_empty()) {
             (false, false) if b.tiers != b.memo => format!("{} {}", b.tiers, b.memo),
-            (false, _) => b.tiers,
-            (true, _) => b.memo,
+            (false, _) => b.tiers.clone(),
+            (true, _) => b.memo.clone(),
         };
-        Ok(LigneImportee {
-            date,
-            date_valeur: None,
-            montant,
-            libelle,
-            id_bancaire: None,
-            numero_cheque: b.numero,
-        })
+        let mut ventilation = Vec::new();
+        for (categorie, brut, memo) in b.parts {
+            let brut = brut.ok_or(ErreurImport::LigneInvalide {
+                ligne: ligne_date,
+                message: "ventilation sans montant ($)".into(),
+            })?;
+            let part = texte::montant(&brut, Devise::EUR).ok_or(ErreurImport::LigneInvalide {
+                ligne: ligne_date,
+                message: format!("montant de ventilation « {brut} »"),
+            })?;
+            ventilation.push(LigneVentilationImportee {
+                categorie,
+                montant: part,
+                memo,
+            });
+        }
+        let somme: pointo_core::Montant = ventilation.iter().map(|v| v.montant).sum();
+        if !ventilation.is_empty() && somme != montant {
+            return Err(ErreurImport::LigneInvalide {
+                ligne: ligne_date,
+                message: format!("la ventilation ({somme}) ne totalise pas le montant ({montant})"),
+            });
+        }
+        let mut ligne = LigneImportee::nouvelle(date, montant, libelle);
+        ligne.numero_cheque = b.numero;
+        ligne.tiers = Some(b.tiers).filter(|t| !t.is_empty());
+        ligne.pointee = b.pointee;
+        ligne.categorie = b.categorie.filter(|c| !c.starts_with('['));
+        ligne.ventilation = ventilation;
+        Ok(ligne)
     }
 
     fn lire_date(&self, texte: &str) -> Option<Date> {
@@ -144,6 +184,29 @@ D28/11'26\nT2 500,00\nPSalaire ACME\nN0042\n^\n";
         };
         let lignes = lecteur.lire(b"!Type:Bank\nD11/29/26\nT-1.00\n^\n").unwrap();
         assert_eq!(lignes[0].date, date::nouvelle(2026, 11, 29).unwrap());
+    }
+
+    #[test]
+    fn categorie_etat_et_ventilation() {
+        let qif = "!Type:Bank\nD27/11/2026\nT-61,50\nPCarrefour\nCc\nLAlimentation:Supermarché\n\
+SAlimentation:Supermarché\nEcourses\n$-42,10\nSMaison\n$-12,90\nSHygiène\n$-6,50\n^\n\
+D28/11/2026\nT-100,00\nPLivret\nL[Livret A]\n^\n";
+        let lignes = LecteurQif::default().lire(qif.as_bytes()).unwrap();
+        assert!(lignes[0].pointee);
+        assert_eq!(lignes[0].tiers.as_deref(), Some("Carrefour"));
+        assert_eq!(
+            lignes[0].categorie.as_deref(),
+            Some("Alimentation:Supermarché")
+        );
+        assert_eq!(lignes[0].ventilation.len(), 3);
+        assert_eq!(lignes[0].ventilation[0].memo, "courses");
+        assert_eq!(lignes[0].ventilation[2].montant, Montant::centimes(-650));
+        assert_eq!(
+            lignes[1].categorie, None,
+            "un virement n'est pas une catégorie"
+        );
+        let faux = "!Type:Bank\nD27/11/2026\nT-61,50\nSA\n$-1,00\n^\n";
+        assert!(LecteurQif::default().lire(faux.as_bytes()).is_err());
     }
 
     #[test]
