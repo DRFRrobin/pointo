@@ -17,23 +17,43 @@ macro_rules! identifiant {
     };
 }
 
-identifiant!(/// Identifiant d'un compte (table `compte`).
-    CompteId);
-identifiant!(/// Identifiant d'une opération (table `operation`).
-    OperationId);
-identifiant!(/// Identifiant d'une catégorie (table `categorie`).
-    CategorieId);
-identifiant!(/// Identifiant d'un tiers (table `tiers`).
-    TiersId);
-identifiant!(/// Identifiant d'une échéance (table `echeance`).
-    EcheanceId);
-identifiant!(/// Identifiant d'un virement (table `virement`).
-    VirementId);
-identifiant!(/// Identifiant d'un rapprochement (table `rapprochement`).
-    RapprochementId);
-identifiant!(/// Identifiant d'un lot d'import (table `import`).
-    ImportId);
-identifiant!(/// Identifiant d'une règle d'affectation (table `regle`).
-    RegleId);
-identifiant!(/// Identifiant d'une pièce jointe (table `piece_jointe`).
-    PieceJointeId);
+identifiant!(
+    /// Identifiant d'un compte (table `compte`).
+    CompteId
+);
+identifiant!(
+    /// Identifiant d'une opération (table `operation`).
+    OperationId
+);
+identifiant!(
+    /// Identifiant d'une catégorie (table `categorie`).
+    CategorieId
+);
+identifiant!(
+    /// Identifiant d'un tiers (table `tiers`).
+    TiersId
+);
+identifiant!(
+    /// Identifiant d'une échéance (table `echeance`).
+    EcheanceId
+);
+identifiant!(
+    /// Identifiant d'un virement (table `virement`).
+    VirementId
+);
+identifiant!(
+    /// Identifiant d'un rapprochement (table `rapprochement`).
+    RapprochementId
+);
+identifiant!(
+    /// Identifiant d'un lot d'import (table `import`).
+    ImportId
+);
+identifiant!(
+    /// Identifiant d'une règle d'affectation (table `regle`).
+    RegleId
+);
+identifiant!(
+    /// Identifiant d'une pièce jointe (table `piece_jointe`).
+    PieceJointeId
+);
