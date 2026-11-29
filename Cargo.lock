@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff 1.0.3",
  "pointo-core",
@@ -2354,7 +2354,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff 1.0.3",
  "serde",
@@ -2364,14 +2364,14 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pointo-core",
 ]
 
 [[package]]
 name = "pointo-ia"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff 1.0.3",
  "pointo-core",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "csv",
  "jiff 1.0.3",
@@ -2394,14 +2394,14 @@ dependencies = [
 
 [[package]]
 name = "pointo-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pointo-core",
 ]
 
 [[package]]
 name = "pointo-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff 1.0.3",
  "pointo-core",

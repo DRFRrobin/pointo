@@ -48,6 +48,8 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1`, puis `v0.1.2` (incrément de patch), avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
 Légende : ✅ fait dans le squelette · ⬜ à faire
