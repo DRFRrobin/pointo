@@ -1,0 +1,43 @@
+# Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et le joint à la release du tag.
+# Se lance sur un tag `v*` (ex. v0.1.0) ou à la main depuis l'onglet Actions (workflow_dispatch).
+# La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release (ex. v0.1.0). Il doit exister, ou sera créé sur la branche choisie."
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  installateur-windows:
+    name: Installateur Windows (non signé)
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Construire l'installateur et l'ajouter à la release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          tagName: ${{ env.TAG }}
+          releaseName: "Pointo ${{ env.TAG }}"
+          releaseBody: "Installateur Windows **non signé** : Windows affichera un avertissement SmartScreen au premier lancement. Version de développement, non utilisable au quotidien."
+          # La release reste en brouillon : c'est vous qui la publiez après vérification.
+          releaseDraft: true
+          prerelease: true
