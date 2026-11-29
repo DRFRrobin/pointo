@@ -1,0 +1,404 @@
+//! Commandes d'import de relevés (étape 1b) : aperçu et profil CSV, analyse en trois groupes,
+//! validation en un lot annulable.
+
+use std::path::Path;
+
+use pointo_core::{CompteId, OperationId};
+use pointo_import::formats::csv::{detecter_separateur, deviner_profil, lire_cellules, ProfilCsv};
+use pointo_import::formats::{self, Format};
+use pointo_import::{lire_releve, LigneImportee, OptionsLecture};
+use pointo_store::importation::{DecisionFinale, Groupe, InfosFichier};
+use pointo_store::Fichier;
+use serde::{Deserialize, Serialize};
+
+use crate::session::{Etat, Resultat};
+
+fn msg<E: ToString>(e: E) -> String {
+    e.to_string()
+}
+
+fn etiquette(format: Format) -> &'static str {
+    match format {
+        Format::Ofx => "OFX",
+        Format::Qif => "QIF",
+        Format::Csv => "CSV",
+        Format::Xlsx => "XLSX",
+    }
+}
+
+fn lire(chemin: &str) -> Resultat<(String, Vec<u8>)> {
+    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let nom = Path::new(chemin)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("releve")
+        .to_owned();
+    Ok((nom, octets))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct OptionsImportForm {
+    pub profil: Option<ProfilCsv>,
+    pub qif_mois_en_premier: bool,
+}
+
+impl OptionsImportForm {
+    fn vers_options(&self) -> OptionsLecture {
+        OptionsLecture {
+            profil: self.profil.clone(),
+            qif_mois_en_premier: self.qif_mois_en_premier,
+        }
+    }
+}
+
+/// Premier contact avec un fichier : format, aperçu des cellules et profil deviné (F-30).
+#[derive(Debug, Serialize)]
+pub struct ApercuDto {
+    pub nom: String,
+    pub format: &'static str,
+    /// CSV ou tableur : l'assistant de colonnes est nécessaire.
+    pub besoin_profil: bool,
+    pub cellules: Vec<Vec<String>>,
+    pub profil_devine: Option<ProfilCsv>,
+    pub profils_memorises: Vec<ProfilCsv>,
+}
+
+pub fn apercu_dans(f: &Fichier, chemin: &str) -> Resultat<ApercuDto> {
+    let (nom, octets) = lire(chemin)?;
+    let format = formats::detecter(&nom, &octets)
+        .ok_or("Format de fichier non reconnu (OFX, QIF, CSV ou XLSX attendus).")?;
+    let (cellules, separateur) = match format {
+        Format::Csv => {
+            let texte = formats::texte::decoder(&octets);
+            let sep = detecter_separateur(&texte);
+            (lire_cellules(&octets, sep).map_err(msg)?, sep)
+        }
+        Format::Xlsx => (formats::xlsx::lire_cellules(&octets).map_err(msg)?, b';'),
+        _ => (Vec::new(), b';'),
+    };
+    let profil_devine = deviner_profil(&cellules, separateur).map(|mut p| {
+        if format == Format::Xlsx {
+            p.format_date = "%d/%m/%Y".into();
+        }
+        p
+    });
+    Ok(ApercuDto {
+        nom,
+        format: etiquette(format),
+        besoin_profil: matches!(format, Format::Csv | Format::Xlsx),
+        cellules: cellules.into_iter().take(25).collect(),
+        profil_devine,
+        profils_memorises: f.lister_profils().map_err(msg)?,
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExistanteDto {
+    pub id: i64,
+    pub date: String,
+    pub libelle: String,
+    pub montant: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LigneImportDto {
+    pub index: usize,
+    pub date: String,
+    pub libelle: String,
+    pub montant: String,
+    pub centimes: i64,
+    pub groupe: Groupe,
+    pub existante: Option<ExistanteDto>,
+    pub confiance: u8,
+    pub categorie_id: Option<i64>,
+    pub origine_categorie: Option<&'static str>,
+    pub tiers: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AnalyseDto {
+    pub nom: String,
+    pub format: &'static str,
+    pub empreinte: String,
+    /// Avertissement : ce fichier a déjà été importé (§ 4.2).
+    pub avertissement_reimport: Option<String>,
+    pub lignes: Vec<LigneImportDto>,
+    /// Opérations saisies à la main et pas encore liées, pour déplacer une ligne vers « Déjà saisies ».
+    pub non_liees: Vec<ExistanteDto>,
+}
+
+fn existante(
+    f: &Fichier,
+    o: &pointo_core::Operation,
+    devise: pointo_core::Devise,
+) -> Resultat<ExistanteDto> {
+    let tiers = match o.tiers_id {
+        Some(t) => f
+            .lister_tiers()
+            .map_err(msg)?
+            .into_iter()
+            .find(|x| x.id == t)
+            .map(|x| x.nom),
+        None => None,
+    };
+    Ok(ExistanteDto {
+        id: o.id.0,
+        date: o.date.to_string(),
+        libelle: tiers.unwrap_or_else(|| o.memo.clone()),
+        montant: o.montant.formater_nombre(devise),
+    })
+}
+
+pub fn analyser_dans(
+    f: &Fichier,
+    compte: CompteId,
+    chemin: &str,
+    options: &OptionsImportForm,
+) -> Resultat<AnalyseDto> {
+    let (nom, octets) = lire(chemin)?;
+    let releve = lire_releve(&nom, &octets, &options.vers_options()).map_err(msg)?;
+    let devise = f.obtenir_compte(compte).map_err(msg)?.devise;
+    let analyse = f
+        .analyser_import(compte, &octets, releve.lignes)
+        .map_err(msg)?;
+    let mut lignes = Vec::new();
+    for (index, l) in analyse.lignes.iter().enumerate() {
+        let existante = match l.operation_existante {
+            Some(id) => Some(existante(
+                f,
+                &f.obtenir_operation(id).map_err(msg)?,
+                devise,
+            )?),
+            None => None,
+        };
+        lignes.push(LigneImportDto {
+            index,
+            date: l.ligne.date.to_string(),
+            libelle: l.ligne.libelle.clone(),
+            montant: l.ligne.montant.formater_nombre(devise),
+            centimes: l.ligne.montant.en_centimes(),
+            groupe: l.groupe,
+            existante,
+            confiance: l.confiance,
+            categorie_id: l.categorie.map(|c| c.0),
+            origine_categorie: l.origine_categorie,
+            tiers: l.tiers.clone(),
+        });
+    }
+    let mut non_liees = Vec::new();
+    for o in f.operations_du_compte(compte).map_err(msg)? {
+        if o.id_bancaire.is_none() && !o.est_virement() {
+            non_liees.push(existante(f, &o, devise)?);
+        }
+    }
+    Ok(AnalyseDto {
+        nom,
+        format: etiquette(releve.format),
+        empreinte: analyse.empreinte,
+        avertissement_reimport: analyse.deja_importe.map(|a| {
+            format!(
+                "Ce fichier a déjà été importé le {} (« {} »).",
+                a.date, a.fichier
+            )
+        }),
+        lignes,
+        non_liees,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DecisionDto {
+    pub index: usize,
+    /// `creer`, `fusionner` ou `ignorer`.
+    pub action: String,
+    pub operation: Option<i64>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct ResumeDto {
+    pub creees: u32,
+    pub fusionnees: u32,
+    pub ignorees: u32,
+}
+
+pub fn valider_dans(
+    f: &mut Fichier,
+    compte: CompteId,
+    chemin: &str,
+    options: &OptionsImportForm,
+    decisions: &[DecisionDto],
+    pointer: bool,
+) -> Resultat<ResumeDto> {
+    let (nom, octets) = lire(chemin)?;
+    let releve = lire_releve(&nom, &octets, &options.vers_options()).map_err(msg)?;
+    let mut lignes: Vec<(LigneImportee, DecisionFinale)> = Vec::new();
+    for (i, ligne) in releve.lignes.into_iter().enumerate() {
+        let d = decisions
+            .iter()
+            .find(|d| d.index == i)
+            .ok_or_else(|| format!("Aucune décision pour la ligne {}.", i + 1))?;
+        let decision = match (d.action.as_str(), d.operation) {
+            ("creer", _) => DecisionFinale::Creer,
+            ("ignorer", _) => DecisionFinale::Ignorer,
+            ("fusionner", Some(op)) => DecisionFinale::Fusionner {
+                operation: OperationId(op),
+            },
+            _ => return Err(format!("Décision invalide pour la ligne {}.", i + 1)),
+        };
+        lignes.push((ligne, decision));
+    }
+    let infos = InfosFichier {
+        nom,
+        empreinte: pointo_store::pieces::empreinte(&octets),
+        format: etiquette(releve.format).to_owned(),
+        profil: options.profil.as_ref().map(|p| p.nom.clone()),
+    };
+    let r = f
+        .valider_import(
+            compte,
+            &infos,
+            lignes,
+            pointer,
+            pointo_core::date::aujourd_hui(),
+        )
+        .map_err(msg)?;
+    Ok(ResumeDto {
+        creees: r.creees,
+        fusionnees: r.fusionnees,
+        ignorees: r.ignorees,
+    })
+}
+
+#[tauri::command]
+pub fn apercu_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<ApercuDto> {
+    etat.avec(|s| apercu_dans(s.fichier()?, &chemin))
+}
+
+#[tauri::command]
+pub fn analyser_import(
+    etat: tauri::State<'_, Etat>,
+    compte_id: i64,
+    chemin: String,
+    options: OptionsImportForm,
+) -> Resultat<AnalyseDto> {
+    etat.avec(|s| analyser_dans(s.fichier()?, CompteId(compte_id), &chemin, &options))
+}
+
+#[tauri::command]
+pub fn valider_import(
+    etat: tauri::State<'_, Etat>,
+    compte_id: i64,
+    chemin: String,
+    options: OptionsImportForm,
+    decisions: Vec<DecisionDto>,
+    pointer: bool,
+) -> Resultat<ResumeDto> {
+    etat.avec(|s| {
+        valider_dans(
+            s.fichier_mut()?,
+            CompteId(compte_id),
+            &chemin,
+            &options,
+            &decisions,
+            pointer,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn enregistrer_profil_import(etat: tauri::State<'_, Etat>, profil: ProfilCsv) -> Resultat<()> {
+    etat.avec(|s| s.fichier_mut()?.enregistrer_profil(&profil).map_err(msg))
+}
+
+#[tauri::command]
+pub fn supprimer_profil_import(etat: tauri::State<'_, Etat>, nom: String) -> Resultat<()> {
+    etat.avec(|s| s.fichier_mut()?.supprimer_profil(&nom).map_err(msg))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pointo_core::{Compte, Devise, Montant, TypeCompte};
+
+    fn fichier_avec_compte() -> (Fichier, CompteId) {
+        let mut f = Fichier::en_memoire().unwrap();
+        let c = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::ZERO,
+                pointo_core::date::nouvelle(2026, 1, 1).unwrap(),
+            ))
+            .unwrap();
+        (f, c)
+    }
+
+    const CSV: &str = "Date;Date de valeur;Débit;Crédit;Libellé;Solde\n\
+                       27/11/2026;27/11/2026;-19,99;;CB CARREF MKT;0\n\
+                       28/11/2026;28/11/2026;;2 500,00;VIR SALAIRE;0\n";
+
+    #[test]
+    fn de_l_apercu_a_la_validation_puis_annulation() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("cm.csv");
+        std::fs::write(&chemin, CSV.as_bytes()).unwrap();
+        let chemin = chemin.to_str().unwrap();
+        let (mut f, c) = fichier_avec_compte();
+
+        let apercu = apercu_dans(&f, chemin).unwrap();
+        assert_eq!((apercu.format, apercu.besoin_profil), ("CSV", true));
+        let profil = apercu.profil_devine.unwrap();
+        let options = OptionsImportForm {
+            profil: Some(profil),
+            ..Default::default()
+        };
+
+        let analyse = analyser_dans(&f, c, chemin, &options).unwrap();
+        assert_eq!(analyse.lignes.len(), 2);
+        assert!(analyse.lignes.iter().all(|l| l.groupe == Groupe::Nouvelle));
+        assert!(analyse.avertissement_reimport.is_none());
+
+        let decisions: Vec<DecisionDto> = (0..2)
+            .map(|index| DecisionDto {
+                index,
+                action: "creer".into(),
+                operation: None,
+            })
+            .collect();
+        let r = valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
+        assert_eq!(
+            r,
+            ResumeDto {
+                creees: 2,
+                fusionnees: 0,
+                ignorees: 0
+            }
+        );
+
+        let analyse = analyser_dans(&f, c, chemin, &options).unwrap();
+        assert!(analyse.avertissement_reimport.is_some());
+        assert!(analyse.lignes.iter().all(|l| l.groupe == Groupe::Ignoree));
+
+        assert!(f.annuler().unwrap());
+        assert!(f.operations_du_compte(c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn csv_sans_profil_refuse_avec_un_message_clair() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("cm.csv");
+        std::fs::write(&chemin, CSV.as_bytes()).unwrap();
+        let (f, c) = fichier_avec_compte();
+        let erreur = analyser_dans(
+            &f,
+            c,
+            chemin.to_str().unwrap(),
+            &OptionsImportForm::default(),
+        )
+        .unwrap_err();
+        assert!(erreur.contains("profil d'import"));
+    }
+}

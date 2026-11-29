@@ -8,6 +8,7 @@
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
 mod conversion;
+pub mod importation;
 pub mod journal;
 pub mod migrations;
 pub mod operations;
@@ -74,6 +75,8 @@ pub struct Fichier {
     /// Verrou tenu tant que le fichier est ouvert en écriture (supprimé à la fermeture).
     _verrou: Option<Verrou>,
     lecture_seule: bool,
+    /// Vrai pendant [`Fichier::en_un_lot`] : les commandes imbriquées partagent le même lot.
+    lot_ouvert: bool,
     /// Si ouvert en lecture seule parce qu'un autre PC l'occupe : qui, et depuis quand.
     occupant: Option<Occupant>,
 }
@@ -144,6 +147,7 @@ impl Fichier {
             chemin: Some(chemin.to_path_buf()),
             _verrou: None,
             lecture_seule: true,
+            lot_ouvert: false,
             occupant: Some(occupant),
         })
     }
@@ -169,6 +173,7 @@ impl Fichier {
             chemin: chemin.map(Path::to_path_buf),
             _verrou: verrou,
             lecture_seule: false,
+            lot_ouvert: false,
             occupant,
         };
         let nouveau = migrations::version(&fichier.connexion)? == 0;
@@ -204,7 +209,23 @@ impl Fichier {
         if self.lecture_seule {
             return Err(ErreurStockage::LectureSeule);
         }
+        if self.lot_ouvert {
+            return Ok(());
+        }
         journal::nouveau_lot(&self.connexion)
+    }
+
+    /// Exécute plusieurs commandes comme **une seule** pour annuler / rétablir : une saisie qui
+    /// crée un tiers puis une opération s'annule d'un seul Ctrl+Z.
+    pub fn en_un_lot<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> ResultatStockage<T>,
+    ) -> ResultatStockage<T> {
+        self.ecrire()?;
+        self.lot_ouvert = true;
+        let resultat = f(self);
+        self.lot_ouvert = false;
+        resultat
     }
 
     /// Version du format du fichier.
@@ -458,6 +479,9 @@ fn date_depuis(texte: &str) -> ResultatStockage<Date> {
 
 #[cfg(test)]
 mod tests_1a;
+
+#[cfg(test)]
+mod tests_1b;
 
 #[cfg(test)]
 mod tests {

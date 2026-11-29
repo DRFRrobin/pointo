@@ -1,0 +1,524 @@
+//! Import des relevés : profils CSV mémorisés, empreinte de fichier, analyse (Nouvelles /
+//! Déjà saisies / Ignorées), validation en un seul lot annulable (F-30 à F-37, § 4.2).
+
+use std::collections::HashMap;
+
+use pointo_core::date::Date;
+use pointo_core::{
+    CategorieId, CompteId, EtatPointage, ImportId, LigneVentilation, NatureCategorie, Operation,
+    OperationId, TiersId,
+};
+use pointo_import::doublons::{self, Decision, Reglages};
+use pointo_import::formats::csv::ProfilCsv;
+use pointo_import::LigneImportee;
+use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::operations::{inserer_operation, lire_operation, mettre_a_jour_operation};
+use crate::pieces::empreinte;
+use crate::{ErreurStockage, Fichier, ResultatStockage};
+
+/// Où une ligne importée est rangée sur l'écran de validation (F-33).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Groupe {
+    Nouvelle,
+    DejaSaisie,
+    Ignoree,
+}
+
+/// Une ligne analysée, avec ce que Pointo proposerait d'en faire.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LigneAnalysee {
+    pub ligne: LigneImportee,
+    pub groupe: Groupe,
+    /// Opération saisie à la main qui absorberait la ligne (groupe `DejaSaisie`).
+    pub operation_existante: Option<OperationId>,
+    pub confiance: u8,
+    /// Catégorie proposée pour une nouvelle opération, et d'où elle vient.
+    pub categorie: Option<CategorieId>,
+    pub origine_categorie: Option<&'static str>,
+    pub tiers: Option<String>,
+}
+
+/// Import antérieur du même fichier (avertissement de réimport, § 4.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ImportAnterieur {
+    pub id: ImportId,
+    pub date: String,
+    pub fichier: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AnalyseImport {
+    pub empreinte: String,
+    pub deja_importe: Option<ImportAnterieur>,
+    pub lignes: Vec<LigneAnalysee>,
+}
+
+/// Décision finale de l'utilisateur pour une ligne (il peut déplacer entre groupes, F-33).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum DecisionFinale {
+    Creer,
+    Fusionner { operation: OperationId },
+    Ignorer,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InfosFichier {
+    pub nom: String,
+    pub empreinte: String,
+    pub format: String,
+    pub profil: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ResumeImport {
+    pub import: ImportId,
+    pub creees: u32,
+    pub fusionnees: u32,
+    pub ignorees: u32,
+}
+
+/// Identifiant stable pour une ligne sans identifiant bancaire (CSV, QIF) : empreinte de son
+/// contenu et de son rang parmi les lignes identiques du fichier. Réimporter le fichier retrouve
+/// les mêmes identifiants, donc ignore les lignes déjà importées.
+fn identifiant_synthetique(l: &LigneImportee, rang: usize) -> String {
+    let brut = format!(
+        "{}|{}|{}|{rang}",
+        l.date,
+        l.montant.en_centimes(),
+        l.libelle
+    );
+    format!("auto:{}", &empreinte(brut.as_bytes())[..20])
+}
+
+/// Donne un identifiant à chaque ligne qui n'en a pas.
+pub fn completer_identifiants(lignes: &mut [LigneImportee]) {
+    let mut vus: HashMap<(Date, i64, String), usize> = HashMap::new();
+    for l in lignes {
+        let rang = vus
+            .entry((l.date, l.montant.en_centimes(), l.libelle.clone()))
+            .and_modify(|n| *n += 1)
+            .or_insert(0);
+        if l.id_bancaire.is_none() {
+            l.id_bancaire = Some(identifiant_synthetique(l, *rang));
+        }
+    }
+}
+
+impl Fichier {
+    // --- Profils CSV (1b.5) --------------------------------------------------------------
+
+    pub fn lister_profils(&self) -> ResultatStockage<Vec<ProfilCsv>> {
+        let mut req = self
+            .connexion
+            .prepare("SELECT profil FROM profil_import ORDER BY nom")?;
+        let lignes = req.query_map([], |r| r.get::<_, String>(0))?;
+        let mut profils = Vec::new();
+        for l in lignes {
+            profils.push(
+                serde_json::from_str(&l?).map_err(|e| {
+                    ErreurStockage::DonneeInvalide(format!("profil d'import : {e}"))
+                })?,
+            );
+        }
+        Ok(profils)
+    }
+
+    /// Mémorise (ou remplace) un profil, identifié par son nom.
+    pub fn enregistrer_profil(&mut self, profil: &ProfilCsv) -> ResultatStockage<()> {
+        self.ecrire()?;
+        if profil.nom.trim().is_empty() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "le profil n'a pas de nom".into(),
+            ));
+        }
+        let json = serde_json::to_string(profil)
+            .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))?;
+        self.connexion.execute(
+            "INSERT INTO profil_import (nom, profil) VALUES (?1, ?2)
+             ON CONFLICT(nom) DO UPDATE SET profil = excluded.profil",
+            params![profil.nom, json],
+        )?;
+        Ok(())
+    }
+
+    pub fn supprimer_profil(&mut self, nom: &str) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.connexion
+            .execute("DELETE FROM profil_import WHERE nom = ?1", [nom])?;
+        Ok(())
+    }
+
+    // --- Analyse (1b.6, 1b.7, 1b.9) ------------------------------------------------------
+
+    /// Import antérieur du même fichier (même empreinte), le cas échéant.
+    pub fn import_precedent(&self, empreinte: &str) -> ResultatStockage<Option<ImportAnterieur>> {
+        Ok(self
+            .connexion
+            .query_row(
+                "SELECT id, date, fichier FROM import WHERE empreinte = ?1 ORDER BY id DESC LIMIT 1",
+                [empreinte],
+                |r| {
+                    Ok(ImportAnterieur {
+                        id: ImportId(r.get(0)?),
+                        date: r.get(1)?,
+                        fichier: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Classe les lignes d'un relevé pour un compte : nouvelles, déjà saisies (avec l'opération
+    /// à fusionner), ignorées (identifiant bancaire déjà connu), et propose une catégorie.
+    pub fn analyser_import(
+        &self,
+        compte: CompteId,
+        octets: &[u8],
+        mut lignes: Vec<LigneImportee>,
+    ) -> ResultatStockage<AnalyseImport> {
+        completer_identifiants(&mut lignes);
+        let noms_tiers: HashMap<i64, String> = self
+            .lister_tiers()?
+            .into_iter()
+            .map(|t| (t.id.0, t.nom))
+            .collect();
+        let existantes: Vec<(Operation, String)> = self
+            .operations_du_compte(compte)?
+            .into_iter()
+            .map(|o| {
+                let nom = o
+                    .tiers_id
+                    .and_then(|t| noms_tiers.get(&t.0).cloned())
+                    .unwrap_or_else(|| o.memo.clone());
+                (o, nom)
+            })
+            .collect();
+        let decisions = doublons::classer(&lignes, &existantes, Reglages::default());
+        let mut analysees = Vec::new();
+        for (ligne, decision) in lignes.into_iter().zip(decisions) {
+            let (groupe, operation_existante, confiance) = match decision {
+                Decision::Nouvelle => (Groupe::Nouvelle, None, 0),
+                Decision::DejaSaisie {
+                    operation,
+                    confiance,
+                } => (Groupe::DejaSaisie, Some(operation), confiance),
+                Decision::Ignoree => (Groupe::Ignoree, None, 100),
+            };
+            let (categorie, origine, tiers) = if groupe == Groupe::Nouvelle {
+                self.proposer_classement(&ligne)?
+            } else {
+                (None, None, None)
+            };
+            analysees.push(LigneAnalysee {
+                ligne,
+                groupe,
+                operation_existante,
+                confiance,
+                categorie,
+                origine_categorie: origine,
+                tiers,
+            });
+        }
+        let empreinte = empreinte(octets);
+        Ok(AnalyseImport {
+            deja_importe: self.import_precedent(&empreinte)?,
+            empreinte,
+            lignes: analysees,
+        })
+    }
+
+    /// Catégorie et tiers proposés : catégorie du fichier, puis règles, puis historique du tiers (F-35).
+    fn proposer_classement(
+        &self,
+        ligne: &LigneImportee,
+    ) -> ResultatStockage<(Option<CategorieId>, Option<&'static str>, Option<String>)> {
+        let noms_tiers: HashMap<i64, String> = self
+            .lister_tiers()?
+            .into_iter()
+            .map(|t| (t.id.0, t.nom))
+            .collect();
+        let regle = self.appliquer_regles(&ligne.libelle, "")?;
+        let tiers_id: Option<TiersId> = self
+            .tiers_du_libelle(&ligne.libelle)?
+            .or(regle.and_then(|r| r.tiers))
+            .or(match ligne.tiers.as_deref() {
+                Some(nom) => self.tiers_par_nom(nom)?,
+                None => None,
+            });
+        let tiers = tiers_id
+            .and_then(|t| noms_tiers.get(&t.0).cloned())
+            .or_else(|| ligne.tiers.clone());
+        if let Some(chemin) = ligne.categorie.as_deref() {
+            if let Some(c) = self.categorie_par_chemin(chemin)? {
+                return Ok((Some(c), Some("fichier"), tiers));
+            }
+        }
+        if let Some(c) = regle.and_then(|r| r.categorie) {
+            return Ok((Some(c), Some("règle"), tiers));
+        }
+        if let Some(t) = tiers_id {
+            let derniere: Option<Option<i64>> = self
+                .connexion
+                .query_row(
+                    "SELECT categorie_id FROM operation WHERE tiers_id = ?1 AND categorie_id IS NOT NULL
+                     ORDER BY date DESC, id DESC LIMIT 1",
+                    [t.0],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let defaut: Option<i64> = self.connexion.query_row(
+                "SELECT categorie_par_defaut FROM tiers WHERE id = ?1",
+                [t.0],
+                |r| r.get(0),
+            )?;
+            if let Some(c) = derniere.flatten().or(defaut) {
+                return Ok((Some(CategorieId(c)), Some("historique"), tiers));
+            }
+        }
+        Ok((None, None, tiers))
+    }
+
+    fn tiers_par_nom(&self, nom: &str) -> ResultatStockage<Option<TiersId>> {
+        Ok(self
+            .connexion
+            .query_row(
+                "SELECT id FROM tiers WHERE nom = ?1 COLLATE NOCASE",
+                [nom.trim()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .map(TiersId))
+    }
+
+    /// Retrouve « Parent:Enfant » (ou « Catégorie »), sans tenir compte de la casse.
+    pub fn categorie_par_chemin(&self, chemin: &str) -> ResultatStockage<Option<CategorieId>> {
+        let morceaux: Vec<&str> = chemin
+            .split([':', '/'])
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .collect();
+        let id: Option<i64> = match morceaux[..] {
+            [nom] => self
+                .connexion
+                .query_row(
+                    "SELECT id FROM categorie WHERE nom = ?1 COLLATE NOCASE ORDER BY parent_id IS NOT NULL LIMIT 1",
+                    [nom],
+                    |r| r.get(0),
+                )
+                .optional()?,
+            [parent, enfant] => self
+                .connexion
+                .query_row(
+                    "SELECT e.id FROM categorie e JOIN categorie p ON p.id = e.parent_id
+                     WHERE p.nom = ?1 COLLATE NOCASE AND e.nom = ?2 COLLATE NOCASE",
+                    [parent, enfant],
+                    |r| r.get(0),
+                )
+                .optional()?,
+            _ => None,
+        };
+        Ok(id.map(CategorieId))
+    }
+
+    /// Comme [`Fichier::categorie_par_chemin`], en créant ce qui manque (migration depuis Money).
+    fn categorie_ou_creer(
+        &mut self,
+        chemin: &str,
+        nature: NatureCategorie,
+    ) -> ResultatStockage<Option<CategorieId>> {
+        if let Some(c) = self.categorie_par_chemin(chemin)? {
+            return Ok(Some(c));
+        }
+        let morceaux: Vec<&str> = chemin
+            .split([':', '/'])
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .collect();
+        match morceaux[..] {
+            [nom] => Ok(Some(self.creer_categorie_sans_lot(None, nom, nature)?)),
+            [parent, enfant] => {
+                let p = match self.categorie_par_chemin(parent)? {
+                    Some(p) => p,
+                    None => self.creer_categorie_sans_lot(None, parent, nature)?,
+                };
+                Ok(Some(self.creer_categorie_sans_lot(
+                    Some(p),
+                    enfant,
+                    nature,
+                )?))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn creer_categorie_sans_lot(
+        &mut self,
+        parent: Option<CategorieId>,
+        nom: &str,
+        nature: NatureCategorie,
+    ) -> ResultatStockage<CategorieId> {
+        self.connexion.execute(
+            "INSERT INTO categorie (parent_id, nom, nature) VALUES (?1, ?2, ?3)",
+            params![
+                parent.map(|p| p.0),
+                nom,
+                crate::conversion::vers_texte(&nature)?
+            ],
+        )?;
+        Ok(CategorieId(self.connexion.last_insert_rowid()))
+    }
+
+    // --- Validation (1b.8, 1b.10, 1b.11) -------------------------------------------------
+
+    /// Applique les décisions de l'utilisateur en **un seul lot** : une sauvegarde du fichier est
+    /// faite d'abord, puis `annuler()` défait tout l'import d'un coup (F-37).
+    ///
+    /// * `Creer` : nouvelle opération, classée par fichier / règles / historique du tiers ;
+    /// * `Fusionner` : l'opération saisie garde catégorie, ventilation, mémo et pièces jointes, et
+    ///   reçoit le libellé bancaire, la date de valeur et l'identifiant bancaire (F-34) ;
+    /// * `pointer` : marque les opérations importées comme pointées (F-36, désactivé par défaut).
+    pub fn valider_import(
+        &mut self,
+        compte: CompteId,
+        infos: &InfosFichier,
+        lignes: Vec<(LigneImportee, DecisionFinale)>,
+        pointer: bool,
+        aujourd_hui: Date,
+    ) -> ResultatStockage<ResumeImport> {
+        if self.lecture_seule {
+            return Err(ErreurStockage::LectureSeule);
+        }
+        if let Some(chemin) = self.chemin().map(std::path::Path::to_path_buf) {
+            let dossier = chemin.parent().map_or_else(
+                || std::path::PathBuf::from("Sauvegardes"),
+                |p| p.join("Sauvegardes"),
+            );
+            self.sauvegarder(&dossier)?;
+        }
+        self.ecrire()?;
+        let mut lignes = lignes;
+        let seules: Vec<_> = lignes.iter().map(|(l, _)| l.clone()).collect();
+        let mut seules = seules;
+        completer_identifiants(&mut seules);
+        for ((l, _), complete) in lignes.iter_mut().zip(seules) {
+            l.id_bancaire = complete.id_bancaire;
+        }
+        self.connexion.execute(
+            "INSERT INTO import (date, fichier, empreinte, format, profil) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![aujourd_hui.to_string(), infos.nom, infos.empreinte, infos.format, infos.profil],
+        )?;
+        let import = ImportId(self.connexion.last_insert_rowid());
+        let (mut creees, mut fusionnees, mut ignorees) = (0u32, 0u32, 0u32);
+        for (ligne, decision) in lignes {
+            match decision {
+                DecisionFinale::Ignorer => ignorees += 1,
+                DecisionFinale::Fusionner { operation } => {
+                    let mut op = lire_operation(&self.connexion, operation)?;
+                    if op.compte_id != compte {
+                        return Err(ErreurStockage::DonneeInvalide(
+                            "l'opération à fusionner appartient à un autre compte".into(),
+                        ));
+                    }
+                    if op.id_bancaire.is_some() {
+                        return Err(ErreurStockage::DonneeInvalide(
+                            "cette opération est déjà liée à une ligne de relevé".into(),
+                        ));
+                    }
+                    op.libelle_bancaire = Some(ligne.libelle.clone());
+                    op.date_valeur = ligne.date_valeur.or(op.date_valeur);
+                    op.id_bancaire = ligne.id_bancaire.clone();
+                    op.numero = op.numero.or(ligne.numero_cheque.clone());
+                    op.import_id = Some(import);
+                    if pointer && op.etat == EtatPointage::NonPointe {
+                        op.etat = EtatPointage::Pointe;
+                    }
+                    mettre_a_jour_operation(&self.connexion, &op)?;
+                    fusionnees += 1;
+                }
+                DecisionFinale::Creer => {
+                    let op = self.operation_depuis_ligne(compte, &ligne, import, pointer)?;
+                    inserer_operation(&self.connexion, &op)?;
+                    creees += 1;
+                }
+            }
+        }
+        self.connexion.execute(
+            "UPDATE import SET nb_creees = ?2, nb_fusionnees = ?3, nb_ignorees = ?4 WHERE id = ?1",
+            params![import.0, creees, fusionnees, ignorees],
+        )?;
+        Ok(ResumeImport {
+            import,
+            creees,
+            fusionnees,
+            ignorees,
+        })
+    }
+
+    fn operation_depuis_ligne(
+        &mut self,
+        compte: CompteId,
+        ligne: &LigneImportee,
+        import: ImportId,
+        pointer: bool,
+    ) -> ResultatStockage<Operation> {
+        let (categorie, _, tiers) = self.proposer_classement(ligne)?;
+        let nature = if ligne.montant.est_debit() {
+            NatureCategorie::Depense
+        } else {
+            NatureCategorie::Revenu
+        };
+        let mut op = Operation::nouvelle(OperationId(0), compte, ligne.date, ligne.montant);
+        op.date_valeur = ligne.date_valeur;
+        op.libelle_bancaire = Some(ligne.libelle.clone());
+        op.id_bancaire = ligne.id_bancaire.clone();
+        op.numero = ligne.numero_cheque.clone();
+        op.import_id = Some(import);
+        if pointer {
+            op.etat = EtatPointage::Pointe;
+        }
+        if let Some(nom) = tiers {
+            let id = match self.tiers_par_nom(&nom)? {
+                Some(id) => id,
+                None => {
+                    self.connexion
+                        .execute("INSERT INTO tiers (nom) VALUES (?1)", [&nom])?;
+                    TiersId(self.connexion.last_insert_rowid())
+                }
+            };
+            op.tiers_id = Some(id);
+        }
+        if ligne.ventilation.is_empty() {
+            op.categorie_id = categorie;
+        } else {
+            for part in &ligne.ventilation {
+                let part_nature = if part.montant.est_debit() {
+                    NatureCategorie::Depense
+                } else {
+                    NatureCategorie::Revenu
+                };
+                let Some(c) = self.categorie_ou_creer(&part.categorie, part_nature)? else {
+                    return Err(ErreurStockage::DonneeInvalide(format!(
+                        "catégorie de ventilation illisible : « {} »",
+                        part.categorie
+                    )));
+                };
+                op.ventilation.push(LigneVentilation {
+                    categorie_id: c,
+                    montant: part.montant,
+                    memo: part.memo.clone(),
+                    article: None,
+                });
+            }
+        }
+        if op.categorie_id.is_none() && op.ventilation.is_empty() {
+            if let Some(chemin) = ligne.categorie.as_deref() {
+                op.categorie_id = self.categorie_ou_creer(chemin, nature)?;
+            }
+        }
+        Ok(op)
+    }
+}

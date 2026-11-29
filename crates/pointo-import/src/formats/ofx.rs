@@ -73,14 +73,11 @@ fn lire_transaction(
         (false, true) => nom,
         (false, false) => format!("{nom} {memo}"),
     };
-    Ok(LigneImportee {
-        date,
-        date_valeur: balise(bloc, "DTUSER").and_then(|d| date_ofx(&d)),
-        montant,
-        libelle,
-        id_bancaire: balise(bloc, "FITID"),
-        numero_cheque: balise(bloc, "CHECKNUM"),
-    })
+    let mut ligne = LigneImportee::nouvelle(date, montant, libelle);
+    ligne.date_valeur = balise(bloc, "DTUSER").and_then(|d| date_ofx(&d));
+    ligne.id_bancaire = balise(bloc, "FITID");
+    ligne.numero_cheque = balise(bloc, "CHECKNUM");
+    Ok(ligne)
 }
 
 /// Valeur d'une balise `<NOM>valeur`, jusqu'à la balise ou la ligne suivante.

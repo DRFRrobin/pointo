@@ -73,12 +73,13 @@ impl Fichier {
             return Err(crate::ErreurStockage::LectureSeule);
         }
         let tx = self.connexion.transaction()?;
-        let lot: Option<i64> = tx.query_row(
-            "SELECT lot FROM annuler_journal WHERE pile = ?1 ORDER BY seq DESC LIMIT 1",
-            [source],
-            |r| r.get(0),
-        )
-        .optional()?;
+        let lot: Option<i64> = tx
+            .query_row(
+                "SELECT lot FROM annuler_journal WHERE pile = ?1 ORDER BY seq DESC LIMIT 1",
+                [source],
+                |r| r.get(0),
+            )
+            .optional()?;
         let Some(lot) = lot else {
             return Ok(false);
         };

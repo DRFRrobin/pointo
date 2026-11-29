@@ -1,32 +1,27 @@
 //! Décodage du texte des relevés : UTF-8, sinon Windows-1252 (cas fréquent des banques françaises).
 
-/// Décode des octets en texte. Les octets non UTF-8 sont lus comme du Windows-1252.
+/// Décode des octets en texte : UTF-8 (avec ou sans BOM), UTF-16 (avec BOM), sinon Windows-1252,
+/// l'encodage des exports de nombreuses banques françaises.
 pub fn decoder(octets: &[u8]) -> String {
+    if let Some(reste) = octets.strip_prefix(b"\xFF\xFE") {
+        return encoding_rs::UTF_16LE
+            .decode_without_bom_handling(reste)
+            .0
+            .into_owned();
+    }
+    if let Some(reste) = octets.strip_prefix(b"\xFE\xFF") {
+        return encoding_rs::UTF_16BE
+            .decode_without_bom_handling(reste)
+            .0
+            .into_owned();
+    }
     let octets = octets.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(octets);
     match std::str::from_utf8(octets) {
         Ok(texte) => texte.to_owned(),
-        Err(_) => octets.iter().map(|&o| cp1252(o)).collect(),
-    }
-}
-
-fn cp1252(octet: u8) -> char {
-    match octet {
-        0x80 => '€',
-        0x82 => '‚',
-        0x83 => 'ƒ',
-        0x84 => '„',
-        0x85 => '…',
-        0x8B => '‹',
-        0x8C => 'Œ',
-        0x91 => '‘',
-        0x92 => '’',
-        0x93 => '“',
-        0x94 => '”',
-        0x96 => '–',
-        0x97 => '—',
-        0x9B => '›',
-        0x9C => 'œ',
-        autre => char::from(autre),
+        Err(_) => encoding_rs::WINDOWS_1252
+            .decode_without_bom_handling(octets)
+            .0
+            .into_owned(),
     }
 }
 
@@ -55,6 +50,8 @@ mod tests {
         assert_eq!(decoder("Café".as_bytes()), "Café");
         assert_eq!(decoder(b"Caf\xE9 \x80"), "Café €");
         assert_eq!(decoder(b"\xEF\xBB\xBFabc"), "abc");
+        assert_eq!(decoder(b"\xFF\xFEC\x00a\x00f\x00\xE9\x00"), "Café");
+        assert_eq!(decoder(b"\x8A\x86"), "Š†", "caractères Windows-1252 rares");
     }
 
     #[test]

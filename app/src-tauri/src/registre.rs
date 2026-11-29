@@ -1,0 +1,957 @@
+//! Commandes du registre et des référentiels : opérations, tiers, catégories, règles, taux de
+//! change, virements, pièces jointes, annuler / rétablir (étape 1a).
+//!
+//! Les formulaires échangent des **textes** (« 12,50 », `2026-11-29`) : la validation et les
+//! messages en français sont ici, la logique métier reste dans `pointo-core` / `pointo-store`.
+
+use pointo_core::date::Date;
+use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
+use pointo_core::{
+    CategorieId, CompteId, Devise, EtatPointage, LigneVentilation, Montant, MoyenPaiement,
+    NatureCategorie, Operation, OperationId, RegleId, TiersId, VirementId,
+};
+use pointo_store::operations::{ColonneTri, Filtre};
+use pointo_store::virements::DemandeVirement;
+use pointo_store::Fichier;
+use serde::{Deserialize, Serialize};
+
+use crate::session::{Etat, Resultat};
+
+fn msg<E: ToString>(e: E) -> String {
+    e.to_string()
+}
+
+fn texte_vide(s: &str) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_owned())
+}
+
+fn date_de(texte: &str, quoi: &str) -> Resultat<Date> {
+    texte
+        .trim()
+        .parse()
+        .map_err(|_| format!("{quoi} invalide : « {texte} » (attendu : AAAA-MM-JJ)."))
+}
+
+fn montant_de(texte: &str, devise: Devise, quoi: &str) -> Resultat<Montant> {
+    Montant::analyser(texte, devise).map_err(|_| format!("{quoi} invalide : « {texte} »."))
+}
+
+// --- Registre -------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct LigneRegistreDto {
+    pub id: i64,
+    pub date: String,
+    /// Tiers, sinon libellé bancaire.
+    pub tiers: String,
+    pub libelle_bancaire: Option<String>,
+    pub categorie: String,
+    pub memo: String,
+    pub montant: String,
+    pub centimes: i64,
+    pub solde: String,
+    pub solde_centimes: i64,
+    pub etat: EtatPointage,
+    pub symbole: &'static str,
+    pub moyen_paiement: Option<MoyenPaiement>,
+    pub numero: String,
+    pub virement: bool,
+    pub ventilee: bool,
+    pub devise_origine: Option<String>,
+}
+
+/// Filtres du registre tels que saisis (tous facultatifs).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct FiltreForm {
+    pub texte: String,
+    pub montant_exact: String,
+    pub montant_min: String,
+    pub montant_max: String,
+    pub du: String,
+    pub au: String,
+    pub categorie_id: Option<i64>,
+    pub etat: Option<EtatPointage>,
+}
+
+impl FiltreForm {
+    fn vers_filtre(&self, devise: Devise) -> Resultat<Filtre> {
+        let m = |t: &str, q: &str| -> Resultat<Option<i64>> {
+            texte_vide(t)
+                .map(|t| montant_de(&t, devise, q).map(Montant::en_centimes))
+                .transpose()
+        };
+        let d = |t: &str, q: &str| texte_vide(t).map(|t| date_de(&t, q)).transpose();
+        Ok(Filtre {
+            texte: texte_vide(&self.texte),
+            montant_exact: m(&self.montant_exact, "Montant exact")?,
+            montant_min: m(&self.montant_min, "Montant minimum")?,
+            montant_max: m(&self.montant_max, "Montant maximum")?,
+            du: d(&self.du, "Date de début")?,
+            au: d(&self.au, "Date de fin")?,
+            categorie: self.categorie_id.map(CategorieId),
+            tiers: None,
+            etat: self.etat,
+        })
+    }
+}
+
+pub fn construire_registre(
+    f: &Fichier,
+    compte: CompteId,
+    filtre: &FiltreForm,
+    tri: ColonneTri,
+    decroissant: bool,
+) -> Resultat<Vec<LigneRegistreDto>> {
+    let infos = f.obtenir_compte(compte).map_err(msg)?;
+    let devise = infos.devise;
+    let filtre = filtre.vers_filtre(devise)?;
+    let lignes = f.registre(compte, &filtre, tri, decroissant).map_err(msg)?;
+    Ok(lignes
+        .into_iter()
+        .map(|l| {
+            let o = &l.operation;
+            LigneRegistreDto {
+                id: o.id.0,
+                date: o.date.to_string(),
+                tiers: l
+                    .tiers
+                    .clone()
+                    .or_else(|| o.libelle_bancaire.clone())
+                    .unwrap_or_default(),
+                libelle_bancaire: o.libelle_bancaire.clone(),
+                categorie: l.categorie.clone().unwrap_or_default(),
+                memo: o.memo.clone(),
+                montant: o.montant.formater_nombre(devise),
+                centimes: o.montant.en_centimes(),
+                solde: l.solde_courant.formater_nombre(devise),
+                solde_centimes: l.solde_courant.en_centimes(),
+                etat: o.etat,
+                symbole: o.etat.symbole(),
+                moyen_paiement: o.moyen_paiement,
+                numero: o.numero.clone().unwrap_or_default(),
+                virement: o.est_virement(),
+                ventilee: !o.ventilation.is_empty(),
+                devise_origine: o.origine.map(|x| x.devise.code().to_owned()),
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn registre(
+    etat: tauri::State<'_, Etat>,
+    compte_id: i64,
+    filtre: FiltreForm,
+    tri: ColonneTri,
+    decroissant: bool,
+) -> Resultat<Vec<LigneRegistreDto>> {
+    etat.avec(|s| construire_registre(s.fichier()?, CompteId(compte_id), &filtre, tri, decroissant))
+}
+
+// --- Saisie d'une opération -----------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LigneVentilationForm {
+    pub categorie_id: i64,
+    pub montant: String,
+    #[serde(default)]
+    pub memo: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OperationForm {
+    /// 0 pour une nouvelle opération.
+    pub id: i64,
+    pub compte_id: i64,
+    pub date: String,
+    #[serde(default)]
+    pub tiers: String,
+    /// Dans la devise du compte ; peut rester vide si montant d'origine et taux sont donnés.
+    #[serde(default)]
+    pub montant: String,
+    #[serde(default)]
+    pub moyen_paiement: Option<MoyenPaiement>,
+    #[serde(default)]
+    pub numero: String,
+    #[serde(default)]
+    pub memo: String,
+    #[serde(default)]
+    pub categorie_id: Option<i64>,
+    #[serde(default)]
+    pub ventilation: Vec<LigneVentilationForm>,
+    #[serde(default)]
+    pub etat: Option<EtatPointage>,
+    #[serde(default)]
+    pub virement_id: Option<i64>,
+    /// Opération en devise étrangère (F-10) : code, montant d'origine, taux (vide = dernier taux saisi).
+    #[serde(default)]
+    pub origine_devise: String,
+    #[serde(default)]
+    pub origine_montant: String,
+    #[serde(default)]
+    pub origine_taux: String,
+    #[serde(default)]
+    pub libelle_bancaire: Option<String>,
+}
+
+fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
+    let compte = f.obtenir_compte(o.compte_id).map_err(msg)?;
+    let tiers = match o.tiers_id {
+        Some(t) => f
+            .lister_tiers()
+            .map_err(msg)?
+            .into_iter()
+            .find(|x| x.id == t)
+            .map(|x| x.nom)
+            .unwrap_or_default(),
+        None => String::new(),
+    };
+    Ok(OperationForm {
+        id: o.id.0,
+        compte_id: o.compte_id.0,
+        date: o.date.to_string(),
+        tiers,
+        montant: o.montant.formater_nombre(compte.devise),
+        moyen_paiement: o.moyen_paiement,
+        numero: o.numero.clone().unwrap_or_default(),
+        memo: o.memo.clone(),
+        categorie_id: o.categorie_id.map(|c| c.0),
+        ventilation: o
+            .ventilation
+            .iter()
+            .map(|l| LigneVentilationForm {
+                categorie_id: l.categorie_id.0,
+                montant: l.montant.formater_nombre(compte.devise),
+                memo: l.memo.clone(),
+            })
+            .collect(),
+        etat: Some(o.etat),
+        virement_id: o.virement_id.map(|v| v.0),
+        origine_devise: o
+            .origine
+            .map(|x| x.devise.code().to_owned())
+            .unwrap_or_default(),
+        origine_montant: o
+            .origine
+            .map(|x| x.montant.formater_nombre(x.devise))
+            .unwrap_or_default(),
+        origine_taux: o
+            .origine
+            .map(|x| pointo_core::change::formater_taux(x.taux_micro))
+            .unwrap_or_default(),
+        libelle_bancaire: o.libelle_bancaire.clone(),
+    })
+}
+
+/// Valide un formulaire et construit l'opération (sans le tiers, résolu à l'enregistrement).
+fn form_vers_operation(
+    f: &Fichier,
+    form: &OperationForm,
+    base: Option<Operation>,
+) -> Resultat<Operation> {
+    let compte = f.obtenir_compte(CompteId(form.compte_id)).map_err(msg)?;
+    let date = date_de(&form.date, "Date")?;
+    let origine = match texte_vide(&form.origine_devise) {
+        None => None,
+        Some(code) => {
+            let devise = Devise::nouvelle(&code.to_uppercase()).map_err(msg)?;
+            let montant = montant_de(&form.origine_montant, devise, "Montant d'origine")?;
+            let taux = match texte_vide(&form.origine_taux) {
+                Some(t) => pointo_core::change::analyser_taux(&t).map_err(msg)?,
+                None => f
+                    .taux_pour(devise, date)
+                    .map_err(msg)?
+                    .ok_or_else(|| format!("Aucun taux de change saisi pour {code} : saisissez-le d'abord ou indiquez-le ici."))?,
+            };
+            Some(pointo_core::operation::MontantOrigine {
+                devise,
+                montant,
+                taux_micro: taux,
+            })
+        }
+    };
+    let montant = match (texte_vide(&form.montant), origine) {
+        (Some(m), _) => montant_de(&m, compte.devise, "Montant")?,
+        (None, Some(o)) => pointo_core::change::convertir(o.montant, o.taux_micro).map_err(msg)?,
+        (None, None) => return Err("Le montant est obligatoire.".into()),
+    };
+    let mut op =
+        base.unwrap_or_else(|| Operation::nouvelle(OperationId(0), compte.id, date, montant));
+    op.compte_id = compte.id;
+    op.date = date;
+    op.montant = montant;
+    op.origine = origine;
+    op.moyen_paiement = form.moyen_paiement;
+    op.numero = texte_vide(&form.numero);
+    op.memo.clone_from(&form.memo);
+    op.categorie_id = form.categorie_id.map(CategorieId);
+    op.ventilation = form
+        .ventilation
+        .iter()
+        .map(|l| {
+            Ok(LigneVentilation {
+                categorie_id: CategorieId(l.categorie_id),
+                montant: montant_de(&l.montant, compte.devise, "Montant de la ventilation")?,
+                memo: l.memo.clone(),
+                article: None,
+            })
+        })
+        .collect::<Resultat<_>>()?;
+    if !op.ventilation.is_empty() {
+        op.categorie_id = None;
+        pointo_core::ventilation::verifier(op.montant, &op.ventilation).map_err(msg)?;
+    }
+    if let Some(e) = form.etat {
+        op.etat = e;
+    }
+    Ok(op)
+}
+
+/// Enregistre une opération (création si `id` = 0) : crée le tiers à la volée (F-14) et applique
+/// les règles d'affectation si aucune catégorie n'est choisie (F-20). Un seul Ctrl+Z défait tout.
+pub fn enregistrer_operation_dans(
+    f: &mut Fichier,
+    form: &OperationForm,
+    confirme: bool,
+) -> Resultat<i64> {
+    let base = if form.id == 0 {
+        None
+    } else {
+        Some(f.obtenir_operation(OperationId(form.id)).map_err(msg)?)
+    };
+    let mut op = form_vers_operation(f, form, base)?;
+    let nom_tiers = texte_vide(&form.tiers);
+    f.en_un_lot(|f| {
+        if let Some(nom) = &nom_tiers {
+            let id = f.tiers_ou_creer(nom)?;
+            op.tiers_id = Some(id);
+            if op.categorie_id.is_none() && op.ventilation.is_empty() {
+                let regle = f.appliquer_regles(nom, &op.memo)?;
+                op.categorie_id = regle.and_then(|r| r.categorie);
+            }
+        } else {
+            op.tiers_id = None;
+        }
+        if form.id == 0 {
+            Ok(f.ajouter_operation(&op)?.0)
+        } else {
+            f.modifier_operation(&op, confirme)?;
+            Ok(op.id.0)
+        }
+    })
+    .map_err(msg)
+}
+
+#[tauri::command]
+pub fn detail_operation(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<OperationForm> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let o = f.obtenir_operation(OperationId(id)).map_err(msg)?;
+        operation_en_form(f, &o)
+    })
+}
+
+#[tauri::command]
+pub fn enregistrer_operation(
+    etat: tauri::State<'_, Etat>,
+    operation: OperationForm,
+    confirme: bool,
+) -> Resultat<i64> {
+    etat.avec(|s| enregistrer_operation_dans(s.fichier_mut()?, &operation, confirme))
+}
+
+#[tauri::command]
+pub fn supprimer_operation(etat: tauri::State<'_, Etat>, id: i64, confirme: bool) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_operation(OperationId(id), confirme)
+            .map_err(msg)
+    })
+}
+
+#[derive(Debug, Serialize)]
+pub struct SuggestionDto {
+    pub nom: String,
+    pub categorie_id: Option<i64>,
+    pub montant: Option<String>,
+    pub moyen_paiement: Option<MoyenPaiement>,
+}
+
+#[tauri::command]
+pub fn suggestions_tiers(
+    etat: tauri::State<'_, Etat>,
+    saisie: String,
+    compte_id: i64,
+) -> Resultat<Vec<SuggestionDto>> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let devise = f.obtenir_compte(CompteId(compte_id)).map_err(msg)?.devise;
+        Ok(f.suggerer_tiers(&saisie)
+            .map_err(msg)?
+            .into_iter()
+            .map(|g| SuggestionDto {
+                nom: g.tiers.nom,
+                categorie_id: g.derniere_categorie.map(|c| c.0),
+                montant: g.dernier_montant.map(|m| m.formater_nombre(devise)),
+                moyen_paiement: g.dernier_moyen,
+            })
+            .collect())
+    })
+}
+
+// --- Catégories -----------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct CategorieDto {
+    pub id: i64,
+    pub parent_id: Option<i64>,
+    pub nom: String,
+    pub nature: NatureCategorie,
+    /// « Parent : Enfant »
+    pub libelle: String,
+    pub usages: i64,
+}
+
+#[tauri::command]
+pub fn liste_categories(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CategorieDto>> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let libelles = f.libelles_categories().map_err(msg)?;
+        let usages = f.usages_categories().map_err(msg)?;
+        let mut v: Vec<CategorieDto> = f
+            .lister_categories()
+            .map_err(msg)?
+            .into_iter()
+            .map(|c| CategorieDto {
+                id: c.id.0,
+                parent_id: c.parent_id.map(|p| p.0),
+                nature: c.nature,
+                libelle: libelles
+                    .get(&c.id.0)
+                    .cloned()
+                    .unwrap_or_else(|| c.nom.clone()),
+                usages: usages.get(&c.id.0).copied().unwrap_or(0),
+                nom: c.nom,
+            })
+            .collect();
+        v.sort_by_key(|a| a.libelle.to_lowercase());
+        Ok(v)
+    })
+}
+
+#[tauri::command]
+pub fn creer_categorie(
+    etat: tauri::State<'_, Etat>,
+    parent_id: Option<i64>,
+    nom: String,
+    nature: NatureCategorie,
+) -> Resultat<i64> {
+    etat.avec(|s| {
+        Ok(s.fichier_mut()?
+            .creer_categorie(parent_id.map(CategorieId), &nom, nature)
+            .map_err(msg)?
+            .0)
+    })
+}
+
+#[tauri::command]
+pub fn renommer_categorie(etat: tauri::State<'_, Etat>, id: i64, nom: String) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .renommer_categorie(CategorieId(id), &nom)
+            .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn fusionner_categories(etat: tauri::State<'_, Etat>, source: i64, cible: i64) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .fusionner_categories(CategorieId(source), CategorieId(cible))
+            .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_categorie(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_categorie(CategorieId(id))
+            .map_err(msg)
+    })
+}
+
+// --- Règles ---------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RegleForm {
+    pub id: i64,
+    pub champ: ChampRegle,
+    pub operateur: OperateurRegle,
+    pub valeur: String,
+    pub categorie_id: Option<i64>,
+    #[serde(default)]
+    pub tiers: String,
+    pub priorite: i32,
+}
+
+#[tauri::command]
+pub fn liste_regles(etat: tauri::State<'_, Etat>) -> Resultat<Vec<RegleForm>> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let tiers = f.lister_tiers().map_err(msg)?;
+        Ok(f.lister_regles()
+            .map_err(msg)?
+            .into_iter()
+            .map(|r| RegleForm {
+                id: r.id.0,
+                champ: r.champ,
+                operateur: r.operateur,
+                valeur: r.valeur,
+                categorie_id: r.categorie.map(|c| c.0),
+                tiers: r
+                    .tiers
+                    .and_then(|t| tiers.iter().find(|x| x.id == t).map(|x| x.nom.clone()))
+                    .unwrap_or_default(),
+                priorite: r.priorite,
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resultat<()> {
+    etat.avec(|s| {
+        let f = s.fichier_mut()?;
+        f.en_un_lot(|f| {
+            let tiers: Option<TiersId> = match texte_vide(&regle.tiers) {
+                Some(nom) => Some(f.tiers_ou_creer(&nom)?),
+                None => None,
+            };
+            let r = Regle {
+                id: RegleId(regle.id),
+                champ: regle.champ,
+                operateur: regle.operateur,
+                valeur: regle.valeur.clone(),
+                categorie: regle.categorie_id.map(CategorieId),
+                tiers,
+                priorite: regle.priorite,
+            };
+            if regle.id == 0 {
+                f.creer_regle(&r).map(|_| ())
+            } else {
+                f.modifier_regle(&r)
+            }
+        })
+        .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_regle(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| s.fichier_mut()?.supprimer_regle(RegleId(id)).map_err(msg))
+}
+
+// --- Taux de change -------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct TauxDto {
+    pub devise: String,
+    pub date: String,
+    pub taux: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DevisesDto {
+    pub reference: String,
+    pub taux: Vec<TauxDto>,
+}
+
+#[tauri::command]
+pub fn liste_taux(etat: tauri::State<'_, Etat>) -> Resultat<DevisesDto> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        Ok(DevisesDto {
+            reference: f.devise_reference().map_err(msg)?.code().to_owned(),
+            taux: f
+                .lister_taux()
+                .map_err(msg)?
+                .into_iter()
+                .map(|t| TauxDto {
+                    devise: t.devise.code().to_owned(),
+                    date: t.date.to_string(),
+                    taux: pointo_core::change::formater_taux(t.taux_micro),
+                })
+                .collect(),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn definir_taux(
+    etat: tauri::State<'_, Etat>,
+    devise: String,
+    date: String,
+    taux: String,
+) -> Resultat<()> {
+    etat.avec(|s| {
+        let devise = Devise::nouvelle(&devise.trim().to_uppercase()).map_err(msg)?;
+        let date = date_de(&date, "Date")?;
+        let taux = pointo_core::change::analyser_taux(&taux).map_err(msg)?;
+        s.fichier_mut()?
+            .definir_taux(devise, date, taux)
+            .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_taux(etat: tauri::State<'_, Etat>, devise: String, date: String) -> Resultat<()> {
+    etat.avec(|s| {
+        let devise = Devise::nouvelle(&devise).map_err(msg)?;
+        s.fichier_mut()?
+            .supprimer_taux(devise, date_de(&date, "Date")?)
+            .map_err(msg)
+    })
+}
+
+// --- Virements ------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct VirementForm {
+    /// 0 pour un nouveau virement.
+    pub id: i64,
+    pub date: String,
+    pub compte_source: i64,
+    pub compte_destination: i64,
+    pub montant_debite: String,
+    /// Vide = même montant (deux comptes de même devise).
+    #[serde(default)]
+    pub montant_credite: String,
+    #[serde(default)]
+    pub memo: String,
+}
+
+fn virement_vers_demande(f: &Fichier, v: &VirementForm) -> Resultat<DemandeVirement> {
+    let source = f.obtenir_compte(CompteId(v.compte_source)).map_err(msg)?;
+    let destination = f
+        .obtenir_compte(CompteId(v.compte_destination))
+        .map_err(msg)?;
+    let debite = montant_de(&v.montant_debite, source.devise, "Montant débité")?.abs();
+    let credite = match texte_vide(&v.montant_credite) {
+        Some(m) => montant_de(&m, destination.devise, "Montant crédité")?.abs(),
+        None if source.devise == destination.devise => debite,
+        None => {
+            return Err(
+                "Entre deux devises, indiquez le montant reçu sur le compte destination.".into(),
+            )
+        }
+    };
+    Ok(DemandeVirement {
+        date: date_de(&v.date, "Date")?,
+        compte_source: source.id,
+        compte_destination: destination.id,
+        montant_debite: debite,
+        montant_credite: credite,
+        memo: v.memo.clone(),
+    })
+}
+
+#[tauri::command]
+pub fn enregistrer_virement(
+    etat: tauri::State<'_, Etat>,
+    virement: VirementForm,
+    confirme: bool,
+) -> Resultat<i64> {
+    etat.avec(|s| {
+        let f = s.fichier_mut()?;
+        let d = virement_vers_demande(f, &virement)?;
+        if virement.id == 0 {
+            Ok(f.creer_virement(&d).map_err(msg)?.0)
+        } else {
+            f.modifier_virement(VirementId(virement.id), &d, confirme)
+                .map_err(msg)?;
+            Ok(virement.id)
+        }
+    })
+}
+
+#[tauri::command]
+pub fn detail_virement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<VirementForm> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let (sortie, entree) = f.obtenir_virement(VirementId(id)).map_err(msg)?;
+        let dev_s = f.obtenir_compte(sortie.compte_id).map_err(msg)?.devise;
+        let dev_e = f.obtenir_compte(entree.compte_id).map_err(msg)?.devise;
+        Ok(VirementForm {
+            id,
+            date: sortie.date.to_string(),
+            compte_source: sortie.compte_id.0,
+            compte_destination: entree.compte_id.0,
+            montant_debite: sortie.montant.abs().formater_nombre(dev_s),
+            montant_credite: entree.montant.formater_nombre(dev_e),
+            memo: sortie.memo,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_virement(etat: tauri::State<'_, Etat>, id: i64, confirme: bool) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_virement(VirementId(id), confirme)
+            .map_err(msg)
+    })
+}
+
+/// Génère les prélèvements de cartes à débit différé pour un mois ; retourne leur nombre.
+#[tauri::command]
+pub fn generer_prelevements_carte(
+    etat: tauri::State<'_, Etat>,
+    annee: i32,
+    mois: u32,
+) -> Resultat<usize> {
+    etat.avec(|s| {
+        Ok(s.fichier_mut()?
+            .generer_prelevements_carte(annee, mois)
+            .map_err(msg)?
+            .len())
+    })
+}
+
+// --- Annuler / rétablir ---------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct EtatAnnuler {
+    pub annuler: bool,
+    pub refaire: bool,
+}
+
+#[tauri::command]
+pub fn etat_annuler(etat: tauri::State<'_, Etat>) -> Resultat<EtatAnnuler> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        Ok(EtatAnnuler {
+            annuler: !f.lecture_seule() && f.peut_annuler().map_err(msg)?,
+            refaire: !f.lecture_seule() && f.peut_refaire().map_err(msg)?,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn annuler(etat: tauri::State<'_, Etat>) -> Resultat<bool> {
+    etat.avec(|s| s.fichier_mut()?.annuler().map_err(msg))
+}
+
+#[tauri::command]
+pub fn refaire(etat: tauri::State<'_, Etat>) -> Resultat<bool> {
+    etat.avec(|s| s.fichier_mut()?.refaire().map_err(msg))
+}
+
+// --- Pièces jointes -------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+pub struct PieceDto {
+    pub id: i64,
+    pub nom: String,
+    pub type_mime: String,
+    pub taille: i64,
+    /// URL `data:` de la miniature (photos seulement).
+    pub miniature: Option<String>,
+}
+
+#[tauri::command]
+pub fn liste_pieces(etat: tauri::State<'_, Etat>, operation_id: i64) -> Resultat<Vec<PieceDto>> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        f.pieces_jointes(OperationId(operation_id))
+            .map_err(msg)?
+            .into_iter()
+            .map(|p| {
+                Ok(PieceDto {
+                    miniature: f.miniature(p.id).map_err(msg)?,
+                    id: p.id,
+                    nom: p.nom,
+                    type_mime: p.type_mime,
+                    taille: p.taille,
+                })
+            })
+            .collect()
+    })
+}
+
+#[tauri::command]
+pub fn ajouter_piece(
+    etat: tauri::State<'_, Etat>,
+    operation_id: i64,
+    chemin: String,
+) -> Resultat<i64> {
+    etat.avec(|s| {
+        let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+        let nom = std::path::Path::new(&chemin)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("piece")
+            .to_owned();
+        s.fichier_mut()?
+            .ajouter_piece_jointe(OperationId(operation_id), &nom, &octets)
+            .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    etat.avec(|s| s.fichier_mut()?.supprimer_piece_jointe(id).map_err(msg))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pointo_core::{Compte, TypeCompte};
+
+    fn jour(m: u32, j: u32) -> Date {
+        pointo_core::date::nouvelle(2026, m, j).unwrap()
+    }
+
+    fn fichier() -> (Fichier, CompteId) {
+        let mut f = Fichier::en_memoire().unwrap();
+        let c = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::ZERO,
+                jour(1, 1),
+            ))
+            .unwrap();
+        (f, c)
+    }
+
+    fn form(c: CompteId, montant: &str) -> OperationForm {
+        OperationForm {
+            id: 0,
+            compte_id: c.0,
+            date: "2026-11-29".into(),
+            tiers: String::new(),
+            montant: montant.into(),
+            moyen_paiement: None,
+            numero: String::new(),
+            memo: String::new(),
+            categorie_id: None,
+            ventilation: vec![],
+            etat: None,
+            virement_id: None,
+            origine_devise: String::new(),
+            origine_montant: String::new(),
+            origine_taux: String::new(),
+            libelle_bancaire: None,
+        }
+    }
+
+    #[test]
+    fn saisie_cree_le_tiers_et_s_annule_d_un_coup() {
+        let (mut f, c) = fichier();
+        let mut saisie = form(c, "-12,50");
+        saisie.tiers = "Boulangerie Dupont".into();
+        let id = enregistrer_operation_dans(&mut f, &saisie, false).unwrap();
+        assert_eq!(f.lister_tiers().unwrap().len(), 1);
+        let lignes =
+            construire_registre(&f, c, &FiltreForm::default(), ColonneTri::Date, false).unwrap();
+        assert_eq!(lignes[0].tiers, "Boulangerie Dupont");
+        assert_eq!(lignes[0].centimes, -1_250);
+        // Relecture / modification par formulaire.
+        let mut relu =
+            operation_en_form(&f, &f.obtenir_operation(OperationId(id)).unwrap()).unwrap();
+        assert_eq!(relu.montant, "-12,50");
+        relu.memo = "pain".into();
+        enregistrer_operation_dans(&mut f, &relu, false).unwrap();
+        // Un seul annuler pour la modification, un seul pour la saisie complète (tiers compris).
+        assert!(f.annuler().unwrap());
+        assert!(f.annuler().unwrap());
+        assert!(f.lister_tiers().unwrap().is_empty());
+        assert!(f.operations_du_compte(c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn messages_de_validation_en_francais() {
+        let (mut f, c) = fichier();
+        let err = enregistrer_operation_dans(&mut f, &form(c, ""), false).unwrap_err();
+        assert_eq!(err, "Le montant est obligatoire.");
+        let mut m = form(c, "abc");
+        assert!(enregistrer_operation_dans(&mut f, &m, false)
+            .unwrap_err()
+            .starts_with("Montant invalide"));
+        m = form(c, "-1");
+        m.date = "29/11/2026".into();
+        assert!(enregistrer_operation_dans(&mut f, &m, false)
+            .unwrap_err()
+            .contains("AAAA-MM-JJ"));
+    }
+
+    #[test]
+    fn operation_en_dollars_avec_taux_saisi() {
+        let (mut f, c) = fichier();
+        f.definir_taux(Devise::USD, jour(11, 1), 920_000).unwrap();
+        let mut saisie = form(c, "");
+        saisie.origine_devise = "usd".into();
+        saisie.origine_montant = "-100,00".into();
+        let id = enregistrer_operation_dans(&mut f, &saisie, false).unwrap();
+        let op = f.obtenir_operation(OperationId(id)).unwrap();
+        assert_eq!(op.montant, Montant::centimes(-9_200));
+        assert_eq!(op.origine.unwrap().taux_micro, 920_000);
+        // Sans taux connu pour la devise : message clair.
+        let mut gbp = form(c, "");
+        gbp.origine_devise = "GBP".into();
+        gbp.origine_montant = "-10".into();
+        assert!(enregistrer_operation_dans(&mut f, &gbp, false)
+            .unwrap_err()
+            .contains("Aucun taux"));
+    }
+
+    #[test]
+    fn regle_appliquee_a_la_saisie() {
+        let (mut f, c) = fichier();
+        let loyer = f.categorie_par_nom("Loyer").unwrap().unwrap();
+        f.creer_regle(&Regle {
+            id: RegleId(0),
+            champ: ChampRegle::Libelle,
+            operateur: OperateurRegle::Contient,
+            valeur: "agence".into(),
+            categorie: Some(loyer),
+            tiers: None,
+            priorite: 1,
+        })
+        .unwrap();
+        let mut saisie = form(c, "-700");
+        saisie.tiers = "Agence du Centre".into();
+        let id = enregistrer_operation_dans(&mut f, &saisie, false).unwrap();
+        assert_eq!(
+            f.obtenir_operation(OperationId(id)).unwrap().categorie_id,
+            Some(loyer)
+        );
+    }
+
+    #[test]
+    fn filtres_saisis_en_texte() {
+        let (mut f, c) = fichier();
+        enregistrer_operation_dans(&mut f, &form(c, "-12,50"), false).unwrap();
+        enregistrer_operation_dans(&mut f, &form(c, "-80"), false).unwrap();
+        let filtre = FiltreForm {
+            montant_min: "50".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            construire_registre(&f, c, &filtre, ColonneTri::Date, false)
+                .unwrap()
+                .len(),
+            1
+        );
+        let faux = FiltreForm {
+            du: "hier".into(),
+            ..Default::default()
+        };
+        assert!(construire_registre(&f, c, &faux, ColonneTri::Date, false).is_err());
+    }
+}

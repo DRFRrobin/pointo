@@ -26,6 +26,44 @@ pub struct LigneImportee {
     /// Identifiant bancaire unique (FITID en OFX), absent en CSV et QIF.
     pub id_bancaire: Option<String>,
     pub numero_cheque: Option<String>,
+    /// Tiers lu séparément du libellé (QIF : champ `P`).
+    #[serde(default)]
+    pub tiers: Option<String>,
+    /// Catégorie lue dans le fichier (QIF : champ `L`, « Parent:Enfant »).
+    #[serde(default)]
+    pub categorie: Option<String>,
+    /// Ligne déjà pointée dans la source (QIF : état `*` ou `X`).
+    #[serde(default)]
+    pub pointee: bool,
+    /// Ventilation lue dans le fichier (QIF : `S`, `$`, `E`).
+    #[serde(default)]
+    pub ventilation: Vec<LigneVentilationImportee>,
+}
+
+/// Une part d'une ligne ventilée lue dans un fichier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LigneVentilationImportee {
+    pub categorie: String,
+    pub montant: Montant,
+    pub memo: String,
+}
+
+impl LigneImportee {
+    /// Ligne minimale : les champs facultatifs sont à renseigner ensuite.
+    pub fn nouvelle(date: Date, montant: Montant, libelle: impl Into<String>) -> Self {
+        LigneImportee {
+            date,
+            date_valeur: None,
+            montant,
+            libelle: libelle.into(),
+            id_bancaire: None,
+            numero_cheque: None,
+            tiers: None,
+            categorie: None,
+            pointee: false,
+            ventilation: Vec::new(),
+        }
+    }
 }
 
 /// Erreurs d'import.
@@ -37,6 +75,78 @@ pub enum ErreurImport {
     LigneInvalide { ligne: usize, message: String },
     #[error("lecture CSV : {0}")]
     Csv(#[from] csv::Error),
+    #[error(
+        "ce fichier est un tableur ou un CSV : choisissez d'abord les colonnes (profil d'import)"
+    )]
+    ProfilRequis,
+    #[error("tableur illisible : {0}")]
+    Tableur(String),
     #[error("pas encore implémenté : {0}")]
     NonImplemente(&'static str),
+}
+
+use formats::csv::{lignes_depuis_cellules, LecteurCsv, ProfilCsv};
+use formats::ofx::LecteurOfx;
+use formats::qif::LecteurQif;
+use formats::{Format, Lecteur};
+
+/// Réglages de lecture d'un relevé.
+#[derive(Debug, Clone, Default)]
+pub struct OptionsLecture {
+    /// Profil de colonnes, obligatoire pour un CSV ou un tableur.
+    pub profil: Option<ProfilCsv>,
+    /// QIF américain (MM/JJ/AAAA).
+    pub qif_mois_en_premier: bool,
+}
+
+/// Un relevé lu : son format et ses lignes.
+#[derive(Debug, Clone)]
+pub struct Releve {
+    pub format: Format,
+    pub lignes: Vec<LigneImportee>,
+}
+
+/// Lit un relevé quel que soit son format (devine le format d'après le nom et le contenu).
+pub fn lire_releve(
+    nom_fichier: &str,
+    contenu: &[u8],
+    options: &OptionsLecture,
+) -> Result<Releve, ErreurImport> {
+    let format = formats::detecter(nom_fichier, contenu).ok_or(ErreurImport::FormatInconnu)?;
+    let lignes = match format {
+        Format::Ofx => LecteurOfx.lire(contenu)?,
+        Format::Qif => LecteurQif {
+            mois_en_premier: options.qif_mois_en_premier,
+        }
+        .lire(contenu)?,
+        Format::Csv => {
+            let profil = options.profil.clone().ok_or(ErreurImport::ProfilRequis)?;
+            LecteurCsv { profil }.lire(contenu)?
+        }
+        Format::Xlsx => {
+            let profil = options.profil.as_ref().ok_or(ErreurImport::ProfilRequis)?;
+            lignes_depuis_cellules(&formats::xlsx::lire_cellules(contenu)?, profil)?
+        }
+    };
+    Ok(Releve { format, lignes })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lecture_par_format() {
+        let ofx = b"OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261127<TRNAMT>-19.99<FITID>A1<NAME>CARREF</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
+        let r = lire_releve("x.ofx", ofx, &OptionsLecture::default()).unwrap();
+        assert_eq!((r.format, r.lignes.len()), (Format::Ofx, 1));
+        assert!(matches!(
+            lire_releve("x.csv", b"a;b", &OptionsLecture::default()),
+            Err(ErreurImport::ProfilRequis)
+        ));
+        assert!(matches!(
+            lire_releve("x.jpg", b"\xFF\xD8", &OptionsLecture::default()),
+            Err(ErreurImport::FormatInconnu)
+        ));
+    }
 }

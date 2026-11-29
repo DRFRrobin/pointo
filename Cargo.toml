@@ -46,6 +46,8 @@ csv = "1"
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.10"
+encoding_rs = "0.8"
+calamine = { version = "0.39", default-features = false }
 base64 = "0.22"
 strsim = "0.11"
 

@@ -9,6 +9,18 @@ use serde::Serialize;
 
 pub type Resultat<T> = Result<T, String>;
 
+/// État partagé de l'application (géré par Tauri).
+pub struct Etat {
+    pub session: std::sync::Mutex<Session>,
+}
+
+impl Etat {
+    pub fn avec<T>(&self, f: impl FnOnce(&mut Session) -> Resultat<T>) -> Resultat<T> {
+        let mut s = self.session.lock().map_err(|e| e.to_string())?;
+        f(&mut s)
+    }
+}
+
 /// Ce que l'interface doit savoir du fichier ouvert.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct EtatFichier {

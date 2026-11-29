@@ -8,6 +8,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comptes;
+mod import;
+mod registre;
 mod session;
 
 use std::collections::BTreeMap;
@@ -21,20 +23,8 @@ use pointo_core::{
 };
 use pointo_store::Fichier;
 use serde::Serialize;
-use session::{EtatFichier, Resultat, Session};
+use session::{Etat, EtatFichier, Resultat, Session};
 use tauri::Manager;
-
-/// État partagé de l'application.
-struct Etat {
-    session: Mutex<Session>,
-}
-
-impl Etat {
-    fn avec<T>(&self, f: impl FnOnce(&mut Session) -> Resultat<T>) -> Resultat<T> {
-        let mut s = self.session.lock().map_err(|e| e.to_string())?;
-        f(&mut s)
-    }
-}
 
 /// Un compte sur l'Accueil.
 #[derive(Serialize)]
@@ -69,6 +59,10 @@ struct TotalAccueil {
 struct Accueil {
     groupes: Vec<GroupeAccueil>,
     totaux: Vec<TotalAccueil>,
+    /// Patrimoine converti dans la devise de référence (F-07, F-09), si tous les taux sont connus.
+    patrimoine: Option<TotalAccueil>,
+    /// Devises dont aucun taux n'est saisi : le patrimoine converti est alors incomplet.
+    devises_sans_taux: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -192,6 +186,9 @@ fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
 fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil> {
     let mut par_groupe: BTreeMap<GroupeCompte, Vec<LigneAccueil>> = BTreeMap::new();
     let mut a_totaliser = Vec::new();
+    let reference = fichier.devise_reference().map_err(|e| e.to_string())?;
+    let mut converti = [Montant::ZERO; 3];
+    let mut sans_taux: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for compte in fichier.lister_comptes().map_err(|e| e.to_string())? {
         if compte.ferme {
             continue;
@@ -201,6 +198,25 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
             .map_err(|e| e.to_string())?;
         let s = solde::calculer(&compte, &ops, aujourd_hui);
         a_totaliser.push((compte.devise, s));
+        let en_reference = |montant: Montant| {
+            fichier
+                .convertir_en_reference(montant, compte.devise, aujourd_hui)
+                .map_err(|e| e.to_string())
+        };
+        match (
+            en_reference(s.actuel)?,
+            en_reference(s.pointe)?,
+            en_reference(s.a_venir)?,
+        ) {
+            (Some(a), Some(p), Some(v)) => {
+                converti[0] += a;
+                converti[1] += p;
+                converti[2] += v;
+            }
+            _ => {
+                sans_taux.insert(compte.devise.code().to_owned());
+            }
+        }
         par_groupe
             .entry(compte.groupe)
             .or_default()
@@ -231,7 +247,18 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
             a_venir: t.a_venir.formater(devise),
         })
         .collect();
-    Ok(Accueil { groupes, totaux })
+    let patrimoine = sans_taux.is_empty().then(|| TotalAccueil {
+        devise: reference.code().to_owned(),
+        actuel: converti[0].formater(reference),
+        pointe: converti[1].formater(reference),
+        a_venir: converti[2].formater(reference),
+    });
+    Ok(Accueil {
+        groupes,
+        totaux,
+        patrimoine,
+        devises_sans_taux: sans_taux.into_iter().collect(),
+    })
 }
 
 /// Fichier de démonstration en mémoire, en attendant l'écran « Ouvrir un fichier » (tâche 1a.2).
@@ -305,6 +332,37 @@ fn main() {
             enregistrer_compte,
             fermer_compte,
             supprimer_compte,
+            registre::registre,
+            registre::detail_operation,
+            registre::enregistrer_operation,
+            registre::supprimer_operation,
+            registre::suggestions_tiers,
+            registre::liste_categories,
+            registre::creer_categorie,
+            registre::renommer_categorie,
+            registre::fusionner_categories,
+            registre::supprimer_categorie,
+            registre::liste_regles,
+            registre::enregistrer_regle,
+            registre::supprimer_regle,
+            registre::liste_taux,
+            registre::definir_taux,
+            registre::supprimer_taux,
+            registre::enregistrer_virement,
+            registre::detail_virement,
+            registre::supprimer_virement,
+            registre::generer_prelevements_carte,
+            registre::etat_annuler,
+            registre::annuler,
+            registre::refaire,
+            registre::liste_pieces,
+            registre::ajouter_piece,
+            registre::supprimer_piece,
+            import::apercu_fichier,
+            import::analyser_import,
+            import::valider_import,
+            import::enregistrer_profil_import,
+            import::supprimer_profil_import,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Pointo");
@@ -328,5 +386,33 @@ mod tests {
         assert_eq!(courant.actuel_centimes, 68_481);
         assert_eq!(courant.solde_pointe, "704,80\u{a0}€".replace('\u{a0}', " "));
         assert_eq!(a.totaux.len(), 1);
+        let p = a
+            .patrimoine
+            .expect("une seule devise : conversion triviale");
+        assert_eq!(p.devise, "EUR");
+        assert!(a.devises_sans_taux.is_empty());
+    }
+
+    #[test]
+    fn patrimoine_converti_avec_une_devise_etrangere() {
+        let mut f = fichier_de_demo().unwrap();
+        f.creer_compte(&Compte::nouveau(
+            CompteId(0),
+            "Compte USD",
+            TypeCompte::CompteCourant,
+            Devise::USD,
+            Montant::centimes(10_000),
+            pointo_core::date::nouvelle(2026, 11, 1).unwrap(),
+        ))
+        .unwrap();
+        let jour = pointo_core::date::nouvelle(2026, 11, 29).unwrap();
+        let a = construire_accueil(&f, jour).unwrap();
+        assert!(a.patrimoine.is_none());
+        assert_eq!(a.devises_sans_taux, ["USD"]);
+        f.definir_taux(Devise::USD, jour, 920_000).unwrap();
+        let b = construire_accueil(&f, jour).unwrap();
+        // 684,81 + 5 000 + 12 000 − 98 000 = −80 315,19 ; plus 100 USD à 0,92 = 92,00 €.
+        let attendu = Montant::centimes(-8_031_519 + 9_200).formater(Devise::EUR);
+        assert_eq!(b.patrimoine.unwrap().actuel, attendu);
     }
 }

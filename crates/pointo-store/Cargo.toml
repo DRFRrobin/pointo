@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 pointo-core.workspace = true
+pointo-import.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true

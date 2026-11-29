@@ -168,14 +168,9 @@ mod tests {
     }
 
     fn ligne(jour: u32, centimes: i64, libelle: &str, id: Option<&str>) -> LigneImportee {
-        LigneImportee {
-            date: date(jour),
-            date_valeur: None,
-            montant: Montant::centimes(centimes),
-            libelle: libelle.into(),
-            id_bancaire: id.map(Into::into),
-            numero_cheque: None,
-        }
+        let mut l = LigneImportee::nouvelle(date(jour), Montant::centimes(centimes), libelle);
+        l.id_bancaire = id.map(Into::into);
+        l
     }
 
     fn op(id: i64, jour: u32, centimes: i64) -> Operation {

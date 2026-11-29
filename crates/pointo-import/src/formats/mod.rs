@@ -4,6 +4,7 @@ pub mod csv;
 pub mod ofx;
 pub mod qif;
 pub mod texte;
+pub mod xlsx;
 
 use crate::{ErreurImport, LigneImportee};
 
