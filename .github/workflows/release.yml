@@ -29,6 +29,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
       - name: Construire l'installateur et l'ajouter à la release
         uses: tauri-apps/tauri-action@v0
         env:

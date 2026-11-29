@@ -68,6 +68,7 @@ Légende : ✅ fait dans le squelette · ⬜ à faire
 - ✅ **0.6** Dépôt GitHub public créé, squelette poussé (PR n°1), CI verte sur Linux et Windows, build de l'application Tauri validé sous Windows.
 - 🟡 **0.7** Nom « Pointo » : aucun dépôt GitHub ni crate crates.io du même nom, aucun logiciel de comptes homonyme trouvé. **Reste à faire par Damien** : recherche de marque sur data.inpi.fr (classes 9 et 42) avant toute publication.
   toute publication (§ 11.3).
+- ✅ **0.9** Squelette terminé : lecteurs OFX et QIF, interface Svelte, page d'accueil reliée à `pointo-core` (fichier de démonstration), CI adaptée au build web.
 - ✅ **0.8** `chrono` (non maintenu, RUSTSEC-2026-0543) remplacé par `jiff` ; toutes les dates passent par `pointo-core::date`.
 
 ---
@@ -78,12 +79,12 @@ Légende : ✅ fait dans le squelette · ⬜ à faire
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| ⬜ 1a.1 | Choisir le cadriciel web (Svelte recommandé : léger) et le brancher sur Tauri (`npm create vite`, `frontendDist`, `devUrl`). Embarquer Archivo et Inter. | § 9 bis | `app/ui` | `cargo tauri dev` affiche l'Accueil avec les polices |
+| 🟡 1a.1 | Cadriciel web : **Svelte 5 + Vite choisi** (proposition par défaut, à confirmer) et branché sur Tauri. **Reste** : embarquer les polices Archivo et Inter. | § 9 bis | `app/` | `cargo tauri dev` affiche l'Accueil avec les polices |
 | ⬜ 1a.2 | Créer / ouvrir / fermer un fichier `.pointo`, fichiers récents, un seul ouvert à la fois. | F-01 | `pointo-store`, `pointo-app` | Test : créer, fermer, rouvrir, retrouver les données |
 | ⬜ 1a.3 | Verrou de fichier (fichier `.lock` avec nom du PC + horodatage) ; ouverture en lecture seule si déjà ouvert ailleurs. | F-03 | `pointo-store` | Test : deux ouvertures → la seconde est en lecture seule |
 | ⬜ 1a.4 | CRUD complet des comptes (tous les champs F-05), y compris fermeture d'un compte. | F-04, F-05 | `pointo-store`, écran Comptes | Tests d'aller-retour pour chaque type |
 | ⬜ 1a.5 | Carte à débit différé : rattachement et génération du prélèvement mensuel en virement. | F-06 | `pointo-core::compte`, `virement` | Test : 3 paiements CB → 1 prélèvement du total à la bonne date |
-| ⬜ 1a.6 | Vue Accueil : comptes groupés, 3 soldes, total du patrimoine converti. | F-07 | `pointo-core::solde`, `app/ui` | Les soldes du critère § 11.2 sont justes au centime |
+| 🟡 1a.6 | Vue Accueil : comptes groupés, 3 soldes, totaux par devise (fait, sur un fichier de démonstration). **Reste** : lecture d'un vrai fichier (1a.2) et patrimoine converti dans la devise de référence (1a.7). | F-07 | `pointo-core::solde`, `app/src` | Les soldes du critère § 11.2 sont justes au centime |
 | ⬜ 1a.7 | Taux de change saisis à la main ; conversion en devise de référence ; opération en devise étrangère (montant d'origine + taux). | F-09, F-10, F-11 (sans BCE) | `pointo-core::montant` (nouveau `change.rs`), `pointo-store` | Test : 100 USD à 0,92 → 92,00 € ; arrondi bancaire documenté |
 | ⬜ 1a.8 | Registre d'un compte : chargement complet des opérations (ventilation incluse), solde courant ligne à ligne. | F-12 | `pointo-store`, `app/ui` | Test : solde courant = solde d'ouverture + cumul |
 | ⬜ 1a.9 | Saisie rapide au clavier (ligne vierge, Tab, Entrée) ; modification et suppression. | F-13 | `app/ui` | Saisir 20 opérations sans souris |
@@ -108,8 +109,8 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| ⬜ 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID. | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
-| ⬜ 1b.2 | Lecteur QIF (dates JJ/MM/AA, ventilations `S`/`$`, états `*`/`X`). | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
+| 🟡 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID : **écrit et testé sur des exemples fictifs**. Reste : valider sur le relevé réel anonymisé. | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
+| 🟡 1b.2 | Lecteur QIF (dates JJ/MM/AA, montants, N° de chèque) : **écrit et testé sur des exemples fictifs**. Reste : ventilations `S`/`$`, états `C`, validation sur l'export Money réel. | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
 | ⬜ 1b.3 | Encodages (UTF-8, Windows-1252) avec `encoding_rs` ; lecteur XLSX avec `calamine`. | F-30 | `formats::csv` | — |
 | ⬜ 1b.4 | Profil Crédit Mutuel / CIC définitif à partir du vrai relevé. | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` |
 | ⬜ 1b.5 | Assistant CSV : séparateur, encodage, format de date, colonnes, aperçu, profil mémorisé. | F-30 | `app/ui`, `pointo-store` (table profils, nouvelle migration) | — |
