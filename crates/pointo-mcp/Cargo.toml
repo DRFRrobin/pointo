@@ -1,0 +1,16 @@
+[package]
+name = "pointo-mcp"
+description = "Serveur MCP intégré de Pointo : outils en lecture et brouillons d'opérations (lot 2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+pointo-core.workspace = true
+
+[lints]
+workspace = true

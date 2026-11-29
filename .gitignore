@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+# Fichiers de comptes : ne jamais publier de données réelles (F-76)
+*.pointo
+*.pointo-journal
+/sauvegardes
+.vscode/
+.idea/

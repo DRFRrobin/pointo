@@ -1,0 +1,22 @@
+[package]
+name = "pointo-ia"
+description = "IA optionnelle de Pointo : lecture de tickets via LM Studio (local) ou l'API Anthropic."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+pointo-core.workspace = true
+jiff.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

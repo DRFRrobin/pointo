@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pointo-core",
+    "crates/pointo-store",
+    "crates/pointo-import",
+    "crates/pointo-export",
+    "crates/pointo-ia",
+    "crates/pointo-mcp",
+    "app/src-tauri",
+]
+# `cargo build` / `cargo test` sans `-p` ne compilent que les bibliothèques :
+# l'application Tauri (lourde, dépend de WebView2/WebKit) se construit à part.
+default-members = [
+    "crates/pointo-core",
+    "crates/pointo-store",
+    "crates/pointo-import",
+    "crates/pointo-export",
+    "crates/pointo-ia",
+    "crates/pointo-mcp",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/DRFRrobin/pointo"
+authors = ["Damien"]
+publish = false
+
+[workspace.dependencies]
+pointo-core = { path = "crates/pointo-core" }
+pointo-store = { path = "crates/pointo-store" }
+pointo-import = { path = "crates/pointo-import" }
+pointo-export = { path = "crates/pointo-export" }
+pointo-ia = { path = "crates/pointo-ia" }
+pointo-mcp = { path = "crates/pointo-mcp" }
+
+jiff = { version = "1", default-features = false, features = ["std", "serde", "tz-system"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+rusqlite = { version = "0.41", features = ["bundled"] }
+csv = "1"
+strsim = "0.11"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+float_arithmetic = "warn"
