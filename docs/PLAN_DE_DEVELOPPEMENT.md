@@ -63,8 +63,8 @@ Légende : ✅ fait dans le squelette · ⬜ à faire
 - ✅ **0.3** Schéma SQLite complet (§ 10.2) et migrations par `PRAGMA user_version`.
 - ✅ **0.4** Moteur de doublons, lecteur CSV par profil.
 - ✅ **0.5** CI (fmt, clippy, tests Linux + Windows, build Tauri Windows, cargo deny), licence GPL-3.0.
-- ⬜ **0.6** Créer le dépôt GitHub public, y pousser le squelette, vérifier que la CI passe.
-- ⬜ **0.7** Vérifier que le nom « Pointo » est libre (GitHub, INPI, autres logiciels) avant
+- ✅ **0.6** Dépôt GitHub public créé, squelette poussé (PR n°1), CI verte sur Linux et Windows, build de l'application Tauri validé sous Windows.
+- 🟡 **0.7** Nom « Pointo » : aucun dépôt GitHub ni crate crates.io du même nom, aucun logiciel de comptes homonyme trouvé. **Reste à faire par Damien** : recherche de marque sur data.inpi.fr (classes 9 et 42) avant toute publication.
   toute publication (§ 11.3).
 - ✅ **0.8** `chrono` (non maintenu, RUSTSEC-2026-0543) remplacé par `jiff` ; toutes les dates passent par `pointo-core::date`.
 
