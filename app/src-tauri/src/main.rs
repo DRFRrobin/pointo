@@ -11,6 +11,7 @@ mod bce;
 mod comptes;
 mod echeances;
 mod exports;
+mod ia;
 mod import;
 mod maj;
 mod rapprochement;
@@ -339,11 +340,11 @@ fn main() {
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
-            let recents = app
-                .path()
-                .app_data_dir()
-                .ok()
-                .map(|d| d.join("fichiers_recents.json"));
+            let donnees = app.path().app_data_dir().ok();
+            app.manage(ia::EtatIa {
+                chemin: donnees.as_ref().map(|d| d.join("ia.json")),
+            });
+            let recents = donnees.map(|d| d.join("fichiers_recents.json"));
             let mut session = Session::nouvelle(recents);
             let arguments: Vec<String> = std::env::args().collect();
             let dossier = std::env::current_dir().unwrap_or_default();
@@ -364,6 +365,10 @@ fn main() {
             ouvrir_fichier,
             ouvrir_demo,
             erreur_lancement,
+            ia::reglages_ia,
+            ia::enregistrer_reglages_ia,
+            ia::enregistrer_cle_ia,
+            ia::tester_ia,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

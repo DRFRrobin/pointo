@@ -21,6 +21,7 @@ pointo-core.workspace = true
 pointo-store.workspace = true
 pointo-import.workspace = true
 pointo-export.workspace = true
+pointo-ia.workspace = true
 jiff.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
@@ -31,6 +32,10 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde_json.workspace = true
+
+# Clé d'API Claude (2.1) : gestionnaire d'identifiants de Windows.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
 tempfile.workspace = true

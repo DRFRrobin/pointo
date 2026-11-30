@@ -103,6 +103,13 @@
     }
   }
 
+  // La notification d'information se referme seule.
+  $effect(() => {
+    if (!majMessage) return;
+    const t = setTimeout(() => (majMessage = ""), 8000);
+    return () => clearTimeout(t);
+  });
+
   async function installerMaj() {
     majEnCours = true;
     majMessage = "";
@@ -287,20 +294,38 @@
   </div>
 </header>
 
-{#if maj?.statut === "disponible" && !majMasquee}
-  <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
-    <strong>Pointo {maj.version} est disponible.</strong>
-    <button onclick={installerMaj} disabled={majEnCours}>
-      {majEnCours ? (maj.portable ? "Remplacement…" : "Installation…") : maj.portable ? "Télécharger et remplacer pointo.exe" : "Installer et redémarrer"}
-    </button>
-    <button onclick={() => (majMasquee = true)} disabled={majEnCours}>Plus tard</button>
-    {#if maj.portable}<span>Version portable : seul le dossier de pointo.exe est modifié, puis Pointo se relance.</span>{/if}
-    {#if maj.notes}<details><summary>Nouveautés</summary><pre>{maj.notes}</pre></details>{/if}
-  </div>
-{/if}
-{#if majMessage}
-  <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>{majMessage} <button onclick={() => (majMessage = "")}>OK</button></div>
-{/if}
+<!-- Mise à jour : notification flottante en bas à droite (recherche à chaque lancement). -->
+<div class="notifs" aria-live="polite">
+  {#if maj?.statut === "disponible" && !majMasquee}
+    <div class="notif" role="dialog" aria-labelledby="notif-maj" in:fly={{ x: 40, y: 10, duration: duree(320) }} out:fly={{ x: 40, duration: duree(200) }}>
+      <div class="notif-tete">
+        <span class="notif-icone" aria-hidden="true">⬆</span>
+        <div>
+          <strong id="notif-maj">Mise à jour disponible</strong>
+          <span class="notif-sous">Pointo {maj.version} (vous avez la v{numero})</span>
+        </div>
+        <button class="notif-fermer" onclick={() => (majMasquee = true)} disabled={majEnCours} aria-label="Fermer">✕</button>
+      </div>
+      {#if maj.portable}<p>Version portable : seul le dossier de pointo.exe est modifié, puis Pointo se relance.</p>{/if}
+      {#if maj.notes}<details><summary>Nouveautés</summary><pre>{maj.notes}</pre></details>{/if}
+      <div class="notif-actions">
+        <button onclick={() => (majMasquee = true)} disabled={majEnCours}>Plus tard</button>
+        <button class="primaire" onclick={installerMaj} disabled={majEnCours}>
+          {majEnCours ? (maj.portable ? "Remplacement…" : "Installation…") : maj.portable ? "Remplacer pointo.exe" : "Installer et redémarrer"}
+        </button>
+      </div>
+    </div>
+  {/if}
+  {#if majMessage}
+    <div class="notif" role="status" in:fly={{ x: 40, y: 10, duration: duree(320) }} out:fly={{ x: 40, duration: duree(200) }}>
+      <div class="notif-tete">
+        <span class="notif-icone" aria-hidden="true">ℹ</span>
+        <span class="notif-texte">{majMessage}</span>
+        <button class="notif-fermer" onclick={() => (majMessage = "")} aria-label="Fermer">✕</button>
+      </div>
+    </div>
+  {/if}
+</div>
 
 {#if echeancesInfo}
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
@@ -335,7 +360,7 @@
   <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
 
   {#if onglet === "parametres"}
-    <Parametres onfermer={() => aller("accueil")} />
+    <Parametres onfermer={() => aller("accueil")} version={numero} onchercher={() => chercherMiseAJour(true)} />
   {:else if !fichier}
     <p>Chargement…</p>
   {:else if !fichier.ouvert}
@@ -632,5 +657,82 @@
     padding: clamp(0.75rem, 2.5vw, 1.75rem);
     max-width: 1400px;
     margin: 0 auto;
+  }
+
+  .notifs {
+    position: fixed;
+    right: clamp(0.75rem, 2vw, 1.5rem);
+    bottom: clamp(0.75rem, 2vw, 1.5rem);
+    z-index: 70;
+    display: grid;
+    gap: 0.6rem;
+    width: min(23rem, calc(100vw - 1.5rem));
+    pointer-events: none;
+  }
+  .notif {
+    pointer-events: auto;
+    background: var(--surface);
+    color: var(--texte);
+    border: 1px solid var(--bordure);
+    border-left: 4px solid var(--encre);
+    border-radius: 12px;
+    padding: 0.8rem 0.9rem;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+  }
+  .notif-tete {
+    display: flex;
+    gap: 0.7rem;
+    align-items: flex-start;
+  }
+  .notif-tete > div,
+  .notif-texte {
+    flex: 1;
+    display: grid;
+    gap: 0.1rem;
+  }
+  .notif-sous {
+    color: var(--texte-doux);
+    font-size: 0.9rem;
+  }
+  .notif-icone {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--encre);
+    color: var(--sur-encre);
+    font-weight: 700;
+    animation: pulse 1.8s ease-out 2;
+  }
+  .notif-fermer {
+    flex: none;
+    padding: 0.1rem 0.45rem !important;
+    line-height: 1;
+  }
+  .notif p,
+  .notif details {
+    margin: 0.5rem 0 0 2.7rem;
+    font-size: 0.9rem;
+  }
+  .notif pre {
+    white-space: pre-wrap;
+    font: inherit;
+    max-height: 10rem;
+    overflow-y: auto;
+  }
+  .notif-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+  }
+  @keyframes pulse {
+    from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--encre) 55%, transparent); }
+    to { box-shadow: 0 0 0 12px transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .notif-icone { animation: none; }
   }
 </style>
