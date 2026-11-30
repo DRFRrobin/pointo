@@ -29,7 +29,7 @@ use pointo_core::{
 use pointo_store::Fichier;
 use serde::Serialize;
 use session::{Etat, EtatFichier, Resultat, Session};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// Un compte sur l'Accueil.
 #[derive(Serialize)]
@@ -117,6 +117,45 @@ fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
         s.ouvrir_demo(fichier_de_demo().map_err(|e| e.to_string())?);
         Ok(s.etat())
     })
+}
+
+/// Erreur d'ouverture du fichier passé au lancement, rendue une seule fois.
+#[tauri::command]
+fn erreur_lancement(etat: tauri::State<'_, Etat>) -> Option<String> {
+    etat.erreur_lancement.lock().ok()?.take()
+}
+
+/// Résultat d'une ouverture demandée par Windows pendant que Pointo tourne déjà.
+#[derive(Clone, Serialize)]
+struct OuvertureExterne {
+    etat: Option<EtatFichier>,
+    erreur: Option<String>,
+}
+
+/// Deuxième lancement (double-clic sur un `.pointo` alors que Pointo est ouvert) : le fichier
+/// s'ouvre dans la fenêtre existante, mise au premier plan.
+fn lancement_secondaire(app: &tauri::AppHandle, arguments: Vec<String>, dossier: String) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+    let Some(chemin) = session::fichier_en_argument(&arguments, std::path::Path::new(&dossier))
+    else {
+        return;
+    };
+    let etat = app.state::<Etat>();
+    let resultat = etat.avec(|s| s.ouvrir_externe(&chemin).map(|_| s.etat()));
+    let charge = match resultat {
+        Ok(e) => OuvertureExterne {
+            etat: Some(e),
+            erreur: None,
+        },
+        Err(e) => OuvertureExterne {
+            etat: None,
+            erreur: Some(e),
+        },
+    };
+    let _ = app.emit("ouverture-externe", charge);
 }
 
 #[tauri::command]
@@ -336,6 +375,8 @@ fn fichier_de_demo() -> Result<Fichier, Box<dyn std::error::Error>> {
 
 fn main() {
     tauri::Builder::default()
+        // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
+        .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             maj::nettoyer_ancien();
@@ -346,8 +387,14 @@ fn main() {
                 .app_data_dir()
                 .ok()
                 .map(|d| d.join("fichiers_recents.json"));
+            let mut session = Session::nouvelle(recents);
+            let arguments: Vec<String> = std::env::args().collect();
+            let dossier = std::env::current_dir().unwrap_or_default();
+            let erreur = session::fichier_en_argument(&arguments, &dossier)
+                .and_then(|chemin| session.ouvrir_externe(&chemin).err());
             app.manage(Etat {
-                session: Mutex::new(Session::nouvelle(recents)),
+                session: Mutex::new(session),
+                erreur_lancement: Mutex::new(erreur),
             });
             Ok(())
         })
@@ -359,6 +406,7 @@ fn main() {
             nouveau_fichier,
             ouvrir_fichier,
             ouvrir_demo,
+            erreur_lancement,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

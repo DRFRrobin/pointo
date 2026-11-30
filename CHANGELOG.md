@@ -9,6 +9,13 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 ## [0.1.14] - à venir
 
+### Ajouté
+
+- **Fichiers `.pointo` reconnus par Windows** (installateur et MSI) : type « Fichier de comptes Pointo » avec l'icône de Pointo et « Ouvrir avec Pointo » ; un **double-clic** ouvre le fichier dans Pointo, comme un document Word.
+  - Si Pointo est déjà ouvert, le fichier s'ouvre dans la fenêtre existante, ramenée au premier plan (une seule instance de Pointo).
+  - Double-clic sur le fichier déjà ouvert : rien ne change. Fichier invalide ou introuvable : un bandeau l'explique et le fichier en cours reste ouvert.
+  - Version portable : pas d'association automatique (rien n'est installé), mais « Ouvrir avec… » vers `pointo.exe` fonctionne.
+
 ### Modifié
 
 - **Vrais boutons partout** : relief léger, bordure, survol qui soulève et appui qui enfonce, dans tous les thèmes. Les actions qui ressemblaient à des liens (Retour des Paramètres, Modifier, Supprimer, Annuler, Ignorer, Restaurer, Renommer, Fusionner…) sont devenues des boutons ; Supprimer et Retirer passent en rouge au survol. Les pastilles de pointage sont des boutons ronds. Seuls le tri des colonnes et le détail d'une ligne du récapitulatif restent des liens.

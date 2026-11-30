@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -112,10 +112,27 @@
     }
   }
 
-  onMount(async () => {
-    numero = await version();
-    fichier = await etatFichier();
-    chercherMiseAJour();
+  // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
+  let erreurOuverture = $state("");
+  onMount(() => {
+    const arret = ecouterOuvertureExterne(({ etat, erreur }) => {
+      erreurOuverture = erreur ?? "";
+      if (etat) {
+        const autre = etat.chemin !== fichier?.chemin;
+        fichier = etat;
+        if (autre) {
+          onglet = "accueil";
+          modifie();
+        }
+      }
+    });
+    (async () => {
+      numero = await version();
+      fichier = await etatFichier();
+      erreurOuverture = (await erreurLancement()) ?? "";
+      chercherMiseAJour();
+    })();
+    return arret;
   });
 
   async function majAnnuler() {
@@ -255,6 +272,13 @@
     {#if echeancesInfo.a_valider.length}<span><strong>{echeancesInfo.a_valider.length}</strong> échéance(s) à valider.</span>{/if}
     <button onclick={() => { onglet = "echeances"; echeancesInfo = null; }}>Voir les échéances</button>
     <button onclick={() => (echeancesInfo = null)}>Fermer</button>
+  </div>
+{/if}
+
+{#if erreurOuverture}
+  <div class="bandeau" role="alert" transition:slide={{ duration: duree(200) }}>
+    <span class="negatif">{erreurOuverture}</span>
+    <button onclick={() => (erreurOuverture = "")}>Fermer</button>
   </div>
 {/if}
 

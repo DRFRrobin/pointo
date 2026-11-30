@@ -42,6 +42,17 @@
     "longDescription": "Pointo : logiciel libre et local pour tenir ses comptes personnels à la manière de Microsoft Money.",
     "category": "Finance",
     "copyright": "GPL-3.0-or-later",
+    "fileAssociations": [
+      {
+        "ext": [
+          "pointo"
+        ],
+        "name": "Pointo.Fichier",
+        "description": "Fichier de comptes Pointo",
+        "role": "Editor",
+        "mimeType": "application/x-pointo"
+      }
+    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
