@@ -506,6 +506,8 @@ mod tests_1c;
 mod tests_1c_pointage;
 #[cfg(test)]
 mod tests_1d;
+#[cfg(test)]
+mod tests_perf;
 
 #[cfg(test)]
 mod tests {

@@ -37,6 +37,9 @@ jobs:
       # Sans `-p`, seules les bibliothèques (default-members) sont compilées.
       - run: cargo clippy --all-targets
       - run: cargo test
+      # Bancs d'essai (§ 9) : 100 000 opérations ouvertes en < 2 s, 1 000 lignes importées en < 5 s.
+      - name: Performance (release)
+        run: cargo test --release -p pointo-store perf -- --ignored --nocapture
 
   application:
     name: Application Tauri (Windows)
@@ -56,6 +59,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: app
       - run: cargo clippy -p pointo-app --all-targets
+      - run: cargo test -p pointo-app
       - run: cargo build -p pointo-app
 
   dependances:
