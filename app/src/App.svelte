@@ -196,7 +196,6 @@
       boutonMenu?.focus();
       return;
     }
-    }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
     const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
     if (dansChamp) return;
