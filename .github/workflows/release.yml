@@ -1,11 +1,15 @@
 # Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et la version portable (pointo.exe) et le joint à la release du tag.
-# Se lance sur un tag `v*` (ex. v0.1.3) ou à la main depuis l'onglet Actions (workflow_dispatch).
+# Se lance sur un tag `v*` (ex. v0.1.3), à la main depuis l'onglet Actions (workflow_dispatch),
+# ou automatiquement quand le numéro de version de `Cargo.toml` change dans `main` : le tag `v<version>`
+# est alors déduit de `Cargo.toml`, et rien n'est fait si une release portant ce tag existe déjà.
 # La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
 name: Release
 
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ["Cargo.toml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -17,11 +21,43 @@ permissions:
   contents: write
 
 jobs:
+  preparer:
+    name: Déterminer le tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      construire: ${{ steps.tag.outputs.construire }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Déterminer le tag et vérifier qu'il n'a pas déjà de release
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "branch" ]; then
+            tag="v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          else
+            tag="${{ github.event.inputs.tag || github.ref_name }}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          construire=true
+          # Sur `main`, on ne reconstruit pas une version déjà publiée ou en brouillon.
+          if [ "${{ github.ref_type }}" = "branch" ] && [ "${{ github.event_name }}" = "push" ]; then
+            if gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[].tag_name' | grep -qx "$tag"; then
+              construire=false
+            fi
+          fi
+          echo "construire=$construire" >> "$GITHUB_OUTPUT"
+          echo "Tag : $tag (construire : $construire)"
+
   installateur-windows:
     name: Installateur Windows (non signé)
+    needs: preparer
+    if: needs.preparer.outputs.construire == 'true'
     runs-on: windows-latest
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ needs.preparer.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
