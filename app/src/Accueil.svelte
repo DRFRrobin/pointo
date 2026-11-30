@@ -108,7 +108,8 @@
     padding: 0.5rem 0.75rem;
     text-align: left;
   }
-  th.montant {
+  th.montant,
+  td.montant {
     text-align: right;
   }
   thead th {

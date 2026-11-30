@@ -1,0 +1,117 @@
+<script>
+  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE } from "./lib/reglages.svelte.js";
+
+  let { onfermer = () => {} } = $props();
+
+  // Chaque changement est appliqué et mémorisé immédiatement.
+  $effect(() => {
+    reglages.taille;
+    reglages.theme;
+    reglages.accent;
+    reglages.animations;
+    appliquer();
+  });
+
+  const personnalisee = $derived(!PALETTE.some(([c]) => c === reglages.accent));
+</script>
+
+<div class="entete">
+  <h2>Paramètres</h2>
+  <button class="lien" onclick={onfermer}>Retour</button>
+</div>
+<p class="aide">Ces réglages sont mémorisés sur ce PC et s'appliquent tout de suite.</p>
+
+<section class="carte">
+  <h3>Taille du texte</h3>
+  <label class="ligne">
+    <select bind:value={reglages.taille} aria-label="Taille du texte">
+      {#each TAILLES as t}<option value={t}>{t} %{t === 100 ? " (normale)" : ""}</option>{/each}
+    </select>
+    <span class="apercu-texte">Aperçu : Courses du samedi <strong class="montant negatif">-42,50 €</strong></span>
+  </label>
+</section>
+
+<section class="carte">
+  <h3>Thème</h3>
+  <div class="themes" role="radiogroup" aria-label="Thème">
+    {#each THEMES as [code, libelle]}
+      <label class="theme" class:choisi={reglages.theme === code}>
+        <input type="radio" name="theme" value={code} bind:group={reglages.theme} />
+        <span class="vignette {code}" aria-hidden="true"><i></i><i></i><i></i></span>
+        {libelle}
+      </label>
+    {/each}
+  </div>
+</section>
+
+<section class="carte">
+  <h3>Couleur d'accent</h3>
+  <div class="palette" role="radiogroup" aria-label="Couleur d'accent">
+    {#each PALETTE as [couleur, nom]}
+      <button
+        class="pastille"
+        class:choisie={reglages.accent === couleur}
+        style="--c: {couleur}"
+        role="radio"
+        aria-checked={reglages.accent === couleur}
+        title={nom}
+        aria-label={nom}
+        onclick={() => (reglages.accent = couleur)}
+      ></button>
+    {/each}
+    <label class="pastille autre" class:choisie={personnalisee} title="Autre couleur" style="--c: {reglages.accent}">
+      <input type="color" bind:value={reglages.accent} aria-label="Autre couleur" />
+      <span aria-hidden="true">+</span>
+    </label>
+  </div>
+  <p class="aide">La barre du haut, les boutons principaux et les liens prennent cette couleur.</p>
+</section>
+
+<section class="carte">
+  <h3>Animations</h3>
+  <label class="ligne">
+    <input type="checkbox" bind:checked={reglages.animations} />
+    Animer les changements d'écran et les menus
+  </label>
+  <p class="aide">Désactivées automatiquement si Windows demande de réduire les animations.</p>
+</section>
+
+<button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
+
+<style>
+  .entete { display: flex; align-items: baseline; justify-content: space-between; }
+  .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
+  .carte h3 { margin-top: 0; }
+  .ligne { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .apercu-texte { color: var(--texte-doux); }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+  .theme {
+    display: grid; gap: 0.4rem; justify-items: start; cursor: pointer; padding: 0.5rem;
+    border: 2px solid var(--bordure); border-radius: 10px;
+    transition: border-color var(--vitesse), transform var(--vitesse);
+  }
+  .theme:hover { transform: translateY(-2px); }
+  .theme.choisi { border-color: var(--encre); }
+  .theme input { position: absolute; opacity: 0; pointer-events: none; }
+  .theme:has(input:focus-visible) { outline: 2px solid var(--encre); outline-offset: 2px; }
+  .vignette { display: grid; grid-template-columns: 1fr 2fr; gap: 3px; width: 100%; height: 3.2rem; border-radius: 6px; padding: 4px; box-sizing: border-box; }
+  .vignette i:first-child { grid-row: span 2; border-radius: 3px; background: var(--encre); }
+  .vignette i { border-radius: 3px; }
+  .vignette.clair { background: #f6f7fb; } .vignette.clair i:not(:first-child) { background: #dfe3ef; }
+  .vignette.sombre { background: #12151d; } .vignette.sombre i:not(:first-child) { background: #2a3040; }
+  .vignette.nuit { background: #000; } .vignette.nuit i:not(:first-child) { background: #444; }
+  .vignette.systeme { background: linear-gradient(135deg, #f6f7fb 50%, #12151d 50%); }
+  .vignette.systeme i:not(:first-child) { background: #8890a8; }
+  .palette { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+  .pastille {
+    width: 2.2rem; height: 2.2rem; border-radius: 50%; padding: 0; cursor: pointer;
+    background: var(--c); border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--bordure);
+    transition: transform var(--vitesse), box-shadow var(--vitesse);
+  }
+  .pastille:hover { transform: scale(1.1); }
+  .pastille.choisie { box-shadow: 0 0 0 3px var(--c); transform: scale(1.08); }
+  .autre { position: relative; display: grid; place-items: center; overflow: hidden; color: #fff; font-weight: 700;
+    background: conic-gradient(#e11d48, #ea580c, #a16207, #15803d, #0f766e, #1d3bd1, #7c3aed, #c026d3, #e11d48); }
+  .autre.choisie { background: var(--c); }
+  .autre input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; padding: 0; border: 0; }
+</style>

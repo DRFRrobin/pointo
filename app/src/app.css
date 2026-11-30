@@ -1,45 +1,118 @@
-/* Identité visuelle (cahier des charges § 9 bis). Archivo et Inter sont embarquées (@fontsource-variable). */
+/* Identité visuelle (cahier des charges § 9 bis). Archivo et Inter sont embarquées (@fontsource-variable).
+   Les couleurs passent par des variables : thèmes clair / sombre / nuit et couleur d'accent
+   (--encre) choisis dans l'onglet Paramètres (voir lib/reglages.svelte.js). */
 :root {
   --encre: #1d3bd1;
-  --papier: #ffffff;
+  --sur-encre: #ffffff;
+  --crayon: #e5484d;
+  --succes: #2e7d32;
+  --papier: #f6f7fb;
+  --surface: #ffffff;
   --ardoise: #1b1f2a;
-  --crayon: #ff4d4d;
+  --texte: #1b1f2a;
+  --texte-doux: #5b6275;
   --brume: #eef1fb;
+  --bordure: #d7dbe8;
+  --ombre: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 12px rgba(16, 24, 40, 0.06);
+  --rayon: 10px;
+  --vitesse: 180ms;
+  --hauteur-barre: 3.5rem;
+  color-scheme: light;
   font-family: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
-  color: var(--ardoise);
+  color: var(--texte);
   background: var(--papier);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    color: #e8ebf5;
-    background: var(--ardoise);
+  :root[data-theme="systeme"] {
+    --papier: #12151d;
+    --surface: #1b1f2a;
+    --texte: #e8ebf5;
+    --texte-doux: #a3aac0;
     --brume: #252a38;
+    --bordure: #333a4d;
+    --ombre: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
   }
 }
-body {
-  margin: 0;
+:root[data-theme="sombre"] {
+  --papier: #12151d;
+  --surface: #1b1f2a;
+  --texte: #e8ebf5;
+  --texte-doux: #a3aac0;
+  --brume: #252a38;
+  --bordure: #333a4d;
+  --ombre: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
 }
-.montant {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+:root[data-theme="nuit"] {
+  --papier: #000000;
+  --surface: #0b0b0b;
+  --texte: #ffffff;
+  --texte-doux: #d0d0d0;
+  --brume: #1a1a1a;
+  --bordure: #5a5a5a;
+  --crayon: #ff6b6b;
+  --ombre: none;
+  color-scheme: dark;
 }
-.negatif {
-  color: var(--crayon);
-}
+:root[data-animations="non"] { --vitesse: 0ms; }
+@media (prefers-reduced-motion: reduce) { :root { --vitesse: 0ms; } }
+
+html { scroll-padding-top: calc(var(--hauteur-barre) + 1rem); }
+body { margin: 0; background: var(--papier); color: var(--texte); transition: background var(--vitesse), color var(--vitesse); }
+h2 { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.25rem; margin: 1.25rem 0 0.6rem; }
+h3 { font-size: 1.05rem; margin: 1rem 0 0.5rem; }
+code { background: var(--brume); padding: 0 0.3em; border-radius: 4px; }
+
+.montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.negatif { color: var(--crayon); }
 
 /* Éléments communs aux écrans */
-button, select, input { font: inherit; }
-button.primaire { background: var(--encre); color: #fff; border: 0; border-radius: 6px; padding: 0.4rem 0.9rem; cursor: pointer; }
-button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: underline; }
+button, select, input, textarea { font: inherit; }
+:where(button) {
+  transition: background var(--vitesse), color var(--vitesse), border-color var(--vitesse),
+    transform var(--vitesse), box-shadow var(--vitesse);
+}
+button:not(:disabled):active { transform: scale(0.97); }
+button.primaire {
+  background: var(--encre); color: var(--sur-encre); border: 0; border-radius: 8px;
+  padding: 0.45rem 1rem; cursor: pointer; font-weight: 600; box-shadow: var(--ombre);
+}
+button.primaire:not(:disabled):hover { filter: brightness(1.08); box-shadow: 0 6px 16px color-mix(in srgb, var(--encre) 35%, transparent); }
+:where(button:not(.primaire):not(.lien)) {
+  background: var(--surface); color: var(--texte); border: 1px solid var(--bordure);
+  border-radius: 8px; padding: 0.35rem 0.8rem; cursor: pointer;
+}
+:where(button:not(.primaire):not(.lien):not(:disabled)):hover { border-color: var(--encre); color: var(--encre); }
+button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: underline; text-underline-offset: 2px; }
 button:disabled { opacity: 0.5; cursor: default; }
-input, select { padding: 0.3rem 0.4rem; border: 1px solid #b9c0d8; border-radius: 5px; background: transparent; color: inherit; }
-table { border-collapse: collapse; width: 100%; }
-th, td { padding: 0.3rem 0.5rem; text-align: left; border-bottom: 1px solid var(--brume); }
-th { font-weight: 600; font-size: 0.85rem; }
-.erreur { color: var(--crayon); }
+:focus-visible { outline: 2px solid var(--encre); outline-offset: 2px; border-radius: 4px; }
+:where(input, select, textarea) {
+  padding: 0.35rem 0.5rem; border: 1px solid var(--bordure); border-radius: 7px;
+  background: var(--surface); color: inherit;
+  transition: border-color var(--vitesse), box-shadow var(--vitesse);
+}
+:where(input, select, textarea):focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 22%, transparent); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--encre); }
+
+:where(table) { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre); }
+:where(th, td) { padding: 0.4rem 0.6rem; text-align: left; border-bottom: 1px solid var(--brume); }
+:where(th) { font-weight: 600; font-size: 0.85rem; color: var(--texte-doux); background: color-mix(in srgb, var(--brume) 60%, var(--surface)); }
+:where(tbody tr) { transition: background var(--vitesse); }
+:where(tbody tr):hover { background: color-mix(in srgb, var(--encre) 6%, transparent); }
+.erreur { color: var(--crayon); animation: apparaitre var(--vitesse) ease-out; }
 .barre { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
-.carte { background: var(--brume); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
-dialog { border: 1px solid #b9c0d8; border-radius: 10px; padding: 1rem 1.25rem; max-width: 46rem; width: 92vw; background: var(--papier); color: inherit; }
-@media (prefers-color-scheme: dark) { dialog { background: var(--ardoise); } }
-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.carte {
+  background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon);
+  padding: 0.85rem 1rem; margin-bottom: 1rem; box-shadow: var(--ombre);
+  transition: transform var(--vitesse), box-shadow var(--vitesse);
+}
+dialog {
+  border: 1px solid var(--bordure); border-radius: 14px; padding: 1rem 1.25rem; max-width: 46rem; width: 92vw;
+  background: var(--surface); color: inherit; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+dialog[open] { animation: monter calc(var(--vitesse) * 1.3) ease-out; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); }
+
+@keyframes apparaitre { from { opacity: 0; } to { opacity: 1; } }
+@keyframes monter { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }

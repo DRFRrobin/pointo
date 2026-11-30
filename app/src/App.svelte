@@ -13,6 +13,43 @@
   import Rapprochement from "./Rapprochement.svelte";
   import Recapitulatif from "./Recapitulatif.svelte";
   import Exports from "./Exports.svelte";
+  import Parametres from "./Parametres.svelte";
+  import { fly, slide } from "svelte/transition";
+  import { appliquer, duree } from "./lib/reglages.svelte.js";
+
+  appliquer();
+
+  const ONGLETS = [
+    ["accueil", "Accueil"],
+    ["registre", "Registre"],
+    ["recapitulatif", "Récapitulatif"],
+    ["rapprochement", "Rapprochement"],
+    ["echeances", "Échéances"],
+    ["import", "Importer"],
+    ["categories", "Catégories"],
+    ["regles", "Règles"],
+    ["taux", "Devises"],
+    ["exports", "Exports"],
+    ["comptes", "Comptes"],
+  ];
+  let menuOuvert = $state(false);
+  let defile = $state(false);
+  // Barre adaptative : si les onglets ne tiennent pas dans la largeur de la fenêtre (taille du
+  // texte comprise), ils se replient derrière un bouton « menu ».
+  let largeurBarre = $state(0);
+  let largeurMarque = $state(0);
+  let largeurActions = $state(0);
+  let largeurOnglets = $state(0);
+  // Le nom du fichier se raccourcit d'abord (au moins 6 rem gardés) avant de replier les onglets.
+  const replie = $derived(largeurOnglets + largeurMarque + largeurActions + 140 > largeurBarre);
+  $effect(() => {
+    if (!replie) menuOuvert = false;
+  });
+
+  function aller(o) {
+    onglet = o;
+    menuOuvert = false;
+  }
 
   let numero = $state("");
   let fichier = $state(null);
@@ -140,40 +177,45 @@
   }
 </script>
 
-<svelte:window onkeydown={clavier} />
+<svelte:window onkeydown={clavier} onscroll={() => (defile = window.scrollY > 4)} />
 
-<header>
-  <img src="/logo.svg" alt="" width="32" height="32" />
-  <h1>Pointo</h1>
-  {#if fichier?.ouvert}
-    <span class="fichier">{fichier.nom}{fichier.demo ? " (démonstration)" : ""}</span>
-    <nav>
-      <button class:actif={onglet === "accueil"} onclick={() => (onglet = "accueil")}>Accueil</button>
-      <button class:actif={onglet === "registre"} onclick={() => (onglet = "registre")}>Registre</button>
-      <button class:actif={onglet === "recapitulatif"} onclick={() => (onglet = "recapitulatif")}>Récapitulatif</button>
-      <button class:actif={onglet === "rapprochement"} onclick={() => (onglet = "rapprochement")}>Rapprochement</button>
-      <button class:actif={onglet === "echeances"} onclick={() => (onglet = "echeances")}>Échéances</button>
-      <button class:actif={onglet === "import"} onclick={() => (onglet = "import")}>Importer</button>
-      <button class:actif={onglet === "categories"} onclick={() => (onglet = "categories")}>Catégories</button>
-      <button class:actif={onglet === "regles"} onclick={() => (onglet = "regles")}>Règles</button>
-      <button class:actif={onglet === "taux"} onclick={() => (onglet = "taux")}>Taux de change</button>
-      <button class:actif={onglet === "exports"} onclick={() => (onglet = "exports")}>Exports et sauvegardes</button>
-      <button class:actif={onglet === "comptes"} onclick={() => (onglet = "comptes")}>Comptes</button>
-    </nav>
-    {#if !fichier.lecture_seule}
-      <span class="annuler">
-        <button onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)">↶ Annuler</button>
-        <button onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)">↷ Rétablir</button>
-      </span>
+<header class:defile class:replie bind:clientWidth={largeurBarre}>
+  <div class="marque">
+    <span class="logo" bind:clientWidth={largeurMarque}><img src="/logo.svg" alt="" width="30" height="30" /><h1>Pointo</h1></span>
+    {#if fichier?.ouvert}
+      <span class="fichier" title={fichier.chemin ?? fichier.nom}>{fichier.nom}{fichier.demo ? " (démonstration)" : ""}</span>
     {/if}
-    <button class="fermer" onclick={fermer}>Fermer le fichier</button>
+  </div>
+  {#if fichier?.ouvert}
+    <button class="menu" aria-expanded={menuOuvert} aria-controls="navigation" onclick={() => (menuOuvert = !menuOuvert)}>
+      <span class="hamburger" class:croix={menuOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
+      {ONGLETS.find(([c]) => c === onglet)?.[1] ?? "Menu"}
+    </button>
+    <div class="mesure" aria-hidden="true" bind:clientWidth={largeurOnglets}>
+      {#each ONGLETS as [, libelle]}<span>{libelle}</span>{/each}
+    </div>
+    <nav id="navigation" class:ouvert={menuOuvert}>
+      {#each ONGLETS as [code, libelle]}
+        <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)}>{libelle}</button>
+      {/each}
+    </nav>
   {/if}
-  <span class="version">v{numero}</span>
-  <button class="majbtn" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour">⟳</button>
+  <div class="actions" bind:clientWidth={largeurActions}>
+    {#if fichier?.ouvert && !fichier.lecture_seule}
+      <button class="icone" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+      <button class="icone" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+    {/if}
+    <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
+    <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
+    {#if fichier?.ouvert}
+      <button class="fermer" onclick={fermer}>Fermer le fichier</button>
+    {/if}
+    <span class="version">v{numero}</span>
+  </div>
 </header>
 
 {#if maj?.statut === "disponible" && !majMasquee}
-  <div class="bandeau" role="status">
+  <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
     <strong>Pointo {maj.version} est disponible.</strong>
     <button onclick={installerMaj} disabled={majEnCours}>
       {majEnCours ? (maj.portable ? "Remplacement…" : "Installation…") : maj.portable ? "Télécharger et remplacer pointo.exe" : "Installer et redémarrer"}
@@ -184,11 +226,11 @@
   </div>
 {/if}
 {#if majMessage}
-  <div class="bandeau" role="status">{majMessage} <button onclick={() => (majMessage = "")}>OK</button></div>
+  <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>{majMessage} <button onclick={() => (majMessage = "")}>OK</button></div>
 {/if}
 
 {#if echeancesInfo}
-  <div class="bandeau" role="status">
+  <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
     {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
     {#if echeancesInfo.a_valider.length}<span><strong>{echeancesInfo.a_valider.length}</strong> échéance(s) à valider.</span>{/if}
     <button onclick={() => { onglet = "echeances"; echeancesInfo = null; }}>Voir les échéances</button>
@@ -209,7 +251,12 @@
 {/if}
 
 <main>
-  {#if !fichier}
+  {#key onglet}
+  <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
+
+  {#if onglet === "parametres"}
+    <Parametres onfermer={() => aller("accueil")} />
+  {:else if !fichier}
     <p>Chargement…</p>
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
@@ -236,98 +283,243 @@
   {:else}
     <Comptes lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
   {/if}
+  </div>
+  {/key}
 </main>
 
 <style>
   header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.75rem 1.25rem;
+    min-height: var(--hauteur-barre);
+    padding: 0 clamp(0.75rem, 2vw, 1.5rem);
     background: var(--encre);
-    color: var(--papier);
+    background-image: linear-gradient(120deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 45%);
+    color: var(--sur-encre);
+    box-sizing: border-box;
+    transition: box-shadow var(--vitesse), background-color var(--vitesse);
+  }
+  header.defile {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+  }
+  .marque {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+    flex-shrink: 1;
   }
   h1 {
     font-family: "Archivo Variable", "Archivo", sans-serif;
     font-weight: 800;
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     margin: 0;
+    letter-spacing: -0.01em;
   }
   .fichier {
     font-weight: 600;
-    margin-left: 1rem;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 16rem;
+    padding-left: 0.6rem;
+    border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   }
   nav {
     display: flex;
-    gap: 0.25rem;
-    margin-left: 1rem;
+    gap: 0.15rem;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  nav::-webkit-scrollbar {
+    display: none;
   }
   nav button,
-  .fermer {
+  .fermer,
+  .icone,
+  .menu {
+    position: relative;
     white-space: nowrap;
     background: transparent;
     color: inherit;
     border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 0.3rem 0.75rem;
+    border-radius: 8px;
+    padding: 0.35rem 0.6rem;
     cursor: pointer;
     font: inherit;
   }
+  nav button::after {
+    content: "";
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 0.15rem;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transition: transform var(--vitesse) ease-out;
+  }
+  nav button:hover,
+  .icone:not(:disabled):hover,
+  .fermer:hover,
+  .menu:hover {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
   nav button.actif {
-    background: rgba(255, 255, 255, 0.2);
+    background: color-mix(in srgb, currentColor 18%, transparent);
+    font-weight: 600;
   }
-  .annuler {
-    margin-left: 1rem;
+  nav button.actif::after {
+    transform: scaleX(1);
+  }
+  .actions {
     display: flex;
+    align-items: center;
     gap: 0.25rem;
+    margin-left: auto;
+    flex-shrink: 0;
   }
-  .annuler button {
-    background: transparent;
-    color: inherit;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 6px;
-    padding: 0.25rem 0.6rem;
-    cursor: pointer;
+  .icone {
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 0.35rem 0.55rem;
   }
-  .annuler button:disabled {
+  .icone.actif {
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+  .icone:disabled {
     opacity: 0.4;
     cursor: default;
   }
   .fermer {
-    margin-left: auto;
-    border-color: rgba(255, 255, 255, 0.5);
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+    margin-left: 0.25rem;
   }
   .version {
     opacity: 0.7;
-    font-size: 0.85rem;
-    margin-left: auto;
+    font-size: 0.8rem;
+    margin-left: 0.4rem;
   }
-  .fermer + .version {
-    margin-left: 0;
+  .menu {
+    display: none;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
   }
-  .majbtn {
-    background: transparent;
-    color: inherit;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 6px;
-    cursor: pointer;
-    padding: 0.1rem 0.5rem;
+  .hamburger {
+    display: inline-grid;
+    gap: 3px;
+    width: 1rem;
   }
+  .hamburger i {
+    display: block;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition: transform var(--vitesse), opacity var(--vitesse);
+  }
+  .hamburger.croix i:nth-child(1) {
+    transform: translateY(5px) rotate(45deg);
+  }
+  .hamburger.croix i:nth-child(2) {
+    opacity: 0;
+  }
+  .hamburger.croix i:nth-child(3) {
+    transform: translateY(-5px) rotate(-45deg);
+  }
+
+  /* Mesure invisible de la largeur de tous les onglets (mêmes marges que les boutons). */
+  .mesure {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    display: flex;
+    gap: 0.15rem;
+    white-space: nowrap;
+  }
+  .mesure span {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid transparent;
+  }
+
+  /* Pas assez de place : le menu se replie derrière un bouton et se déroule sous la barre. */
+  header.replie .menu {
+    display: inline-flex;
+  }
+  header.replie nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.4rem;
+    background: var(--encre);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    max-height: 0;
+    padding-block: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: max-height calc(var(--vitesse) * 1.5) ease, opacity var(--vitesse), padding var(--vitesse);
+  }
+  header.replie nav.ouvert {
+    max-height: 80vh;
+    overflow-y: auto;
+    padding-block: 0.4rem;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  header.replie nav button {
+    text-align: left;
+    padding: 0.55rem 0.9rem;
+  }
+  header.replie nav button::after {
+    display: none;
+  }
+  @media (max-width: 640px) {
+    .fichier,
+    .version {
+      display: none;
+    }
+    .fermer {
+      padding: 0.35rem 0.5rem;
+      font-size: 0.85rem;
+    }
+  }
+
   .bandeau pre {
     white-space: pre-wrap;
     margin: 0.25rem 0 0;
     font: inherit;
   }
   .bandeau {
-    background: #fff4d6;
-    color: #4a3500;
-    padding: 0.6rem 1.25rem;
+    background: color-mix(in srgb, #ffb703 22%, var(--surface));
+    color: var(--texte);
+    border-bottom: 1px solid color-mix(in srgb, #ffb703 45%, transparent);
+    padding: 0.6rem clamp(0.75rem, 2vw, 1.5rem);
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
     align-items: center;
   }
   main {
-    padding: 1.25rem;
+    padding: clamp(0.75rem, 2.5vw, 1.75rem);
+    max-width: 1400px;
+    margin: 0 auto;
   }
 </style>
