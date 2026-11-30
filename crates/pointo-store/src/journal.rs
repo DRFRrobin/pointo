@@ -72,6 +72,7 @@ impl Fichier {
         if self.lecture_seule {
             return Err(crate::ErreurStockage::LectureSeule);
         }
+        self.modifie = true;
         let tx = self.connexion.transaction()?;
         let lot: Option<i64> = tx
             .query_row(

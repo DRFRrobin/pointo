@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.12] - à venir
+
+### Ajouté
+
+- **Exports et sauvegardes** (étape 1d, tâches 1d.3 à 1d.5), dans un nouvel onglet :
+  - **export complet** en archive ZIP : un CSV par table, toutes les données en JSON et les photos des pièces jointes, relisibles sans Pointo (format décrit dans `docs/FORMAT_FICHIER.md`) ;
+  - **export des opérations d'un compte** en CSV (Excel français), XLSX, QIF ou OFX, sur une période au choix ;
+  - **sauvegardes automatiques** à la fermeture d'un fichier modifié (y compris en quittant Pointo), avant chaque import et avant une mise à jour du format ; les 10 plus récentes sont gardées dans `Sauvegardes` à côté du fichier ;
+  - **restauration en deux clics** : la sauvegarde est vérifiée avant d'être restaurée, et l'état actuel est sauvegardé d'abord.
+
 ## [0.1.11] - à venir
 
 ### Modifié

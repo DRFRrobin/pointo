@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-app"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "jiff 1.0.3",
  "pointo-core",
@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-core"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "jiff 1.0.3",
  "serde",
@@ -2799,14 +2799,16 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "pointo-core",
+ "pointo-import",
+ "serde_json",
 ]
 
 [[package]]
 name = "pointo-ia"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "jiff 1.0.3",
  "pointo-core",
@@ -2817,7 +2819,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "calamine",
  "csv",
@@ -2832,19 +2834,20 @@ dependencies = [
 
 [[package]]
 name = "pointo-mcp"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "pointo-core",
 ]
 
 [[package]]
 name = "pointo-store"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "image",
  "jiff 1.0.3",
  "pointo-core",
+ "pointo-export",
  "pointo-import",
  "rusqlite",
  "serde",

@@ -37,6 +37,7 @@ const factice = {
       { categorie_id: 3, libelle: "Salaire", total: "250,00", centimes: 25000, mois_precedent: "250,00", moyenne_12_mois: "250,00" },
     ] },
   operations_recap: [],
+  liste_sauvegardes: [],
   types_de_compte: [
     { code: "compte_courant", libelle: "Compte courant", groupe: "courants" },
     { code: "livret_a", libelle: "Livret A", groupe: "epargne" },
@@ -179,5 +180,22 @@ export async function choisirEnregistrementPdf(nomParDefaut) {
     title: "Enregistrer le récapitulatif",
     defaultPath: nomParDefaut,
     filters: [{ name: "Document PDF", extensions: ["pdf"] }],
+  });
+}
+
+// --- Exports et sauvegardes (étape 1d) ---
+export const exporterOperations = (compte_id, format, chemin, du, au) =>
+  appeler("exporter_operations", { compteId: compte_id, format, chemin, du, au });
+export const exporterArchive = (chemin) => appeler("exporter_archive", { chemin });
+export const listeSauvegardes = () => appeler("liste_sauvegardes");
+export const restaurerSauvegarde = (chemin) => appeler("restaurer_sauvegarde", { chemin });
+
+/** Boîte « Enregistrer sous » générique ; renvoie le chemin choisi ou null. */
+export async function choisirEnregistrement(titre, nomParDefaut, nomFiltre, extension) {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({
+    title: titre,
+    defaultPath: nomParDefaut,
+    filters: [{ name: nomFiltre, extensions: [extension] }],
   });
 }

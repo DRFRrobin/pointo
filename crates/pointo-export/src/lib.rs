@@ -6,7 +6,10 @@
 //! partiels CSV / XLSX / QIF / OFX, PDF du récapitulatif. Bibliothèques envisagées :
 //! `csv`, `rust_xlsxwriter`, `zip`, `serde_json`.
 
+pub mod archive;
+pub mod operations;
 pub mod pdf;
+pub mod zip;
 
 use pointo_core::{Devise, Montant};
 

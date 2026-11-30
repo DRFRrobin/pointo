@@ -1,0 +1,42 @@
+# Format des fichiers Pointo
+
+Un fichier de comptes `.pointo` est une base **SQLite** ordinaire : on peut l'ouvrir avec
+n'importe quel outil SQLite (DB Browser for SQLite, `sqlite3`…) pour lire ses données.
+Le schéma est décrit par les migrations de `crates/pointo-store/migrations/` ; la version du
+format est dans `PRAGMA user_version`.
+
+## Conventions
+
+- **Montants** : nombres entiers dans la plus petite unité de la devise (centimes pour l'euro).
+  `-1250` = −12,50 €. Jamais de nombre à virgule.
+- **Dates** : texte `AAAA-MM-JJ`.
+- **Taux de change** : `taux_micro`, en millionièmes (1 USD = 0,921350 EUR → `921350`).
+- **États de pointage** : `non_pointe`, `pointe`, `rapproche`.
+
+## Tables principales
+
+| Table | Contenu |
+|---|---|
+| `compte` | Comptes : type, devise, solde d'ouverture, carte à débit différé (`compte_lie`, `jour_prelevement`). |
+| `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement. |
+| `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). |
+| `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. |
+| `echeance` | Échéances ; `jour` est un JSON (`{"fixe":5}`, `"dernier_du_mois"`…). |
+| `rapprochement` | Rapprochements ; `date_cloture` vide = en cours. |
+| `journal` | Journal d'audit des modifications d'opérations rapprochées (avant / après en JSON). |
+| `piece_jointe` | Photos des justificatifs, stockées dans le fichier (`contenu`). |
+| `import`, `profil_import` | Historique des imports et profils de colonnes CSV. |
+| `taux_change` | Taux par devise et par date. |
+| `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
+
+## Fichiers à côté du fichier de comptes
+
+- `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo` (10 conservées),
+  faites à la fermeture d'un fichier modifié, avant un import et avant une migration du format.
+- `NomDuFichier.pointo.lock` : présent tant que le fichier est ouvert (un seul PC à la fois).
+
+## Export complet
+
+« Exports et sauvegardes » → « Exporter tout le fichier » produit une archive ZIP :
+`tables/*.csv` (une table par fichier, `;`, UTF-8), `donnees.json` (les mêmes données) et
+`pieces/` (les photos). Les tables internes et les paramètres techniques n'y figurent pas.
