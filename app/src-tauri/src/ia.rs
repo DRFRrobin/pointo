@@ -204,9 +204,14 @@ fn vers_dto(t: &TicketExtrait, aujourd_hui: pointo_core::date::Date) -> LectureT
 #[tauri::command]
 pub async fn lire_ticket(
     etat: tauri::State<'_, EtatIa>,
+    comptes: tauri::State<'_, crate::session::Etat>,
     chemin: String,
 ) -> Resultat<LectureTicketDto> {
     let reglages = lire_reglages(etat.chemin.as_deref());
+    // Les dernières corrections de l'utilisateur servent de modèles (F-61).
+    let exemples = comptes
+        .avec(|s| Ok(crate::ticket::exemples_dans(s.fichier()?, 5)))
+        .unwrap_or_default();
     let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
     let debut = std::time::Instant::now();
     let photo = tauri::async_runtime::spawn_blocking(move || photo::preparer(&octets))
@@ -214,8 +219,8 @@ pub async fn lire_ticket(
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
     let cle = coffre::lire();
-    let requete =
-        requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &[]).map_err(|e| e.to_string())?;
+    let requete = requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &exemples)
+        .map_err(|e| e.to_string())?;
     let (statut, corps) = envoyer(requete, 120).await?;
     let ticket = lire_reponse_ticket(&reglages, statut, &corps).map_err(|e| e.to_string())?;
     let mut dto = vers_dto(&ticket, pointo_core::date::aujourd_hui());

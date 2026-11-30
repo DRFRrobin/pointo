@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
-    genererPrelevementsCarte, aujourdHui, basculerPointage, choisirFichier,
+    genererPrelevementsCarte, aujourdHui, basculerPointage, choisirPhotos, lireTicket, reglagesIa,
   } from "./lib/api.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
@@ -22,11 +22,48 @@
   let suggestions = $state([]);
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
   let virement = $state(null); // null | { id } pour la boîte de virement
-  let ticket = $state(null); // chemin de la photo d'un ticket en cours de validation
+  // Tickets photographiés à valider, un par un (F-62 : jusqu'à 20 à la fois).
+  const LOT_MAX = 20;
+  let lot = $state(null); // { chemins, index, lectures: Map chemin → Promise, valides }
 
   async function photographie() {
-    const chemin = await choisirFichier("Photo d'un ticket de caisse", ["jpg", "jpeg", "png"]);
-    if (chemin) ticket = chemin;
+    let chemins = await choisirPhotos("Photos de tickets de caisse");
+    if (!chemins.length) return;
+    info = "";
+    if (chemins.length > LOT_MAX) {
+      info = `${chemins.length} photos choisies : les ${LOT_MAX} premières sont traitées.`;
+      chemins = chemins.slice(0, LOT_MAX);
+    }
+    // En lot, les lectures s'enchaînent d'avance, une à la fois, pendant que vous validez.
+    const lectures = new Map();
+    let actif = false;
+    if (chemins.length > 1) {
+      actif = await reglagesIa().then((v) => v.reglages.fournisseur !== "desactivee").catch(() => false);
+    }
+    if (actif) {
+      let chaine = Promise.resolve();
+      for (const c of chemins) {
+        const p = chaine.then(() => lireTicket(c));
+        p.catch(() => {});
+        lectures.set(c, p);
+        chaine = p.catch(() => {});
+      }
+    }
+    lot = { chemins, index: 0, lectures, valides: 0 };
+  }
+
+  function suivant(valide) {
+    if (!lot) return;
+    if (valide) lot.valides += 1;
+    if (lot.index + 1 < lot.chemins.length) lot.index += 1;
+    else terminerLot();
+  }
+
+  function terminerLot() {
+    if (lot && lot.chemins.length > 1) {
+      info = `${lot.valides} ticket${lot.valides > 1 ? "s" : ""} enregistré${lot.valides > 1 ? "s" : ""} sur ${lot.chemins.length}.`;
+    }
+    lot = null;
   }
 
   const vide = () => ({
@@ -173,7 +210,7 @@
     {#if !lectureSeule}
       <button onclick={() => (edition = 0)}>Saisie ventilée…</button>
       <button onclick={() => (virement = { id: 0 })}>Virement…</button>
-      <button onclick={photographie} title="Créer une opération à partir de la photo d'un ticket, ou y joindre la photo">📷 Ticket…</button>
+      <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
       {#if compte?.type_compte === "carte_debit_differe"}
         <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
       {/if}
@@ -266,14 +303,19 @@
     onvirement={(id) => { edition = null; virement = { id }; }}
   />
 {/if}
-{#if ticket && compteId !== null}
-  <TicketValidation
-    chemin={ticket}
-    {compteId}
-    {categories}
-    onferme={() => (ticket = null)}
-    onmodifie={() => { ticket = null; recharger(); onmodifie(); }}
-  />
+{#if lot && compteId !== null}
+  {#key lot.index}
+    <TicketValidation
+      chemin={lot.chemins[lot.index]}
+      {compteId}
+      {categories}
+      position={lot.chemins.length > 1 ? `${lot.index + 1} sur ${lot.chemins.length}` : null}
+      lectureEnCours={lot.lectures.get(lot.chemins[lot.index]) ?? null}
+      onpasser={lot.chemins.length > 1 ? () => suivant(false) : null}
+      onferme={terminerLot}
+      onmodifie={() => { recharger(); onmodifie(); suivant(true); }}
+    />
+  {/key}
 {/if}
 {#if virement}
   <VirementFormulaire
