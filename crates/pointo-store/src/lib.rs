@@ -10,6 +10,7 @@
 pub mod audit;
 mod conversion;
 pub mod echeances;
+pub mod export;
 pub mod importation;
 pub mod journal;
 pub mod migrations;
@@ -80,6 +81,8 @@ pub struct Fichier {
     lecture_seule: bool,
     /// Vrai pendant [`Fichier::en_un_lot`] : les commandes imbriquées partagent le même lot.
     lot_ouvert: bool,
+    /// Vrai dès qu'une commande a modifié le fichier : déclenche la sauvegarde à la fermeture.
+    modifie: bool,
     /// Si ouvert en lecture seule parce qu'un autre PC l'occupe : qui, et depuis quand.
     occupant: Option<Occupant>,
 }
@@ -151,6 +154,7 @@ impl Fichier {
             _verrou: None,
             lecture_seule: true,
             lot_ouvert: false,
+            modifie: false,
             occupant: Some(occupant),
         })
     }
@@ -177,9 +181,17 @@ impl Fichier {
             _verrou: verrou,
             lecture_seule: false,
             lot_ouvert: false,
+            modifie: false,
             occupant,
         };
-        let nouveau = migrations::version(&fichier.connexion)? == 0;
+        let version = migrations::version(&fichier.connexion)?;
+        let nouveau = version == 0;
+        if !nouveau && version < migrations::VERSION_COURANTE {
+            // Sauvegarde avant migration d'un fichier existant (§ 9, F-82).
+            if let Some(c) = fichier.chemin.clone() {
+                fichier.sauvegarder(&sauvegarde::dossier_sauvegardes(&c))?;
+            }
+        }
         migrations::appliquer(&mut fichier.connexion)?;
         if nouveau {
             fichier.inserer_categories_par_defaut()?;
@@ -212,6 +224,7 @@ impl Fichier {
         if self.lecture_seule {
             return Err(ErreurStockage::LectureSeule);
         }
+        self.modifie = true;
         if self.lot_ouvert {
             return Ok(());
         }
@@ -490,6 +503,8 @@ mod tests_1b;
 mod tests_1c;
 #[cfg(test)]
 mod tests_1c_pointage;
+#[cfg(test)]
+mod tests_1d;
 
 #[cfg(test)]
 mod tests {

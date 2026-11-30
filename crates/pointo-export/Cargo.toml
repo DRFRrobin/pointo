@@ -11,6 +11,10 @@ publish.workspace = true
 
 [dependencies]
 pointo-core.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pointo-import.workspace = true
 
 [lints]
 workspace = true

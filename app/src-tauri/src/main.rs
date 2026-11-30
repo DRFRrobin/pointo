@@ -9,6 +9,7 @@
 
 mod comptes;
 mod echeances;
+mod exports;
 mod import;
 mod maj;
 mod rapprochement;
@@ -390,6 +391,10 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            exports::exporter_operations,
+            exports::exporter_archive,
+            exports::liste_sauvegardes,
+            exports::restaurer_sauvegarde,
             recapitulatif::recapitulatif,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
@@ -416,8 +421,17 @@ fn main() {
             import::enregistrer_profil_import,
             import::supprimer_profil_import,
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de Pointo");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de Pointo")
+        .run(|app, evenement| {
+            // À la sortie, fermer le fichier : sauvegarde s'il a été modifié, verrou libéré.
+            if let tauri::RunEvent::Exit = evenement {
+                let _ = app.state::<Etat>().avec(|s| {
+                    s.fermer();
+                    Ok(())
+                });
+            }
+        });
 }
 
 #[cfg(test)]

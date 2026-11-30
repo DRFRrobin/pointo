@@ -393,11 +393,7 @@ impl Fichier {
             return Err(ErreurStockage::LectureSeule);
         }
         if let Some(chemin) = self.chemin().map(std::path::Path::to_path_buf) {
-            let dossier = chemin.parent().map_or_else(
-                || std::path::PathBuf::from("Sauvegardes"),
-                |p| p.join("Sauvegardes"),
-            );
-            self.sauvegarder(&dossier)?;
+            self.sauvegarder(&crate::sauvegarde::dossier_sauvegardes(&chemin))?;
         }
         self.ecrire()?;
         let mut lignes = lignes;
