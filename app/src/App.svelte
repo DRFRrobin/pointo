@@ -478,7 +478,7 @@
     color: inherit;
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 0.35rem 0.6rem;
+    padding: var(--esp-onglet);
     cursor: pointer;
     font: inherit;
     box-shadow: none;
@@ -659,7 +659,7 @@
     align-items: center;
   }
   main {
-    padding: clamp(0.75rem, 2.5vw, 1.75rem);
+    padding: var(--esp-page);
     max-width: 1400px;
     margin: 0 auto;
   }

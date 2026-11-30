@@ -1,5 +1,5 @@
 <script>
-  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE } from "./lib/reglages.svelte.js";
+  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES } from "./lib/reglages.svelte.js";
   import ReglagesIa from "./ReglagesIa.svelte";
 
   let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
@@ -10,6 +10,7 @@
     reglages.theme;
     reglages.accent;
     reglages.animations;
+    reglages.densite;
     appliquer();
   });
 
@@ -30,6 +31,21 @@
     </select>
     <span class="apercu-texte">Aperçu : Courses du samedi <strong class="montant negatif">-42,50 €</strong></span>
   </label>
+</section>
+
+<section class="carte">
+  <h3>Densité</h3>
+  <div class="themes" role="radiogroup" aria-label="Densité">
+    {#each DENSITES as [code, libelle, aide]}
+      <label class="theme densite" class:choisi={reglages.densite === code}>
+        <input type="radio" name="densite" value={code} bind:group={reglages.densite} />
+        <span class="vignette-densite {code}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <strong>{libelle}</strong>
+        <small>{aide}</small>
+      </label>
+    {/each}
+  </div>
+  <p class="aide">La taille du texte ne change pas : seuls les espaces autour se resserrent.</p>
 </section>
 
 <section class="carte">
@@ -126,4 +142,9 @@
     background: conic-gradient(#e11d48, #ea580c, #a16207, #15803d, #0f766e, #1d3bd1, #7c3aed, #c026d3, #e11d48); }
   .autre.choisie { background: var(--c); }
   .autre input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; padding: 0; border: 0; }
+  .densite { display: grid; gap: 0.2rem; }
+  .densite small { color: var(--texte-doux); }
+  .vignette-densite { display: grid; align-content: start; gap: 3px; padding: 6px; width: 100%; height: 3.2rem; box-sizing: border-box; border: 1px solid var(--bordure); border-radius: 6px; background: var(--papier); }
+  .vignette-densite i { display: block; height: 6px; border-radius: 2px; background: var(--bordure); }
+  .vignette-densite.confortable { gap: 7px; }
 </style>

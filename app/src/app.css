@@ -17,6 +17,20 @@
   --rayon: 10px;
   --vitesse: 180ms;
   --hauteur-barre: 3.5rem;
+  /* Densité « confortable » ; la densité « compacte » (par défaut) resserre tout plus bas. */
+  --esp-page: clamp(0.75rem, 2.5vw, 1.75rem);
+  --esp-cellule: 0.4rem 0.6rem;
+  --esp-champ: 0.35rem 0.5rem;
+  --esp-bouton: 0.35rem 0.8rem;
+  --esp-bouton-primaire: 0.45rem 1rem;
+  --esp-bouton-mini: 0.2rem 0.65rem;
+  --esp-carte: 0.85rem 1rem;
+  --marge-carte: 1rem;
+  --marge-titre: 1.25rem 0 0.6rem;
+  --marge-sous-titre: 1rem 0 0.5rem;
+  --ecart: 0.5rem;
+  --esp-onglet: 0.35rem 0.6rem;
+  --taille-pastille: 1.8rem;
   color-scheme: light;
   font-family: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
   color: var(--texte);
@@ -55,13 +69,30 @@
   --ombre: none;
   color-scheme: dark;
 }
+/* Densité compacte : mêmes tailles de texte, moins d'espace perdu, plus de lignes à l'écran. */
+:root[data-densite="compacte"] {
+  --hauteur-barre: 2.75rem;
+  --esp-page: clamp(0.5rem, 1.5vw, 1rem);
+  --esp-cellule: 0.18rem 0.5rem;
+  --esp-champ: 0.2rem 0.4rem;
+  --esp-bouton: 0.2rem 0.6rem;
+  --esp-bouton-primaire: 0.28rem 0.85rem;
+  --esp-bouton-mini: 0.08rem 0.5rem;
+  --esp-carte: 0.55rem 0.75rem;
+  --marge-carte: 0.6rem;
+  --marge-titre: 0.6rem 0 0.4rem;
+  --marge-sous-titre: 0.5rem 0 0.3rem;
+  --ecart: 0.35rem;
+  --esp-onglet: 0.22rem 0.5rem;
+  --taille-pastille: 1.45rem;
+}
 :root[data-animations="non"] { --vitesse: 0ms; }
 @media (prefers-reduced-motion: reduce) { :root { --vitesse: 0ms; } }
 
 html { scroll-padding-top: calc(var(--hauteur-barre) + 1rem); }
 body { margin: 0; background: var(--papier); color: var(--texte); transition: background var(--vitesse), color var(--vitesse); }
-h2 { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.25rem; margin: 1.25rem 0 0.6rem; }
-h3 { font-size: 1.05rem; margin: 1rem 0 0.5rem; }
+h2 { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.25rem; margin: var(--marge-titre); }
+h3 { font-size: 1.05rem; margin: var(--marge-sous-titre); }
 code { background: var(--brume); padding: 0 0.3em; border-radius: 4px; }
 
 .montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -77,7 +108,7 @@ button, select, input, textarea { font: inherit; }
 button.primaire {
   background: linear-gradient(180deg, color-mix(in srgb, white 14%, var(--encre)), var(--encre));
   color: var(--sur-encre); border: 1px solid color-mix(in srgb, black 18%, var(--encre));
-  border-radius: 8px; padding: 0.45rem 1rem; cursor: pointer; font-weight: 600;
+  border-radius: 8px; padding: var(--esp-bouton-primaire); cursor: pointer; font-weight: 600;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 0 color-mix(in srgb, black 30%, var(--encre)), var(--ombre);
 }
 button.primaire:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 color-mix(in srgb, black 30%, var(--encre)), 0 8px 18px color-mix(in srgb, var(--encre) 35%, transparent); }
@@ -85,7 +116,7 @@ button.primaire:not(:disabled):active { transform: translateY(1px); box-shadow: 
 :where(button:not(.primaire):not(.lien)) {
   background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--brume) 70%, var(--surface)));
   color: var(--texte); border: 1px solid var(--bordure);
-  border-radius: 8px; padding: 0.35rem 0.8rem; cursor: pointer;
+  border-radius: 8px; padding: var(--esp-bouton); cursor: pointer;
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 50%, transparent), 0 1px 0 var(--bordure), 0 1px 3px rgba(16, 24, 40, 0.08);
 }
 :where(button:not(.primaire):not(.lien):not(:disabled)):hover {
@@ -97,10 +128,10 @@ button.primaire:not(:disabled):active { transform: translateY(1px); box-shadow: 
   box-shadow: inset 0 2px 4px rgba(16, 24, 40, 0.18);
 }
 /* Petits boutons d'action dans les tableaux et formulaires (Modifier, Annuler, Retour…). */
-button.mini { padding: 0.2rem 0.65rem; font-size: 0.88em; font-weight: 500; }
+button.mini { padding: var(--esp-bouton-mini); font-size: 0.88em; font-weight: 500; }
 :where(button.danger:not(:disabled)):hover { border-color: var(--crayon); color: var(--crayon); }
 /* Pastille de pointage : bouton rond. */
-button.etat { width: 1.8rem; height: 1.8rem; min-width: 0; padding: 0; border-radius: 50%; font-weight: 600; line-height: 1; }
+button.etat { width: var(--taille-pastille); height: var(--taille-pastille); min-width: 0; padding: 0; border-radius: 50%; font-weight: 600; line-height: 1; }
 /* Seuls les vrais liens (tri des colonnes, détail d'une ligne) gardent l'aspect texte. */
 button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: none; }
 button.lien:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -108,7 +139,7 @@ th button.lien { color: inherit; font-weight: inherit; }
 button:disabled { opacity: 0.5; cursor: default; }
 :focus-visible { outline: 2px solid var(--encre); outline-offset: 2px; border-radius: 4px; }
 :where(input, select, textarea) {
-  padding: 0.35rem 0.5rem; border: 1px solid var(--bordure); border-radius: 7px;
+  padding: var(--esp-champ); border: 1px solid var(--bordure); border-radius: 7px;
   background: var(--surface); color: inherit;
   transition: border-color var(--vitesse), box-shadow var(--vitesse);
 }
@@ -116,19 +147,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--encre); }
 
 :where(table) { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre); }
-:where(th, td) { padding: 0.4rem 0.6rem; text-align: left; border-bottom: 1px solid var(--brume); }
+:where(th, td) { padding: var(--esp-cellule); text-align: left; border-bottom: 1px solid var(--brume); }
 :where(th) { font-weight: 600; font-size: 0.85rem; color: var(--texte-doux); background: color-mix(in srgb, var(--brume) 60%, var(--surface)); }
 :where(tbody tr) { transition: background var(--vitesse); }
 :where(tbody tr):hover { background: color-mix(in srgb, var(--encre) 6%, transparent); }
 .erreur { color: var(--crayon); animation: apparaitre var(--vitesse) ease-out; }
-.barre { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.barre { display: flex; flex-wrap: wrap; gap: var(--ecart); align-items: center; margin-bottom: calc(var(--ecart) * 1.5); }
 .carte {
   background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon);
-  padding: 0.85rem 1rem; margin-bottom: 1rem; box-shadow: var(--ombre);
+  padding: var(--esp-carte); margin-bottom: var(--marge-carte); box-shadow: var(--ombre);
   transition: transform var(--vitesse), box-shadow var(--vitesse);
 }
 dialog {
-  border: 1px solid var(--bordure); border-radius: 14px; padding: 1rem 1.25rem; max-width: 46rem; width: 92vw;
+  border: 1px solid var(--bordure); border-radius: 14px; padding: var(--esp-carte); max-width: 46rem; width: 92vw;
   background: var(--surface); color: inherit; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
 }
 dialog[open] { animation: monter calc(var(--vitesse) * 1.3) ease-out; }
