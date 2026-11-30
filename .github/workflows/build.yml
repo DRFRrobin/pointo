@@ -36,4 +36,10 @@ jobs:
           projectPath: app
           uploadWorkflowArtifacts: true
           workflowArtifactNamePattern: "pointo-[platform]-[arch]-[bundle]"
-          uploadPlainBinary: true
+          uploadPlainBinary: false
+
+      - name: Garder la version portable (pointo.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pointo-portable-windows-x64
+          path: target/release/pointo.exe

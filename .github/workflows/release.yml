@@ -1,5 +1,5 @@
 # Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et la version portable (pointo.exe) et le joint à la release du tag.
-# Se lance sur un tag `v*` (ex. v0.1.3), à la main depuis l'onglet Actions (workflow_dispatch),
+# Se lance sur un tag `v*` (ex. v0.1.4), à la main depuis l'onglet Actions (workflow_dispatch),
 # ou automatiquement quand le numéro de version de `Cargo.toml` change dans `main` : le tag `v<version>`
 # est alors déduit de `Cargo.toml`, et rien n'est fait si une release portant ce tag existe déjà.
 # La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
@@ -13,9 +13,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release (ex. v0.1.3). Il doit exister, ou sera créé sur la branche choisie."
+        description: "Tag de la release (ex. v0.1.4). Il doit exister, ou sera créé sur la branche choisie."
         required: true
-        default: "v0.1.3"
+        default: "v0.1.4"
+      publier:
+        description: "Publier la release une fois tous les fichiers joints (sinon elle reste en brouillon)."
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -90,6 +94,7 @@ jobs:
           "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Construire l'installateur et l'ajouter à la release
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -98,8 +103,27 @@ jobs:
           tagName: ${{ env.TAG }}
           releaseName: "Pointo ${{ env.TAG }}"
           releaseBody: ${{ env.NOTES }}
-          # La release reste en brouillon : c'est vous qui la publiez après vérification.
+          # Brouillon le temps de joindre tous les fichiers ; l'étape finale la publie (sauf lancement manuel avec « publier » décoché).
           releaseDraft: true
           prerelease: true
-          # Joint aussi l'exécutable seul (version portable, sans installation).
-          uploadPlainBinary: true
+
+      # tauri-action ne joint pas l'exécutable seul : on l'ajoute nous-mêmes à la release par son identifiant.
+      - name: Joindre la version portable (pointo.exe)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $nom = "Pointo_${version}_x64_portable.exe"
+          Copy-Item target/release/pointo.exe $nom
+          gh api --method POST -H "Content-Type: application/octet-stream" --input $nom "https://uploads.github.com/repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?name=$nom"
+
+      - name: Publier la release
+        if: github.event.inputs.publier != 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+        run: |
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false

@@ -7,11 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.4] - à venir
+
+### Corrigé
+
+- **Version portable** : l'exécutable `pointo.exe` n'était pas joint à la release (l'option `uploadPlainBinary` de tauri-action ne le fait pas). Le workflow Release l'ajoute maintenant lui-même sous le nom `Pointo_<version>_x64_portable.exe`, et la Compilation le garde comme artefact `pointo-portable-windows-x64`.
+- **Publication directe** : la release automatique est publiée (en pré-version) une fois tous les fichiers joints, au lieu de rester en brouillon. Au lancement manuel du workflow, l'option « publier » décochée la laisse en brouillon.
+
 ## [0.1.3] - à venir
 
 ### Ajouté
 
-- **Version portable** : `pointo.exe` seul, sans installation, joint à chaque release en plus des installateurs MSI et NSIS (workflow Release) et gardé comme artefact de la compilation automatique. Non signé ; demande WebView2 (présent sur Windows 10 et 11 à jour). La release (brouillon) est aussi créée automatiquement quand la version de `Cargo.toml` change dans `main`, avec pour description la section du CHANGELOG correspondant à la version. Workflows non testés en local : à vérifier au prochain tag.
+- **Version portable** : `pointo.exe` seul, sans installation, joint à chaque release en plus des installateurs MSI et NSIS (workflow Release) et gardé comme artefact de la compilation automatique. Non signé ; demande WebView2 (présent sur Windows 10 et 11 à jour). La release est aussi créée automatiquement quand la version de `Cargo.toml` change dans `main`, avec pour description la section du CHANGELOG correspondant à la version. Workflows non testés en local : à vérifier au prochain tag.
 
 ## [0.1.2] - à venir
 
