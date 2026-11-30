@@ -48,7 +48,7 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances), `v0.1.8` (mise à jour de la version portable) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
@@ -162,7 +162,7 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 | ⬜ 1d.9 | Fichier de démonstration (3 mois fictifs), visite guidée. | F-55, F-56 | `pointo-store` |
 | ⬜ 1d.10 | Performance : 100 000 opérations ouvertes en < 2 s, import de 1 000 lignes en < 5 s (bancs d'essai). | § 9 | `benches/` |
 | 🟡 1d.11 | Publication : étiquette `v*` → installateur signé + GitHub Release ; mise à jour automatique Tauri signée, canaux Stable / Bêta. **Fait (v0.1.5)** : release automatique, version portable, mise à jour signée (à activer avec les clés, `docs/MISE_A_JOUR.md`). **Reste** : canaux Stable / Bêta, signature de code Windows. | F-77 à F-83 | `.github/workflows/publication.yml` |
-| ⬜ 1d.12 | Version portable : alerte de nouvelle version (et, si possible, mise à jour). Aujourd'hui seule la version installée se met à jour ; la portable l'indique et c'est tout. À prévoir : vérifier `latest.json` au démarrage et proposer de télécharger le nouvel exe. Demandé par Damien, **pour plus tard**. | F-77 à F-83 | `app/src-tauri/src/maj.rs`, `docs/MISE_A_JOUR.md` |
+| ✅ 1d.12 | Version portable : alerte de nouvelle version et mise à jour. **Fait (v0.1.8)** : au démarrage, la portable lit `latest-portable.json` (joint à la release, exe signé avec la même clé que les installateurs), propose « Télécharger et remplacer pointo.exe », vérifie la signature, renomme l'ancien exe en `pointo.exe.ancien`, pose le nouveau dans le même dossier et se relance. Demandé par Damien. | F-77 à F-83 | `app/src-tauri/src/maj.rs`, `docs/MISE_A_JOUR.md` |
 
 ---
 

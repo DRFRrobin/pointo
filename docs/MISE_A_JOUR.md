@@ -1,6 +1,6 @@
 # Mise à jour automatique
 
-Pointo vérifie au démarrage (et avec le bouton ⟳ de l'en-tête) s'il existe une version plus récente, et propose de l'installer. Cela ne marche que pour la version **installée** (NSIS ou MSI) : la version portable (`pointo.exe` seul) ne se met pas à jour toute seule.
+Pointo vérifie au démarrage (et avec le bouton ⟳ de l'en-tête) s'il existe une version plus récente, et propose de l'installer. La version **installée** (NSIS ou MSI) lance l'installateur ; la version **portable** (`pointo.exe` seul) se remplace elle-même (voir plus bas).
 
 ## Comment ça marche
 
@@ -9,6 +9,10 @@ Pointo vérifie au démarrage (et avec le bouton ⟳ de l'en-tête) s'il existe 
 3. Tant que les deux secrets ci-dessous n'existent pas, le workflow fonctionne comme avant (sans fichiers de mise à jour) et l'application répond « mise à jour automatique non activée ». Rien ne casse.
 
 Quand la mise à jour est active, les releases sont publiées comme **versions normales** et non comme pré-versions (GitHub ignore les pré-versions pour `releases/latest`).
+
+## Version portable
+
+Le workflow signe aussi `Pointo_<version>_x64_portable.exe` (même clé) et joint `latest-portable.json` à la release. La portable lit ce fichier, et si une version plus récente existe, affiche « Télécharger et remplacer pointo.exe ». Au clic seulement : téléchargement, **vérification de la signature**, puis dans le dossier de `pointo.exe` uniquement, l'ancien exécutable est renommé `pointo.exe.ancien` (supprimé au démarrage suivant), le nouveau prend sa place et Pointo se relance. Si le dossier n'est pas modifiable (ex. `C:\Program Files`), rien n'est changé et un message demande de télécharger à la main.
 
 ## Activer (à faire une seule fois, sous PowerShell)
 

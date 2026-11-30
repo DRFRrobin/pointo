@@ -148,11 +148,33 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $version = $env:TAG.TrimStart('v')
           $nom = "Pointo_${version}_x64_portable.exe"
           Copy-Item target/release/pointo.exe $nom
           gh api --method POST -H "Content-Type: application/octet-stream" --input $nom "https://uploads.github.com/repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?name=$nom"
+
+          # Mise à jour de la version portable (tâche 1d.12) : seulement si les clés existent. On signe l'exe
+          # avec la clé de la mise à jour et on joint `latest-portable.json`, lu par la version portable.
+          if ('${{ steps.maj.outputs.actif }}' -eq 'true') {
+            npx --yes @tauri-apps/cli@2 signer sign $nom
+            $signature = (Get-Content -Raw -Encoding utf8 "$nom.sig").Trim()
+            $json = @{
+              version  = $version
+              notes    = $env:NOTES
+              pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+              platforms = @{ "windows-x86_64" = @{
+                signature = $signature
+                url       = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$nom"
+              } }
+            }
+            $json | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 latest-portable.json
+            gh api --method POST -H "Content-Type: application/json" --input latest-portable.json "https://uploads.github.com/repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?name=latest-portable.json"
+          } else {
+            Write-Host "Mise à jour de la version portable : désactivée (secrets absents)."
+          }
 
       - name: Publier la release
         if: github.event.inputs.publier != 'false'
