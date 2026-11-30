@@ -16,6 +16,10 @@
   let cle = $state("");
   let message = $state(null); // { ok, texte }
   let enCours = $state(false);
+  // Modèles trouvés par « Tester la connexion » sur LM Studio ; saisie libre si la liste est vide.
+  let modelesLm = $state([]);
+  let saisieManuelle = $state(false);
+  const AUTRE = "__autre__";
   let pret = false;
 
   const actuels = () =>
@@ -77,13 +81,29 @@
     lectureEnCours = false;
   }
 
+  const libelleModele = (m) =>
+    m.id + (m.vision === true ? " · lit les images" : m.vision === false ? " · texte seul" : "") + (m.charge ? " · chargé" : "");
+
+  function choisirModele(e) {
+    if (e.currentTarget.value === AUTRE) saisieManuelle = true;
+    else modeleLm = e.currentTarget.value;
+  }
+
   const confiance = (champ) => lecture?.confiance.find(([c]) => c === champ)?.[1];
 
   async function tester() {
     enCours = true;
     message = null;
     try {
-      message = { ok: true, texte: await testerIa(actuels()) };
+      const r = await testerIa(actuels());
+      message = { ok: true, texte: r.message };
+      if (fournisseur === "lm_studio") {
+        modelesLm = r.modeles;
+        if (r.modele_propose) {
+          modeleLm = r.modele_propose;
+          saisieManuelle = false;
+        }
+      }
     } catch (e) {
       message = { ok: false, texte: String(e) };
     }
@@ -118,9 +138,26 @@
   {#if fournisseur === "lm_studio"}
     <div class="champs">
       <label>Adresse du serveur <input bind:value={adresse} placeholder={ADRESSE_LM} /></label>
-      <label>Modèle <input bind:value={modeleLm} placeholder="identifiant affiché par LM Studio" /></label>
+      {#if modelesLm.length && !saisieManuelle}
+        <label>
+          Modèle
+          <select value={modelesLm.some((m) => m.id === modeleLm) ? modeleLm : ""} onchange={choisirModele}>
+            {#if !modelesLm.some((m) => m.id === modeleLm)}<option value="" disabled>Choisissez un modèle…</option>{/if}
+            {#each modelesLm as m (m.id)}<option value={m.id}>{libelleModele(m)}</option>{/each}
+            <option value={AUTRE}>Autre (saisie manuelle)…</option>
+          </select>
+        </label>
+      {:else}
+        <label>Modèle <input bind:value={modeleLm} placeholder="identifiant affiché par LM Studio" /></label>
+      {/if}
     </div>
-    <p class="aide">Dans LM Studio : chargez le modèle puis démarrez le serveur local (onglet Développeur).</p>
+    {#if saisieManuelle && modelesLm.length}
+      <button class="mini" onclick={() => (saisieManuelle = false)}>← Revenir à la liste des modèles</button>
+    {/if}
+    <p class="aide">
+      Dans LM Studio : démarrez le serveur local (onglet Développeur), puis cliquez sur « Tester la connexion »
+      pour choisir le modèle dans la liste. Pour les tickets, prenez un modèle qui lit les images.
+    </p>
   {:else if fournisseur === "claude"}
     <div class="champs">
       <label>Modèle <input bind:value={modeleClaude} placeholder={MODELE_CLAUDE} /></label>

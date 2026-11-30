@@ -5,7 +5,8 @@
 use std::path::PathBuf;
 
 use pointo_ia::client::{
-    lire_reponse_test, lire_reponse_ticket, requete_test, requete_ticket, RequeteHttp,
+    lire_reponse_test, lire_reponse_ticket, requete_modeles_openai, requete_test, requete_ticket,
+    RequeteHttp, ResultatTest,
 };
 use pointo_ia::{photo, verifier_coherence, ReglagesIa, TicketExtrait};
 use serde::Serialize;
@@ -135,10 +136,14 @@ pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, Strin
 
 /// « Tester la connexion » avec les réglages affichés (pas forcément enregistrés).
 #[tauri::command]
-pub async fn tester_ia(reglages: ReglagesIa) -> Resultat<String> {
+pub async fn tester_ia(reglages: ReglagesIa) -> Resultat<ResultatTest> {
     let cle = coffre::lire();
     let requete = requete_test(&reglages, cle.as_deref()).map_err(|e| e.to_string())?;
-    let (statut, corps) = envoyer(requete, 15).await?;
+    let (mut statut, mut corps) = envoyer(requete, 15).await?;
+    // Anciennes versions de LM Studio sans l'API native : on retombe sur /v1/models.
+    if let (404, ReglagesIa::LmStudio { adresse, .. }) = (statut, &reglages) {
+        (statut, corps) = envoyer(requete_modeles_openai(adresse), 15).await?;
+    }
     lire_reponse_test(&reglages, statut, &corps).map_err(|e| e.to_string())
 }
 

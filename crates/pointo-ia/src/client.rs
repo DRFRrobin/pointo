@@ -12,7 +12,7 @@
 
 use pointo_core::date::Date;
 use pointo_core::{Devise, Montant};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::{ArticleExtrait, ErreurIa, ReglagesIa, TicketExtrait};
@@ -195,12 +195,16 @@ pub fn requete_ticket(
 }
 
 /// Requête « Tester la connexion » : liste des modèles (LM Studio) ou fiche du modèle (Claude).
+///
+/// Pour LM Studio, l'API native (`/api/v0/models`) dit en plus quels modèles lisent les images
+/// (`type: "vlm"`) et lesquels sont chargés ; si elle manque (ancienne version), l'application
+/// se rabat sur [`requete_modeles_openai`].
 pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteHttp, ErreurIa> {
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { adresse, .. } => Ok(RequeteHttp {
             methode: "GET",
-            url: format!("{}/v1/models", sans_barre_finale(adresse)),
+            url: format!("{}/api/v0/models", sans_barre_finale(adresse)),
             entetes: Vec::new(),
             corps: None,
         }),
@@ -211,6 +215,63 @@ pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteH
             corps: None,
         }),
     }
+}
+
+/// Liste des modèles par l'API compatible OpenAI de LM Studio (sans l'information « images »).
+pub fn requete_modeles_openai(adresse: &str) -> RequeteHttp {
+    RequeteHttp {
+        methode: "GET",
+        url: format!("{}/v1/models", sans_barre_finale(adresse)),
+        entetes: Vec::new(),
+        corps: None,
+    }
+}
+
+/// Un modèle proposé par LM Studio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModeleDisponible {
+    pub id: String,
+    /// Lit les images (`None` : LM Studio ne le dit pas).
+    pub vision: Option<bool>,
+    /// Chargé en mémoire (`None` : inconnu).
+    pub charge: Option<bool>,
+}
+
+/// Résultat de « Tester la connexion ».
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ResultatTest {
+    pub message: String,
+    /// LM Studio : les modèles de conversation disponibles (les modèles d'« embeddings » sont
+    /// écartés), ceux qui lisent les images d'abord.
+    pub modeles: Vec<ModeleDisponible>,
+    /// Modèle à présélectionner : celui des réglages s'il existe, sinon le plus adapté.
+    pub modele_propose: Option<String>,
+}
+
+fn modeles_lm_studio(v: &Value) -> Vec<ModeleDisponible> {
+    let mut modeles: Vec<ModeleDisponible> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|l| {
+            l.iter()
+                .filter(|m| m.get("type").and_then(Value::as_str) != Some("embeddings"))
+                .filter_map(|m| {
+                    let type_ = m.get("type").and_then(Value::as_str);
+                    Some(ModeleDisponible {
+                        id: m.get("id")?.as_str()?.to_owned(),
+                        vision: type_.map(|t| t == "vlm"),
+                        charge: m
+                            .get("state")
+                            .and_then(Value::as_str)
+                            .map(|s| s == "loaded"),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // Ceux qui lisent les images, puis ceux déjà chargés ; l'ordre de LM Studio sinon.
+    modeles.sort_by_key(|m| (m.vision != Some(true), m.charge != Some(true)));
+    modeles
 }
 
 fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
@@ -230,12 +291,13 @@ fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
     }
 }
 
-/// Résultat de « Tester la connexion » : un message pour l'utilisateur.
+/// Lit la réponse de « Tester la connexion » (pour LM Studio : `/api/v0/models` ou
+/// `/v1/models`, les deux formes sont comprises).
 pub fn lire_reponse_test(
     reglages: &ReglagesIa,
     statut: u16,
     corps: &str,
-) -> Result<String, ErreurIa> {
+) -> Result<ResultatTest, ErreurIa> {
     if !(200..300).contains(&statut) {
         return Err(erreur_http(statut, corps));
     }
@@ -244,29 +306,54 @@ pub fn lire_reponse_test(
         ReglagesIa::LmStudio { modele, .. } => {
             let v: Value = serde_json::from_str(corps)
                 .map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
-            let modeles: Vec<&str> = v
-                .get("data")
-                .and_then(Value::as_array)
-                .map(|l| l.iter().filter_map(|m| m.get("id")?.as_str()).collect())
-                .unwrap_or_default();
-            if modele.trim().is_empty() || modeles.contains(&modele.as_str()) {
-                Ok(format!(
-                    "LM Studio répond ({} modèle(s) disponible(s)).",
-                    modeles.len()
-                ))
+            let modeles = modeles_lm_studio(&v);
+            let modele = modele.trim();
+            let connu = modeles.iter().any(|m| m.id == modele);
+            let modele_propose = if connu {
+                Some(modele.to_owned())
             } else {
-                Err(ErreurIa::Configuration(format!(
-                    "LM Studio répond, mais le modèle « {modele} » n'est pas chargé. \
-                     Modèles disponibles : {}",
-                    if modeles.is_empty() {
-                        "aucun".into()
-                    } else {
-                        modeles.join(", ")
-                    }
-                )))
+                modeles.first().map(|m| m.id.clone())
+            };
+            let images = modeles.iter().filter(|m| m.vision == Some(true)).count();
+            let mut message = match modeles.len() {
+                0 => "LM Studio répond, mais aucun modèle n'est installé : téléchargez-en un qui                       lit les images (par exemple Qwen2.5-VL)."
+                    .to_owned(),
+                n => format!(
+                    "LM Studio répond : {n} modèle{} disponible{}",
+                    if n > 1 { "s" } else { "" },
+                    if n > 1 { "s" } else { "" }
+                ),
+            };
+            if !modeles.is_empty() {
+                if modeles.iter().any(|m| m.vision.is_some()) {
+                    message.push_str(&match images {
+                        0 => ", mais aucun ne lit les images : il en faut un pour les tickets."
+                            .into(),
+                        1 => ", dont 1 qui lit les images.".into(),
+                        n => format!(", dont {n} qui lisent les images."),
+                    });
+                } else {
+                    message.push('.');
+                }
+                if !modele.is_empty() && !connu {
+                    message.push_str(&format!(
+                        " Le modèle « {modele} » n'y est pas : choisissez-en un dans la liste."
+                    ));
+                } else if modele.is_empty() {
+                    message.push_str(" Choisissez le modèle dans la liste.");
+                }
             }
+            Ok(ResultatTest {
+                message,
+                modeles,
+                modele_propose,
+            })
         }
-        ReglagesIa::Claude { modele } => Ok(format!("Connexion à Claude réussie ({modele}).")),
+        ReglagesIa::Claude { modele } => Ok(ResultatTest {
+            message: format!("Connexion à Claude réussie ({modele})."),
+            modeles: Vec::new(),
+            modele_propose: None,
+        }),
     }
 }
 
@@ -525,21 +612,68 @@ mod tests {
     }
 
     #[test]
+    fn modeles_lm_studio_tries_et_modele_d_images_propose() {
+        let natif = r#"{"object":"list","data":[
+            {"id":"text-embedding-nomic","type":"embeddings","state":"not-loaded"},
+            {"id":"llama-3.2-3b","type":"llm","state":"loaded"},
+            {"id":"gemma-3-12b","type":"vlm","state":"not-loaded"},
+            {"id":"qwen2.5-vl-7b","type":"vlm","state":"loaded"}]}"#;
+        let vide = ReglagesIa::LmStudio {
+            adresse: ADRESSE_LM_STUDIO.into(),
+            modele: String::new(),
+        };
+        let t = lire_reponse_test(&vide, 200, natif).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["qwen2.5-vl-7b", "gemma-3-12b", "llama-3.2-3b"]);
+        assert_eq!(t.modele_propose.as_deref(), Some("qwen2.5-vl-7b"));
+        assert!(
+            t.message.contains("3 modèles") && t.message.contains("dont 2 qui lisent"),
+            "{}",
+            t.message
+        );
+        // Le modèle déjà choisi reste proposé s'il existe.
+        let choisi = ReglagesIa::LmStudio {
+            adresse: ADRESSE_LM_STUDIO.into(),
+            modele: "gemma-3-12b".into(),
+        };
+        let t = lire_reponse_test(&choisi, 200, natif).unwrap();
+        assert_eq!(t.modele_propose.as_deref(), Some("gemma-3-12b"));
+        let sans_images = r#"{"data":[{"id":"llama","type":"llm","state":"loaded"}]}"#;
+        let t = lire_reponse_test(&vide, 200, sans_images).unwrap();
+        assert!(
+            t.message.contains("aucun ne lit les images"),
+            "{}",
+            t.message
+        );
+    }
+
+    #[test]
     fn test_de_connexion() {
         let r = requete_test(&lm(), None).unwrap();
         assert_eq!(
             (r.methode, r.url.as_str()),
-            ("GET", "http://localhost:1234/v1/models")
+            ("GET", "http://localhost:1234/api/v0/models")
         );
+        assert_eq!(
+            requete_modeles_openai("http://localhost:1234/v1/").url,
+            "http://localhost:1234/v1/models"
+        );
+        // Ancienne API : pas d'information « images ».
         let modeles = r#"{"data":[{"id":"qwen2.5-vl-7b"},{"id":"autre"}]}"#;
-        assert!(lire_reponse_test(&lm(), 200, modeles)
-            .unwrap()
-            .contains("2 modèle(s)"));
+        let t = lire_reponse_test(&lm(), 200, modeles).unwrap();
+        assert!(t.message.contains("2 modèles disponibles"), "{}", t.message);
+        assert_eq!(t.modeles[0].vision, None);
         let absent = ReglagesIa::LmStudio {
             adresse: ADRESSE_LM_STUDIO.into(),
             modele: "introuvable".into(),
         };
-        assert!(lire_reponse_test(&absent, 200, modeles).is_err());
+        let t = lire_reponse_test(&absent, 200, modeles).unwrap();
+        assert!(
+            t.message.contains("« introuvable » n'y est pas"),
+            "{}",
+            t.message
+        );
+        assert_eq!(t.modele_propose.as_deref(), Some("qwen2.5-vl-7b"));
 
         let r = requete_test(&claude(), Some("k")).unwrap();
         assert_eq!(r.url, "https://api.anthropic.com/v1/models/claude-opus-5-5");
