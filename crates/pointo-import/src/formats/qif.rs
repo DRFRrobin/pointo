@@ -7,6 +7,8 @@
 //! Lus aussi : catégorie (`L`), ventilations (`S` catégorie, `E` mémo, `$` montant de la part).
 //! Une catégorie entre crochets (`[Livret A]`) désigne un virement : elle n'est pas reprise
 //! comme catégorie. Les en-têtes de comptes (`!Account`) sont ignorés : exportez compte par compte.
+//! Money commence l'export par un enregistrement « Solde initial » (catégorie `[Nom du compte]`) :
+//! [`extraire_solde_initial`] le retire des opérations.
 
 use pointo_core::date::{self, Date};
 use pointo_core::Devise;
@@ -154,6 +156,26 @@ impl LecteurQif {
         }
         date::nouvelle(annee, mois.trim().parse().ok()?, jour.trim().parse().ok()?)
     }
+}
+
+/// Retire le « Solde initial » placé par Money en tête d'export et le renvoie.
+pub fn extraire_solde_initial(lignes: &mut Vec<LigneImportee>) -> Option<crate::SoldeInitial> {
+    const NOMS: [&str; 4] = [
+        "solde initial",
+        "solde d'ouverture",
+        "solde de départ",
+        "opening balance",
+    ];
+    let premiere = lignes.first()?;
+    let nom = premiere.libelle.trim().to_lowercase();
+    if !NOMS.contains(&nom.as_str()) {
+        return None;
+    }
+    let l = lignes.remove(0);
+    Some(crate::SoldeInitial {
+        date: l.date,
+        montant: l.montant,
+    })
 }
 
 #[cfg(test)]

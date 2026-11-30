@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use pointo_core::date::Date;
 use pointo_core::{
-    CategorieId, CompteId, EtatPointage, ImportId, LigneVentilation, NatureCategorie, Operation,
-    OperationId, TiersId,
+    CategorieId, CompteId, EcheanceId, EtatPointage, ImportId, LigneVentilation, NatureCategorie,
+    Operation, OperationId, TiersId,
 };
 use pointo_import::doublons::{self, Decision, Reglages};
 use pointo_import::formats::csv::ProfilCsv;
@@ -39,7 +39,21 @@ pub struct LigneAnalysee {
     pub categorie: Option<CategorieId>,
     pub origine_categorie: Option<&'static str>,
     pub tiers: Option<String>,
+    /// Échéance attendue que cette ligne règle (F-35) : à la validation, l'opération créée lui
+    /// est rattachée et l'occurrence est marquée comme passée.
+    pub echeance: Option<EcheanceAttendue>,
 }
+
+/// Occurrence d'échéance reconnue dans une ligne de relevé.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EcheanceAttendue {
+    pub echeance_id: EcheanceId,
+    pub date: Date,
+    pub libelle: String,
+}
+
+/// Écart de date toléré entre l'échéance et la ligne du relevé (jours).
+const ECART_JOURS_ECHEANCE: i64 = 7;
 
 /// Import antérieur du même fichier (avertissement de réimport, § 4.2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -214,6 +228,7 @@ impl Fichier {
                 (None, None, None)
             };
             analysees.push(LigneAnalysee {
+                echeance: None,
                 ligne,
                 groupe,
                 operation_existante,
@@ -223,12 +238,95 @@ impl Fichier {
                 tiers,
             });
         }
+        // Échéances attendues (1b.9) : seulement pour les nouvelles lignes.
+        let candidates: Vec<Option<&LigneImportee>> = analysees
+            .iter()
+            .map(|a| (a.groupe == Groupe::Nouvelle).then_some(&a.ligne))
+            .collect();
+        let reconnues = self.echeances_reconnues(compte, &candidates)?;
+        for (a, r) in analysees.iter_mut().zip(reconnues) {
+            if let Some(attendue) = r {
+                let e = self.obtenir_echeance(attendue.echeance_id)?.echeance;
+                if let Some(c) = e.categorie_id {
+                    a.categorie = Some(c);
+                    a.origine_categorie = Some("échéance");
+                }
+                if let Some(t) = e.tiers_id {
+                    a.tiers = self
+                        .libelles_tiers_import()?
+                        .remove(&t.0)
+                        .or(a.tiers.take());
+                }
+                a.echeance = Some(attendue);
+            }
+        }
         let empreinte = empreinte(octets);
         Ok(AnalyseImport {
             deja_importe: self.import_precedent(&empreinte)?,
             empreinte,
             lignes: analysees,
         })
+    }
+
+    fn libelles_tiers_import(&self) -> ResultatStockage<HashMap<i64, String>> {
+        Ok(self
+            .lister_tiers()?
+            .into_iter()
+            .map(|t| (t.id.0, t.nom))
+            .collect())
+    }
+
+    /// Reconnaît les échéances attendues (F-35, 1b.9) : pour chaque ligne candidate, une
+    /// occurrence pas encore passée du même compte (hors virements), à 7 jours près, de même
+    /// sens et de montant égal ou proche (10 %, au moins 1 €). Chaque occurrence ne sert qu'une
+    /// fois ; à écart égal, le montant exact puis la date la plus proche l'emportent. Le résultat
+    /// ne dépend que des lignes : l'analyse et la validation trouvent les mêmes.
+    fn echeances_reconnues(
+        &self,
+        compte: CompteId,
+        lignes: &[Option<&LigneImportee>],
+    ) -> ResultatStockage<Vec<Option<EcheanceAttendue>>> {
+        let mut resultat = vec![None; lignes.len()];
+        let Some(derniere) = lignes.iter().flatten().map(|l| l.date).max() else {
+            return Ok(resultat);
+        };
+        let horizon =
+            pointo_core::date::ajouter_jours(derniere, ECART_JOURS_ECHEANCE).unwrap_or(derniere);
+        let libres: Vec<_> = self
+            .echeances_dues(horizon)?
+            .into_iter()
+            .filter(|o| o.compte_id == compte && o.compte_destination.is_none())
+            .collect();
+        // Paires possibles, de la meilleure à la moins bonne.
+        let mut paires = Vec::new();
+        for (i, l) in lignes.iter().enumerate() {
+            let Some(l) = l else { continue };
+            for (j, o) in libres.iter().enumerate() {
+                if l.montant.est_debit() != o.montant.est_debit() {
+                    continue;
+                }
+                let jours = pointo_core::date::jours_entre(o.date, l.date).abs();
+                let ecart = (l.montant.en_centimes() - o.montant.en_centimes()).abs();
+                let tolere = (o.montant.en_centimes().abs() / 10).max(100);
+                if jours <= ECART_JOURS_ECHEANCE && ecart <= tolere {
+                    paires.push((ecart != 0, jours, ecart, i, j));
+                }
+            }
+        }
+        paires.sort();
+        let mut prises = vec![false; libres.len()];
+        for (_, _, _, i, j) in paires {
+            if resultat[i].is_none() && !prises[j] {
+                prises[j] = true;
+                let o = &libres[j];
+                resultat[i] = Some(EcheanceAttendue {
+                    echeance_id: o.echeance_id,
+                    date: o.date,
+                    libelle: o.libelle.clone(),
+                });
+            }
+        }
+        Ok(resultat)
     }
 
     /// Catégorie et tiers proposés : catégorie du fichier, puis règles, puis historique du tiers (F-35).
@@ -408,8 +506,15 @@ impl Fichier {
             params![aujourd_hui.to_string(), infos.nom, infos.empreinte, infos.format, infos.profil],
         )?;
         let import = ImportId(self.connexion.last_insert_rowid());
+        let candidates: Vec<Option<&LigneImportee>> = lignes
+            .iter()
+            .map(|(l, d)| (*d == DecisionFinale::Creer).then_some(l))
+            .collect();
+        let mut reconnues = self.echeances_reconnues(compte, &candidates)?.into_iter();
+        let mut passees = Vec::new();
         let (mut creees, mut fusionnees, mut ignorees) = (0u32, 0u32, 0u32);
         for (ligne, decision) in lignes {
+            let attendue = reconnues.next().flatten();
             match decision {
                 DecisionFinale::Ignorer => ignorees += 1,
                 DecisionFinale::Fusionner { operation } => {
@@ -436,10 +541,29 @@ impl Fichier {
                     fusionnees += 1;
                 }
                 DecisionFinale::Creer => {
-                    let op = self.operation_depuis_ligne(compte, &ligne, import, pointer)?;
+                    let mut op = self.operation_depuis_ligne(compte, &ligne, import, pointer)?;
+                    if let Some(a) = attendue {
+                        let e = self.obtenir_echeance(a.echeance_id)?.echeance;
+                        if ligne.ventilation.is_empty() && e.categorie_id.is_some() {
+                            op.categorie_id = e.categorie_id;
+                        }
+                        op.tiers_id = e.tiers_id.or(op.tiers_id);
+                        if op.memo.is_empty() {
+                            op.memo.clone_from(&e.memo);
+                        }
+                        op.echeance_id = Some(a.echeance_id);
+                        passees.push((a.date, a.echeance_id));
+                    }
                     inserer_operation(&self.connexion, &op)?;
                     creees += 1;
                 }
+            }
+        }
+        // L'échéance avance : ses occurrences réglées par le relevé sont passées, dans l'ordre.
+        passees.sort_by_key(|(d, id)| (*d, id.0));
+        for (date, id) in passees {
+            if let Ok(e) = self.occurrence_attendue(id, date) {
+                self.traiter_occurrence(&e, date, None)?;
             }
         }
         self.connexion.execute(

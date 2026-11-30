@@ -44,6 +44,8 @@ pub struct OptionsImportForm {
     pub qif_mois_en_premier: bool,
     /// OFX à plusieurs comptes : `ACCTID` du compte à lire.
     pub compte_ofx: Option<String>,
+    /// Reprendre le solde initial du relevé (export Money) comme solde d'ouverture du compte.
+    pub appliquer_solde_initial: bool,
 }
 
 impl OptionsImportForm {
@@ -156,6 +158,15 @@ pub struct LigneImportDto {
     pub categorie_id: Option<i64>,
     pub origine_categorie: Option<&'static str>,
     pub tiers: Option<String>,
+    /// Échéance attendue reconnue dans cette ligne (1b.9) : libellé et date prévue.
+    pub echeance: Option<String>,
+}
+
+/// Solde initial lu dans le relevé, proposé quand le compte est encore vide.
+#[derive(Debug, Serialize)]
+pub struct SoldeInitialDto {
+    pub date: String,
+    pub montant: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -168,6 +179,7 @@ pub struct AnalyseDto {
     pub lignes: Vec<LigneImportDto>,
     /// Opérations saisies à la main et pas encore liées, pour déplacer une ligne vers « Déjà saisies ».
     pub non_liees: Vec<ExistanteDto>,
+    pub solde_initial: Option<SoldeInitialDto>,
 }
 
 fn existante(
@@ -226,10 +238,22 @@ pub fn analyser_dans(
             categorie_id: l.categorie.map(|c| c.0),
             origine_categorie: l.origine_categorie,
             tiers: l.tiers.clone(),
+            echeance: l
+                .echeance
+                .as_ref()
+                .map(|e| format!("{} prévue le {}", e.libelle, e.date)),
         });
     }
+    let operations = f.operations_du_compte(compte).map_err(msg)?;
+    let solde_initial = match releve.solde_initial {
+        Some(s) if operations.is_empty() => Some(SoldeInitialDto {
+            date: s.date.to_string(),
+            montant: s.montant.formater_nombre(devise),
+        }),
+        _ => None,
+    };
     let mut non_liees = Vec::new();
-    for o in f.operations_du_compte(compte).map_err(msg)? {
+    for o in operations {
         if o.id_bancaire.is_none() && !o.est_virement() {
             non_liees.push(existante(f, &o, devise)?);
         }
@@ -246,6 +270,7 @@ pub fn analyser_dans(
         }),
         lignes,
         non_liees,
+        solde_initial,
     })
 }
 
@@ -289,6 +314,14 @@ pub fn valider_dans(
             _ => return Err(format!("Décision invalide pour la ligne {}.", i + 1)),
         };
         lignes.push((ligne, decision));
+    }
+    if let (true, Some(s)) = (options.appliquer_solde_initial, releve.solde_initial) {
+        let mut c = f.obtenir_compte(compte).map_err(msg)?;
+        if f.operations_du_compte(compte).map_err(msg)?.is_empty() {
+            c.solde_ouverture = s.montant;
+            c.date_ouverture = s.date;
+            f.modifier_compte(&c).map_err(msg)?;
+        }
     }
     let infos = InfosFichier {
         nom,
@@ -430,6 +463,45 @@ mod tests {
 
         assert!(f.annuler().unwrap());
         assert!(f.operations_du_compte(c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn solde_initial_de_money_propose_puis_applique() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("money.qif");
+        std::fs::write(
+            &chemin,
+            "!Type:Bank\r\nD04/01'2024\r\nT12.50\r\nCX\r\nPSolde initial\r\nL[Courant]\r\n^\r\n\
+             D05/01'2024\r\nT-3.20\r\nPBoulangerie\r\n^\r\n",
+        )
+        .unwrap();
+        let chemin = chemin.to_str().unwrap();
+        let (mut f, c) = fichier_avec_compte();
+        let mut options = OptionsImportForm::default();
+
+        let analyse = analyser_dans(&f, c, chemin, &options).unwrap();
+        assert_eq!(analyse.lignes.len(), 1);
+        let s = analyse.solde_initial.unwrap();
+        assert_eq!(
+            (s.date.as_str(), s.montant.as_str()),
+            ("2024-01-04", "12,50")
+        );
+
+        options.appliquer_solde_initial = true;
+        let decisions = [DecisionDto {
+            index: 0,
+            action: "creer".into(),
+            operation: None,
+        }];
+        valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
+        let compte = f.obtenir_compte(c).unwrap();
+        assert_eq!(compte.solde_ouverture, Montant::centimes(1250));
+        assert_eq!(compte.date_ouverture.to_string(), "2024-01-04");
+        // Le compte n'est plus vide : le solde initial n'est plus proposé.
+        assert!(analyser_dans(&f, c, chemin, &options)
+            .unwrap()
+            .solde_initial
+            .is_none());
     }
 
     #[test]
