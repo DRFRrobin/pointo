@@ -5,6 +5,7 @@ use std::path::Path;
 
 use pointo_core::{CompteId, OperationId};
 use pointo_import::formats::csv::{detecter_separateur, deviner_profil, lire_cellules, ProfilCsv};
+use pointo_import::formats::ofx::lire_comptes;
 use pointo_import::formats::{self, Format};
 use pointo_import::{lire_releve, LigneImportee, OptionsLecture};
 use pointo_store::importation::{DecisionFinale, Groupe, InfosFichier};
@@ -41,6 +42,8 @@ fn lire(chemin: &str) -> Resultat<(String, Vec<u8>)> {
 pub struct OptionsImportForm {
     pub profil: Option<ProfilCsv>,
     pub qif_mois_en_premier: bool,
+    /// OFX à plusieurs comptes : `ACCTID` du compte à lire.
+    pub compte_ofx: Option<String>,
 }
 
 impl OptionsImportForm {
@@ -48,6 +51,7 @@ impl OptionsImportForm {
         OptionsLecture {
             profil: self.profil.clone(),
             qif_mois_en_premier: self.qif_mois_en_premier,
+            compte_ofx: self.compte_ofx.clone(),
         }
     }
 }
@@ -63,6 +67,20 @@ pub struct ApercuDto {
     pub cellules: Vec<Vec<String>>,
     pub profil_devine: Option<ProfilCsv>,
     pub profils_memorises: Vec<ProfilCsv>,
+    /// OFX : les comptes du fichier (un export « tous les comptes » en contient plusieurs).
+    pub comptes_ofx: Vec<CompteOfxDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CompteOfxDto {
+    /// `ACCTID`, à renvoyer dans `compte_ofx`.
+    pub id: String,
+    pub nb_lignes: usize,
+    pub debut: Option<String>,
+    pub fin: Option<String>,
+    /// Solde comptable final et sa date, tels que la banque les donne.
+    pub solde: Option<String>,
+    pub date_solde: Option<String>,
 }
 
 pub fn apercu_dans(f: &Fichier, chemin: &str, separateur: Option<u8>) -> Resultat<ApercuDto> {
@@ -89,7 +107,24 @@ pub fn apercu_dans(f: &Fichier, chemin: &str, separateur: Option<u8>) -> Resulta
         }
         p
     });
+    let comptes_ofx = if format == Format::Ofx {
+        lire_comptes(&octets)
+            .map_err(msg)?
+            .into_iter()
+            .map(|c| CompteOfxDto {
+                nb_lignes: c.lignes.len(),
+                debut: c.debut.map(|d| d.to_string()),
+                fin: c.fin.map(|d| d.to_string()),
+                solde: c.solde.map(|m| m.formater_nombre(c.devise)),
+                date_solde: c.date_solde.map(|d| d.to_string()),
+                id: c.id,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Ok(ApercuDto {
+        comptes_ofx,
         separateur,
         nom,
         format: etiquette(format),

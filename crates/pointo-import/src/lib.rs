@@ -81,6 +81,10 @@ pub enum ErreurImport {
     ProfilRequis,
     #[error("tableur illisible : {0}")]
     Tableur(String),
+    #[error("ce fichier contient {0} comptes : choisissez celui à importer")]
+    PlusieursComptes(usize),
+    #[error("le compte « {0} » n'est pas dans ce fichier")]
+    CompteIntrouvable(String),
     #[error("pas encore implémenté : {0}")]
     NonImplemente(&'static str),
 }
@@ -97,6 +101,8 @@ pub struct OptionsLecture {
     pub profil: Option<ProfilCsv>,
     /// QIF américain (MM/JJ/AAAA).
     pub qif_mois_en_premier: bool,
+    /// OFX à plusieurs comptes : `ACCTID` du compte à lire.
+    pub compte_ofx: Option<String>,
 }
 
 /// Un relevé lu : son format et ses lignes.
@@ -114,7 +120,10 @@ pub fn lire_releve(
 ) -> Result<Releve, ErreurImport> {
     let format = formats::detecter(nom_fichier, contenu).ok_or(ErreurImport::FormatInconnu)?;
     let lignes = match format {
-        Format::Ofx => LecteurOfx.lire(contenu)?,
+        Format::Ofx => LecteurOfx {
+            compte: options.compte_ofx.clone(),
+        }
+        .lire(contenu)?,
         Format::Qif => LecteurQif {
             mois_en_premier: options.qif_mois_en_premier,
         }

@@ -1,7 +1,8 @@
 //! Lecture CSV avec profil réutilisable (assistant F-30), et devinette du profil.
 //!
-//! Le profil Crédit Mutuel / CIC définitif sera écrit à partir d'un relevé réel anonymisé (F-32) ;
-//! en attendant, [`ProfilCsv::credit_mutuel_provisoire`] sert de point de départ.
+//! Le profil Crédit Mutuel / CIC ([`ProfilCsv::credit_mutuel`], F-32) a été validé sur un relevé réel :
+//! `Date;Date de valeur;Débit;Crédit;Libellé;Solde`, séparateur « ; », virgule décimale,
+//! dates `JJ/MM/AAAA`, Windows-1252. La colonne `Solde` n'est pas importée.
 
 use pointo_core::{Devise, Montant};
 use serde::{Deserialize, Serialize};
@@ -37,10 +38,10 @@ pub struct ProfilCsv {
 }
 
 impl ProfilCsv {
-    /// Profil de départ, à valider sur un vrai relevé Crédit Mutuel (F-32).
-    pub fn credit_mutuel_provisoire() -> Self {
+    /// Profil Crédit Mutuel / CIC, validé sur un relevé réel (F-32).
+    pub fn credit_mutuel() -> Self {
         ProfilCsv {
-            nom: "Crédit Mutuel / CIC (provisoire)".into(),
+            nom: "Crédit Mutuel / CIC".into(),
             separateur: b';',
             lignes_entete: 1,
             format_date: "%d/%m/%Y".into(),
@@ -209,7 +210,11 @@ pub fn deviner_profil(cellules: &[Vec<String>], separateur: u8) -> Option<Profil
             .filter_map(|l| l.get(c).map(String::as_str))
             .filter(|v| !v.is_empty())
             .collect();
-        !non_vides.is_empty() && non_vides.iter().all(|v| est_montant(v))
+        // Une colonne Débit ou Crédit peut être vide d'un bout à l'autre (livret : que des crédits) :
+        // son titre suffit alors à la reconnaître.
+        let vide_mais_nommee = non_vides.is_empty()
+            && nom_contient(c, &["débit", "debit", "crédit", "credit", "montant"]);
+        (!non_vides.is_empty() || vide_mais_nommee) && non_vides.iter().all(|v| est_montant(v))
     };
     let candidates: Vec<usize> = (0..largeur)
         .filter(|c| {
@@ -279,7 +284,7 @@ mod tests {
     fn lecture_csv_debit_credit() {
         // Exemple fictif au format supposé du Crédit Mutuel, à remplacer par un relevé réel anonymisé.
         let lecteur = LecteurCsv {
-            profil: ProfilCsv::credit_mutuel_provisoire(),
+            profil: ProfilCsv::credit_mutuel(),
         };
         let lignes = lecteur.lire(EXEMPLE.as_bytes()).unwrap();
         assert_eq!(lignes.len(), 2);
@@ -296,7 +301,7 @@ mod tests {
         octets.extend_from_slice(b"\xE9 de la gare\n");
         let profil = ProfilCsv {
             colonne_libelle: 4,
-            ..ProfilCsv::credit_mutuel_provisoire()
+            ..ProfilCsv::credit_mutuel()
         };
         let lignes = LecteurCsv { profil }.lire(&octets).unwrap();
         assert_eq!(lignes[0].libelle, "Café de la gare");
@@ -306,7 +311,7 @@ mod tests {
     fn date_invalide_signalee_avec_le_numero_de_ligne() {
         let contenu = "entete\n32/13/2026;;-1,00;;X;0\n";
         let lecteur = LecteurCsv {
-            profil: ProfilCsv::credit_mutuel_provisoire(),
+            profil: ProfilCsv::credit_mutuel(),
         };
         let erreur = lecteur.lire(contenu.as_bytes()).unwrap_err();
         assert!(matches!(
@@ -320,7 +325,7 @@ mod tests {
         let profil = ProfilCsv {
             montant: ColonnesMontant::Unique(2),
             inverser_signe: true,
-            ..ProfilCsv::credit_mutuel_provisoire()
+            ..ProfilCsv::credit_mutuel()
         };
         let lignes = LecteurCsv { profil }
             .lire(b"h\n01/11/2026;01/11/2026;12,50;;ACHAT\n")

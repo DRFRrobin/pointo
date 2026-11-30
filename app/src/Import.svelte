@@ -13,6 +13,7 @@
   let apercu = $state(null);
   let profil = $state(null);
   let moisEnPremier = $state(false);
+  let compteOfx = $state(null); // OFX à plusieurs comptes : numéro du compte du fichier à importer
   let analyse = $state(null);
   let decisions = $state([]); // { action, operation }
   let pointer = $state(false);
@@ -25,7 +26,7 @@
     compteId = comptes[0]?.id ?? null;
   });
 
-  const options = $derived({ profil, qif_mois_en_premier: moisEnPremier });
+  const options = $derived({ profil, qif_mois_en_premier: moisEnPremier, compte_ofx: compteOfx });
   const SEPARATEURS = [[59, "point-virgule ;"], [44, "virgule ,"], [9, "tabulation"], [124, "barre |"]];
   const FORMATS_DATE = ["%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"];
   const colonnes = $derived(apercu?.cellules?.length ? Math.max(...apercu.cellules.map((l) => l.length)) : 0);
@@ -46,7 +47,9 @@
       apercu = await apercuFichier(chemin, separateur);
       profil = apercu.besoin_profil ? (apercu.profil_devine ?? null) : null;
       if (profil) profil.nom = apercu.nom.replace(/\.[^.]+$/, "") || "Mon profil";
-      if (!apercu.besoin_profil) await lancerAnalyse();
+      compteOfx = apercu.comptes_ofx?.[0]?.id ?? null;
+      // OFX à plusieurs comptes : on demande d'abord lequel importer.
+      if (!apercu.besoin_profil && !(apercu.comptes_ofx?.length > 1)) await lancerAnalyse();
     } catch (e) {
       erreur = String(e);
       apercu = null;
@@ -153,6 +156,22 @@
       </label>
       <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier (OFX, QIF, CSV, XLSX)…</button>
     </div>
+    {#if apercu?.comptes_ofx?.length > 1}
+      <div class="carte">
+        <h3>Ce fichier contient {apercu.comptes_ofx.length} comptes</h3>
+        <p><small>Importez-les un par un : choisissez ci-dessus le compte Pointo qui reçoit les opérations, puis le compte du fichier.</small></p>
+        <label>Compte du fichier
+          <select bind:value={compteOfx}>
+            {#each apercu.comptes_ofx as c}
+              <option value={c.id}>
+                {c.id} · {c.nb_lignes} opération(s){c.solde ? ` · solde ${c.solde}` : ""}{c.date_solde ? ` au ${c.date_solde}` : ""}
+              </option>
+            {/each}
+          </select>
+        </label>
+        <button class="primaire" onclick={lancerAnalyse} disabled={compteId === null || !compteOfx}>Analyser ce compte</button>
+      </div>
+    {/if}
     {#if apercu?.format === "QIF"}
       <label><input type="checkbox" bind:checked={moisEnPremier} /> Dates américaines (mois/jour/année)</label>
     {/if}
