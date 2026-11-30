@@ -1,4 +1,4 @@
-// Réglages d'affichage (onglet Paramètres) : taille du texte, thème, couleur d'accent,
+// Réglages d'affichage (onglet Paramètres) : taille du texte, densité, thème, couleur d'accent,
 // animations. Mémorisés sur ce PC (stockage local de la fenêtre), indépendants du fichier
 // de comptes, et appliqués dès le démarrage.
 
@@ -23,7 +23,12 @@ export const PALETTE = [
   ["#334155", "Ardoise"],
 ];
 
-const DEFAUT = { taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true };
+export const DENSITES = [
+  ["compacte", "Compacte", "Plus de lignes à l'écran, marges resserrées."],
+  ["confortable", "Confortable", "Plus d'air entre les éléments."],
+];
+
+const DEFAUT = { taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte" };
 
 function lire() {
   try {
@@ -52,6 +57,7 @@ export function appliquer() {
   racine.style.fontSize = `${reglages.taille}%`;
   racine.dataset.theme = reglages.theme;
   racine.dataset.animations = reglages.animations ? "oui" : "non";
+  racine.dataset.densite = reglages.densite === "confortable" ? "confortable" : "compacte";
   const accent = /^#[0-9a-fA-F]{6}$/.test(reglages.accent) ? reglages.accent : DEFAUT.accent;
   racine.style.setProperty("--encre", accent);
   racine.style.setProperty("--sur-encre", texteSur(accent));

@@ -124,7 +124,7 @@ export const RUBRIQUES = [
     titre: "Paramètres d'affichage",
     onglets: ["parametres"],
     texte: [
-      "Bouton ⚙ : taille du texte (80 % à 175 %), thème clair, sombre ou nuit, couleur d'accent, animations. Les réglages sont mémorisés sur ce PC.",
+      "Bouton ⚙ : taille du texte (80 % à 175 %), densité (compacte, par défaut, ou confortable), thème clair, sombre ou nuit, couleur d'accent, animations. Les réglages sont mémorisés sur ce PC.",
     ],
   },
   {

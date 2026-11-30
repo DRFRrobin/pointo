@@ -7,7 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.21] - à venir
+## [0.1.22] - à venir
+
+### Modifié
+
+- **Interface plus économe en place** : nouvelle densité **compacte**, choisie par défaut. Barre du haut plus fine, marges de page, cartes, titres, boutons, champs et lignes de tableau resserrés : on voit davantage d'opérations à l'écran. La taille du texte ne change pas.
+
+### Ajouté
+
+- Paramètres : réglage **« Densité »** (Compacte ou Confortable, qui garde l'ancien espacement), mémorisé sur ce PC.
+
+## [0.1.21] - 2026-11-30
 
 ### Ajouté
 
