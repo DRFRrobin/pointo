@@ -3024,6 +3024,8 @@ dependencies = [
  "pointo-export",
  "pointo-import",
  "pointo-store",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

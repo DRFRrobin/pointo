@@ -7,6 +7,7 @@
 // Pas de console noire derrière la fenêtre sous Windows, en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bce;
 mod comptes;
 mod echeances;
 mod exports;
@@ -439,6 +440,9 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            bce::actualiser_taux_bce,
+            bce::etat_taux_bce,
+            bce::activer_taux_bce,
             exports::exporter_operations,
             exports::exporter_archive,
             exports::liste_sauvegardes,

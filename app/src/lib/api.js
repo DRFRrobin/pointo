@@ -39,6 +39,8 @@ const factice = {
     ] },
   operations_recap: [],
   liste_sauvegardes: [],
+  etat_taux_bce: { actif: true, dernier: null, devises: [] },
+  actualiser_taux_bce: null,
   types_de_compte: [
     { code: "compte_courant", libelle: "Compte courant", groupe: "courants" },
     { code: "livret_a", libelle: "Livret A", groupe: "epargne" },
@@ -208,3 +210,8 @@ export async function choisirEnregistrement(titre, nomParDefaut, nomFiltre, exte
     filters: [{ name: nomFiltre, extensions: [extension] }],
   });
 }
+
+// --- Taux BCE (étape 1d) ---
+export const actualiserTauxBce = (forcer = false) => appeler("actualiser_taux_bce", { forcer });
+export const etatTauxBce = () => appeler("etat_taux_bce");
+export const activerTauxBce = (actif) => appeler("activer_taux_bce", { actif });

@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { actualiserTauxBce, version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -195,6 +195,12 @@
       .then((r) => {
         if (r.creees) modifie();
         echeancesInfo = r.creees || r.a_valider.length ? r : null;
+      })
+      .catch(() => {});
+    // Taux BCE du jour (silencieux : hors connexion, les taux connus continuent de servir).
+    actualiserTauxBce(false)
+      .then((message) => {
+        if (message) modifie();
       })
       .catch(() => {});
   });
