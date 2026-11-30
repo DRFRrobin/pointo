@@ -446,3 +446,116 @@ fn csv_puis_ofx_du_meme_compte_ne_creent_aucun_doublon() {
     let b = f.analyser_import(c, ofx, lignes).unwrap();
     assert!(b.lignes.iter().all(|l| l.groupe == Groupe::Ignoree));
 }
+
+fn echeance_rappel(f: &mut Fichier, c: CompteId, memo: &str, centimes: i64, jour: u32) {
+    use pointo_core::{Duree, Echeance, EcheanceId, Frequence, JourEcheance, ModeEcheance};
+    let tiers = f.tiers_ou_creer(memo).unwrap();
+    f.creer_echeance(&Echeance {
+        id: EcheanceId(0),
+        compte_id: c,
+        compte_destination: None,
+        tiers_id: Some(tiers),
+        categorie_id: f.categorie_par_nom("Loyer").unwrap(),
+        ventilation: Vec::new(),
+        montant: Montant::centimes(centimes),
+        memo: memo.into(),
+        frequence: Frequence::MENSUELLE,
+        jour: JourEcheance::Fixe(jour as u8),
+        date_debut: d(2026, 11, jour),
+        duree: Duree::SansFin,
+        mode: ModeEcheance::Rappel,
+        report_jour_ouvre: false,
+    })
+    .unwrap();
+}
+
+const QIF_ECHEANCES: &str = "!Type:Bank\nD04/11/2026\nT-750.00\nPPRLV AGENCE DEMO\n^\n\
+D06/11/2026\nT-71.30\nPPRLV ENERGIE\n^\nD20/11/2026\nT-75.00\nPCB RESTAURANT\n^\n";
+
+#[test]
+fn une_echeance_attendue_est_reconnue_rattachee_et_avancee() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f);
+    echeance_rappel(&mut f, c, "Loyer", -75_000, 5);
+    echeance_rappel(&mut f, c, "Électricité", -6_800, 7);
+    assert_eq!(f.echeances_dues(d(2026, 11, 30)).unwrap().len(), 2);
+
+    let octets = QIF_ECHEANCES.as_bytes();
+    let lignes = lire_releve("r.qif", octets, &OptionsLecture::default())
+        .unwrap()
+        .lignes;
+    let analyse = f.analyser_import(c, octets, lignes).unwrap();
+    // Loyer exact (1 jour d'écart), électricité à 5 % près, restaurant : rien.
+    let loyer = analyse.lignes[0].echeance.as_ref().expect("loyer reconnu");
+    assert_eq!(
+        (loyer.date, loyer.libelle.as_str()),
+        (d(2026, 11, 5), "Loyer")
+    );
+    assert_eq!(analyse.lignes[0].origine_categorie, Some("échéance"));
+    assert_eq!(analyse.lignes[0].tiers.as_deref(), Some("Loyer"));
+    assert!(analyse.lignes[1].echeance.is_some());
+    assert!(analyse.lignes[2].echeance.is_none());
+
+    f.valider_import(
+        c,
+        &infos("r.qif", octets),
+        tout_creer(&analyse),
+        false,
+        d(2026, 11, 30),
+    )
+    .unwrap();
+    let ops = f.operations_du_compte(c).unwrap();
+    assert_eq!(ops.len(), 3, "pas d'opération en double pour l'échéance");
+    let op_loyer = ops
+        .iter()
+        .find(|o| o.montant == Montant::centimes(-75_000))
+        .unwrap();
+    assert!(op_loyer.echeance_id.is_some());
+    assert_eq!(op_loyer.categorie_id, f.categorie_par_nom("Loyer").unwrap());
+    assert!(
+        f.echeances_dues(d(2026, 11, 30)).unwrap().is_empty(),
+        "les deux occurrences de novembre sont passées"
+    );
+    // L'import reste annulable d'un coup, échéances comprises.
+    f.annuler().unwrap();
+    assert!(f.operations_du_compte(c).unwrap().is_empty());
+    assert_eq!(f.echeances_dues(d(2026, 11, 30)).unwrap().len(), 2);
+}
+
+#[test]
+fn export_money_reimporte_sans_aucun_doublon() {
+    const EXPORT: &[u8] =
+        include_bytes!("../../pointo-import/tests/donnees/money_export_fictif.qif");
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f);
+    let releve = lire_releve("Compte fictif.qif", EXPORT, &OptionsLecture::default()).unwrap();
+    assert!(releve.solde_initial.is_some());
+    let analyse = f.analyser_import(c, EXPORT, releve.lignes.clone()).unwrap();
+    assert!(analyse.lignes.iter().all(|l| l.groupe == Groupe::Nouvelle));
+    let r = f
+        .valider_import(
+            c,
+            &infos("Compte fictif.qif", EXPORT),
+            tout_creer(&analyse),
+            false,
+            d(2026, 11, 30),
+        )
+        .unwrap();
+    assert_eq!(r.creees, 314);
+
+    // Deuxième import du même export : tout est reconnu, rien n'est créé.
+    let analyse = f.analyser_import(c, EXPORT, releve.lignes).unwrap();
+    assert!(analyse.deja_importe.is_some());
+    assert!(analyse.lignes.iter().all(|l| l.groupe != Groupe::Nouvelle));
+    let r = f
+        .valider_import(
+            c,
+            &infos("Compte fictif.qif", EXPORT),
+            tout_creer(&analyse),
+            false,
+            d(2026, 11, 30),
+        )
+        .unwrap();
+    assert_eq!(r.creees, 0);
+    assert_eq!(f.operations_du_compte(c).unwrap().len(), 314);
+}

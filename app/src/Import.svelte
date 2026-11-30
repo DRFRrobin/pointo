@@ -26,7 +26,11 @@
     compteId = comptes[0]?.id ?? null;
   });
 
-  const options = $derived({ profil, qif_mois_en_premier: moisEnPremier, compte_ofx: compteOfx });
+  let soldeInitial = $state(true);
+  const options = $derived({
+    profil, qif_mois_en_premier: moisEnPremier, compte_ofx: compteOfx,
+    appliquer_solde_initial: soldeInitial && !!analyse?.solde_initial,
+  });
   const SEPARATEURS = [[59, "point-virgule ;"], [44, "virgule ,"], [9, "tabulation"], [124, "barre |"]];
   const FORMATS_DATE = ["%d/%m/%Y", "%d/%m/%y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"];
   const colonnes = $derived(apercu?.cellules?.length ? Math.max(...apercu.cellules.map((l) => l.length)) : 0);
@@ -264,12 +268,19 @@
               {:else if decisions[i].action === "creer" && l.origine_categorie}
                 <small>catégorie proposée ({l.origine_categorie}){l.tiers ? ` · tiers ${l.tiers}` : ""}</small>
               {/if}
+              {#if decisions[i].action === "creer" && l.echeance}
+                <small style="display:block">↻ échéance : {l.echeance}</small>
+              {/if}
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
     <div class="barre">
+      {#if analyse.solde_initial}
+        <label><input type="checkbox" bind:checked={soldeInitial} />
+          Reprendre le solde initial du fichier ({analyse.solde_initial.montant} au {analyse.solde_initial.date})</label>
+      {/if}
       <label><input type="checkbox" bind:checked={pointer} /> Pointer les opérations importées</label>
       <button onclick={() => { analyse = null; }}>Retour</button>
       <button class="primaire" onclick={valider} disabled={occupe}>Valider l'import</button>

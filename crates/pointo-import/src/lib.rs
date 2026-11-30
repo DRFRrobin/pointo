@@ -110,6 +110,16 @@ pub struct OptionsLecture {
 pub struct Releve {
     pub format: Format,
     pub lignes: Vec<LigneImportee>,
+    /// Solde d'ouverture d'un export Money (QIF), retiré des lignes : ce n'est pas une
+    /// opération mais le solde du compte à sa création.
+    pub solde_initial: Option<SoldeInitial>,
+}
+
+/// Premier enregistrement « Solde initial » d'un export Money.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SoldeInitial {
+    pub date: Date,
+    pub montant: Montant,
 }
 
 /// Lit un relevé quel que soit son format (devine le format d'après le nom et le contenu).
@@ -119,7 +129,7 @@ pub fn lire_releve(
     options: &OptionsLecture,
 ) -> Result<Releve, ErreurImport> {
     let format = formats::detecter(nom_fichier, contenu).ok_or(ErreurImport::FormatInconnu)?;
-    let lignes = match format {
+    let mut lignes = match format {
         Format::Ofx => LecteurOfx {
             compte: options.compte_ofx.clone(),
         }
@@ -137,7 +147,15 @@ pub fn lire_releve(
             lignes_depuis_cellules(&formats::xlsx::lire_cellules(contenu)?, profil)?
         }
     };
-    Ok(Releve { format, lignes })
+    let solde_initial = match format {
+        Format::Qif => formats::qif::extraire_solde_initial(&mut lignes),
+        _ => None,
+    };
+    Ok(Releve {
+        format,
+        lignes,
+        solde_initial,
+    })
 }
 
 #[cfg(test)]

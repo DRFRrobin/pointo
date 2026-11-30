@@ -7,7 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.16] - à venir
+## [0.1.17] - à venir
+
+### Ajouté
+
+- **Étape 1b terminée.** Import de l'export QIF de Microsoft Money validé sur un vrai fichier (870 opérations sur trois ans) : réimporter le même fichier ne crée **aucun doublon**.
+- Le « Solde initial » d'un export Money n'est plus importé comme une opération : pour un compte encore vide, Pointo propose de le reprendre comme **solde d'ouverture** (case cochée par défaut).
+- **Échéances reconnues à l'import** : une ligne du relevé qui correspond à une échéance attendue (même compte, même sens, à 7 jours et 10 % près) reprend sa catégorie et son tiers, y est rattachée, et l'échéance passe à l'occurrence suivante. L'écran de validation l'indique (« ↻ échéance … »).
+
+### Tests
+
+- Fichier d'essai synthétique au format de l'export Money (`money_export_fictif.qif` : dates `JJ/MM'AAAA`, fins de ligne Windows, montants à milliers, lignes identiques le même jour) ; aucune donnée réelle n'est publiée.
+
+## [0.1.16] - 2026-11-30
 
 ### Ajouté
 

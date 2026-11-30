@@ -314,7 +314,7 @@ impl Fichier {
     }
 
     /// Crée les opérations d'une occurrence et fait avancer le pointeur de l'échéance.
-    fn traiter_occurrence(
+    pub(crate) fn traiter_occurrence(
         &mut self,
         e: &Echeance,
         date: Date,
@@ -395,7 +395,11 @@ impl Fichier {
         Ok(ResumeGeneration { creees, a_valider })
     }
 
-    fn occurrence_attendue(&self, id: EcheanceId, date: Date) -> ResultatStockage<Echeance> {
+    pub(crate) fn occurrence_attendue(
+        &self,
+        id: EcheanceId,
+        date: Date,
+    ) -> ResultatStockage<Echeance> {
         let suivie = self.obtenir_echeance(id)?;
         if suivie.prochaine != Some(date) {
             return Err(ErreurStockage::DonneeInvalide(
