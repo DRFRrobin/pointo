@@ -30,6 +30,15 @@ const factice = {
   erreur_lancement: null,
   reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
   enregistrer_reglages_ia: null,
+  tester_ia: {
+    message: "LM Studio répond : 3 modèles disponibles, dont 2 qui lisent les images.",
+    modeles: [
+      { id: "qwen2.5-vl-7b-instruct", vision: true, charge: true },
+      { id: "gemma-3-12b", vision: true, charge: false },
+      { id: "llama-3.2-3b-instruct", vision: false, charge: true },
+    ],
+    modele_propose: "qwen2.5-vl-7b-instruct",
+  },
   liste_comptes: comptesFactices,
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
   journal_audit: [],

@@ -7,7 +7,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.23] - à venir
+## [0.1.24] - à venir
+
+### Modifié
+
+- **Choix du modèle LM Studio dans une liste** (Paramètres › Intelligence artificielle) : « Tester la connexion » récupère les modèles disponibles dans LM Studio et les propose dans une liste, en indiquant ceux qui lisent les images et ceux déjà chargés. Un modèle qui lit les images est présélectionné (ou celui déjà choisi s'il existe encore), et le choix est mémorisé. « Autre (saisie manuelle)… » permet toujours de taper l'identifiant ; les modèles d'embeddings sont écartés.
+
+## [0.1.23] - 2026-11-30
 
 ### Ajouté
 
