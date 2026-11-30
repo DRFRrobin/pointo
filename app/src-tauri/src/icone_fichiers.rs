@@ -1,7 +1,7 @@
 //! Icône des fichiers `.pointo` dans l'Explorateur de Windows. L'installateur NSIS la pose
 //! lui-même (`installateur/hooks.nsh`) ; l'installateur MSI ne sait pas le faire : au
 //! lancement, Pointo vérifie donc l'icône de la classe associée à `.pointo` et, s'il le faut,
-//! l'écrit pour l'utilisateur (`HKCU\Software\Classes`) puis prévient l'Explorateur.
+//! l'écrit pour l'utilisateur (`HKCU\Software\Classes`) puis rafraîchit l'Explorateur.
 
 use std::path::{Path, PathBuf};
 
@@ -63,17 +63,15 @@ mod systeme {
             .create_subkey(format!(r"Software\Classes\{classe}\DefaultIcon"))
             .and_then(|(k, _)| k.set_value("", &voulue));
         if ecrit.is_ok() {
-            use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
-            // SAFETY : notification sans paramètre (pointeurs nuls), documentée pour
-            // SHCNE_ASSOCCHANGED ; l'Explorateur rafraîchit ses icônes.
-            unsafe {
-                SHChangeNotify(
-                    i32::try_from(SHCNE_ASSOCCHANGED).unwrap_or_default(),
-                    SHCNF_IDLIST,
-                    std::ptr::null(),
-                    std::ptr::null(),
-                );
-            }
+            // L'Explorateur garde les icônes en cache : on lui demande de les relire (outil de
+            // Windows, sans fenêtre ; le code de Pointo n'a pas le droit d'appeler l'API en
+            // `unsafe`).
+            use std::os::windows::process::CommandExt;
+            const SANS_FENETRE: u32 = 0x0800_0000;
+            let _ = std::process::Command::new("ie4uinit.exe")
+                .arg("-show")
+                .creation_flags(SANS_FENETRE)
+                .status();
         }
     }
 }
