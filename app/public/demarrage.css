@@ -1,0 +1,144 @@
+/* Écran de démarrage (proposition A) : dégradé sombre, logo qui se dessine, point rouge
+   qui rebondit, nom qui monte en fondu, barre de chargement. Sans animation si l'option
+   « Animations » est coupée ou si Windows demande de réduire les animations. */
+
+:root {
+  --encre: #1d3bd1;
+  --nuit: #0a1650;
+  --rouge: #ff4d4d;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+body { padding: 14px; }
+
+.carte {
+  position: relative;
+  height: 100%;
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  color: #fff;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, 0.10), transparent 60%),
+    linear-gradient(160deg, var(--nuit) 0%, #12258f 55%, var(--encre) 100%);
+  box-shadow: 0 10px 30px rgba(5, 12, 50, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  animation: entree 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lueur {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  top: 28px;
+  left: 50%;
+  margin-left: -110px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(120, 150, 255, 0.45), transparent 65%);
+  filter: blur(6px);
+  animation: respire 3.2s ease-in-out 0.6s infinite alternate both;
+}
+
+.flotte { animation: flotte 3.6s ease-in-out 1.7s infinite alternate; }
+
+.logo {
+  display: block;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35));
+  animation: apparition 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 0.15s both;
+}
+
+.fond { fill: var(--encre); stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+
+.trace {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: dessin 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.55s forwards;
+}
+
+.point {
+  fill: var(--rouge);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  animation: rebond 0.55s cubic-bezier(0.3, 1.8, 0.5, 1) 1.4s forwards;
+}
+
+h1 {
+  margin: 0.9rem 0 0.7rem;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  animation: monte 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 1.05s both;
+}
+
+.barre {
+  position: relative;
+  width: 132px;
+  height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.16);
+  animation: fondu 0.4s ease 1.5s both;
+}
+
+.barre span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, #fff, transparent);
+  animation: glisse 1.15s ease-in-out 1.5s infinite;
+}
+
+.version {
+  margin: 0.75rem 0 0;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+  animation: fondu 0.5s ease 1.6s both;
+}
+
+/* Sortie : léger agrandissement et fondu, puis la fenêtre principale prend le relais. */
+.sortie .carte {
+  animation: sortie 0.32s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes entree { from { opacity: 0; transform: scale(0.94); } }
+@keyframes sortie { to { opacity: 0; transform: scale(1.04); } }
+@keyframes apparition { from { opacity: 0; transform: scale(0.6) rotate(-8deg); } }
+@keyframes dessin { to { stroke-dashoffset: 0; } }
+@keyframes rebond { to { transform: scale(1); } }
+@keyframes monte { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fondu { from { opacity: 0; } }
+@keyframes flotte { from { transform: translateY(-3px); } to { transform: translateY(4px); } }
+@keyframes respire { from { opacity: 0.55; transform: scale(0.92); } to { opacity: 1; transform: scale(1.06); } }
+@keyframes glisse { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+
+/* Animations coupées : l'état final, immobile ; la barre reste discrète et fixe. */
+[data-animations="non"] *,
+[data-animations="non"] .carte {
+  animation: none !important;
+}
+[data-animations="non"] .trace { stroke-dashoffset: 0; }
+[data-animations="non"] .point { transform: none; }
+[data-animations="non"] .barre span { left: 30%; }

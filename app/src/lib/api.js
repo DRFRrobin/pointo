@@ -64,6 +64,8 @@ const factice = {
 };
 
 export const version = () => appeler("version");
+/** Interface prête : l'écran de démarrage peut céder la place à la fenêtre principale. */
+export const demarragePret = () => (dansTauri ? appeler("demarrage_pret") : Promise.resolve());
 export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
 export const installerMiseAJour = () => appeler("installer_mise_a_jour");
 export const accueil = () => appeler("accueil");
