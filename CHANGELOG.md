@@ -7,6 +7,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.18] - à venir
+
+### Ajouté
+
+- **Écran de démarrage animé** : dès le lancement, une petite fenêtre sur fond dégradé bleu nuit montre le logo Pointo qui se dessine, son point rouge qui apparaît avec un rebond, le nom qui monte en fondu, une barre de chargement et le numéro de version. La fenêtre principale se charge derrière, cachée, et n'apparaît qu'une fois prête : plus d'éclair blanc au démarrage.
+- L'option « Animations » des Paramètres (et le réglage Windows « réduire les animations ») est respectée : l'écran s'affiche alors immobile et s'efface sans délai.
+
 ## [0.1.17] - à venir
 
 ### Ajouté

@@ -9,6 +9,7 @@
 
 mod bce;
 mod comptes;
+mod demarrage;
 mod echeances;
 mod exports;
 mod ia;
@@ -337,6 +338,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            demarrage::brancher(app);
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
@@ -358,6 +360,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             version,
+            demarrage::demarrage_pret,
+            demarrage::fermer_demarrage,
             accueil,
             etat_fichier,
             fichiers_recents,

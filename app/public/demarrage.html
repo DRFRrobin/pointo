@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pointo</title>
+    <link rel="stylesheet" href="/demarrage.css" />
+    <script src="/demarrage.js" defer></script>
+  </head>
+  <body>
+    <main class="carte" aria-busy="true" aria-label="Pointo démarre">
+      <div class="lueur" aria-hidden="true"></div>
+      <div class="flotte">
+        <svg class="logo" viewBox="0 0 64 64" width="104" height="104" aria-hidden="true">
+          <rect class="fond" width="64" height="64" rx="15" />
+          <path class="trace" pathLength="1" d="M11 33 L23 46 L40 18 C44 9 58 11 55 21 C53 28 45 30 38 27" />
+          <circle class="point" cx="50" cy="48" r="6.5" />
+        </svg>
+      </div>
+      <h1>Pointo</h1>
+      <div class="barre" role="progressbar" aria-label="Chargement"><span></span></div>
+      <p class="version" id="version">&nbsp;</p>
+    </main>
+  </body>
+</html>

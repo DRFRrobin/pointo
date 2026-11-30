@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { actualiserTauxBce, version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -136,9 +136,14 @@
       }
     });
     (async () => {
-      numero = await version();
-      fichier = await etatFichier();
-      erreurOuverture = (await erreurLancement()) ?? "";
+      try {
+        numero = await version();
+        fichier = await etatFichier();
+        erreurOuverture = (await erreurLancement()) ?? "";
+      } finally {
+        // Deux images plus tard, l'interface est peinte : la fenêtre peut apparaître sans éclair blanc.
+        requestAnimationFrame(() => requestAnimationFrame(() => demarragePret().catch(() => {})));
+      }
       chercherMiseAJour();
     })();
     return arret;

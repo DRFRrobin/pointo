@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pointo",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "identifier": "fr.pointo.app",
   "build": {
     "frontendDist": "../dist",
@@ -13,11 +13,28 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "Pointo",
         "width": 1200,
         "height": 800,
         "minWidth": 900,
-        "minHeight": 600
+        "minHeight": 600,
+        "visible": false
+      },
+      {
+        "label": "demarrage",
+        "title": "Pointo",
+        "url": "demarrage.html",
+        "width": 380,
+        "height": 340,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "center": true
       }
     ],
     "security": {
