@@ -7,6 +7,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.13] - à venir
+
+### Ajouté
+
+- **Onglet Paramètres** (bouton ⚙ de la barre du haut, accessible même sans fichier ouvert), réglages mémorisés sur le PC et appliqués tout de suite :
+  - **taille du texte** au choix dans une liste, de 80 % à 175 % ;
+  - **thème** : comme Windows, clair, sombre, ou nuit (contraste élevé) ;
+  - **couleur d'accent** dans une palette de 9 couleurs, ou n'importe quelle couleur au choix ;
+  - animations activables ou non (désactivées d'office si Windows demande de réduire les animations).
+
+### Modifié
+
+- **Nouvelle interface** : barre du haut **fixe** qui reste visible en faisant défiler, et qui **s'adapte à la largeur de la fenêtre** (et à la taille du texte) : quand les onglets ne tiennent plus, ils se replient dans un menu déroulant. Annuler, rétablir, paramètres et mise à jour deviennent des icônes.
+- Animations douces : changement d'écran, menus, bandeaux, survol des boutons et des lignes ; tableaux en cartes arrondies, champs mis en valeur à la saisie.
+- Onglets « Taux de change » et « Exports et sauvegardes » renommés « Devises » et « Exports » dans la barre.
+
+### Corrigé
+
+- Accueil : les montants des comptes sont de nouveau alignés à droite sous leurs en-têtes.
+
 ## [0.1.12] - à venir
 
 ### Ajouté
