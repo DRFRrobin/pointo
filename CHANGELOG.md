@@ -7,6 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.7] - à venir
+
+### Ajouté
+
+- **Échéances** (étape 1c, tâches 1c.1 à 1c.4) :
+  - nouvel écran **Échéances** : récurrence tous les N jours / semaines / mois, jour fixe, dernier jour du mois ou « 2e mardi », durée sans fin, jusqu'à une date ou N occurrences, report au jour ouvré suivant ;
+  - **génération au démarrage** : en saisie automatique, les opérations échues sont créées (Pointo fermé deux mois = deux loyers, jamais un de plus) en une seule commande annulable ; en rappel, les occurrences sont à valider (montant ajustable) ou à ignorer, dans l'ordre ;
+  - **échéances des 30 prochains jours** et colonne **Prévu à 30 j** sur l'Accueil ;
+  - **virements récurrents** entre deux comptes de même devise (les deux jambes sont créées et liées à l'échéance).
+- Supprimer une échéance garde les opérations déjà générées. La ventilation d'une échéance n'est pas encore gérée.
+
 ## [0.1.6] - à venir
 
 ### Ajouté

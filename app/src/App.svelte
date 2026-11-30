@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { version, verifierMiseAJour, installerMiseAJour, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -9,6 +9,7 @@
   import Regles from "./Regles.svelte";
   import Taux from "./Taux.svelte";
   import Import from "./Import.svelte";
+  import Echeances from "./Echeances.svelte";
 
   let numero = $state("");
   let fichier = $state(null);
@@ -106,6 +107,21 @@
     if (fichier?.ouvert) majAnnuler();
   });
 
+  // À l'ouverture d'un fichier : création des échéances automatiques échues, rappels à valider.
+  let echeancesInfo = $state(null);
+  let fichierTraite = "";
+  $effect(() => {
+    const cle = fichier?.ouvert ? (fichier.chemin ?? fichier.nom) : "";
+    if (!cle || cle === fichierTraite) return;
+    fichierTraite = cle;
+    traiterEcheances()
+      .then((r) => {
+        if (r.creees) modifie();
+        echeancesInfo = r.creees || r.a_valider.length ? r : null;
+      })
+      .catch(() => {});
+  });
+
   async function fermer() {
     fichier = await fermerFichier();
     onglet = "accueil";
@@ -131,6 +147,7 @@
     <nav>
       <button class:actif={onglet === "accueil"} onclick={() => (onglet = "accueil")}>Accueil</button>
       <button class:actif={onglet === "registre"} onclick={() => (onglet = "registre")}>Registre</button>
+      <button class:actif={onglet === "echeances"} onclick={() => (onglet = "echeances")}>Échéances</button>
       <button class:actif={onglet === "import"} onclick={() => (onglet = "import")}>Importer</button>
       <button class:actif={onglet === "categories"} onclick={() => (onglet = "categories")}>Catégories</button>
       <button class:actif={onglet === "regles"} onclick={() => (onglet = "regles")}>Règles</button>
@@ -163,6 +180,15 @@
   <div class="bandeau" role="status">{majMessage} <button onclick={() => (majMessage = "")}>OK</button></div>
 {/if}
 
+{#if echeancesInfo}
+  <div class="bandeau" role="status">
+    {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
+    {#if echeancesInfo.a_valider.length}<span><strong>{echeancesInfo.a_valider.length}</strong> échéance(s) à valider.</span>{/if}
+    <button onclick={() => { onglet = "echeances"; echeancesInfo = null; }}>Voir les échéances</button>
+    <button onclick={() => (echeancesInfo = null)}>Fermer</button>
+  </div>
+{/if}
+
 {#if fichier?.ouvert && fichier.lecture_seule}
   <div class="bandeau" role="alert">
     <strong>Lecture seule.</strong> Ce fichier est déjà ouvert ailleurs ({fichier.occupant}). Aucune
@@ -184,6 +210,8 @@
     <Accueil {rafraichir} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "echeances"}
+    <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "import"}
     <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
   {:else if onglet === "categories"}

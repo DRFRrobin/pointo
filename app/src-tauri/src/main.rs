@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comptes;
+mod echeances;
 mod import;
 mod maj;
 mod registre;
@@ -37,6 +38,8 @@ struct LigneAccueil {
     solde_actuel: String,
     solde_pointe: String,
     solde_a_venir: String,
+    /// Solde à 30 jours : solde à venir + échéances des 30 prochains jours et rappels en attente (F-25).
+    solde_prevu: String,
     /// Montant brut en centimes, pour colorer les soldes négatifs côté interface.
     actuel_centimes: i64,
 }
@@ -64,6 +67,8 @@ struct Accueil {
     patrimoine: Option<TotalAccueil>,
     /// Devises dont aucun taux n'est saisi : le patrimoine converti est alors incomplet.
     devises_sans_taux: Vec<String>,
+    /// Échéances des 30 prochains jours (F-25).
+    a_venir: Vec<echeances::OccurrenceDto>,
 }
 
 #[derive(Serialize)]
@@ -188,6 +193,16 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
     let mut par_groupe: BTreeMap<GroupeCompte, Vec<LigneAccueil>> = BTreeMap::new();
     let mut a_totaliser = Vec::new();
     let reference = fichier.devise_reference().map_err(|e| e.to_string())?;
+    // Échéances des 30 prochains jours et rappels en attente : elles pèsent sur le solde prévu.
+    let a_venir = fichier
+        .echeances_a_venir(aujourd_hui, 30)
+        .map_err(|e| e.to_string())?;
+    let en_attente: Vec<_> = fichier
+        .echeances_dues(aujourd_hui)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|o| o.mode == pointo_core::ModeEcheance::Rappel)
+        .collect();
     let mut converti = [Montant::ZERO; 3];
     let mut sans_taux: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for compte in fichier.lister_comptes().map_err(|e| e.to_string())? {
@@ -229,6 +244,13 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
                 solde_actuel: s.actuel.formater(compte.devise),
                 solde_pointe: s.pointe.formater(compte.devise),
                 solde_a_venir: s.a_venir.formater(compte.devise),
+                solde_prevu: (s.a_venir
+                    + a_venir
+                        .iter()
+                        .chain(&en_attente)
+                        .map(|o| echeances::impact_sur(o, compte.id))
+                        .fold(Montant::ZERO, |a, b| a + b))
+                .formater(compte.devise),
                 actuel_centimes: s.actuel.en_centimes(),
             });
     }
@@ -259,6 +281,10 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
         totaux,
         patrimoine,
         devises_sans_taux: sans_taux.into_iter().collect(),
+        a_venir: a_venir
+            .iter()
+            .map(|o| echeances::occurrence_en_dto(fichier, o))
+            .collect::<Result<Vec<_>, String>>()?,
     })
 }
 
@@ -361,6 +387,13 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            echeances::liste_echeances,
+            echeances::enregistrer_echeance,
+            echeances::supprimer_echeance,
+            echeances::traiter_echeances,
+            echeances::valider_occurrence,
+            echeances::ignorer_occurrence,
+            echeances::echeances_a_venir,
             maj::verifier_mise_a_jour,
             maj::installer_mise_a_jour,
             import::apercu_fichier,

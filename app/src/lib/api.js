@@ -21,6 +21,9 @@ const comptesFactices = [
 
 const factice = {
   version: "dev",
+  liste_echeances: [],
+  traiter_echeances: { creees: 0, a_valider: [] },
+  echeances_a_venir: [],
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
@@ -35,11 +38,13 @@ const factice = {
         titre: "Comptes courants",
         comptes: [
           { id: 1, nom: "Compte courant (factice)", type_compte: "Compte courant", devise: "EUR",
-            solde_actuel: "684,81 €", solde_pointe: "704,80 €", solde_a_venir: "934,81 €", actuel_centimes: 68481 },
+            solde_actuel: "684,81 €", solde_pointe: "704,80 €", solde_a_venir: "934,81 €", solde_prevu: "934,81 €", actuel_centimes: 68481 },
         ],
       },
     ],
     totaux: [{ devise: "EUR", actuel: "684,81 €", pointe: "704,80 €", a_venir: "934,81 €" }],
+    devises_sans_taux: [],
+    a_venir: [],
   },
 };
 
@@ -128,3 +133,13 @@ export function aujourdHui() {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+// --- Échéances (étape 1c) ---
+export const listeEcheances = () => appeler("liste_echeances");
+export const enregistrerEcheance = (echeance) => appeler("enregistrer_echeance", { echeance });
+export const supprimerEcheance = (id) => appeler("supprimer_echeance", { id });
+export const traiterEcheances = () => appeler("traiter_echeances");
+export const validerOccurrence = (echeance_id, date, montant = null) =>
+  appeler("valider_occurrence", { echeance_id, date, montant });
+export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeance_id, date });
+export const echeancesAVenir = () => appeler("echeances_a_venir");

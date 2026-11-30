@@ -8,6 +8,7 @@
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
 mod conversion;
+pub mod echeances;
 pub mod importation;
 pub mod journal;
 pub mod migrations;
@@ -482,6 +483,9 @@ mod tests_1a;
 
 #[cfg(test)]
 mod tests_1b;
+
+#[cfg(test)]
+mod tests_1c;
 
 #[cfg(test)]
 mod tests {
