@@ -7,7 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.29] - à venir
+## [0.1.30] - à venir
+
+### Ajouté
+
+- **Fichiers Microsoft Money (.mny) reconnus à l'import** (préparation de l'étape 2.7) : Pointo dit clairement qu'il s'agit d'un fichier Money, en indique la structure (moteur, nombre de pages, sans rien lire des données) et explique comment l'importer en attendant la lecture directe : dans Money, Fichier › Exporter au format QIF, un compte à la fois.
+- Nouveau module `pointo-money`, base de la future lecture directe.
+
+## [0.1.29] - 2026-12-01
 
 ### Ajouté
 
@@ -29,7 +36,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - Registre : le bouton « Modifier » n'apparaît que sur la ligne survolée ou active, et la colonne d'état s'appelle « Pointé » au lieu de « É ».
 - Guide (F1) : rubriques « Registre » et « Raccourcis clavier » mises à jour.
 
-## [0.1.28] - à venir
+## [0.1.28] - 2026-12-01
 
 ### Corrigé
 
@@ -38,7 +45,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Montants négatifs** : rouge un peu plus foncé en thème clair et plus clair en thème sombre, pour un contraste suffisant sur les deux fonds.
 - **Import par IA** : le message affichait « 5 proposition(s) sur 0 ligne(s) » ; il donne maintenant le bon nombre de lignes envoyées, avec les pluriels accordés (« 5 propositions pour 6 lignes »).
 
-## [0.1.26] - à venir
+## [0.1.26] - 2026-11-30
 
 ### Ajouté
 

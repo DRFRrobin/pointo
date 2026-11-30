@@ -96,7 +96,7 @@
     erreur = "";
     resultat = null;
     analyse = null;
-    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx"]);
+    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx", "mny"]);
     if (!c) return;
     chemin = c;
     await ouvrirApercu();
