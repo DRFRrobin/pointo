@@ -226,6 +226,17 @@ export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages
 export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
+// --- Étape 2.5 : serveur MCP et boîte « À valider » -------------------------------------------
+export const reglagesMcp = () => appeler("reglages_mcp");
+export const enregistrerReglagesMcp = (reglages) => appeler("enregistrer_reglages_mcp", { reglages });
+export const listeBrouillons = () => appeler("liste_brouillons");
+export const validerBrouillon = (id, operation) => appeler("valider_brouillon", { id, operation });
+export const rejeterBrouillon = (id) => appeler("rejeter_brouillon", { id });
+export function ecouterBrouillons(rappel) {
+  if (!dansTauri) return () => {};
+  const arret = window.__TAURI__.event.listen("brouillons-modifies", () => rappel());
+  return () => arret.then((f) => f());
+}
 export const apercuTicket = (chemin) => appeler("apercu_ticket", { chemin });
 export const candidatsTicket = (compte_id, centimes, date) =>
   appeler("candidats_ticket", { compteId: compte_id, centimes, date });

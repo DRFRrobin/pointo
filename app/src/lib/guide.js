@@ -137,6 +137,16 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "mcp",
+    titre: "Assistants (Claude Desktop, LM Studio) et boîte « À valider »",
+    onglets: ["parametres"],
+    texte: [
+      "Facultatif et désactivé par défaut : Paramètres › Assistants (serveur MCP). Une fois activé, un assistant installé sur ce PC peut consulter vos comptes, chercher des opérations et faire un récapitulatif. La configuration à copier dans Claude Desktop ou LM Studio est affichée sous l'option.",
+      "Un assistant ne modifie jamais votre registre : quand il propose une opération, elle arrive dans la boîte « À valider » (icône 📥 dans la barre du haut, avec le nombre en attente). Corrigez-la si besoin, puis validez ou rejetez ; Ctrl+Z annule la décision.",
+      "Seules les applications de ce PC peuvent se connecter, et seulement quand Pointo est ouvert.",
+    ],
+  },
+  {
     id: "plusieurs-pc",
     titre: "Utiliser le fichier sur plusieurs PC",
     onglets: [],

@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bce;
+mod brouillons;
 mod comptes;
 mod demarrage;
 mod echeances;
@@ -15,6 +16,7 @@ mod exports;
 mod ia;
 mod import;
 mod maj;
+mod mcp;
 mod rapprochement;
 mod recapitulatif;
 mod registre;
@@ -334,6 +336,10 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
 }
 
 fn main() {
+    // `Pointo.exe --mcp` : pont stdio pour Claude Desktop, sans fenêtre (2.5).
+    if let Some(port) = mcp::port_du_pont(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(mcp::pont(port));
+    }
     tauri::Builder::default()
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
@@ -344,6 +350,9 @@ fn main() {
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
             let donnees = app.path().app_data_dir().ok();
+            app.manage(mcp::EtatMcp::nouveau(
+                donnees.as_ref().map(|d| d.join("mcp.json")),
+            ));
             app.manage(ia::EtatIa {
                 chemin: donnees.as_ref().map(|d| d.join("ia.json")),
             });
@@ -357,6 +366,7 @@ fn main() {
                 session: Mutex::new(session),
                 erreur_lancement: Mutex::new(erreur),
             });
+            mcp::brancher(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -375,6 +385,11 @@ fn main() {
             ia::enregistrer_cle_ia,
             ia::tester_ia,
             ia::lire_ticket,
+            mcp::reglages_mcp,
+            mcp::enregistrer_reglages_mcp,
+            brouillons::liste_brouillons,
+            brouillons::valider_brouillon,
+            brouillons::rejeter_brouillon,
             ticket::apercu_ticket,
             ticket::candidats_ticket,
             ticket::valider_ticket,

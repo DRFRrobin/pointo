@@ -8,6 +8,7 @@
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
 pub mod audit;
+pub mod brouillons;
 mod conversion;
 pub mod demo;
 pub mod echeances;

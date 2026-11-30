@@ -1,6 +1,7 @@
 <script>
   import { onMount } from "svelte";
-  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
+  import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -120,6 +121,19 @@
       majEnCours = false;
     }
   }
+
+  // Boîte « À valider » : opérations proposées par un assistant (serveur MCP).
+  let brouillons = $state(0);
+  let boiteOuverte = $state(false);
+  async function compterBrouillons() {
+    brouillons = fichier?.ouvert ? (await listeBrouillons().catch(() => [])).length : 0;
+  }
+  $effect(() => {
+    rafraichir;
+    fichier?.chemin;
+    compterBrouillons();
+  });
+  onMount(() => ecouterBrouillons(() => compterBrouillons()));
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
   let erreurOuverture = $state("");
@@ -289,6 +303,9 @@
       <button class="icone" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
       <button class="icone" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
     {/if}
+    {#if brouillons > 0}
+      <button class="icone boite" onclick={() => (boiteOuverte = true)} title="{brouillons} opération{brouillons > 1 ? 's' : ''} proposée{brouillons > 1 ? 's' : ''} par un assistant, à valider" aria-label="À valider">📥<span class="compte">{brouillons}</span></button>
+    {/if}
     <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
     <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
     <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
@@ -408,7 +425,17 @@
   <Visite onfermer={() => (visiteOuverte = false)} />
 {/if}
 
+{#if boiteOuverte}
+  <AValider lectureSeule={fichier?.lecture_seule} onferme={() => (boiteOuverte = false)} onmodifie={modifie} />
+{/if}
+
 <style>
+  .boite { position: relative; }
+  .boite .compte {
+    position: absolute; top: -0.2rem; right: -0.3rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.2rem;
+    border-radius: 999px; background: var(--crayon); color: #fff; font-size: 0.68rem; font-weight: 700;
+    line-height: 1.05rem; text-align: center; box-sizing: border-box;
+  }
   header {
     position: sticky;
     top: 0;

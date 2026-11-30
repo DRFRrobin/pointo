@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_profils_import.sql"),
     include_str!("../migrations/0003_annuler.sql"),
     include_str!("../migrations/0004_exemples_ia.sql"),
+    include_str!("../migrations/0005_brouillons.sql"),
 ];
 
 /// Version de format produite par cette version de Pointo.
