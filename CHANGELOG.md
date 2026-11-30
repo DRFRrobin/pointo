@@ -16,6 +16,11 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - **Claude** (Anthropic) : modèle et clé d'API, rangée dans le **gestionnaire d'identifiants de Windows**, jamais dans un fichier ; la photo d'un ticket sera envoyée à Anthropic ;
   - bouton **« Tester la connexion »** avec un message clair : serveur LM Studio arrêté, modèle non chargé, clé refusée…
 
+### Modifié
+
+- **Mise à jour en notification** : à chaque lancement, Pointo cherche une nouvelle version en arrière-plan (silencieux sans réseau ou si tout est à jour). Si elle existe, une carte flottante animée apparaît en bas à droite avec « Installer et redémarrer » et « Plus tard ». Les messages de recherche manuelle s'affichent de la même façon et se referment seuls.
+- Paramètres : nouvelle carte « Mises à jour » (version installée, « Rechercher une mise à jour maintenant ») ; le bouton ⟳ de la barre reste disponible.
+
 ## [0.1.15] - à venir
 
 ### Ajouté

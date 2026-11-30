@@ -2,7 +2,7 @@
   import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE } from "./lib/reglages.svelte.js";
   import ReglagesIa from "./ReglagesIa.svelte";
 
-  let { onfermer = () => {} } = $props();
+  let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
 
   // Chaque changement est appliqué et mémorisé immédiatement.
   $effect(() => {
@@ -80,6 +80,15 @@
 <button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
 
 <ReglagesIa />
+
+<section class="carte">
+  <h3>Mises à jour</h3>
+  <p class="aide">
+    Version installée : v{version}. Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ;
+    si elle existe, une notification propose de l'installer.
+  </p>
+  <button onclick={onchercher}>Rechercher une mise à jour maintenant</button>
+</section>
 
 <style>
   .entete { display: flex; align-items: baseline; justify-content: space-between; }
