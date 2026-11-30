@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.11] - à venir
+
+### Modifié
+
+- **Installateur (setup.exe)** : si Pointo est déjà installé dans la même version, il propose « **Réinstaller ou réparer** » ou « Désinstaller » ; si une version plus ancienne est installée, il propose « **Mettre à jour** » (recommandé) ou d'installer par-dessus. Chaque écran rappelle que les fichiers de comptes (`.pointo`) et leurs sauvegardes sont conservés : ils ne sont jamais dans le dossier du programme. Fautes de frappe des textes français d'origine corrigées.
+
 ## [0.1.10] - à venir
 
 ### Ajouté
