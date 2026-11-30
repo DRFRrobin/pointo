@@ -126,6 +126,15 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "ia",
+    titre: "Intelligence artificielle (facultative)",
+    onglets: ["parametres"],
+    texte: [
+      "Désactivée par défaut. Bouton ⚙, carte « Intelligence artificielle » : choisissez LM Studio (sur ce PC, rien ne quitte l'ordinateur) ou Claude (la photo est envoyée à Anthropic, avec votre clé d'API).",
+      "« Essayer sur une photo de ticket » lit un ticket photographié : commerçant, date, total et articles. La photo est d'abord remise à l'endroit, contrastée et réduite sur le PC. Les incohérences (somme des articles différente du total, date improbable) sont signalées en orange. Rien n'est enregistré : l'IA propose, vous décidez.",
+    ],
+  },
+  {
     id: "plusieurs-pc",
     titre: "Utiliser le fichier sur plusieurs PC",
     onglets: [],

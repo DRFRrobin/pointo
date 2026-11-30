@@ -225,3 +225,4 @@ export const reglagesIa = () => appeler("reglages_ia");
 export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages_ia", { reglages });
 export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
+export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });

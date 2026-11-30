@@ -4,8 +4,10 @@
 
 use std::path::PathBuf;
 
-use pointo_ia::client::{lire_reponse_test, requete_test, RequeteHttp};
-use pointo_ia::ReglagesIa;
+use pointo_ia::client::{
+    lire_reponse_test, lire_reponse_ticket, requete_test, requete_ticket, RequeteHttp,
+};
+use pointo_ia::{photo, verifier_coherence, ReglagesIa, TicketExtrait};
 use serde::Serialize;
 
 use crate::session::Resultat;
@@ -140,9 +142,121 @@ pub async fn tester_ia(reglages: ReglagesIa) -> Resultat<String> {
     lire_reponse_test(&reglages, statut, &corps).map_err(|e| e.to_string())
 }
 
+/// Un article lu, prêt à afficher.
+#[derive(Debug, Serialize)]
+pub struct ArticleDto {
+    libelle: String,
+    quantite: Option<u32>,
+    prix: String,
+    centimes: i64,
+    categorie: Option<String>,
+}
+
+/// Résultat de la lecture d'un ticket (2.2) : champs extraits et alertes de cohérence.
+#[derive(Debug, Serialize)]
+pub struct LectureTicketDto {
+    commercant: Option<String>,
+    date: Option<String>,
+    total: String,
+    total_centimes: i64,
+    devise: String,
+    moyen_paiement: Option<String>,
+    articles: Vec<ArticleDto>,
+    /// Confiance par champ (commerçant, date, total), de 0 à 100.
+    confiance: Vec<(String, u8)>,
+    alertes: Vec<String>,
+    /// Dimensions de l'image réellement envoyée, pour information.
+    image: (u32, u32),
+    duree_ms: u64,
+}
+
+fn vers_dto(t: &TicketExtrait, aujourd_hui: pointo_core::date::Date) -> LectureTicketDto {
+    LectureTicketDto {
+        commercant: t.commercant.clone(),
+        date: t.date.map(|d| d.to_string()),
+        total: t.total_ttc.formater(t.devise),
+        total_centimes: t.total_ttc.en_centimes(),
+        devise: t.devise.code().to_owned(),
+        moyen_paiement: t.moyen_paiement.clone(),
+        articles: t
+            .articles
+            .iter()
+            .map(|a| ArticleDto {
+                libelle: a.libelle.clone(),
+                quantite: a.quantite,
+                prix: a.prix.formater(t.devise),
+                centimes: a.prix.en_centimes(),
+                categorie: a.categorie_proposee.clone(),
+            })
+            .collect(),
+        confiance: t.confiance.clone(),
+        alertes: verifier_coherence(t, aujourd_hui)
+            .iter()
+            .map(|a| a.message(t.devise))
+            .collect(),
+        image: (0, 0),
+        duree_ms: 0,
+    }
+}
+
+/// Lit un ticket de caisse photographié avec l'IA réglée (2.2) : la photo est redressée,
+/// contrastée et réduite sur le PC, puis envoyée ; rien n'est enregistré, l'IA propose.
+#[tauri::command]
+pub async fn lire_ticket(
+    etat: tauri::State<'_, EtatIa>,
+    chemin: String,
+) -> Resultat<LectureTicketDto> {
+    let reglages = lire_reglages(etat.chemin.as_deref());
+    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let debut = std::time::Instant::now();
+    let photo = tauri::async_runtime::spawn_blocking(move || photo::preparer(&octets))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let cle = coffre::lire();
+    let requete =
+        requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &[]).map_err(|e| e.to_string())?;
+    let (statut, corps) = envoyer(requete, 120).await?;
+    let ticket = lire_reponse_ticket(&reglages, statut, &corps).map_err(|e| e.to_string())?;
+    let mut dto = vers_dto(&ticket, pointo_core::date::aujourd_hui());
+    dto.image = (photo.largeur, photo.hauteur);
+    dto.duree_ms = u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(dto)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ticket_lu_mis_en_forme_avec_alertes() {
+        use pointo_core::{Devise, Montant};
+        let d = |j| pointo_core::date::nouvelle(2026, 11, j).unwrap();
+        let t = TicketExtrait {
+            commercant: Some("Primeur du coin".into()),
+            date: Some(d(28)),
+            total_ttc: Montant::centimes(1_250),
+            devise: Devise::EUR,
+            moyen_paiement: Some("CB".into()),
+            articles: vec![pointo_ia::ArticleExtrait {
+                libelle: "Pommes".into(),
+                quantite: Some(2),
+                prix: Montant::centimes(1_000),
+                categorie_proposee: Some("Alimentation".into()),
+            }],
+            confiance: vec![("total".into(), 90)],
+        };
+        let dto = vers_dto(&t, d(29));
+        assert_eq!(dto.total_centimes, 1_250);
+        assert_eq!(dto.date.as_deref(), Some("2026-11-28"));
+        assert_eq!(dto.articles[0].centimes, 1_000);
+        assert_eq!(dto.alertes.len(), 1);
+        assert!(
+            dto.alertes[0].contains("somme des articles"),
+            "{:?}",
+            dto.alertes
+        );
+    }
 
     #[test]
     fn reglages_memorises_sur_le_pc() {

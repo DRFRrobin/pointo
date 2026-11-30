@@ -4,10 +4,12 @@
 //! - [`client`] : les requêtes vers LM Studio (API compatible OpenAI, sur le PC) ou Claude
 //!   (API Anthropic, clé dans le gestionnaire d'identifiants Windows), sans réseau : c'est
 //!   l'application qui les envoie ;
+//! - [`photo`] : la préparation de la photo (redressement, contraste, réduction) ;
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
 //! - les contrôles de cohérence avant l'écran de validation ([`verifier_coherence`]).
 
 pub mod client;
+pub mod photo;
 
 use pointo_core::date::Date;
 use pointo_core::{Devise, Montant};
@@ -55,6 +57,22 @@ pub enum Alerte {
     DateDansLeFutur(Date),
     DateTropAncienne(Date),
     TotalNulOuNegatif,
+}
+
+impl Alerte {
+    /// Message affiché à côté du champ concerné.
+    pub fn message(&self, devise: Devise) -> String {
+        match self {
+            Alerte::SommeDesLignesDifferente { somme, total } => format!(
+                "La somme des articles ({}) ne correspond pas au total ({}).",
+                somme.formater(devise),
+                total.formater(devise)
+            ),
+            Alerte::DateDansLeFutur(d) => format!("La date lue ({d}) est dans le futur."),
+            Alerte::DateTropAncienne(d) => format!("La date lue ({d}) a plus d'un an."),
+            Alerte::TotalNulOuNegatif => "Le total lu est nul ou négatif.".into(),
+        }
+    }
 }
 
 /// Contrôles de cohérence (§ 7.2) : somme des lignes = total, date plausible.

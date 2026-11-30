@@ -373,6 +373,7 @@ fn main() {
             ia::enregistrer_reglages_ia,
             ia::enregistrer_cle_ia,
             ia::tester_ia,
+            ia::lire_ticket,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

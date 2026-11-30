@@ -7,14 +7,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.18] - à venir
+## [0.1.19] - à venir
+
+### Ajouté
+
+- **Lecture d'un ticket de caisse photographié** (étape 2.2), avec l'IA choisie dans les Paramètres :
+  - la photo est préparée sur le PC avant tout envoi : **remise à l'endroit** d'après l'orientation enregistrée par le téléphone, **niveaux de gris et contraste renforcé** (papier thermique pâle), **réduite** (2 000 pixels de côté long au plus) ;
+  - le modèle renvoie commerçant, date, total, moyen de paiement et articles avec une catégorie proposée, en centimes entiers ;
+  - les incohérences sont signalées en clair : somme des articles différente du total, date dans le futur ou de plus d'un an, total nul.
+- Bouton **« Essayer sur une photo de ticket »** dans la carte « Intelligence artificielle » : affiche ce qui a été lu, avec la confiance par champ et le temps de lecture. Rien n'est enregistré ; l'écran de validation et le rattachement à une opération viennent ensuite (2.3).
+- Guide : rubrique « Intelligence artificielle ».
+
+## [0.1.18] - 2026-11-30
 
 ### Ajouté
 
 - **Écran de démarrage animé** : dès le lancement, une petite fenêtre sur fond dégradé bleu nuit montre le logo Pointo qui se dessine, son point rouge qui apparaît avec un rebond, le nom qui monte en fondu, une barre de chargement et le numéro de version. La fenêtre principale se charge derrière, cachée, et n'apparaît qu'une fois prête : plus d'éclair blanc au démarrage.
 - L'option « Animations » des Paramètres (et le réglage Windows « réduire les animations ») est respectée : l'écran s'affiche alors immobile et s'efface sans délai.
 
-## [0.1.17] - à venir
+## [0.1.17] - 2026-11-30
 
 ### Ajouté
 
