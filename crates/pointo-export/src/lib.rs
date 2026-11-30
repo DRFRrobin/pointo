@@ -6,6 +6,8 @@
 //! partiels CSV / XLSX / QIF / OFX, PDF du récapitulatif. Bibliothèques envisagées :
 //! `csv`, `rust_xlsxwriter`, `zip`, `serde_json`.
 
+pub mod pdf;
+
 use pointo_core::{Devise, Montant};
 
 /// Réglages d'un export CSV (F-50) : par défaut, ouverture directe dans Excel français.
