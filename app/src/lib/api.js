@@ -226,3 +226,8 @@ export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages
 export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
+export const apercuTicket = (chemin) => appeler("apercu_ticket", { chemin });
+export const candidatsTicket = (compte_id, centimes, date) =>
+  appeler("candidats_ticket", { compteId: compte_id, centimes, date });
+export const validerTicket = (chemin, operation, rattacher) =>
+  appeler("valider_ticket", { chemin, operation, rattacher });

@@ -1,0 +1,237 @@
+<script>
+  // Écran de validation d'un ticket photographié (2.3, F-60, F-63) : la photo à gauche, ce que
+  // l'IA a lu à droite, corrigeable. On crée une opération ou on rattache la photo à une
+  // opération existante (par exemple déjà importée du relevé). Sans IA, ou si la lecture
+  // échoue, le formulaire s'ouvre vide avec la photo.
+  import { onMount } from "svelte";
+  import {
+    apercuTicket, lireTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
+  } from "./lib/api.js";
+  import { normaliser } from "./lib/guide.js";
+
+  let { chemin, compteId, categories, onferme, onmodifie } = $props();
+
+  let dialogue;
+  let apercu = $state(null);
+  let lecture = $state(null);
+  let etatLecture = $state("attente"); // attente | en_cours | lu | sans_ia | echec
+  let messageLecture = $state("");
+  let erreur = $state("");
+  let occupe = $state(false);
+  let op = $state({
+    id: 0, compte_id: compteId, date: aujourdHui(), tiers: "", montant: "", moyen_paiement: null,
+    numero: "", memo: "", categorie_id: null, ventilation: [],
+  });
+  let candidats = $state([]);
+  let rattacher = $state(null); // null = nouvelle opération
+
+  const MOYENS = [
+    ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
+    ["cheque", "Chèque"], ["especes", "Espèces"], ["tip", "TIP"],
+  ];
+
+  const enTexte = (centimes) => (centimes / 100).toFixed(2).replace(".", ",");
+  const enCentimes = (t) => {
+    const n = Number(String(t).replace(/\s| /g, "").replace(",", "."));
+    return Number.isFinite(n) ? Math.round(n * 100) : null;
+  };
+
+  function moyen(texte) {
+    const t = normaliser(texte ?? "");
+    if (/carte|\bcb\b|visa|mastercard|sans contact/.test(t)) return "carte";
+    if (/espece|cash/.test(t)) return "especes";
+    if (/cheque/.test(t)) return "cheque";
+    return null;
+  }
+
+  /** Catégorie de Pointo la plus proche des catégories proposées pour les articles (la plus dépensée d'abord). */
+  function categorieDesArticles(articles) {
+    const totaux = new Map();
+    for (const a of articles) if (a.categorie) totaux.set(a.categorie, (totaux.get(a.categorie) ?? 0) + a.centimes);
+    const parMontant = [...totaux.entries()].sort((a, b) => b[1] - a[1]);
+    for (const [nom] of parMontant) {
+      const n = normaliser(nom);
+      const trouvee =
+        categories.find((c) => normaliser(c.libelle.split(":").pop().trim()) === n) ??
+        categories.find((c) => normaliser(c.libelle).includes(n));
+      if (trouvee) return trouvee.id;
+    }
+    return null;
+  }
+
+  async function proposerCategorie() {
+    if (op.tiers) {
+      const s = await suggestionsTiers(op.tiers, compteId).catch(() => []);
+      const exacte = s.find((x) => x.nom.toLowerCase() === op.tiers.toLowerCase());
+      if (exacte?.categorie_id) return (op.categorie_id = exacte.categorie_id);
+    }
+    if (lecture) op.categorie_id = categorieDesArticles(lecture.articles);
+  }
+
+  async function chercherCandidats() {
+    const c = enCentimes(op.montant);
+    if (c === null || !c || !op.date) return (candidats = []);
+    try {
+      candidats = await candidatsTicket(compteId, c, op.date);
+    } catch {
+      candidats = [];
+    }
+    if (rattacher !== null && !candidats.some((x) => x.id === rattacher)) rattacher = null;
+  }
+
+  onMount(async () => {
+    dialogue?.showModal();
+    apercuTicket(chemin).then((a) => (apercu = a)).catch((e) => (erreur = String(e)));
+    let actif = false;
+    try {
+      actif = (await reglagesIa()).reglages.fournisseur !== "desactivee";
+    } catch {
+      actif = false;
+    }
+    if (!actif) {
+      etatLecture = "sans_ia";
+    } else {
+      etatLecture = "en_cours";
+      try {
+        lecture = await lireTicket(chemin);
+        etatLecture = "lu";
+        if (lecture.date) op.date = lecture.date;
+        op.tiers = lecture.commercant ?? "";
+        op.montant = lecture.total_centimes ? `-${enTexte(lecture.total_centimes)}` : "";
+        op.moyen_paiement = moyen(lecture.moyen_paiement);
+        await proposerCategorie();
+      } catch (e) {
+        etatLecture = "echec";
+        messageLecture = String(e);
+      }
+    }
+    await chercherCandidats();
+    // Une opération de même montant, proche et sans pièce jointe : c'est très probablement elle.
+    const evidente = candidats.find((x) => x.montant_egal && Math.abs(x.ecart_jours) <= 3 && !x.a_une_piece);
+    if (evidente) rattacher = evidente.id;
+  });
+
+  const confiance = (champ) => lecture?.confiance.find(([c]) => c === champ)?.[1];
+  const douteux = (champ) => {
+    const c = confiance(champ);
+    return c !== undefined && c < 70;
+  };
+
+  async function valider() {
+    erreur = "";
+    occupe = true;
+    try {
+      await validerTicket(chemin, op, rattacher);
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+    occupe = false;
+  }
+
+  const jours = (n) => (n === 0 ? "même jour" : `${n > 0 ? "+" : ""}${n} j`);
+</script>
+
+<dialog bind:this={dialogue} onclose={onferme} class="ticket">
+  <h2>Ticket de caisse</h2>
+  <div class="colonnes">
+    <figure class="photo">
+      {#if apercu}<img src={apercu} alt="Photo du ticket" />{:else}<div class="attente">Chargement de la photo…</div>{/if}
+    </figure>
+
+    <div class="saisie">
+      {#if etatLecture === "en_cours"}
+        <p class="statut"><span class="roue" aria-hidden="true"></span> Lecture du ticket par l'IA…</p>
+      {:else if etatLecture === "sans_ia"}
+        <p class="statut">L'IA est désactivée (Paramètres) : saisissez l'opération, la photo y sera jointe.</p>
+      {:else if etatLecture === "echec"}
+        <p class="statut alerte">La lecture a échoué ({messageLecture}). Saisissez l'opération, la photo y sera jointe.</p>
+      {:else if etatLecture === "lu"}
+        <p class="statut">Lu en {(lecture.duree_ms / 1000).toFixed(1)} s. Vérifiez avant de valider : les champs douteux sont en orange.</p>
+      {/if}
+      {#each lecture?.alertes ?? [] as a}<p class="alerte">⚠ {a}</p>{/each}
+
+      <div class="grille">
+        <label class:douteux={douteux("date")}>Date
+          <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
+        </label>
+        <label class:douteux={douteux("total")}>Montant
+          <input class="montant" bind:value={op.montant} onchange={chercherCandidats} placeholder="-12,50" disabled={rattacher !== null} />
+        </label>
+        <label class:douteux={douteux("commercant")}>Tiers
+          <input bind:value={op.tiers} onchange={proposerCategorie} />
+        </label>
+        <label>Catégorie
+          <select bind:value={op.categorie_id}>
+            <option value={null}>—</option>
+            {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
+          </select>
+        </label>
+        <label>Moyen de paiement
+          <select bind:value={op.moyen_paiement} disabled={rattacher !== null}>
+            <option value={null}>—</option>
+            {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
+          </select>
+        </label>
+        <label>Mémo <input bind:value={op.memo} disabled={rattacher !== null} /></label>
+      </div>
+
+      <fieldset>
+        <legend>Que faire de ce ticket ?</legend>
+        <label class="choix"><input type="radio" bind:group={rattacher} value={null} /> Créer une nouvelle opération avec la photo</label>
+        {#each candidats as c}
+          <label class="choix">
+            <input type="radio" bind:group={rattacher} value={c.id} />
+            Joindre la photo à : {c.date} · {c.libelle || "sans libellé"} · <span class="montant">{c.montant}</span>
+            <small>({jours(c.ecart_jours)}{c.montant_egal ? "" : ", montant différent"}{c.a_une_piece ? ", a déjà une pièce jointe" : ""})</small>
+          </label>
+        {/each}
+        {#if rattacher !== null}
+          <small>L'opération garde sa date et son montant ; le tiers et la catégorie ne sont repris que s'ils manquaient.</small>
+        {/if}
+      </fieldset>
+
+      {#if lecture?.articles.length}
+        <details>
+          <summary>{lecture.articles.length} article{lecture.articles.length > 1 ? "s" : ""} lu{lecture.articles.length > 1 ? "s" : ""}</summary>
+          <table>
+            <tbody>
+              {#each lecture.articles as a}
+                <tr><td>{a.libelle}{a.quantite > 1 ? ` × ${a.quantite}` : ""}</td><td><small>{a.categorie ?? ""}</small></td><td class="montant">{a.prix}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </details>
+      {/if}
+
+      {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+      <div class="barre">
+        <button class="primaire" onclick={valider} disabled={occupe || etatLecture === "en_cours"}>
+          {rattacher === null ? "Créer l'opération" : "Joindre la photo"}
+        </button>
+        <button onclick={() => dialogue.close()}>Annuler</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  dialog.ticket { width: min(64rem, 94vw); }
+  .colonnes { display: grid; grid-template-columns: minmax(12rem, 2fr) 3fr; gap: 1rem; align-items: start; }
+  @media (max-width: 760px) { .colonnes { grid-template-columns: 1fr; } }
+  .photo { margin: 0; max-height: 72vh; overflow: auto; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--brume); }
+  .photo img { display: block; width: 100%; }
+  .attente { padding: 3rem 1rem; text-align: center; color: var(--texte-doux); }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
+  .grille label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  .douteux input, .douteux select { border-color: #d97706; box-shadow: 0 0 0 1px #d97706; }
+  .douteux { color: #d97706; }
+  .statut { color: var(--texte-doux); margin: 0 0 0.4rem; display: flex; gap: 0.5rem; align-items: center; }
+  .alerte { color: #d97706; margin: 0.2rem 0; }
+  fieldset { border: 1px solid var(--bordure); border-radius: var(--rayon); margin: 0.6rem 0; display: grid; gap: 0.35rem; }
+  .choix { display: block; cursor: pointer; }
+  details table { width: 100%; }
+  .roue { width: 1em; height: 1em; border-radius: 50%; border: 2px solid var(--bordure); border-top-color: var(--encre); animation: tourne 0.8s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  :global([data-animations="non"]) .roue { animation: none; }
+</style>

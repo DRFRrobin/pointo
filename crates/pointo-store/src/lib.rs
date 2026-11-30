@@ -238,10 +238,12 @@ impl Fichier {
         &mut self,
         f: impl FnOnce(&mut Self) -> ResultatStockage<T>,
     ) -> ResultatStockage<T> {
+        // Un lot dans un lot ne fait qu'un : le lot extérieur reste ouvert jusqu'à sa fin.
+        let deja_ouvert = self.lot_ouvert;
         self.ecrire()?;
         self.lot_ouvert = true;
         let resultat = f(self);
-        self.lot_ouvert = false;
+        self.lot_ouvert = deja_ouvert;
         resultat
     }
 

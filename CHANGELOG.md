@@ -7,7 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.19] - à venir
+## [0.1.20] - à venir
+
+### Ajouté
+
+- **Écran de validation d'un ticket** (étape 2.3) : dans le registre, bouton **« 📷 Ticket… »**.
+  - La photo s'affiche à gauche, remise à l'endroit ; à droite, ce que l'IA a lu : date, montant, tiers, moyen de paiement et catégorie, tous corrigeables. Les champs douteux (confiance faible ou incohérence) sont en orange, et les articles lus restent consultables.
+  - La catégorie est proposée d'après l'historique du tiers, sinon d'après les catégories des articles.
+  - **Rattachement** : Pointo cherche les opérations du compte de même montant (à 10 jours près) ou d'un montant proche (1 € d'écart, 3 jours) ; la plus évidente est présélectionnée. La photo y est jointe, l'opération garde sa date et son montant, et reçoit tiers et catégorie seulement s'ils manquaient.
+  - Sinon, l'opération est créée avec la photo jointe. Dans les deux cas, un seul Ctrl+Z défait tout.
+  - IA désactivée ou lecture en échec : l'écran s'ouvre vide avec la photo, pour une saisie à la main.
+
+## [0.1.19] - 2026-11-30
 
 ### Ajouté
 

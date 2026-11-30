@@ -2,8 +2,9 @@
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
-    genererPrelevementsCarte, aujourdHui, basculerPointage,
+    genererPrelevementsCarte, aujourdHui, basculerPointage, choisirFichier,
   } from "./lib/api.js";
+  import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
 
@@ -21,6 +22,12 @@
   let suggestions = $state([]);
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
   let virement = $state(null); // null | { id } pour la boîte de virement
+  let ticket = $state(null); // chemin de la photo d'un ticket en cours de validation
+
+  async function photographie() {
+    const chemin = await choisirFichier("Photo d'un ticket de caisse", ["jpg", "jpeg", "png"]);
+    if (chemin) ticket = chemin;
+  }
 
   const vide = () => ({
     date: aujourdHui(), tiers: "", categorie_id: null, depense: "", recette: "", memo: "",
@@ -166,6 +173,7 @@
     {#if !lectureSeule}
       <button onclick={() => (edition = 0)}>Saisie ventilée…</button>
       <button onclick={() => (virement = { id: 0 })}>Virement…</button>
+      <button onclick={photographie} title="Créer une opération à partir de la photo d'un ticket, ou y joindre la photo">📷 Ticket…</button>
       {#if compte?.type_compte === "carte_debit_differe"}
         <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
       {/if}
@@ -256,6 +264,15 @@
     onferme={() => (edition = null)}
     onmodifie={() => { edition = null; recharger(); onmodifie(); }}
     onvirement={(id) => { edition = null; virement = { id }; }}
+  />
+{/if}
+{#if ticket && compteId !== null}
+  <TicketValidation
+    chemin={ticket}
+    {compteId}
+    {categories}
+    onferme={() => (ticket = null)}
+    onmodifie={() => { ticket = null; recharger(); onmodifie(); }}
   />
 {/if}
 {#if virement}
