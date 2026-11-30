@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
-    genererPrelevementsCarte, aujourdHui,
+    genererPrelevementsCarte, aujourdHui, basculerPointage,
   } from "./lib/api.js";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
@@ -108,6 +108,18 @@
     }
   }
 
+  /** Clic ou barre d'espace sur l'état : non pointé ↔ pointé (F-38). */
+  async function pointer(l) {
+    erreur = "";
+    try {
+      await basculerPointage(l.id);
+      await recharger();
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
   async function prelevement() {
     const [a, m] = aujourdHui().split("-").map(Number);
     try {
@@ -177,7 +189,15 @@
     <tbody>
       {#each lignes as l (l.id)}
         <tr ondblclick={() => (edition = l.id)} title="Double-clic pour modifier">
-          <td>{l.symbole}</td>
+          <td>
+            <button
+              class="lien etat"
+              onclick={() => pointer(l)}
+              disabled={lectureSeule || l.etat === "rapproche"}
+              title={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer" : "Cliquer pour pointer"}
+              aria-label={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée" : "Non pointée"}
+            >{l.symbole || "○"}</button>
+          </td>
           <td>{l.date}</td>
           <td>
             {l.tiers}{#if l.virement} <small>(virement)</small>{/if}
@@ -253,6 +273,7 @@
   tfoot td input, tfoot td select { width: 100%; box-sizing: border-box; margin-bottom: 2px; }
   tfoot td.montant input { display: block; min-width: 6.5rem; text-align: right; }
   td button.lien { white-space: nowrap; }
+  td button.etat { min-width: 1.6rem; text-align: center; }
   table { table-layout: auto; }
   td, th { overflow-wrap: anywhere; }
 </style>

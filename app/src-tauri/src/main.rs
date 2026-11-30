@@ -11,6 +11,7 @@ mod comptes;
 mod echeances;
 mod import;
 mod maj;
+mod rapprochement;
 mod registre;
 mod session;
 
@@ -388,6 +389,14 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            rapprochement::vue_rapprochement,
+            rapprochement::demarrer_rapprochement,
+            rapprochement::modifier_rapprochement,
+            rapprochement::abandonner_rapprochement,
+            rapprochement::terminer_rapprochement,
+            rapprochement::annuler_dernier_rapprochement,
+            rapprochement::basculer_pointage,
+            rapprochement::journal_audit,
             echeances::liste_echeances,
             echeances::enregistrer_echeance,
             echeances::supprimer_echeance,
