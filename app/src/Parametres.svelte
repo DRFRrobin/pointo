@@ -1,5 +1,6 @@
 <script>
   import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE } from "./lib/reglages.svelte.js";
+  import ReglagesIa from "./ReglagesIa.svelte";
 
   let { onfermer = () => {} } = $props();
 
@@ -77,6 +78,8 @@
 </section>
 
 <button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
+
+<ReglagesIa />
 
 <style>
   .entete { display: flex; align-items: baseline; justify-content: space-between; }

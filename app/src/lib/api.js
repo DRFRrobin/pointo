@@ -28,6 +28,8 @@ const factice = {
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   erreur_lancement: null,
+  reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
+  enregistrer_reglages_ia: null,
   liste_comptes: comptesFactices,
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
   journal_audit: [],
@@ -215,3 +217,9 @@ export async function choisirEnregistrement(titre, nomParDefaut, nomFiltre, exte
 export const actualiserTauxBce = (forcer = false) => appeler("actualiser_taux_bce", { forcer });
 export const etatTauxBce = () => appeler("etat_taux_bce");
 export const activerTauxBce = (actif) => appeler("activer_taux_bce", { actif });
+
+// Intelligence artificielle (étape 2) : réglages sur ce PC, clé dans le coffre de Windows.
+export const reglagesIa = () => appeler("reglages_ia");
+export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages_ia", { reglages });
+export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
+export const testerIa = (reglages) => appeler("tester_ia", { reglages });

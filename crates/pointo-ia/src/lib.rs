@@ -1,12 +1,13 @@
-//! # pointo-ia — lot 2
+//! # pointo-ia — étape 2
 //!
-//! L'IA est **optionnelle** et ne fait que **proposer** (§ 7). Ce crate définira :
-//! - [`Fournisseur`] : LM Studio (API compatible OpenAI sur `localhost:1234`) ou Claude
-//!   (API Anthropic, clé dans le gestionnaire d'identifiants Windows) ;
+//! L'IA est **optionnelle** et ne fait que **proposer** (§ 7). Ce crate contient :
+//! - [`client`] : les requêtes vers LM Studio (API compatible OpenAI, sur le PC) ou Claude
+//!   (API Anthropic, clé dans le gestionnaire d'identifiants Windows), sans réseau : c'est
+//!   l'application qui les envoie ;
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
 //! - les contrôles de cohérence avant l'écran de validation ([`verifier_coherence`]).
-//!
-//! Bibliothèques envisagées : `reqwest`, `image` (redressement, réduction avant envoi).
+
+pub mod client;
 
 use pointo_core::date::Date;
 use pointo_core::{Devise, Montant};
@@ -86,20 +87,12 @@ pub fn verifier_coherence(ticket: &TicketExtrait, aujourd_hui: Date) -> Vec<Aler
 pub enum ErreurIa {
     #[error("l'IA est désactivée")]
     Desactivee,
+    #[error("réglage à corriger : {0}")]
+    Configuration(String),
     #[error("le service d'IA ne répond pas : {0}")]
     Injoignable(String),
     #[error("réponse illisible du modèle : {0}")]
     ReponseInvalide(String),
-}
-
-/// Un fournisseur capable de lire un ticket. Implémentations prévues au lot 2.
-pub trait Fournisseur {
-    fn lire_ticket(
-        &self,
-        image_jpeg: &[u8],
-        exemples: &[TicketExtrait],
-    ) -> Result<TicketExtrait, ErreurIa>;
-    fn tester_connexion(&self) -> Result<(), ErreurIa>;
 }
 
 #[cfg(test)]
