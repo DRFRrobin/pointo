@@ -1,6 +1,7 @@
 <script>
   import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES } from "./lib/reglages.svelte.js";
   import ReglagesIa from "./ReglagesIa.svelte";
+  import ReglagesMcp from "./ReglagesMcp.svelte";
 
   let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
 
@@ -96,6 +97,7 @@
 <button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
 
 <ReglagesIa />
+<ReglagesMcp />
 
 <section class="carte">
   <h3>Mises à jour</h3>

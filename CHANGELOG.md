@@ -7,7 +7,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.22] - à venir
+## [0.1.23] - à venir
+
+### Ajouté
+
+- **Serveur MCP pour les assistants** (étape 2.5), désactivé par défaut (Paramètres › Assistants) :
+  - Claude Desktop, LM Studio ou un autre assistant installé sur ce PC peuvent **consulter** vos comptes et soldes, les catégories, chercher des opérations et obtenir un récapitulatif par catégorie ;
+  - ils peuvent aussi **proposer** une opération (ventilée ou non) : elle n'entre jamais directement au registre ;
+  - la configuration à copier est affichée pour Claude Desktop (`Pointo.exe --mcp`) et pour LM Studio (`http://127.0.0.1:7311/mcp`) ;
+  - seules les applications de ce PC peuvent s'y connecter, et une page web ne le peut pas.
+- **Boîte « À valider »** 📥 dans la barre du haut, avec le nombre de propositions en attente : chaque opération proposée se corrige puis se valide (elle entre au registre) ou se rejette ; Ctrl+Z annule la décision.
+- Guide : rubrique « Assistants et boîte À valider ».
+
+### Format du fichier
+
+- Nouvelle table `brouillon` (migration 0005) pour la boîte « À valider ».
+
+## [0.1.22] - 2026-11-30
 
 ### Modifié
 

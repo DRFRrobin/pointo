@@ -7,7 +7,7 @@ Rust, qui reprend la logique de Microsoft Money (comptes, opérations, pointage,
 dans un outil moderne, rapide et **entièrement local**. Une IA optionnelle pourra lire les
 tickets de caisse photographiés ; le logiciel reste complet sans elle.
 
-> 🚧 **État : étapes 1a, 1b et 1c codées, 1d presque terminée, étape 2 commencée (v0.1.22).** On peut créer un fichier de comptes, saisir au
+> 🚧 **État : étapes 1a, 1b et 1c codées, 1d presque terminée, étape 2 commencée (v0.1.23).** On peut créer un fichier de comptes, saisir au
 > clavier un registre (catégories, ventilation, virements, devises, pièces jointes), annuler avec
 > Ctrl+Z et importer des relevés OFX, QIF, CSV ou XLSX sans doublon. Ces fonctions sont testées
 > automatiquement, **mais pas encore sur de vrais relevés ni lancées sur un Windows réel** : la
@@ -49,7 +49,7 @@ pointo/
 | `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) | profil du vrai relevé |
 | `pointo-export` | Format CSV pour Excel français | 1d |
 | `pointo-ia` | Réglages, requêtes LM Studio et Claude (sans réseau), préparation de la photo (redressement, contraste, réduction), schéma d'un ticket extrait, contrôles de cohérence | 2 |
-| `pointo-mcp` | Liste des outils et règle « lecture + brouillons seulement » | 2 |
+| `pointo-mcp` | Protocole MCP (JSON-RPC) et 5 outils : comptes, catégories, recherche, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » | 2 |
 | `pointo-app` | Fenêtre Tauri : Accueil, Registre, Importer, Catégories, Règles, Taux de change, Comptes | 1c, 1d |
 
 ## Développer

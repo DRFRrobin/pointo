@@ -1,0 +1,117 @@
+<script>
+  // Boîte « À valider » (2.5, F-64, F-65) : opérations proposées par un assistant à travers le
+  // serveur MCP. Rien n'entre au registre sans votre accord ; chaque décision s'annule (Ctrl+Z).
+  import { onMount } from "svelte";
+  import { listeBrouillons, validerBrouillon, rejeterBrouillon, listeCategories } from "./lib/api.js";
+
+  let { lectureSeule = false, onferme, onmodifie } = $props();
+
+  let dialogue;
+  let brouillons = $state([]);
+  let categories = $state([]);
+  let erreur = $state("");
+  let occupe = $state(false);
+
+  async function charger() {
+    try {
+      brouillons = (await listeBrouillons()).map((b) => ({ ...b, tiers: b.tiers ?? "" }));
+      erreur = "";
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  onMount(async () => {
+    dialogue?.showModal();
+    categories = await listeCategories().catch(() => []);
+    await charger();
+  });
+
+  async function valider(b) {
+    occupe = true;
+    erreur = "";
+    try {
+      await validerBrouillon(b.id, {
+        id: 0, compte_id: b.compte_id, date: b.date, tiers: b.tiers, montant: b.montant,
+        memo: b.memo, categorie_id: b.ventilation.length ? null : b.categorie_id,
+        ventilation: b.ventilation.map((p) => ({ categorie_id: p.categorie_id, montant: p.montant, memo: p.memo })),
+      });
+      onmodifie();
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+    occupe = false;
+  }
+
+  async function rejeter(b) {
+    occupe = true;
+    erreur = "";
+    try {
+      await rejeterBrouillon(b.id);
+      onmodifie();
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+    occupe = false;
+  }
+</script>
+
+<dialog bind:this={dialogue} onclose={onferme} class="boite">
+  <h2>À valider</h2>
+  <p class="aide">
+    Opérations proposées par un assistant (Claude, LM Studio…). Vérifiez-les, corrigez si besoin, puis validez :
+    rien n'entre au registre sans votre accord.
+  </p>
+  {#if brouillons.length === 0}
+    <p>Plus rien à valider.</p>
+  {/if}
+  {#each brouillons as b (b.id)}
+    <article class="carte">
+      <header><strong>{b.compte}</strong> <small>· proposée par {b.source}, le {b.cree_le.slice(0, 10)}</small></header>
+      <div class="grille">
+        <label>Date <input type="date" bind:value={b.date} disabled={lectureSeule} /></label>
+        <label>Tiers <input bind:value={b.tiers} disabled={lectureSeule} /></label>
+        <label>Montant <input class="montant" bind:value={b.montant} disabled={lectureSeule || b.ventilation.length > 0} /></label>
+        {#if !b.ventilation.length}
+          <label>Catégorie
+            <select bind:value={b.categorie_id} disabled={lectureSeule}>
+              <option value={null}>—</option>
+              {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        <label>Mémo <input bind:value={b.memo} disabled={lectureSeule} /></label>
+      </div>
+      {#if b.ventilation.length}
+        <table>
+          <tbody>
+            {#each b.ventilation as p}
+              <tr><td>{p.categorie}</td><td>{p.memo}</td><td class="montant">{p.montant}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+      {#if !lectureSeule}
+        <div class="barre">
+          <button class="primaire" onclick={() => valider(b)} disabled={occupe}>Valider</button>
+          <button class="danger" onclick={() => rejeter(b)} disabled={occupe}>Rejeter</button>
+        </div>
+      {/if}
+    </article>
+  {/each}
+  {#if lectureSeule}<p class="aide">Fichier ouvert en lecture seule : validation impossible ici.</p>{/if}
+  {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+  <div class="barre"><button onclick={() => dialogue.close()}>Fermer</button></div>
+</dialog>
+
+<style>
+  dialog.boite { width: min(52rem, 94vw); }
+  .aide { color: var(--texte-doux); font-size: 0.9rem; margin-top: 0; }
+  article header { margin-bottom: 0.4rem; }
+  article header small { color: var(--texte-doux); }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem; margin-bottom: 0.4rem; }
+  .grille label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  table { margin-bottom: 0.4rem; }
+</style>
