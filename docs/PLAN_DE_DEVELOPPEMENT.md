@@ -48,13 +48,13 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
 Légende : ✅ fait et testé · 🟡 fait en partie (le reste est précisé dans la tâche) · ⬜ à faire
 
-**État (v0.1.4) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
+**État (v0.1.5) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
 
 ---
 
@@ -160,7 +160,7 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 | ⬜ 1d.8 | Guide intégré (F1, bouton « ? », recherche hors ligne), format des fichiers documenté. | F-51 à F-54 | `docs/guide`, `app/ui` |
 | ⬜ 1d.9 | Fichier de démonstration (3 mois fictifs), visite guidée. | F-55, F-56 | `pointo-store` |
 | ⬜ 1d.10 | Performance : 100 000 opérations ouvertes en < 2 s, import de 1 000 lignes en < 5 s (bancs d'essai). | § 9 | `benches/` |
-| ⬜ 1d.11 | Publication : étiquette `v*` → installateur signé + GitHub Release ; mise à jour automatique Tauri signée, canaux Stable / Bêta. | F-77 à F-83 | `.github/workflows/publication.yml` |
+| 🟡 1d.11 | Publication : étiquette `v*` → installateur signé + GitHub Release ; mise à jour automatique Tauri signée, canaux Stable / Bêta. **Fait (v0.1.5)** : release automatique, version portable, mise à jour signée (à activer avec les clés, `docs/MISE_A_JOUR.md`). **Reste** : canaux Stable / Bêta, signature de code Windows. | F-77 à F-83 | `.github/workflows/publication.yml` |
 
 ---
 

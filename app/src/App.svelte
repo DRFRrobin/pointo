@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { version, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { version, verifierMiseAJour, installerMiseAJour, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -20,9 +20,46 @@
   let peutAnnuler = $state(false);
   let peutRefaire = $state(false);
 
+  // Mise à jour automatique : { statut, version, notes } (voir src-tauri/src/maj.rs).
+  let maj = $state(null);
+  let majMessage = $state("");
+  let majEnCours = $state(false);
+  let majMasquee = $state(false);
+
+  async function chercherMiseAJour(manuel = false) {
+    majMessage = "";
+    try {
+      maj = await verifierMiseAJour();
+      if (manuel) {
+        majMasquee = false;
+        majMessage = {
+          a_jour: "Pointo est à jour.",
+          portable: "La version portable ne se met pas à jour toute seule : téléchargez la nouvelle version.",
+          inactive: "La mise à jour automatique n'est pas activée dans cette version.",
+          disponible: "",
+        }[maj.statut];
+      }
+    } catch (e) {
+      // Hors ligne ou serveur injoignable : silencieux au démarrage, signalé sur demande.
+      if (manuel) majMessage = `Recherche impossible : ${e}`;
+    }
+  }
+
+  async function installerMaj() {
+    majEnCours = true;
+    majMessage = "";
+    try {
+      await installerMiseAJour(); // l'application redémarre à la fin
+    } catch (e) {
+      majMessage = `Mise à jour impossible : ${e}`;
+      majEnCours = false;
+    }
+  }
+
   onMount(async () => {
     numero = await version();
     fichier = await etatFichier();
+    chercherMiseAJour();
   });
 
   async function majAnnuler() {
@@ -109,7 +146,22 @@
     <button class="fermer" onclick={fermer}>Fermer le fichier</button>
   {/if}
   <span class="version">v{numero}</span>
+  <button class="majbtn" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour">⟳</button>
 </header>
+
+{#if maj?.statut === "disponible" && !majMasquee}
+  <div class="bandeau" role="status">
+    <strong>Pointo {maj.version} est disponible.</strong>
+    <button onclick={installerMaj} disabled={majEnCours}>
+      {majEnCours ? "Installation…" : "Installer et redémarrer"}
+    </button>
+    <button onclick={() => (majMasquee = true)} disabled={majEnCours}>Plus tard</button>
+    {#if maj.notes}<details><summary>Nouveautés</summary><pre>{maj.notes}</pre></details>{/if}
+  </div>
+{/if}
+{#if majMessage}
+  <div class="bandeau" role="status">{majMessage} <button onclick={() => (majMessage = "")}>OK</button></div>
+{/if}
 
 {#if fichier?.ouvert && fichier.lecture_seule}
   <div class="bandeau" role="alert">
@@ -211,6 +263,19 @@
   }
   .fermer + .version {
     margin-left: 0;
+  }
+  .majbtn {
+    background: transparent;
+    color: inherit;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 6px;
+    cursor: pointer;
+    padding: 0.1rem 0.5rem;
+  }
+  .bandeau pre {
+    white-space: pre-wrap;
+    margin: 0.25rem 0 0;
+    font: inherit;
   }
   .bandeau {
     background: #fff4d6;
