@@ -162,6 +162,7 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 | ⬜ 1d.9 | Fichier de démonstration (3 mois fictifs), visite guidée. | F-55, F-56 | `pointo-store` |
 | ⬜ 1d.10 | Performance : 100 000 opérations ouvertes en < 2 s, import de 1 000 lignes en < 5 s (bancs d'essai). | § 9 | `benches/` |
 | 🟡 1d.11 | Publication : étiquette `v*` → installateur signé + GitHub Release ; mise à jour automatique Tauri signée, canaux Stable / Bêta. **Fait (v0.1.5)** : release automatique, version portable, mise à jour signée (à activer avec les clés, `docs/MISE_A_JOUR.md`). **Reste** : canaux Stable / Bêta, signature de code Windows. | F-77 à F-83 | `.github/workflows/publication.yml` |
+| ⬜ 1d.12 | Version portable : alerte de nouvelle version (et, si possible, mise à jour). Aujourd'hui seule la version installée se met à jour ; la portable l'indique et c'est tout. À prévoir : vérifier `latest.json` au démarrage et proposer de télécharger le nouvel exe. Demandé par Damien, **pour plus tard**. | F-77 à F-83 | `app/src-tauri/src/maj.rs`, `docs/MISE_A_JOUR.md` |
 
 ---
 
