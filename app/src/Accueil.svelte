@@ -34,17 +34,19 @@
         <th class="montant">Solde actuel</th>
         <th class="montant">Pointé</th>
         <th class="montant">À venir</th>
+        <th class="montant" title="Solde à venir + échéances des 30 prochains jours">Prévu à 30 j</th>
       </tr>
     </thead>
     {#each donnees.groupes as groupe}
       <tbody>
-        <tr class="groupe"><th colspan="4">{groupe.titre}</th></tr>
+        <tr class="groupe"><th colspan="5">{groupe.titre}</th></tr>
         {#each groupe.comptes as compte}
           <tr>
             <td>{compte.nom} <small>{compte.type_compte}</small></td>
             <td class="montant" class:negatif={compte.actuel_centimes < 0}>{compte.solde_actuel}</td>
             <td class="montant">{compte.solde_pointe}</td>
             <td class="montant">{compte.solde_a_venir}</td>
+            <td class="montant">{compte.solde_prevu}</td>
           </tr>
         {/each}
       </tbody>
@@ -56,6 +58,7 @@
           <th class="montant">{donnees.patrimoine.actuel}</th>
           <th class="montant">{donnees.patrimoine.pointe}</th>
           <th class="montant">{donnees.patrimoine.a_venir}</th>
+          <th></th>
         </tr>
       {/if}
       {#if !donnees.patrimoine || donnees.totaux.length > 1}
@@ -65,11 +68,28 @@
             <th class="montant">{total.actuel}</th>
             <th class="montant">{total.pointe}</th>
             <th class="montant">{total.a_venir}</th>
+            <th></th>
           </tr>
         {/each}
       {/if}
     </tfoot>
   </table>
+  <h3>Échéances des 30 prochains jours</h3>
+  {#if donnees.a_venir.length}
+    <table>
+      <tbody>
+        {#each donnees.a_venir as o}
+          <tr>
+            <td>{o.date}</td>
+            <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
+            <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else}
+    <p><small>Aucune échéance dans les 30 prochains jours.</small></p>
+  {/if}
   {#if donnees.devises_sans_taux.length}
     <p class="note">
       Patrimoine converti indisponible : saisissez un taux de change pour {donnees.devises_sans_taux.join(", ")}

@@ -172,6 +172,33 @@ impl Echeance {
         Ok(dates)
     }
 
+    /// Première occurrence **strictement après** `apres` (ou la toute première si `apres` précède
+    /// le début), dans la limite de la durée. `None` quand l'échéance est terminée.
+    /// Sert à faire avancer le pointeur « prochaine date » de l'échéance (F-24).
+    pub fn premiere_occurrence_apres(&self, apres: Date) -> Resultat<Option<Date>> {
+        self.valider()?;
+        for n in 0.. {
+            if let Duree::Occurrences(max) = self.duree {
+                if n >= max {
+                    return Ok(None);
+                }
+            }
+            let Some(theorique) = self.date_theorique(n) else {
+                return Ok(None);
+            };
+            if let Duree::JusquAu(fin) = self.duree {
+                if theorique > fin {
+                    return Ok(None);
+                }
+            }
+            let effective = self.date_occurrence(n).unwrap_or(theorique);
+            if effective > apres {
+                return Ok(Some(effective));
+            }
+        }
+        Ok(None)
+    }
+
     /// Contrôles de cohérence avant enregistrement.
     pub fn valider(&self) -> Resultat<()> {
         if self.frequence.intervalle == 0 {

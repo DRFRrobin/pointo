@@ -48,13 +48,13 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
 Légende : ✅ fait et testé · 🟡 fait en partie (le reste est précisé dans la tâche) · ⬜ à faire
 
-**État (v0.1.6) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
+**État (v0.1.7) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
 
 ---
 
@@ -132,10 +132,10 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| ⬜ 1c.1 | Persistance des échéances (le calcul des dates est déjà dans `pointo-core::echeance`). | F-21 à F-23 | `pointo-store` | Aller-retour de chaque variante de `JourEcheance` |
-| ⬜ 1c.2 | Génération au démarrage : saisie automatique ou rappel à valider (montant ajustable). | F-24 | `pointo-core`, `app/ui` | Test : Pointo fermé 2 mois → 2 loyers générés, pas 3 |
-| ⬜ 1c.3 | Échéances à 30 jours sur l'Accueil, solde prévisionnel. | F-25 | `solde.rs` | — |
-| ⬜ 1c.4 | Virements récurrents. | F-29 | `echeance.rs` (`compte_destination`) | — |
+| ✅ 1c.1 | Persistance des échéances : aller-retour de chaque variante de `JourEcheance` et de `Duree` (testé). | F-21 à F-23 | `pointo-store` | Aller-retour de chaque variante de `JourEcheance` |
+| ✅ 1c.2 | Génération au démarrage : saisie automatique ou rappel à valider (montant ajustable). Testé : Pointo fermé 2 mois → 2 loyers générés, pas 3 ; une seule commande annulable. | F-24 | `pointo-core`, `app/ui` | Test : Pointo fermé 2 mois → 2 loyers générés, pas 3 |
+| ✅ 1c.3 | Échéances à 30 jours sur l'Accueil et solde prévu à 30 jours. | F-25 | `solde.rs` | — |
+| ✅ 1c.4 | Virements récurrents (même devise ; les deux jambes liées à l'échéance). | F-29 | `echeance.rs` (`compte_destination`) | — |
 | ⬜ 1c.5 | Pointage dans le registre : clic ou barre d'espace. | F-38 | `app/ui` (règle déjà dans `EtatPointage::basculer`) | — |
 | ⬜ 1c.6 | Protection des opérations rapprochées + journal des modifications. | F-39 | `pointo-store` (table `journal`) | Test : modification sans confirmation refusée, avec confirmation tracée |
 | ⬜ 1c.7 | Écran de rapprochement : bandeau solde relevé / total pointé / écart, deux colonnes, pause, ajustement « Écart de rapprochement ». | § 5.2 | `app/ui`, `pointo-store` | Critère § 11.2 n° 6 |

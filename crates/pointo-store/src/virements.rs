@@ -181,7 +181,10 @@ impl Fichier {
     }
 }
 
-fn creer_virement_tx(tx: &Connection, d: &DemandeVirement) -> ResultatStockage<VirementId> {
+pub(crate) fn creer_virement_tx(
+    tx: &Connection,
+    d: &DemandeVirement,
+) -> ResultatStockage<VirementId> {
     tx.execute(
         "INSERT INTO virement (operation_sortie_id, operation_entree_id) VALUES (0, 0)",
         [],
