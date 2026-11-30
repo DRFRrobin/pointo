@@ -1,0 +1,120 @@
+<script>
+  // Guide intégré (F1 ou bouton « ? ») : panneau latéral, recherche hors ligne sans accents.
+  import { fly, fade } from "svelte/transition";
+  import { chercher, RUBRIQUES } from "./lib/guide.js";
+  import { duree } from "./lib/reglages.svelte.js";
+
+  let { onglet, onfermer, onvisite } = $props();
+  let recherche = $state("");
+  let champ = $state(null);
+  const resultats = $derived(chercher(recherche, onglet));
+  const ici = $derived(new Set(RUBRIQUES.filter((r) => r.onglets.includes(onglet)).map((r) => r.id)));
+  let ouverte = $state(null);
+  $effect(() => {
+    champ?.focus();
+  });
+</script>
+
+<div class="voile" transition:fade={{ duration: duree(150) }} onclick={onfermer} aria-hidden="true"></div>
+<aside class="guide" role="dialog" aria-modal="true" aria-label="Guide de Pointo" transition:fly={{ x: 40, duration: duree(220) }}>
+  <div class="tete">
+    <h2>Guide</h2>
+    <button class="mini" onclick={onfermer} aria-label="Fermer le guide">Fermer</button>
+  </div>
+  <input
+    type="search"
+    bind:this={champ}
+    bind:value={recherche}
+    placeholder="Rechercher : rapprocher, échéance, devise…"
+    aria-label="Rechercher dans le guide"
+  />
+  {#if onvisite}
+    <button class="visite" onclick={onvisite}>▶ Visite guidée</button>
+  {/if}
+  {#if !resultats.length}
+    <p class="aide">Aucune rubrique ne contient « {recherche} ».</p>
+  {/if}
+  <div class="liste">
+    {#each resultats as r (r.id)}
+      {@const deplie = recherche.trim() !== "" || ouverte === r.id || (ouverte === null && ici.has(r.id))}
+      <section class:ici={ici.has(r.id)}>
+        <button class="titre lien" aria-expanded={deplie} onclick={() => (ouverte = deplie ? "" : r.id)}>
+          <span aria-hidden="true">{deplie ? "▾" : "▸"}</span> {r.titre}
+          {#if ici.has(r.id) && !recherche}<small>cet écran</small>{/if}
+        </button>
+        {#if deplie}
+          <div transition:fly={{ y: -4, duration: duree(150) }}>
+            {#each r.texte as p}<p>{p}</p>{/each}
+          </div>
+        {/if}
+      </section>
+    {/each}
+  </div>
+</aside>
+
+<style>
+  .voile {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(0, 0, 0, 0.25);
+  }
+  .guide {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    width: min(26rem, 100vw);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 1rem;
+    background: var(--surface);
+    color: var(--texte);
+    border-left: 1px solid var(--bordure);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.2);
+  }
+  .tete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+  }
+  .liste {
+    overflow-y: auto;
+    flex: 1;
+  }
+  section {
+    border-bottom: 1px solid var(--brume);
+    padding: 0.3rem 0;
+  }
+  section.ici .titre {
+    font-weight: 700;
+  }
+  .titre {
+    width: 100%;
+    text-align: left;
+    color: var(--texte) !important;
+    padding: 0.35rem 0.2rem !important;
+    font-weight: 600;
+  }
+  .titre small {
+    margin-left: 0.4rem;
+    font-weight: 500;
+    color: var(--encre);
+  }
+  p {
+    margin: 0.35rem 0.2rem 0.6rem 1.2rem;
+    line-height: 1.45;
+  }
+  .aide {
+    color: var(--texte-doux);
+  }
+  .visite {
+    align-self: flex-start;
+  }
+</style>

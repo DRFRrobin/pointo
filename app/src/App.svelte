@@ -15,6 +15,8 @@
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
+  import Guide from "./Guide.svelte";
+  import Visite from "./Visite.svelte";
   import { appliquer, duree } from "./lib/reglages.svelte.js";
 
   appliquer();
@@ -161,11 +163,39 @@
   }
 
   // Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) : sauf dans un champ de saisie, où ils gardent leur sens.
+  // Guide (F1, bouton « ? ») et visite guidée, proposée d'office à la première démonstration.
+  let guideOuvert = $state(false);
+  let visiteOuverte = $state(false);
+  function lancerVisite() {
+    guideOuvert = false;
+    onglet = "accueil";
+    visiteOuverte = true;
+  }
+  $effect(() => {
+    if (!fichier?.demo || !fichier.ouvert) return;
+    let dejaVue = true;
+    try {
+      dejaVue = localStorage.getItem("pointo.visite") === "vue";
+      localStorage.setItem("pointo.visite", "vue");
+    } catch {}
+    if (!dejaVue) setTimeout(lancerVisite, 400);
+  });
+
   function clavier(e) {
+    if (e.key === "F1") {
+      e.preventDefault();
+      if (!visiteOuverte) guideOuvert = !guideOuvert;
+      return;
+    }
+    if (e.key === "Escape" && guideOuvert) {
+      guideOuvert = false;
+      return;
+    }
     if (e.key === "Escape" && menuOuvert) {
       menuOuvert = false;
       boutonMenu?.focus();
       return;
+    }
     }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
     const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
@@ -249,6 +279,7 @@
       <button class="icone" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
     {/if}
     <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
+    <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
     <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
     {#if fichier?.ouvert}
       <button class="fermer" onclick={fermer}>Fermer le fichier</button>
@@ -336,6 +367,17 @@
   </div>
   {/key}
 </main>
+
+{#if guideOuvert}
+  <Guide
+    onglet={fichier?.ouvert ? onglet : "bienvenue"}
+    onfermer={() => (guideOuvert = false)}
+    onvisite={fichier?.ouvert ? lancerVisite : null}
+  />
+{/if}
+{#if visiteOuverte}
+  <Visite onfermer={() => (visiteOuverte = false)} />
+{/if}
 
 <style>
   header {

@@ -1,0 +1,171 @@
+// Guide intégré (F1 ou bouton « ? ») : consultable hors ligne, filtré sans tenir compte des
+// accents ni des majuscules. Chaque rubrique indique les onglets où elle s'affiche en premier.
+
+export const RUBRIQUES = [
+  {
+    id: "demarrer",
+    titre: "Bien démarrer",
+    onglets: ["bienvenue", "accueil"],
+    texte: [
+      "Pointo range tous vos comptes dans un seul fichier « .pointo », sur votre PC. Créez-en un avec « Nouveau fichier de comptes », ou essayez d'abord les données de démonstration : trois mois fictifs, que vous pouvez modifier sans risque.",
+      "Dans Windows, un double-clic sur un fichier .pointo l'ouvre directement dans Pointo.",
+      "Chaque modification est enregistrée tout de suite : il n'y a pas de bouton « Enregistrer ». Ctrl+Z annule, Ctrl+Y rétablit.",
+      "Une sauvegarde horodatée est faite avant chaque import et à la fermeture d'un fichier modifié, dans le dossier « Sauvegardes » à côté du fichier ; les 10 plus récentes sont gardées (onglet Exports).",
+    ],
+  },
+  {
+    id: "accueil",
+    titre: "Accueil : soldes et patrimoine",
+    onglets: ["accueil"],
+    texte: [
+      "L'accueil regroupe vos comptes (courants, épargne, placements, crédits) avec trois soldes : actuel (toutes les opérations jusqu'à aujourd'hui), pointé (opérations vérifiées sur le relevé) et à venir (opérations futures comprises).",
+      "« Prévu à 30 j » ajoute les échéances des 30 prochains jours.",
+      "Le patrimoine est converti dans la devise de référence si un taux est connu pour chaque devise (onglet Devises).",
+    ],
+  },
+  {
+    id: "comptes",
+    titre: "Créer et gérer les comptes",
+    onglets: ["comptes", "accueil"],
+    texte: [
+      "Onglet Comptes, bouton « Nouveau compte » : choisissez le type (compte courant, livret, PEA, crédit…), la devise, le solde et la date d'ouverture.",
+      "Un compte qui contient des opérations ne peut pas être supprimé : fermez-le, son historique reste consultable.",
+    ],
+  },
+  {
+    id: "registre",
+    titre: "Saisir des opérations (registre)",
+    onglets: ["registre"],
+    texte: [
+      "Le registre liste les opérations d'un compte avec le solde courant. La ligne de saisie en bas : date, tiers, catégorie, mémo, dépense ou recette, puis Entrée.",
+      "Le tiers est proposé au fur et à mesure de la frappe ; sa dernière catégorie est reprise automatiquement.",
+      "« Saisie ventilée » répartit un montant sur plusieurs catégories. « Virement » crée les deux opérations liées entre deux comptes.",
+      "Cliquez sur un en-tête de colonne pour trier ; double-cliquez sur une ligne pour la modifier.",
+      "La pastille ronde à gauche pointe ou dépointe une opération (C = pointée, R = rapprochée).",
+    ],
+  },
+  {
+    id: "rapprochement",
+    titre: "Pointer et rapprocher un relevé",
+    onglets: ["rapprochement", "registre"],
+    texte: [
+      "Rapprocher, c'est vérifier que vos opérations correspondent au relevé de la banque. Saisissez la date et le solde final du relevé, puis cochez les opérations qui y figurent.",
+      "Quand l'écart vaut zéro, « Terminer » marque ces opérations comme rapprochées. S'il reste un écart, Pointo peut créer une opération d'ajustement.",
+      "Les opérations dont le montant explique l'écart et les doublons probables sont signalés.",
+      "Une opération rapprochée peut encore être modifiée après confirmation ; la modification est tracée dans le journal.",
+    ],
+  },
+  {
+    id: "recapitulatif",
+    titre: "Récapitulatif des dépenses",
+    onglets: ["recapitulatif"],
+    texte: [
+      "Totaux par catégorie pour un mois, une année ou une période libre, avec comparaison au mois précédent et à la moyenne des 12 derniers mois.",
+      "Cliquez sur une catégorie pour voir ses opérations. Le récapitulatif s'exporte en PDF.",
+    ],
+  },
+  {
+    id: "echeances",
+    titre: "Échéances (opérations récurrentes)",
+    onglets: ["echeances", "accueil"],
+    texte: [
+      "Une échéance est une opération qui revient : loyer, salaire, abonnement. Choisissez la fréquence, le jour et la durée.",
+      "En mode automatique, l'opération est créée à l'ouverture du fichier quand elle est due. En mode rappel, Pointo vous la propose : validez-la (en ajustant le montant si besoin) ou ignorez-la.",
+    ],
+  },
+  {
+    id: "import",
+    titre: "Importer un relevé bancaire",
+    onglets: ["import"],
+    texte: [
+      "Formats acceptés : OFX, QIF, CSV (avec choix des colonnes) et relevés Crédit Mutuel.",
+      "Les opérations déjà présentes sont reconnues et écartées (doublons). Les règles de catégorisation s'appliquent à l'import.",
+      "Avant de valider, vous pouvez fusionner une ligne importée avec une opération saisie à la main.",
+    ],
+  },
+  {
+    id: "categories",
+    titre: "Catégories et tiers",
+    onglets: ["categories"],
+    texte: [
+      "Les catégories ont deux niveaux (par exemple Alimentation : Supermarché). Renommez-les, fusionnez-en deux, ou supprimez celles qui ne servent pas.",
+    ],
+  },
+  {
+    id: "regles",
+    titre: "Règles de catégorisation",
+    onglets: ["regles", "import"],
+    texte: [
+      "Une règle reconnaît un libellé bancaire ou un mémo (contient, commence par, est égal à, sans tenir compte des majuscules) et lui attribue un tiers et une catégorie. Elles s'appliquent à chaque import.",
+    ],
+  },
+  {
+    id: "devises",
+    titre: "Devises et taux de change",
+    onglets: ["taux"],
+    texte: [
+      "Un compte peut être tenu dans une autre devise que l'euro. Pour convertir le patrimoine, Pointo a besoin d'un taux : saisissez-le à la main, ou laissez Pointo récupérer chaque jour les taux de référence de la Banque centrale européenne (réglage désactivable).",
+      "Un taux saisi à la main n'est jamais remplacé par celui de la BCE.",
+    ],
+  },
+  {
+    id: "exports",
+    titre: "Exports et sauvegardes",
+    onglets: ["exports"],
+    texte: [
+      "Exportez les opérations d'un compte en CSV, QIF, OFX ou Excel (XLSX), ou tout le fichier dans une archive.",
+      "Les sauvegardes automatiques sont listées avec leur date ; « Restaurer » remplace le fichier actuel par une sauvegarde (la sauvegarde est vérifiée et l'état actuel est lui-même sauvegardé avant, pour pouvoir revenir en arrière).",
+    ],
+  },
+  {
+    id: "parametres",
+    titre: "Paramètres d'affichage",
+    onglets: ["parametres"],
+    texte: [
+      "Bouton ⚙ : taille du texte (80 % à 175 %), thème clair, sombre ou nuit, couleur d'accent, animations. Les réglages sont mémorisés sur ce PC.",
+    ],
+  },
+  {
+    id: "plusieurs-pc",
+    titre: "Utiliser le fichier sur plusieurs PC",
+    onglets: [],
+    texte: [
+      "Le fichier peut vivre dans un dossier partagé (OneDrive, clé USB…). Quand il est ouvert sur un PC, il s'ouvre en lecture seule ailleurs, pour éviter que deux PC écrivent en même temps.",
+      "Si Pointo s'est mal fermé, « Reprendre la main » libère le fichier : à n'utiliser que si personne d'autre ne l'a ouvert.",
+    ],
+  },
+  {
+    id: "raccourcis",
+    titre: "Raccourcis clavier",
+    onglets: [],
+    texte: [
+      "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide. Entrée : valider la saisie d'une opération.",
+    ],
+  },
+  {
+    id: "format",
+    titre: "Format du fichier .pointo",
+    onglets: [],
+    texte: [
+      "Un fichier .pointo est une base SQLite ordinaire : il reste lisible sans Pointo, avec n'importe quel outil SQLite. Les montants sont stockés en centimes (nombres entiers), les dates au format AAAA-MM-JJ.",
+      "Le détail des tables est publié avec le code source de Pointo (docs/FORMAT_FICHIER.md).",
+    ],
+  },
+];
+
+/** Texte sans accents ni majuscules, pour une recherche tolérante. */
+export const normaliser = (t) =>
+  t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+/** Rubriques qui contiennent tous les mots cherchés ; sans recherche, celles de l'onglet d'abord. */
+export function chercher(recherche, onglet) {
+  const mots = normaliser(recherche).split(/\s+/).filter(Boolean);
+  if (!mots.length) {
+    const ici = RUBRIQUES.filter((r) => r.onglets.includes(onglet));
+    return [...ici, ...RUBRIQUES.filter((r) => !ici.includes(r))];
+  }
+  return RUBRIQUES.filter((r) => {
+    const tout = normaliser([r.titre, ...r.texte].join(" "));
+    return mots.every((m) => tout.includes(m));
+  });
+}
