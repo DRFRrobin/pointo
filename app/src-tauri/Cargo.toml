@@ -37,6 +37,8 @@ serde_json.workspace = true
 # Clé d'API Claude (2.1) : gestionnaire d'identifiants de Windows.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# Icône des fichiers .pointo (installation MSI) : registre de Windows.
+winreg = "0.56"
 
 [dev-dependencies]
 tempfile.workspace = true

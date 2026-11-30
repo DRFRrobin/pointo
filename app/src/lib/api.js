@@ -28,6 +28,7 @@ const factice = {
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   erreur_lancement: null,
+  ouverture_en_cours: null,
   reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
   enregistrer_reglages_ia: null,
   tester_ia: {
@@ -85,10 +86,13 @@ export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier
 // Double-clic sur un fichier .pointo dans Windows : erreur éventuelle au lancement, puis
 // ouvertures suivantes relayées à la fenêtre déjà ouverte ({ etat, erreur }).
 export const erreurLancement = () => appeler("erreur_lancement");
-export function ecouterOuvertureExterne(rappel) {
+// Nom du fichier passé au lancement, tant qu'il s'ouvre en arrière-plan (sinon null).
+export const ouvertureEnCours = () => appeler("ouverture_en_cours");
+// Résolue une fois l'écoute en place : à attendre avant de lire l'état, pour ne manquer aucun
+// événement. Renvoie la fonction qui arrête l'écoute.
+export async function ecouterOuvertureExterne(rappel) {
   if (!dansTauri) return () => {};
-  const arret = window.__TAURI__.event.listen("ouverture-externe", (e) => rappel(e.payload));
-  return () => arret.then((f) => f());
+  return window.__TAURI__.event.listen("ouverture-externe", (e) => rappel(e.payload));
 }
 export const ouvrirDemo = () => appeler("ouvrir_demo");
 export const fermerFichier = () => appeler("fermer_fichier");

@@ -13,7 +13,9 @@ mod comptes;
 mod demarrage;
 mod echeances;
 mod exports;
+mod fenetre;
 mod ia;
+mod icone_fichiers;
 mod import;
 mod maj;
 mod mcp;
@@ -144,23 +146,58 @@ fn lancement_secondaire(app: &tauri::AppHandle, arguments: Vec<String>, dossier:
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
-    let Some(chemin) = session::fichier_en_argument(&arguments, std::path::Path::new(&dossier))
-    else {
-        return;
-    };
+    if let Some(chemin) = session::fichier_en_argument(&arguments, std::path::Path::new(&dossier)) {
+        ouvrir_en_arriere_plan(app, chemin);
+    }
+}
+
+/// Ouvre un fichier demandé par Windows **sans bloquer** : l'ouverture (avec une éventuelle
+/// migration et sa sauvegarde) se fait dans un fil à part, la session n'est verrouillée que
+/// pour installer le fichier ouvert. L'interface affiche « Ouverture de … » en attendant
+/// (`ouverture_en_cours`) puis reçoit l'événement `ouverture-externe`.
+fn ouvrir_en_arriere_plan(app: &tauri::AppHandle, chemin: std::path::PathBuf) {
     let etat = app.state::<Etat>();
-    let resultat = etat.avec(|s| s.ouvrir_externe(&chemin).map(|_| s.etat()));
-    let charge = match resultat {
-        Ok(e) => OuvertureExterne {
-            etat: Some(e),
-            erreur: None,
-        },
-        Err(e) => OuvertureExterne {
-            etat: None,
-            erreur: Some(e),
-        },
-    };
-    let _ = app.emit("ouverture-externe", charge);
+    if etat.avec(|s| Ok(s.deja_ouvert(&chemin))).unwrap_or(false) {
+        return;
+    }
+    if let Ok(mut o) = etat.ouverture.lock() {
+        *o = Some(session::nom_de(&chemin));
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let etat = app.state::<Etat>();
+        let charge = match session::ouvrir_seul(&chemin).and_then(|f| {
+            etat.avec(|s| {
+                s.remplacer(f, &chemin);
+                Ok(s.etat())
+            })
+        }) {
+            Ok(e) => OuvertureExterne {
+                etat: Some(e),
+                erreur: None,
+            },
+            Err(e) => {
+                // Gardée aussi pour une interface pas encore prête à écouter l'événement.
+                if let Ok(mut l) = etat.erreur_lancement.lock() {
+                    *l = Some(e.clone());
+                }
+                OuvertureExterne {
+                    etat: None,
+                    erreur: Some(e),
+                }
+            }
+        };
+        if let Ok(mut o) = etat.ouverture.lock() {
+            *o = None;
+        }
+        let _ = app.emit("ouverture-externe", charge);
+    });
+}
+
+/// Nom du fichier en cours d'ouverture en arrière-plan, s'il y en a un.
+#[tauri::command]
+fn ouverture_en_cours(etat: tauri::State<'_, Etat>) -> Option<String> {
+    etat.ouverture.lock().ok()?.clone()
 }
 
 #[tauri::command]
@@ -345,27 +382,34 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Les fenêtres existent déjà quand `setup` s'exécute : l'état est installé en
+            // premier, sinon l'interface peut l'interroger avant qu'il existe (écran bloqué sur
+            // « Chargement… »). Le fichier passé au lancement s'ouvre ensuite en arrière-plan.
+            let donnees = app.path().app_data_dir().ok();
+            app.manage(Etat {
+                session: Mutex::new(Session::nouvelle(
+                    donnees.as_ref().map(|d| d.join("fichiers_recents.json")),
+                )),
+                erreur_lancement: Mutex::new(None),
+                ouverture: Mutex::new(None),
+            });
+            let arguments: Vec<String> = std::env::args().collect();
+            let dossier = std::env::current_dir().unwrap_or_default();
+            if let Some(chemin) = session::fichier_en_argument(&arguments, &dossier) {
+                ouvrir_en_arriere_plan(app.handle(), chemin);
+            }
+            fenetre::brancher(app, donnees.as_deref());
             demarrage::brancher(app);
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
-            let donnees = app.path().app_data_dir().ok();
             app.manage(mcp::EtatMcp::nouveau(
                 donnees.as_ref().map(|d| d.join("mcp.json")),
             ));
             app.manage(ia::EtatIa {
                 chemin: donnees.as_ref().map(|d| d.join("ia.json")),
             });
-            let recents = donnees.map(|d| d.join("fichiers_recents.json"));
-            let mut session = Session::nouvelle(recents);
-            let arguments: Vec<String> = std::env::args().collect();
-            let dossier = std::env::current_dir().unwrap_or_default();
-            let erreur = session::fichier_en_argument(&arguments, &dossier)
-                .and_then(|chemin| session.ouvrir_externe(&chemin).err());
-            app.manage(Etat {
-                session: Mutex::new(session),
-                erreur_lancement: Mutex::new(erreur),
-            });
+            icone_fichiers::verifier(app.path().resource_dir().ok());
             mcp::brancher(app);
             Ok(())
         })
@@ -380,6 +424,7 @@ fn main() {
             ouvrir_fichier,
             ouvrir_demo,
             erreur_lancement,
+            ouverture_en_cours,
             ia::reglages_ia,
             ia::enregistrer_reglages_ia,
             ia::enregistrer_cle_ia,

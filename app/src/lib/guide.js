@@ -8,7 +8,8 @@ export const RUBRIQUES = [
     onglets: ["bienvenue", "accueil"],
     texte: [
       "Pointo range tous vos comptes dans un seul fichier « .pointo », sur votre PC. Créez-en un avec « Nouveau fichier de comptes », ou essayez d'abord les données de démonstration : trois mois fictifs, que vous pouvez modifier sans risque.",
-      "Dans Windows, un double-clic sur un fichier .pointo l'ouvre directement dans Pointo.",
+      "Dans Windows, un double-clic sur un fichier .pointo (reconnaissable à son icône, une page avec le logo de Pointo) l'ouvre directement dans Pointo.",
+      "Pointo se rouvre comme vous l'avez quitté, agrandi ou à la même taille, toujours sur l'écran principal.",
       "Chaque modification est enregistrée tout de suite : il n'y a pas de bouton « Enregistrer ». Ctrl+Z annule, Ctrl+Y rétablit.",
       "Une sauvegarde horodatée est faite avant chaque import et à la fermeture d'un fichier modifié, dans le dossier « Sauvegardes » à côté du fichier ; les 10 plus récentes sont gardées (onglet Exports).",
     ],

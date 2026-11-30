@@ -15,6 +15,9 @@ pub struct Etat {
     /// Échec d'ouverture du fichier passé au lancement (double-clic dans Windows), à montrer
     /// une fois à l'interface.
     pub erreur_lancement: std::sync::Mutex<Option<String>>,
+    /// Nom du fichier en cours d'ouverture en arrière-plan (double-clic dans Windows) : la
+    /// fenêtre affiche « Ouverture de … » au lieu d'attendre sans rien dire.
+    pub ouverture: std::sync::Mutex<Option<String>>,
 }
 
 impl Etat {
@@ -139,27 +142,28 @@ impl Session {
     /// Ouverture demandée par Windows (double-clic sur un fichier `.pointo`). Si c'est déjà le
     /// fichier ouvert, rien ne change (`Ok(false)`). Sinon le nouveau fichier est ouvert
     /// **avant** de fermer l'ancien : un fichier invalide ne fait rien perdre.
+    #[cfg(test)]
     pub fn ouvrir_externe(&mut self, chemin: &Path) -> Resultat<bool> {
-        let deja = self
-            .fichier
-            .as_ref()
-            .and_then(|f| f.chemin())
-            .is_some_and(|c| meme_fichier(c, chemin));
-        if deja {
+        if self.deja_ouvert(chemin) {
             return Ok(false);
         }
-        let f = Fichier::ouvrir(chemin).map_err(|e| {
-            format!(
-                "Impossible d'ouvrir « {} » : {e}",
-                chemin
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| chemin.display().to_string())
-            )
-        })?;
+        let f = ouvrir_seul(chemin)?;
+        self.remplacer(f, chemin);
+        Ok(true)
+    }
+
+    /// Vrai si `chemin` est déjà le fichier ouvert.
+    pub fn deja_ouvert(&self, chemin: &Path) -> bool {
+        self.fichier
+            .as_ref()
+            .and_then(|f| f.chemin())
+            .is_some_and(|c| meme_fichier(c, chemin))
+    }
+
+    /// Remplace le fichier ouvert par `f`, déjà ouvert à part (voir [`ouvrir_seul`]).
+    pub fn remplacer(&mut self, f: Fichier, chemin: &Path) {
         self.fermer();
         self.installer(f, chemin);
-        Ok(true)
     }
 
     /// Fichier de démonstration en mémoire.
@@ -199,6 +203,20 @@ impl Session {
         }
         p
     }
+}
+
+/// Nom affichable d'un fichier.
+pub fn nom_de(chemin: &Path) -> String {
+    chemin
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| chemin.display().to_string())
+}
+
+/// Ouvre un fichier **hors de la session** : l'ouverture (vérifications, migration et sa
+/// sauvegarde) peut être longue et ne doit bloquer ni la session ni la fenêtre.
+pub fn ouvrir_seul(chemin: &Path) -> Resultat<Fichier> {
+    Fichier::ouvrir(chemin).map_err(|e| format!("Impossible d'ouvrir « {} » : {e}", nom_de(chemin)))
 }
 
 fn meme_fichier(a: &Path, b: &Path) -> bool {
