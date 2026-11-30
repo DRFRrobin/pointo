@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.15] - à venir
+
+### Ajouté
+
+- **Taux BCE automatiques** (onglet Devises) : à l'ouverture d'un fichier, une fois par jour, Pointo récupère les taux de référence de la Banque centrale européenne pour les devises utilisées par vos comptes. Un taux saisi à la main n'est jamais remplacé. Réglage par fichier (activé par défaut) et bouton « Actualiser maintenant ». Hors connexion, rien ne bloque.
+- **Guide intégré** : touche **F1** ou bouton **?** de la barre. Les rubriques de l'écran en cours s'affichent en premier ; la recherche fonctionne hors ligne, sans tenir compte des accents ni des majuscules.
+- **Fichier de démonstration** refait : trois mois fictifs qui se terminent aujourd'hui (salaire, courses, factures, loyer en échéance automatique, épargne mensuelle vers le Livret A, remboursement du prêt), mois passés rapprochés.
+- **Visite guidée** : proposée à la première ouverture de la démonstration, puis depuis le guide.
+- **Bancs d'essai** lancés par la CI : 100 000 opérations ouvertes en moins de 2 s, 1 000 lignes importées en moins de 5 s. Les tests de l'application tournent aussi en CI.
+
 ## [0.1.14] - à venir
 
 ### Ajouté

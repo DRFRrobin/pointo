@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { listeTaux, definirTaux, supprimerTaux, aujourdHui } from "./lib/api.js";
+  import { listeTaux, definirTaux, supprimerTaux, aujourdHui, etatTauxBce, activerTauxBce, actualiserTauxBce } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
 
@@ -8,8 +8,26 @@
   let erreur = $state("");
   let saisie = $state({ devise: "", date: aujourdHui(), taux: "" });
 
+  let bce = $state(null);
+  let infoBce = $state("");
+  let enCours = $state(false);
+
+  async function actualiser() {
+    infoBce = "";
+    enCours = true;
+    try {
+      infoBce = (await actualiserTauxBce(true)) ?? "Aucune devise étrangère dans ce fichier : rien à récupérer.";
+      await charger();
+      onmodifie();
+    } catch (e) {
+      infoBce = `Récupération impossible : ${e}`;
+    }
+    enCours = false;
+  }
+
   async function charger() {
     try {
+      bce = await etatTauxBce();
       donnees = await listeTaux();
     } catch (e) {
       erreur = String(e);
@@ -36,6 +54,24 @@
 <h2>Taux de change</h2>
 <p><small>Saisis à la main : 1 unité de la devise vaut … {donnees.reference}. Un taux reste valable jusqu'au suivant. Le patrimoine de l'Accueil et les opérations en devise étrangère s'en servent.</small></p>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+{#if bce}
+  <section class="carte">
+    <label>
+      <input type="checkbox" checked={bce.actif} disabled={lectureSeule}
+        onchange={(e) => agir(() => activerTauxBce(e.currentTarget.checked))} />
+      Récupérer chaque jour les taux de référence de la Banque centrale européenne
+    </label>
+    <p><small>
+      À l'ouverture du fichier, au plus une fois par jour, pour les devises utilisées
+      ({bce.devises.length ? bce.devises.join(", ") : "aucune pour l'instant"}). Un taux saisi à la main
+      pour la même date est conservé. Dernière récupération : {bce.dernier ?? "jamais"}.
+    </small></p>
+    {#if !lectureSeule}
+      <button onclick={actualiser} disabled={enCours}>{enCours ? "Récupération…" : "Actualiser maintenant"}</button>
+    {/if}
+    {#if infoBce}<span> {infoBce}</span>{/if}
+  </section>
+{/if}
 {#if !lectureSeule}
   <div class="barre carte">
     <input placeholder="Devise (USD)" size="8" bind:value={saisie.devise} />

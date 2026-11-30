@@ -144,3 +144,143 @@ impl Fichier {
         }
     }
 }
+
+/// Taux BCE automatiques (F-11) : réglage par fichier, actif par défaut.
+impl Fichier {
+    fn parametre(&self, cle: &str) -> ResultatStockage<Option<String>> {
+        Ok(self
+            .connexion
+            .query_row("SELECT valeur FROM parametre WHERE cle = ?1", [cle], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    fn ecrire_parametre(&self, cle: &str, valeur: &str) -> ResultatStockage<()> {
+        self.connexion.execute(
+            "INSERT INTO parametre (cle, valeur) VALUES (?1, ?2)
+             ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",
+            [cle, valeur],
+        )?;
+        Ok(())
+    }
+
+    /// Les taux BCE sont-ils récupérés automatiquement ?
+    pub fn taux_bce_actifs(&self) -> ResultatStockage<bool> {
+        Ok(self.parametre("taux_bce")?.as_deref() != Some("non"))
+    }
+
+    pub fn activer_taux_bce(&mut self, actif: bool) -> ResultatStockage<()> {
+        self.ecrire()?;
+        self.ecrire_parametre("taux_bce", if actif { "oui" } else { "non" })
+    }
+
+    /// Date de la dernière récupération réussie des taux BCE.
+    pub fn derniers_taux_bce(&self) -> ResultatStockage<Option<String>> {
+        self.parametre("taux_bce_dernier")
+    }
+
+    /// Devises utilisées par le fichier (comptes et opérations), hors devise de référence.
+    pub fn devises_etrangeres(&self) -> ResultatStockage<Vec<Devise>> {
+        let reference = self.devise_reference()?;
+        let mut req = self.connexion.prepare(
+            "SELECT devise FROM compte
+             UNION SELECT devise_origine FROM operation WHERE devise_origine IS NOT NULL
+             ORDER BY 1",
+        )?;
+        let codes = req.query_map([], |r| r.get::<_, String>(0))?;
+        let mut devises = Vec::new();
+        for code in codes {
+            let d = Devise::nouvelle(&code?)?;
+            if d != reference {
+                devises.push(d);
+            }
+        }
+        Ok(devises)
+    }
+
+    /// Faut-il interroger la BCE aujourd'hui ? (réglage actif, devises étrangères présentes,
+    /// fichier modifiable, pas encore fait ce jour).
+    pub fn taux_bce_a_recuperer(&self, aujourd_hui: Date) -> ResultatStockage<bool> {
+        Ok(!self.lecture_seule()
+            && self.taux_bce_actifs()?
+            && !self.devises_etrangeres()?.is_empty()
+            && self.derniers_taux_bce()?.as_deref() != Some(aujourd_hui.to_string().as_str()))
+    }
+
+    /// Enregistre les taux BCE des devises utilisées. Un taux saisi à la main pour la même
+    /// date est conservé. Retourne le nombre de taux ajoutés.
+    pub fn enregistrer_taux_bce(
+        &mut self,
+        date: Date,
+        taux: &[(Devise, i64)],
+        aujourd_hui: Date,
+    ) -> ResultatStockage<usize> {
+        self.ecrire()?;
+        let utiles = self.devises_etrangeres()?;
+        let tx = self.connexion.transaction()?;
+        let mut ajoutes = 0;
+        for (devise, micro) in taux.iter().filter(|(d, m)| utiles.contains(d) && *m > 0) {
+            ajoutes += tx.execute(
+                "INSERT OR IGNORE INTO taux_change (devise, date, taux_micro) VALUES (?1, ?2, ?3)",
+                params![devise.code(), date.to_string(), micro],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO parametre (cle, valeur) VALUES ('taux_bce_dernier', ?1)
+             ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",
+            [aujourd_hui.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(ajoutes)
+    }
+}
+
+#[cfg(test)]
+mod tests_bce {
+    use super::*;
+    use pointo_core::{Compte, CompteId, TypeCompte};
+
+    fn d(j: u32) -> Date {
+        pointo_core::date::nouvelle(2026, 11, j).unwrap()
+    }
+
+    #[test]
+    fn seules_les_devises_utilisees_et_sans_ecraser_la_saisie() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let usd = Devise::nouvelle("USD").unwrap();
+        let chf = Devise::nouvelle("CHF").unwrap();
+        assert!(
+            !f.taux_bce_a_recuperer(d(30)).unwrap(),
+            "aucune devise étrangère"
+        );
+        f.creer_compte(&Compte::nouveau(
+            CompteId(0),
+            "US",
+            TypeCompte::CompteCourant,
+            usd,
+            Montant::ZERO,
+            d(1),
+        ))
+        .unwrap();
+        assert!(f.taux_bce_a_recuperer(d(30)).unwrap());
+        f.definir_taux(usd, d(27), 900_000).unwrap();
+        let n = f
+            .enregistrer_taux_bce(d(27), &[(usd, 952_381), (chf, 1_063_830)], d(30))
+            .unwrap();
+        assert_eq!(
+            n, 0,
+            "le taux saisi à la main reste, le CHF n'est pas utilisé"
+        );
+        assert_eq!(f.taux_pour(usd, d(27)).unwrap(), Some(900_000));
+        assert!(
+            !f.taux_bce_a_recuperer(d(30)).unwrap(),
+            "déjà fait aujourd'hui"
+        );
+        f.enregistrer_taux_bce(d(28), &[(usd, 952_000)], d(30))
+            .unwrap();
+        assert_eq!(f.taux_pour(usd, d(28)).unwrap(), Some(952_000));
+        f.activer_taux_bce(false).unwrap();
+        assert!(!f.taux_bce_actifs().unwrap());
+    }
+}

@@ -7,6 +7,7 @@
 // Pas de console noire derrière la fenêtre sous Windows, en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bce;
 mod comptes;
 mod echeances;
 mod exports;
@@ -22,10 +23,7 @@ use std::sync::Mutex;
 
 use comptes::CompteForm;
 use pointo_core::date::Date;
-use pointo_core::{
-    solde, Compte, CompteId, Devise, EtatPointage, GroupeCompte, Montant, Operation, OperationId,
-    TypeCompte,
-};
+use pointo_core::{solde, CompteId, GroupeCompte, Montant, TypeCompte};
 use pointo_store::Fichier;
 use serde::Serialize;
 use session::{Etat, EtatFichier, Resultat, Session};
@@ -114,7 +112,9 @@ fn ouvrir_fichier(
 #[tauri::command]
 fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| {
-        s.ouvrir_demo(fichier_de_demo().map_err(|e| e.to_string())?);
+        s.ouvrir_demo(
+            Fichier::demonstration(pointo_core::date::aujourd_hui()).map_err(|e| e.to_string())?,
+        );
         Ok(s.etat())
     })
 }
@@ -330,49 +330,6 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
     })
 }
 
-/// Fichier de démonstration en mémoire, en attendant l'écran « Ouvrir un fichier » (tâche 1a.2).
-fn fichier_de_demo() -> Result<Fichier, Box<dyn std::error::Error>> {
-    let mut f = Fichier::en_memoire()?;
-    let jour = |m, j| pointo_core::date::nouvelle(2026, m, j).ok_or("date invalide");
-    let ouverture = jour(11, 1)?;
-    let nouveau = |nom: &str, type_c: TypeCompte, solde: i64| {
-        Compte::nouveau(
-            CompteId(0),
-            nom,
-            type_c,
-            Devise::EUR,
-            Montant::centimes(solde),
-            ouverture,
-        )
-    };
-    let courant = f.creer_compte(&nouveau(
-        "Compte courant",
-        TypeCompte::CompteCourant,
-        150_000,
-    ))?;
-    f.creer_compte(&nouveau("Livret A", TypeCompte::LivretA, 500_000))?;
-    f.creer_compte(&nouveau("PEA", TypeCompte::Pea, 1_200_000))?;
-    f.creer_compte(&nouveau(
-        "Prêt immobilier",
-        TypeCompte::PretImmobilier,
-        -9_800_000,
-    ))?;
-
-    let mut ajouter =
-        |date: Date, centimes: i64, etat: EtatPointage| -> Result<(), Box<dyn std::error::Error>> {
-            let mut op =
-                Operation::nouvelle(OperationId(0), courant, date, Montant::centimes(centimes));
-            op.etat = etat;
-            f.ajouter_operation(&op)?;
-            Ok(())
-        };
-    ajouter(jour(11, 3)?, -75_000, EtatPointage::Rapproche)?;
-    ajouter(jour(11, 10)?, -4_520, EtatPointage::Pointe)?;
-    ajouter(jour(11, 27)?, -1_999, EtatPointage::NonPointe)?;
-    ajouter(jour(12, 28)?, 250_000, EtatPointage::NonPointe)?; // salaire à venir
-    Ok(f)
-}
-
 fn main() {
     tauri::Builder::default()
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
@@ -439,6 +396,9 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            bce::actualiser_taux_bce,
+            bce::etat_taux_bce,
+            bce::activer_taux_bce,
             exports::exporter_operations,
             exports::exporter_archive,
             exports::liste_sauvegardes,
@@ -485,31 +445,45 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pointo_core::{Compte, Devise};
+
+    fn jour() -> Date {
+        pointo_core::date::nouvelle(2026, 11, 29).unwrap()
+    }
 
     #[test]
     fn accueil_de_demonstration() {
-        let f = fichier_de_demo().unwrap();
-        let a = construire_accueil(&f, pointo_core::date::nouvelle(2026, 11, 29).unwrap()).unwrap();
+        let f = Fichier::demonstration(jour()).unwrap();
+        let a = construire_accueil(&f, jour()).unwrap();
         let titres: Vec<_> = a.groupes.iter().map(|g| g.titre).collect();
         assert_eq!(
             titres,
             ["Comptes courants", "Épargne", "Placements", "Crédits"]
         );
         let courant = &a.groupes[0].comptes[0];
-        // 1 500 − 750 − 45,20 − 19,99 = 684,81 ; pointé : 1 500 − 750 − 45,20 = 704,80
-        assert_eq!(courant.actuel_centimes, 68_481);
-        assert_eq!(courant.solde_pointe, "704,80\u{a0}€".replace('\u{a0}', " "));
+        assert!(
+            courant.actuel_centimes > 0,
+            "le compte courant reste positif"
+        );
         assert_eq!(a.totaux.len(), 1);
         let p = a
             .patrimoine
             .expect("une seule devise : conversion triviale");
         assert_eq!(p.devise, "EUR");
         assert!(a.devises_sans_taux.is_empty());
+        assert!(!a.a_venir.is_empty(), "le prochain loyer est annoncé");
     }
 
     #[test]
     fn patrimoine_converti_avec_une_devise_etrangere() {
-        let mut f = fichier_de_demo().unwrap();
+        let mut f = Fichier::demonstration(jour()).unwrap();
+        let en_euros: i64 = construire_accueil(&f, jour())
+            .unwrap()
+            .groupes
+            .iter()
+            .flat_map(|g| &g.comptes)
+            .map(|c| c.actuel_centimes)
+            .sum();
         f.creer_compte(&Compte::nouveau(
             CompteId(0),
             "Compte USD",
@@ -519,14 +493,13 @@ mod tests {
             pointo_core::date::nouvelle(2026, 11, 1).unwrap(),
         ))
         .unwrap();
-        let jour = pointo_core::date::nouvelle(2026, 11, 29).unwrap();
-        let a = construire_accueil(&f, jour).unwrap();
+        let a = construire_accueil(&f, jour()).unwrap();
         assert!(a.patrimoine.is_none());
         assert_eq!(a.devises_sans_taux, ["USD"]);
-        f.definir_taux(Devise::USD, jour, 920_000).unwrap();
-        let b = construire_accueil(&f, jour).unwrap();
-        // 684,81 + 5 000 + 12 000 − 98 000 = −80 315,19 ; plus 100 USD à 0,92 = 92,00 €.
-        let attendu = Montant::centimes(-8_031_519 + 9_200).formater(Devise::EUR);
+        f.definir_taux(Devise::USD, jour(), 920_000).unwrap();
+        let b = construire_accueil(&f, jour()).unwrap();
+        // 100 USD à 0,92 = 92,00 € en plus des comptes en euros.
+        let attendu = Montant::centimes(en_euros + 9_200).formater(Devise::EUR);
         assert_eq!(b.patrimoine.unwrap().actuel, attendu);
     }
 }
