@@ -9,6 +9,7 @@
 
 pub mod audit;
 mod conversion;
+pub mod demo;
 pub mod echeances;
 pub mod export;
 pub mod importation;
