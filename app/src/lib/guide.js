@@ -136,6 +136,7 @@ export const RUBRIQUES = [
       "Désactivée par défaut. Bouton ⚙, carte « Intelligence artificielle » : choisissez LM Studio (sur ce PC, rien ne quitte l'ordinateur) ou Claude (la photo est envoyée à Anthropic, avec votre clé d'API).",
       "Avec LM Studio, démarrez son serveur local puis cliquez sur « Tester la connexion » : Pointo récupère les modèles disponibles et les propose dans une liste. Ceux qui lisent les images (nécessaires pour les tickets) viennent en premier et l'un d'eux est présélectionné ; « Autre (saisie manuelle)… » permet de taper un identifiant.",
       "Dans le registre, « 📷 Tickets… » lit un ticket photographié et ouvre l'écran de validation. « Essayer sur une photo de ticket » (Paramètres) lit un ticket : commerçant, date, total et articles. La photo est d'abord remise à l'endroit, contrastée et réduite sur le PC. Les incohérences (somme des articles différente du total, date improbable) sont signalées en orange. Rien n'est enregistré : l'IA propose, vous décidez.",
+      "À l'import d'un relevé, « ✨ Proposer tiers et catégories » demande à l'IA un nom lisible et une catégorie de votre liste pour les lignes encore sans catégorie. Gardez, corrigez ou écartez (✕) chaque proposition avant de valider : vos choix servent d'exemples pour les imports suivants. Seuls le libellé et le montant de ces lignes sont envoyés.",
     ],
   },
   {

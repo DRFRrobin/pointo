@@ -7,7 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.25] - à venir
+## [0.1.26] - à venir
+
+### Ajouté
+
+- **Catégorisation des imports par l'IA** (étape 2.6), si l'IA est activée : à l'écran d'import, « ✨ Proposer tiers et catégories » traite les lignes à créer qui n'ont pas de catégorie (ni règle, ni historique, ni catégorie dans le fichier) :
+  - pour chacune, l'IA propose un **nom lisible** (« CB CARREF MKT 2411 LYON » donne « Carrefour Market ») et une **catégorie choisie dans votre liste**, avec sa confiance ;
+  - chaque proposition se garde, se corrige (tiers et catégorie modifiables) ou s'écarte (✕) avant de valider l'import ;
+  - vos derniers classements servent d'exemples, et chaque import validé améliore les suivants ;
+  - seuls le libellé et le montant des lignes concernées sont envoyés, jamais le nom ni le numéro du compte.
+
+### Corrigé
+
+- Paramètres › IA : le message « aucun modèle n'est installé » contenait une longue suite d'espaces.
+
+## [0.1.25] - 2026-11-30
 
 ### Corrigé
 

@@ -392,6 +392,40 @@ impl Fichier {
             .map(TiersId))
     }
 
+    /// Derniers classements faits à partir d'un relevé (2.6) : libellé de la banque, tiers et
+    /// catégorie, un par libellé, les plus récents d'abord. Ils servent d'exemples à l'IA.
+    pub fn exemples_classement(
+        &self,
+        n: usize,
+    ) -> ResultatStockage<Vec<(String, Option<String>, CategorieId)>> {
+        let mut requete = self.connexion.prepare(
+            "SELECT o.libelle_bancaire, t.nom, o.categorie_id FROM operation o
+             LEFT JOIN tiers t ON t.id = o.tiers_id
+             WHERE o.libelle_bancaire IS NOT NULL AND o.libelle_bancaire <> ''
+               AND o.categorie_id IS NOT NULL
+             ORDER BY o.date DESC, o.id DESC LIMIT 2000",
+        )?;
+        let lignes = requete.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                CategorieId(r.get(2)?),
+            ))
+        })?;
+        let mut vus = std::collections::HashSet::new();
+        let mut exemples = Vec::new();
+        for l in lignes {
+            let l = l?;
+            if vus.insert(l.0.to_lowercase()) {
+                exemples.push(l);
+                if exemples.len() >= n {
+                    break;
+                }
+            }
+        }
+        Ok(exemples)
+    }
+
     /// Retrouve « Parent:Enfant » (ou « Catégorie »), sans tenir compte de la casse.
     pub fn categorie_par_chemin(&self, chemin: &str) -> ResultatStockage<Option<CategorieId>> {
         let morceaux: Vec<&str> = chemin

@@ -239,6 +239,8 @@ export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages
 export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
+// 2.6 : tiers lisible et catégorie proposés pour des lignes d'import ({ index, libelle, centimes }).
+export const categoriserImport = (lignes) => appeler("categoriser_import", { lignes });
 // --- Étape 2.5 : serveur MCP et boîte « À valider » -------------------------------------------
 export const reglagesMcp = () => appeler("reglages_mcp");
 export const enregistrerReglagesMcp = (reglages) => appeler("enregistrer_reglages_mcp", { reglages });

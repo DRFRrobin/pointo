@@ -430,6 +430,7 @@ fn main() {
             ia::enregistrer_cle_ia,
             ia::tester_ia,
             ia::lire_ticket,
+            ia::categoriser_import,
             mcp::reglages_mcp,
             mcp::enregistrer_reglages_mcp,
             brouillons::liste_brouillons,

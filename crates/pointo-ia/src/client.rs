@@ -21,10 +21,10 @@ use crate::{ArticleExtrait, ErreurIa, ReglagesIa, TicketExtrait};
 pub const ADRESSE_LM_STUDIO: &str = "http://localhost:1234";
 /// Modèle Claude proposé par défaut.
 pub const MODELE_CLAUDE: &str = "claude-opus-5-5";
-const API_ANTHROPIC: &str = "https://api.anthropic.com";
+pub(crate) const API_ANTHROPIC: &str = "https://api.anthropic.com";
 const VERSION_ANTHROPIC: &str = "2026-10-21";
 /// Sur un refus de sécurité, l'API rejoue la requête sur un modèle de repli (côté serveur).
-const BETA_REPLI: &str = "server-side-fallback-2026-07-01";
+pub(crate) const BETA_REPLI: &str = "server-side-fallback-2026-07-01";
 
 /// Une requête HTTP à envoyer telle quelle.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,12 +119,12 @@ fn vers_brut(t: &TicketExtrait) -> Value {
     })
 }
 
-fn sans_barre_finale(adresse: &str) -> &str {
+pub(crate) fn sans_barre_finale(adresse: &str) -> &str {
     let a = adresse.trim().trim_end_matches('/');
     a.strip_suffix("/v1").unwrap_or(a)
 }
 
-fn entetes_anthropic(cle: Option<&str>) -> Result<Vec<(String, String)>, ErreurIa> {
+pub(crate) fn entetes_anthropic(cle: Option<&str>) -> Result<Vec<(String, String)>, ErreurIa> {
     let cle = cle.filter(|c| !c.trim().is_empty()).ok_or_else(|| {
         ErreurIa::Configuration("aucune clé d'API Claude n'est enregistrée".into())
     })?;
@@ -316,7 +316,8 @@ pub fn lire_reponse_test(
             };
             let images = modeles.iter().filter(|m| m.vision == Some(true)).count();
             let mut message = match modeles.len() {
-                0 => "LM Studio répond, mais aucun modèle n'est installé : téléchargez-en un qui                       lit les images (par exemple Qwen2.5-VL)."
+                0 => "LM Studio répond, mais aucun modèle n'est installé : téléchargez-en un qui \
+                 lit les images (par exemple Qwen2.5-VL)."
                     .to_owned(),
                 n => format!(
                     "LM Studio répond : {n} modèle{} disponible{}",
@@ -383,15 +384,12 @@ struct TicketBrut {
     confiance: Option<ConfianceBrute>,
 }
 
-fn non_vide(t: Option<String>) -> Option<String> {
+pub(crate) fn non_vide(t: Option<String>) -> Option<String> {
     t.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
 fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
-    // Certains modèles locaux entourent le JSON de texte : on garde l'objet.
-    let debut = texte.find('{').unwrap_or(0);
-    let fin = texte.rfind('}').map_or(texte.len(), |i| i + 1);
-    let brut: TicketBrut = serde_json::from_str(&texte[debut..fin])
+    let brut: TicketBrut = serde_json::from_str(objet_json(texte))
         .map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
     let date = brut
         .date
@@ -434,12 +432,21 @@ pub fn lire_reponse_ticket(
     statut: u16,
     corps: &str,
 ) -> Result<TicketExtrait, ErreurIa> {
+    ticket_depuis_json(&texte_de_reponse(reglages, statut, corps)?)
+}
+
+/// Texte produit par le modèle (le JSON demandé), quel que soit le fournisseur.
+pub(crate) fn texte_de_reponse(
+    reglages: &ReglagesIa,
+    statut: u16,
+    corps: &str,
+) -> Result<String, ErreurIa> {
     if !(200..300).contains(&statut) {
         return Err(erreur_http(statut, corps));
     }
     let v: Value =
         serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
-    let texte = match reglages {
+    match reglages {
         ReglagesIa::Desactivee => return Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { .. } => v
             .pointer("/choices/0/message/content")
@@ -449,7 +456,7 @@ pub fn lire_reponse_ticket(
             match v.get("stop_reason").and_then(Value::as_str) {
                 Some("refusal") => {
                     return Err(ErreurIa::ReponseInvalide(
-                        "le modèle a refusé de lire cette image".into(),
+                        "le modèle a refusé de répondre".into(),
                     ))
                 }
                 Some("max_tokens") => {
@@ -467,8 +474,14 @@ pub fn lire_reponse_ticket(
                 })
         }
     }
-    .ok_or_else(|| ErreurIa::ReponseInvalide("aucun texte dans la réponse".into()))?;
-    ticket_depuis_json(&texte)
+    .ok_or_else(|| ErreurIa::ReponseInvalide("aucun texte dans la réponse".into()))
+}
+
+/// Garde l'objet JSON d'un texte : certains modèles locaux l'entourent de phrases.
+pub(crate) fn objet_json(texte: &str) -> &str {
+    let debut = texte.find('{').unwrap_or(0);
+    let fin = texte.rfind('}').map_or(texte.len(), |i| i + 1);
+    texte.get(debut..fin).unwrap_or(texte)
 }
 
 /// Encodage base64 standard (RFC 4648), pour joindre la photo.

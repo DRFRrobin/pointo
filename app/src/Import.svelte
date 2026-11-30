@@ -3,6 +3,7 @@
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
     enregistrerProfilImport, supprimerProfilImport, annuler,
+    reglagesIa, categoriserImport, listeCategories,
   } from "./lib/api.js";
 
   let { lectureSeule = false, onmodifie = () => {} } = $props();
@@ -21,10 +22,60 @@
   let erreur = $state("");
   let occupe = $state(false);
 
+  // 2.6 : l'IA propose un tiers lisible et une catégorie ; on garde ou corrige avant de valider.
+  let iaActive = $state(false);
+  let categories = $state([]);
+  let propositions = $state(new Map()); // index → { tiers, categorie_id, categorie, confiance }
+  let iaEnCours = $state(false);
+  let iaMessage = $state(null); // { ok, texte }
+
   onMount(async () => {
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
     compteId = comptes[0]?.id ?? null;
+    iaActive = await reglagesIa()
+      .then((v) => v.reglages.fournisseur !== "desactivee")
+      .catch(() => false);
   });
+
+  // Lignes que l'IA peut aider : à créer, sans catégorie trouvée par le fichier, une règle ou l'historique.
+  const aClasser = $derived(
+    analyse ? analyse.lignes.filter((l, i) => decisions[i]?.action === "creer" && !l.categorie_id && !propositions.has(i)) : [],
+  );
+
+  async function proposerIa() {
+    iaEnCours = true;
+    iaMessage = null;
+    try {
+      if (!categories.length) categories = await listeCategories();
+      const r = await categoriserImport(aClasser.map((l) => ({ index: l.index, libelle: l.libelle, centimes: l.centimes })));
+      const m = new Map(propositions);
+      for (const p of r.propositions) {
+        m.set(p.index, p);
+        const d = decisions[p.index];
+        if (p.categorie_id) d.categorie_id = p.categorie_id;
+        if (p.tiers && !analyse.lignes[p.index].tiers) d.tiers = p.tiers;
+      }
+      propositions = m;
+      const secondes = Math.max(1, Math.round(r.duree_ms / 1000));
+      iaMessage = {
+        ok: !r.erreurs.length,
+        texte: `${r.propositions.length} proposition(s) sur ${aClasser.length} ligne(s), en ${secondes} s. Vérifiez-les avant de valider.`
+          + (r.erreurs.length ? ` Une partie n'a pas abouti : ${r.erreurs[0]}` : ""),
+      };
+    } catch (e) {
+      iaMessage = { ok: false, texte: String(e) };
+    }
+    iaEnCours = false;
+  }
+
+  function oublierProposition(i) {
+    const d = decisions[i];
+    d.categorie_id = null;
+    d.tiers = null;
+    const m = new Map(propositions);
+    m.delete(i);
+    propositions = m;
+  }
 
   let soldeInitial = $state(true);
   const options = $derived({
@@ -75,13 +126,17 @@
     occupe = true;
     try {
       analyse = await analyserImport(compteId, chemin, options);
-      decisions = analyse.lignes.map((l) =>
-        l.groupe === "ignoree"
+      decisions = analyse.lignes.map((l) => ({
+        categorie_id: null,
+        tiers: null,
+        ...(l.groupe === "ignoree"
           ? { action: "ignorer", operation: null }
           : l.groupe === "deja_saisie"
             ? { action: "fusionner", operation: l.existante?.id ?? null }
-            : { action: "creer", operation: null },
-      );
+            : { action: "creer", operation: null }),
+      }));
+      propositions = new Map();
+      iaMessage = null;
     } catch (e) {
       erreur = String(e);
     }
@@ -108,7 +163,12 @@
     try {
       resultat = await validerImport(
         compteId, chemin, options,
-        decisions.map((d, index) => ({ index, ...d })),
+        decisions.map((d, index) => ({
+          index, ...d,
+          // Seules les lignes créées gardent un choix de catégorie ou de tiers.
+          categorie_id: d.action === "creer" ? d.categorie_id : null,
+          tiers: d.action === "creer" ? d.tiers?.trim() || null : null,
+        })),
         pointer,
       );
       analyse = null;
@@ -240,6 +300,15 @@
   {:else}
     <p><strong>{analyse.nom}</strong> ({analyse.format}) : {analyse.lignes.length} ligne(s) —
       {decompte.creer} nouvelle(s), {decompte.fusionner} déjà saisie(s), {decompte.ignorer} ignorée(s).</p>
+    {#if iaActive && aClasser.length}
+      <div class="barre">
+        <button onclick={proposerIa} disabled={iaEnCours || occupe}>
+          {iaEnCours ? "L'IA classe les lignes…" : `✨ Proposer tiers et catégories (${aClasser.length} ligne${aClasser.length > 1 ? "s" : ""} sans catégorie)`}
+        </button>
+        <small>L'IA ne voit que le libellé et le montant de ces lignes ; elle propose, vous décidez.</small>
+      </div>
+    {/if}
+    {#if iaMessage}<p class={iaMessage.ok ? "succes" : "erreur"} role="status">{iaMessage.texte}</p>{/if}
     {#if analyse.avertissement_reimport}
       <p class="erreur" role="alert">⚠ {analyse.avertissement_reimport} Les lignes déjà importées sont ignorées.</p>
     {/if}
@@ -267,6 +336,18 @@
                 {#if l.confiance && decisions[i].operation === l.existante?.id}<small>confiance {l.confiance} %</small>{/if}
               {:else if decisions[i].action === "creer" && l.origine_categorie}
                 <small>catégorie proposée ({l.origine_categorie}){l.tiers ? ` · tiers ${l.tiers}` : ""}</small>
+              {:else if decisions[i].action === "creer" && propositions.has(i)}
+                <div class="proposition-ia">
+                  <span class="badge-ia" title="Proposé par l'IA, confiance {propositions.get(i).confiance} %">✨ {propositions.get(i).confiance} %</span>
+                  {#if !l.tiers}
+                    <input aria-label="Tiers" placeholder="Tiers" bind:value={decisions[i].tiers} />
+                  {/if}
+                  <select aria-label="Catégorie" bind:value={decisions[i].categorie_id}>
+                    <option value={null}>— sans catégorie —</option>
+                    {#each categories as c (c.id)}<option value={c.id}>{c.libelle}</option>{/each}
+                  </select>
+                  <button class="mini" onclick={() => oublierProposition(i)} title="Ignorer la proposition">✕</button>
+                </div>
               {/if}
               {#if decisions[i].action === "creer" && l.echeance}
                 <small style="display:block">↻ échéance : {l.echeance}</small>
@@ -287,3 +368,13 @@
     </div>
   {/if}
 {/if}
+
+<style>
+  .proposition-ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+  .proposition-ia input { width: 10rem; }
+  .proposition-ia select { max-width: 14rem; }
+  .badge-ia {
+    font-size: 0.75rem; padding: 0.05rem 0.35rem; border-radius: 999px;
+    background: color-mix(in srgb, var(--encre) 14%, transparent); color: var(--encre); white-space: nowrap;
+  }
+</style>
