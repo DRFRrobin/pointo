@@ -48,7 +48,7 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances), `v0.1.8` (mise à jour de la version portable), `v0.1.9` (pointage et rapprochement), `v0.1.10` (récapitulatif), `v0.1.11` (installateur : réinstaller ou réparer), `v0.1.12` (exports et sauvegardes), `v0.1.13` (interface et paramètres), `v0.1.14` (menu compact, vrais boutons, fichiers .pointo reconnus par Windows), `v0.1.15` (taux BCE, guide, démonstration, performance) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances), `v0.1.8` (mise à jour de la version portable), `v0.1.9` (pointage et rapprochement), `v0.1.10` (récapitulatif), `v0.1.11` (installateur : réinstaller ou réparer), `v0.1.12` (exports et sauvegardes), `v0.1.13` (interface et paramètres), `v0.1.14` (menu compact, vrais boutons, fichiers .pointo reconnus par Windows), `v0.1.15` (taux BCE, guide, démonstration, performance), `v0.1.16` (connexion à l'IA) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
@@ -172,7 +172,7 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 | # | Tâche | Exigences | Où |
 |---|---|---|---|
-| ⬜ 2.1 | Client LM Studio (API OpenAI locale) et client Anthropic ; clé dans le gestionnaire d'identifiants Windows ; « Tester la connexion ». | F-57 à F-59 | `pointo-ia` |
+| ✅ 2.1 | Client LM Studio (API OpenAI locale) et client Anthropic ; clé dans le gestionnaire d'identifiants Windows ; « Tester la connexion ». **Fait (v0.1.16)** : `pointo-ia::client` construit les requêtes et lit les réponses sans réseau (schéma JSON imposé, montants en centimes entiers, repli serveur sur refus côté Claude), l'application les envoie ; réglages sur le PC (`ia.json`), clé via `keyring` dans le gestionnaire d'identifiants ; carte « Intelligence artificielle » des Paramètres. | F-57 à F-59 | `pointo-ia` |
 | ⬜ 2.2 | Prétraitement d'image (redressement, réduction), extraction structurée, contrôles (déjà dans `verifier_coherence`). | § 7.2 | `pointo-ia` |
 | ⬜ 2.3 | Écran de validation photo / opération, rattachement à une opération existante. | F-60, F-63 | `app/ui` |
 | ⬜ 2.4 | Mémorisation des corrections comme exemples ; traitement par lot de 20. | F-61, F-62 | `pointo-ia`, `pointo-store` |

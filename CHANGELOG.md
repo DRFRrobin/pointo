@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.16] - à venir
+
+### Ajouté
+
+- **Connexion à l'intelligence artificielle** (Paramètres, carte « Intelligence artificielle »), désactivée par défaut, en préparation de la lecture des tickets de caisse :
+  - **LM Studio** sur ce PC : adresse du serveur local et modèle ; rien ne quitte l'ordinateur ;
+  - **Claude** (Anthropic) : modèle et clé d'API, rangée dans le **gestionnaire d'identifiants de Windows**, jamais dans un fichier ; la photo d'un ticket sera envoyée à Anthropic ;
+  - bouton **« Tester la connexion »** avec un message clair : serveur LM Studio arrêté, modèle non chargé, clé refusée…
+
 ## [0.1.15] - à venir
 
 ### Ajouté
