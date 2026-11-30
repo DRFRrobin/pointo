@@ -15,6 +15,7 @@ fn montrer_principale(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if !w.is_visible().unwrap_or(true) {
             let _ = w.show();
+            crate::fenetre::appliquer_agrandissement(&w);
             let _ = w.set_focus();
         }
     }

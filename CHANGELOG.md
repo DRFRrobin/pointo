@@ -7,7 +7,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.24] - à venir
+## [0.1.25] - à venir
+
+### Corrigé
+
+- **Double-clic sur un fichier .pointo** : Pointo pouvait mettre très longtemps à démarrer puis rester bloqué sur « Chargement… ». L'interface interrogeait l'application avant qu'elle soit prête, pendant que le fichier s'ouvrait en bloquant tout le démarrage. Désormais la fenêtre s'affiche tout de suite avec « Ouverture de « nom du fichier »… », le fichier s'ouvre en arrière-plan, et :
+  - si l'ouverture échoue, le message d'erreur s'affiche avec l'écran d'accueil ;
+  - si elle dure plus d'une minute (disque réseau, OneDrive indisponible…), un message clair remplace l'attente ;
+  - l'écran ne peut plus rester vide sur « Chargement… ».
+- Même chose quand Pointo est déjà ouvert : la fenêtre ne se fige plus pendant l'ouverture du fichier.
+
+### Ajouté
+
+- **Icône des fichiers .pointo** dans l'Explorateur de Windows : une page avec le logo de Pointo. L'installateur la pose et rafraîchit l'Explorateur ; avec l'installation MSI, Pointo la pose lui-même au premier lancement.
+- **La fenêtre se rouvre comme à la fermeture** : agrandie si elle l'était, sinon à la même taille. Elle s'ouvre toujours sur l'écran principal, centrée et à l'intérieur de l'écran, jamais sur un écran débranché depuis.
+
+## [0.1.24] - 2026-11-30
 
 ### Modifié
 

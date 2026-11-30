@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
+  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
@@ -137,30 +137,83 @@
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
   let erreurOuverture = $state("");
-  onMount(() => {
-    const arret = ecouterOuvertureExterne(({ etat, erreur }) => {
-      erreurOuverture = erreur ?? "";
-      if (etat) {
-        const autre = etat.chemin !== fichier?.chemin;
-        fichier = etat;
-        if (autre) {
-          onglet = "accueil";
-          modifie();
-        }
+  // Fichier en cours d'ouverture (double-clic dans Windows) : son nom, affiché en attendant.
+  let enOuverture = $state(null);
+  let delaiOuverture;
+  // Au-delà, on cesse d'attendre : message clair et écran d'accueil, au lieu d'un écran vide.
+  const DELAI_OUVERTURE_MS = 60_000;
+
+  let ouvertureTerminee = false;
+  function finOuverture() {
+    ouvertureTerminee = true;
+    enOuverture = null;
+    clearTimeout(delaiOuverture);
+  }
+
+  // L'état peut ne pas être prêt dans les tout premiers instants : quelques nouvelles tentatives.
+  async function avecReessais(f, essais = 20) {
+    for (let i = 1; ; i++) {
+      try {
+        return await f();
+      } catch (e) {
+        if (i >= essais) throw e;
+        await new Promise((ok) => setTimeout(ok, 250));
       }
-    });
+    }
+  }
+
+  onMount(() => {
+    let arret = () => {};
+    let fini = false;
     (async () => {
       try {
+        const f = await ecouterOuvertureExterne(({ etat, erreur }) => {
+          finOuverture();
+          erreurOuverture = erreur ?? "";
+          if (etat) {
+            const autre = etat.chemin !== fichier?.chemin;
+            fichier = etat;
+            if (autre) {
+              onglet = "accueil";
+              modifie();
+            }
+          }
+        });
+        if (fini) f();
+        else arret = f;
+      } catch {
+        // Sans écoute, les ouvertures suivantes ne seront pas relayées ; le reste fonctionne.
+      }
+      try {
         numero = await version();
-        fichier = await etatFichier();
-        erreurOuverture = (await erreurLancement()) ?? "";
+        const nom = await avecReessais(ouvertureEnCours);
+        const etat = await avecReessais(etatFichier);
+        // L'événement de fin d'ouverture a pu arriver entre-temps : ne pas l'écraser.
+        if (!fichier?.ouvert) fichier = etat;
+        if (nom && !etat.ouvert && !ouvertureTerminee) {
+          enOuverture = nom;
+          delaiOuverture = setTimeout(() => {
+            if (!enOuverture) return;
+            erreurOuverture = `L'ouverture de « ${enOuverture} » prend anormalement longtemps. Le fichier est peut-être sur un disque réseau ou dans un dossier synchronisé (OneDrive…) indisponible. Vous pouvez en ouvrir un autre ci-dessous.`;
+            enOuverture = null;
+          }, DELAI_OUVERTURE_MS);
+        }
+        erreurOuverture = (await erreurLancement()) ?? erreurOuverture;
+      } catch (e) {
+        // Jamais d'écran bloqué sur « Chargement… » : l'erreur est affichée, avec l'écran d'accueil.
+        fichier ??= { ouvert: false };
+        erreurOuverture = `Pointo n'a pas pu se préparer : ${e}`;
       } finally {
         // Deux images plus tard, l'interface est peinte : la fenêtre peut apparaître sans éclair blanc.
         requestAnimationFrame(() => requestAnimationFrame(() => demarragePret().catch(() => {})));
       }
       chercherMiseAJour();
     })();
-    return arret;
+    return () => {
+      fini = true;
+      arret();
+      clearTimeout(delaiOuverture);
+    };
   });
 
   async function majAnnuler() {
@@ -385,6 +438,8 @@
     <Parametres onfermer={() => aller("accueil")} version={numero} onchercher={() => chercherMiseAJour(true)} />
   {:else if !fichier}
     <p>Chargement…</p>
+  {:else if enOuverture}
+    <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
   {:else if onglet === "accueil"}
@@ -430,6 +485,13 @@
 {/if}
 
 <style>
+  .attente-ouverture { display: flex; align-items: center; gap: 0.6rem; color: var(--texte-doux); }
+  .roue {
+    width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+    animation: tourne 0.8s linear infinite;
+  }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .roue { animation: none; } }
   .boite { position: relative; }
   .boite .compte {
     position: absolute; top: -0.2rem; right: -0.3rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.2rem;
