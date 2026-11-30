@@ -6,6 +6,10 @@
 //! 3. **rapprochement avec la saisie manuelle** : même montant au centime, date à ± N jours,
 //!    libellé proche du tiers → fusion proposée, avec un score de confiance.
 //!
+//! Un quatrième cas couvre le **même relevé lu dans deux formats** (OFX puis CSV du même compte) :
+//! une ligne dont l'identifiant ne correspond à rien mais qui a la même date, le même montant et
+//! le même libellé bancaire qu'une opération déjà importée est ignorée.
+//!
 //! Règle « un pour un » : une opération existante n'absorbe qu'une seule ligne importée.
 
 use std::collections::HashSet;
@@ -99,7 +103,47 @@ pub fn classer(
             confiance,
         };
     }
+    // Même relevé dans un autre format : date, montant et libellé bancaire identiques à une
+    // opération déjà importée (identifiant différent) et pas encore « prise » par une ligne.
+    let mut ops_importees_prises: HashSet<usize> = lignes
+        .iter()
+        .filter_map(|l| l.id_bancaire.as_deref())
+        .filter_map(|id| {
+            existantes
+                .iter()
+                .position(|(op, _)| op.id_bancaire.as_deref() == Some(id))
+        })
+        .collect();
+    for (i, ligne) in lignes.iter().enumerate() {
+        if decisions[i] != Decision::Nouvelle {
+            continue;
+        }
+        let libelle = normaliser(&ligne.libelle);
+        let trouvee = existantes.iter().enumerate().position(|(j, (op, _))| {
+            op.id_bancaire.is_some()
+                && !ops_importees_prises.contains(&j)
+                && op.date == ligne.date
+                && op.montant == ligne.montant
+                && op
+                    .libelle_bancaire
+                    .as_deref()
+                    .is_some_and(|l| normaliser(l) == libelle)
+        });
+        if let Some(j) = trouvee {
+            ops_importees_prises.insert(j);
+            decisions[i] = Decision::Ignoree;
+        }
+    }
     decisions
+}
+
+/// Minuscules et espaces compactés, pour comparer deux libellés bancaires.
+fn normaliser(libelle: &str) -> String {
+    libelle
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// Score de confiance (0 à 100) qu'une ligne corresponde à une opération, ou `None`
@@ -244,6 +288,55 @@ mod tests {
         assert_eq!(
             classer(&lignes, &existantes, Reglages::default()),
             vec![Decision::Ignoree]
+        );
+    }
+
+    fn op_importee(
+        id: i64,
+        jour: u32,
+        centimes: i64,
+        id_bancaire: &str,
+        libelle: &str,
+    ) -> Operation {
+        let mut o = op(id, jour, centimes);
+        o.id_bancaire = Some(id_bancaire.into());
+        o.libelle_bancaire = Some(libelle.into());
+        o
+    }
+
+    #[test]
+    fn meme_releve_dans_un_autre_format_est_ignore_un_pour_un() {
+        // Deux cafés identiques déjà importés (OFX), puis le CSV du même mois avec trois cafés.
+        let existantes = vec![
+            (
+                op_importee(1, 2, -150, "A1", "CAFE  du coin"),
+                String::new(),
+            ),
+            (op_importee(2, 2, -150, "A2", "CAFE DU COIN"), String::new()),
+        ];
+        let lignes = vec![
+            ligne(2, -150, "CAFE DU COIN", Some("auto:1")),
+            ligne(2, -150, "CAFE DU COIN", Some("auto:2")),
+            ligne(2, -150, "CAFE DU COIN", Some("auto:3")),
+        ];
+        let d = classer(&lignes, &existantes, Reglages::default());
+        assert_eq!(
+            d,
+            vec![Decision::Ignoree, Decision::Ignoree, Decision::Nouvelle],
+            "chaque opération importée n'absorbe qu'une ligne"
+        );
+    }
+
+    #[test]
+    fn libelle_ou_date_different_reste_nouvelle() {
+        let existantes = vec![(op_importee(1, 2, -150, "A1", "CAFE DU COIN"), String::new())];
+        let lignes = vec![
+            ligne(2, -150, "TABAC", Some("auto:1")),
+            ligne(3, -150, "CAFE DU COIN", Some("auto:2")),
+        ];
+        assert_eq!(
+            classer(&lignes, &existantes, Reglages::default()),
+            vec![Decision::Nouvelle, Decision::Nouvelle]
         );
     }
 }

@@ -7,6 +7,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.6] - à venir
+
+### Ajouté
+
+- **OFX à plusieurs comptes** (export « tous les comptes » du Crédit Mutuel) : le fichier est lu compte par compte (`STMTRS` / `CCSTMTRS`), avec numéro, type, dates et solde comptable final ; l'écran d'import demande quel compte du fichier importer. Avant, les opérations de tous les comptes étaient mélangées dans un seul.
+- Le solde disponible (`AVAILBAL`, à 0,00 chez le Crédit Mutuel) est ignoré.
+- **Profil CSV Crédit Mutuel / CIC définitif** (`Date;Date de valeur;Débit;Crédit;Libellé;Solde`, `;`, virgule décimale, Windows-1252), remplaçant le profil provisoire.
+- Un même relevé lu en OFX puis en CSV (ou l'inverse) ne crée plus de doublons : une ligne de même date, montant et libellé bancaire qu'une opération déjà importée est ignorée (une pour une).
+- Relevés de test **synthétiques** au format Crédit Mutuel (`crates/pointo-import/tests/donnees/`) : FITID avec `@ $ % # _`, opérations à 0,00, ACCTTYPE `CHECKING` pour un livret, plusieurs comptes.
+
+### Corrigé
+
+- La devinette du profil CSV ne reconnaissait pas une colonne Débit entièrement vide (livret où il n'y a que des crédits).
+
 ## [0.1.5] - à venir
 
 ### Ajouté

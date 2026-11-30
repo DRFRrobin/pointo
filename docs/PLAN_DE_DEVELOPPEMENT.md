@@ -48,13 +48,13 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
 Légende : ✅ fait et testé · 🟡 fait en partie (le reste est précisé dans la tâche) · ⬜ à faire
 
-**État (v0.1.5) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
+**État (v0.1.6) :** le code des étapes 1a et 1b est écrit et testé automatiquement (Linux et Windows en CI, interface vérifiée avec un faux serveur). **Les conditions de passage restent à vérifier par Damien** : tenir un mois réel à la main (1a) et réimporter un mois déjà saisi (1b), avec les vrais relevés.
 
 ---
 
@@ -108,13 +108,14 @@ Légende : ✅ fait et testé · 🟡 fait en partie (le reste est précisé dan
 
 Prérequis : un relevé Crédit Mutuel (CSV **et** OFX) et un export QIF de Money, anonymisés,
 fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees/`.
+**Reçus (v0.1.6)** : CSV et OFX Crédit Mutuel (1 compte et 4 comptes), remplacés dans le dépôt par des fichiers synthétiques de même structure (le dépôt est public). **Manque** : l'export QIF de Money.
 
 | # | Tâche | Exigences | Où | Fini quand |
 |---|---|---|---|---|
-| 🟡 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID : **écrit et testé sur des exemples fictifs**. Reste : valider sur le relevé réel anonymisé (à fournir par Damien). | § 4.1 | `pointo-import::formats::ofx` | Test sur le relevé réel anonymisé |
+| ✅ 1b.1 | Lecteur OFX 1.x (SGML) et 2.x (XML) avec FITID, **plusieurs comptes par fichier**, solde final (`LEDGERBAL`). Validé sur un export Crédit Mutuel réel (4 comptes, 896 opérations, FITID à `@ $ % #`, opérations à 0,00), puis sur des fixtures synthétiques. | § 4.1 | `pointo-import::formats::ofx` | Test sur relevé réel : fait |
 | 🟡 1b.2 | Lecteur QIF (dates JJ/MM/AA, montants, N° de chèque) : **écrit et testé sur des exemples fictifs**. Ventilations `S`/`$`, catégories `L` et états `C` lus (exemples fictifs). Reste : validation sur l'export Money réel (à fournir par Damien). | F-31 | `formats::qif` | Test sur l'export Money anonymisé |
 | ✅ 1b.3 | Encodages (UTF-8, Windows-1252) avec `encoding_rs` ; lecteur XLSX avec `calamine`. | F-30 | `formats::csv` | — |
-| 🟡 1b.4 | Profil Crédit Mutuel / CIC définitif à partir du vrai relevé. **Fait** : détection automatique du séparateur, des colonnes et du format de date. **Reste** : profil définitif sur le vrai relevé (remplace `credit_mutuel_provisoire`). | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` |
+| ✅ 1b.4 | Profil Crédit Mutuel / CIC définitif (`ProfilCsv::credit_mutuel`), validé sur un relevé réel ; la devinette le retrouve seule. | F-32 | `formats::csv` | Remplace `credit_mutuel_provisoire` : fait |
 | ✅ 1b.5 | Assistant CSV : séparateur, encodage, format de date, colonnes, aperçu, profil mémorisé. | F-30 | `app/ui`, `pointo-store` (table profils, nouvelle migration) | — |
 | ✅ 1b.6 | Empreinte de fichier (SHA-256) et avertissement de réimport. | § 4.2 | `pointo-store` (table `import`) | Test : même fichier → avertissement |
 | ✅ 1b.7 | Écran de validation : Nouvelles / Déjà saisies / Ignorées, déplacement entre groupes. | F-33 | `app/ui` (moteur déjà dans `doublons.rs`) | — |

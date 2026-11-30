@@ -261,7 +261,7 @@ fn csv_sans_identifiant_reimporte_sans_doublon_meme_avec_lignes_identiques() {
                02/11/2026;02/11/2026;-1,50;;CAFE;0\n\
                03/11/2026;03/11/2026;;10,00;REMBOURSEMENT;0\n";
     let options = OptionsLecture {
-        profil: Some(ProfilCsv::credit_mutuel_provisoire()),
+        profil: Some(ProfilCsv::credit_mutuel()),
         ..Default::default()
     };
     let lignes = lire_releve("cm.csv", csv.as_bytes(), &options)
@@ -322,9 +322,8 @@ fn qif_cree_categories_et_ventilation() {
 #[test]
 fn profils_memorises_et_sauvegarde_avant_import() {
     let mut f = Fichier::en_memoire().unwrap();
-    f.enregistrer_profil(&ProfilCsv::credit_mutuel_provisoire())
-        .unwrap();
-    let mut p = ProfilCsv::credit_mutuel_provisoire();
+    f.enregistrer_profil(&ProfilCsv::credit_mutuel()).unwrap();
+    let mut p = ProfilCsv::credit_mutuel();
     p.separateur = b',';
     f.enregistrer_profil(&p).unwrap(); // même nom : remplacé
     let profils = f.lister_profils().unwrap();
@@ -361,4 +360,89 @@ fn profils_memorises_et_sauvegarde_avant_import() {
         .query_row("SELECT COUNT(*) FROM operation", [], |r| r.get(0))
         .unwrap();
     assert_eq!(n, 0);
+}
+
+/// Relevés au format Crédit Mutuel (fixtures synthétiques) : le même compte importé en OFX puis en
+/// CSV ne doit créer aucun doublon (condition de passage de l'étape 1b).
+#[test]
+fn ofx_puis_csv_du_meme_compte_ne_creent_aucun_doublon() {
+    let ofx = include_bytes!("../../pointo-import/tests/donnees/cm_compte.ofx");
+    let csv = include_bytes!("../../pointo-import/tests/donnees/cm_compte.csv");
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f);
+
+    let lignes = lire_releve("compte.ofx", ofx, &OptionsLecture::default())
+        .unwrap()
+        .lignes;
+    let a = f.analyser_import(c, ofx, lignes).unwrap();
+    assert!(a.lignes.iter().all(|l| l.groupe == Groupe::Nouvelle));
+    f.valider_import(
+        c,
+        &infos("compte.ofx", ofx),
+        tout_creer(&a),
+        false,
+        d(2026, 12, 1),
+    )
+    .unwrap();
+    assert_eq!(f.operations_du_compte(c).unwrap().len(), 5);
+
+    let options = OptionsLecture {
+        profil: Some(ProfilCsv::credit_mutuel()),
+        ..Default::default()
+    };
+    let lignes = lire_releve("releve.csv", csv, &options).unwrap().lignes;
+    let b = f.analyser_import(c, csv, lignes).unwrap();
+    assert!(
+        b.lignes.iter().all(|l| l.groupe == Groupe::Ignoree),
+        "{:?}",
+        b.lignes.iter().map(|l| l.groupe).collect::<Vec<_>>()
+    );
+    f.valider_import(
+        c,
+        &infos("releve.csv", csv),
+        tout_creer(&b),
+        false,
+        d(2026, 12, 2),
+    )
+    .unwrap();
+    assert_eq!(
+        f.operations_du_compte(c).unwrap().len(),
+        5,
+        "aucun doublon après les deux imports"
+    );
+
+    // Le même OFX réimporté : tout est ignoré (FITID connus).
+    let lignes = lire_releve("compte.ofx", ofx, &OptionsLecture::default())
+        .unwrap()
+        .lignes;
+    let r = f.analyser_import(c, ofx, lignes).unwrap();
+    assert!(r.lignes.iter().all(|l| l.groupe == Groupe::Ignoree));
+}
+
+#[test]
+fn csv_puis_ofx_du_meme_compte_ne_creent_aucun_doublon() {
+    let ofx = include_bytes!("../../pointo-import/tests/donnees/cm_compte.ofx");
+    let csv = include_bytes!("../../pointo-import/tests/donnees/cm_compte.csv");
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f);
+    let options = OptionsLecture {
+        profil: Some(ProfilCsv::credit_mutuel()),
+        ..Default::default()
+    };
+    let lignes = lire_releve("releve.csv", csv, &options).unwrap().lignes;
+    let a = f.analyser_import(c, csv, lignes).unwrap();
+    f.valider_import(
+        c,
+        &infos("releve.csv", csv),
+        tout_creer(&a),
+        false,
+        d(2026, 12, 1),
+    )
+    .unwrap();
+
+    let lignes = lire_releve("compte.ofx", ofx, &OptionsLecture::default())
+        .unwrap()
+        .lignes;
+    let b = f.analyser_import(c, ofx, lignes).unwrap();
+    assert!(b.lignes.iter().all(|l| l.groupe == Groupe::Ignoree));
 }
