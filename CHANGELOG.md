@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.4] - à venir
+
+### Corrigé
+
+- **Version portable** : l'exécutable `pointo.exe` n'était pas joint à la release (l'option `uploadPlainBinary` de tauri-action ne le fait pas). Le workflow Release l'ajoute maintenant lui-même sous le nom `Pointo_<version>_x64_portable.exe`, et la Compilation le garde comme artefact `pointo-portable-windows-x64`.
+
 ## [0.1.3] - à venir
 
 ### Ajouté

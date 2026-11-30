@@ -90,6 +90,7 @@ jobs:
           "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Construire l'installateur et l'ajouter à la release
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,5 +102,15 @@ jobs:
           # La release reste en brouillon : c'est vous qui la publiez après vérification.
           releaseDraft: true
           prerelease: true
-          # Joint aussi l'exécutable seul (version portable, sans installation).
-          uploadPlainBinary: true
+
+      # tauri-action ne joint pas l'exécutable seul : on l'ajoute nous-mêmes à la release (brouillon) par son identifiant.
+      - name: Joindre la version portable (pointo.exe)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $nom = "Pointo_${version}_x64_portable.exe"
+          Copy-Item target/release/pointo.exe $nom
+          gh api --method POST -H "Content-Type: application/octet-stream" --input $nom "https://uploads.github.com/repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?name=$nom"
