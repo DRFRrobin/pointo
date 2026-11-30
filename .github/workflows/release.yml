@@ -93,19 +93,54 @@ jobs:
           $texte += "`n`n---`n`n**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement. **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
           "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      # Mise à jour automatique : active seulement si les secrets TAURI_SIGNING_PRIVATE_KEY et
+      # TAURI_UPDATER_PUBKEY existent (voir docs/MISE_A_JOUR.md). Sans eux, la release se fait comme avant,
+      # sans fichiers de mise à jour.
+      - name: Préparer la mise à jour automatique (si les clés existent)
+        id: maj
+        shell: pwsh
+        env:
+          CLE_PRIVEE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CLE_PUBLIQUE: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if ($env:CLE_PRIVEE -and $env:CLE_PUBLIQUE) {
+            $config = @{
+              bundle  = @{ createUpdaterArtifacts = $true }
+              plugins = @{ updater = @{
+                pubkey    = $env:CLE_PUBLIQUE.Trim()
+                endpoints = @("https://github.com/${{ github.repository }}/releases/latest/download/latest.json")
+                windows   = @{ installMode = "passive" }
+              } }
+            }
+            $fichier = Join-Path $env:RUNNER_TEMP "maj.conf.json"
+            $config | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 $fichier
+            "actif=true" >> $env:GITHUB_OUTPUT
+            $chemin = $fichier -replace '\\', '/'
+            "args=--config $chemin" >> $env:GITHUB_OUTPUT
+            Write-Host "Mise à jour automatique : activée."
+          } else {
+            "actif=false" >> $env:GITHUB_OUTPUT
+            "args=" >> $env:GITHUB_OUTPUT
+            Write-Host "Mise à jour automatique : désactivée (secrets absents)."
+          }
+
       - name: Construire l'installateur et l'ajouter à la release
         id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          args: ${{ steps.maj.outputs.args }}
           projectPath: app
           tagName: ${{ env.TAG }}
           releaseName: "Pointo ${{ env.TAG }}"
           releaseBody: ${{ env.NOTES }}
           # Brouillon le temps de joindre tous les fichiers ; l'étape finale la publie (sauf lancement manuel avec « publier » décoché).
           releaseDraft: true
-          prerelease: true
+          # `/releases/latest/download/latest.json` ignore les pré-versions : avec la mise à jour automatique, la release est une version normale.
+          prerelease: ${{ steps.maj.outputs.actif != 'true' }}
 
       # tauri-action ne joint pas l'exécutable seul : on l'ajoute nous-mêmes à la release par son identifiant.
       - name: Joindre la version portable (pointo.exe)

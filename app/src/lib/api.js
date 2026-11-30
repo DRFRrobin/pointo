@@ -21,6 +21,7 @@ const comptesFactices = [
 
 const factice = {
   version: "dev",
+  verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   liste_comptes: comptesFactices,
@@ -43,6 +44,8 @@ const factice = {
 };
 
 export const version = () => appeler("version");
+export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
+export const installerMiseAJour = () => appeler("installer_mise_a_jour");
 export const accueil = () => appeler("accueil");
 export const etatFichier = () => appeler("etat_fichier");
 export const fichiersRecents = () => appeler("fichiers_recents");

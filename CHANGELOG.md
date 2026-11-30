@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.5] - à venir
+
+### Ajouté
+
+- **Mise à jour automatique** (début de la tâche 1d.11) : à l'ouverture, Pointo cherche une version plus récente et propose « Installer et redémarrer » (bandeau, notes de version, bouton ⟳ dans l'en-tête). Les mises à jour sont signées (plugin `tauri-plugin-updater`).
+- Le workflow Release produit les fichiers signés et `latest.json` **dès que** les secrets `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_UPDATER_PUBKEY` existent ; sans eux, tout fonctionne comme avant et l'application indique que la mise à jour n'est pas activée. Mode d'emploi : `docs/MISE_A_JOUR.md`.
+- Avec la mise à jour active, les releases sont publiées comme versions normales (et non pré-versions), car `releases/latest` ignore les pré-versions.
+- La version portable ne se met pas à jour toute seule (elle l'indique).
+- Non testé en local (plugin et workflow demandent Windows) : à vérifier avec la première release après activation des clés.
+
 ## [0.1.4] - à venir
 
 ### Corrigé

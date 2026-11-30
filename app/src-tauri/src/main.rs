@@ -9,6 +9,7 @@
 
 mod comptes;
 mod import;
+mod maj;
 mod registre;
 mod session;
 
@@ -308,6 +309,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let maj_active = maj::brancher(app);
+            app.manage(maj::MiseAJourActive(maj_active));
             let recents = app
                 .path()
                 .app_data_dir()
@@ -358,6 +361,8 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            maj::verifier_mise_a_jour,
+            maj::installer_mise_a_jour,
             import::apercu_fichier,
             import::analyser_import,
             import::valider_import,
