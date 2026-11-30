@@ -1,5 +1,5 @@
-# Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et le joint à la release du tag.
-# Se lance sur un tag `v*` (ex. v0.1.2) ou à la main depuis l'onglet Actions (workflow_dispatch).
+# Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et la version portable (pointo.exe) et le joint à la release du tag.
+# Se lance sur un tag `v*` (ex. v0.1.3) ou à la main depuis l'onglet Actions (workflow_dispatch).
 # La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
 name: Release
 
@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release (ex. v0.1.2). Il doit exister, ou sera créé sur la branche choisie."
+        description: "Tag de la release (ex. v0.1.3). Il doit exister, ou sera créé sur la branche choisie."
         required: true
-        default: "v0.1.2"
+        default: "v0.1.3"
 
 permissions:
   contents: write
@@ -43,7 +43,9 @@ jobs:
           projectPath: app
           tagName: ${{ env.TAG }}
           releaseName: "Pointo ${{ env.TAG }}"
-          releaseBody: "Installateur Windows **non signé** : Windows affichera un avertissement SmartScreen au premier lancement. Version de développement, non utilisable au quotidien."
+          releaseBody: "Installateur Windows **non signé** : Windows affichera un avertissement SmartScreen au premier lancement. Une version portable (pointo.exe seul, sans installation) est jointe en plus. Elle demande le composant WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
           # La release reste en brouillon : c'est vous qui la publiez après vérification.
           releaseDraft: true
           prerelease: true
+          # Joint aussi l'exécutable seul (version portable, sans installation).
+          uploadPlainBinary: true

@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.3] - à venir
+
+### Ajouté
+
+- **Version portable** : `pointo.exe` seul, sans installation, joint à chaque release en plus des installateurs MSI et NSIS (workflow Release) et gardé comme artefact de la compilation automatique. Non signé ; demande WebView2 (présent sur Windows 10 et 11 à jour). Workflows non testés en local : à vérifier au prochain tag.
+
 ## [0.1.2] - à venir
 
 ### Ajouté
