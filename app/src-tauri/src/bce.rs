@@ -46,10 +46,10 @@ pub async fn actualiser_taux_bce(
         } else {
             f.taux_bce_a_recuperer(aujourd).map_err(msg)?
         };
-        Ok(utile
+        utile
             .then(|| f.devise_reference())
             .transpose()
-            .map_err(msg)?)
+            .map_err(msg)
     })?;
     let Some(reference) = reference else {
         return Ok(None);
