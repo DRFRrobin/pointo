@@ -4,10 +4,12 @@
 //! - [`client`] : les requêtes vers LM Studio (API compatible OpenAI, sur le PC) ou Claude
 //!   (API Anthropic, clé dans le gestionnaire d'identifiants Windows), sans réseau : c'est
 //!   l'application qui les envoie ;
+//! - [`categorisation`] : tiers lisible et catégorie proposés pour les lignes importées ;
 //! - [`photo`] : la préparation de la photo (redressement, contraste, réduction) ;
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
 //! - les contrôles de cohérence avant l'écran de validation ([`verifier_coherence`]).
 
+pub mod categorisation;
 pub mod client;
 pub mod photo;
 

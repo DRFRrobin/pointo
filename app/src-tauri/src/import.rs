@@ -274,12 +274,18 @@ pub fn analyser_dans(
     })
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct DecisionDto {
     pub index: usize,
     /// `creer`, `fusionner` ou `ignorer`.
     pub action: String,
     pub operation: Option<i64>,
+    /// Ligne à créer : catégorie choisie à l'écran (proposition de l'IA gardée ou corrigée).
+    #[serde(default)]
+    pub categorie_id: Option<i64>,
+    /// Ligne à créer : tiers choisi à l'écran.
+    #[serde(default)]
+    pub tiers: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -299,8 +305,9 @@ pub fn valider_dans(
 ) -> Resultat<ResumeDto> {
     let (nom, octets) = lire(chemin)?;
     let releve = lire_releve(&nom, &octets, &options.vers_options()).map_err(msg)?;
+    let libelles = f.libelles_categories().map_err(msg)?;
     let mut lignes: Vec<(LigneImportee, DecisionFinale)> = Vec::new();
-    for (i, ligne) in releve.lignes.into_iter().enumerate() {
+    for (i, mut ligne) in releve.lignes.into_iter().enumerate() {
         let d = decisions
             .iter()
             .find(|d| d.index == i)
@@ -313,6 +320,18 @@ pub fn valider_dans(
             },
             _ => return Err(format!("Décision invalide pour la ligne {}.", i + 1)),
         };
+        // Choix fait à l'écran : il passe avant les règles, comme une catégorie du fichier.
+        if decision == DecisionFinale::Creer {
+            if let (Some(id), true) = (d.categorie_id, ligne.ventilation.is_empty()) {
+                let chemin = libelles
+                    .get(&id)
+                    .ok_or_else(|| format!("Catégorie introuvable pour la ligne {}.", i + 1))?;
+                ligne.categorie = Some(chemin.clone());
+            }
+            if let Some(t) = d.tiers.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                ligne.tiers = Some(t.to_owned());
+            }
+        }
         lignes.push((ligne, decision));
     }
     if let (true, Some(s)) = (options.appliquer_solde_initial, releve.solde_initial) {
@@ -445,6 +464,8 @@ mod tests {
                 index,
                 action: "creer".into(),
                 operation: None,
+                categorie_id: None,
+                tiers: None,
             })
             .collect();
         let r = valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
@@ -492,6 +513,8 @@ mod tests {
             index: 0,
             action: "creer".into(),
             operation: None,
+            categorie_id: None,
+            tiers: None,
         }];
         valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
         let compte = f.obtenir_compte(c).unwrap();
@@ -502,6 +525,67 @@ mod tests {
             .unwrap()
             .solde_initial
             .is_none());
+    }
+
+    #[test]
+    fn categorie_et_tiers_choisis_a_l_ecran_appliques() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("cm.csv");
+        std::fs::write(&chemin, CSV.as_bytes()).unwrap();
+        let chemin = chemin.to_str().unwrap();
+        let (mut f, c) = fichier_avec_compte();
+        let options = OptionsImportForm {
+            profil: apercu_dans(&f, chemin, None).unwrap().profil_devine,
+            ..Default::default()
+        };
+        let courses = f
+            .categorie_par_chemin("Alimentation")
+            .unwrap()
+            .expect("catégorie par défaut");
+        let decisions = [
+            DecisionDto {
+                index: 0,
+                action: "creer".into(),
+                operation: None,
+                categorie_id: Some(courses.0),
+                tiers: Some(" Carrefour Market ".into()),
+            },
+            DecisionDto {
+                index: 1,
+                action: "creer".into(),
+                operation: None,
+                categorie_id: None,
+                tiers: None,
+            },
+        ];
+        valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
+        let ops = f.operations_du_compte(c).unwrap();
+        let carrefour = ops
+            .iter()
+            .find(|o| o.libelle_bancaire.as_deref() == Some("CB CARREF MKT"))
+            .unwrap();
+        assert_eq!(carrefour.categorie_id, Some(courses));
+        let tiers = f.lister_tiers().unwrap();
+        let nom = tiers
+            .iter()
+            .find(|t| Some(t.id) == carrefour.tiers_id)
+            .map(|t| t.nom.as_str());
+        assert_eq!(nom, Some("Carrefour Market"));
+        // L'import sert ensuite d'exemple à l'IA.
+        let exemples = f.exemples_classement(10).unwrap();
+        assert_eq!(exemples[0].0, "CB CARREF MKT");
+        assert_eq!(exemples[0].1.as_deref(), Some("Carrefour Market"));
+        // Catégorie inconnue : refus clair.
+        let (mut f2, c2) = fichier_avec_compte();
+        let mauvaises = [
+            DecisionDto {
+                categorie_id: Some(999_999),
+                ..decisions[0].clone()
+            },
+            decisions[1].clone(),
+        ];
+        let erreur = valider_dans(&mut f2, c2, chemin, &options, &mauvaises, false).unwrap_err();
+        assert!(erreur.contains("Catégorie introuvable"), "{erreur}");
     }
 
     #[test]

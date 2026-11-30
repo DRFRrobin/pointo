@@ -4,6 +4,10 @@
 
 use std::path::PathBuf;
 
+use pointo_ia::categorisation::{
+    self, lire_reponse_categorisation, requete_categorisation, ExempleClassement,
+    LigneACategoriser, PropositionIa,
+};
 use pointo_ia::client::{
     lire_reponse_test, lire_reponse_ticket, requete_modeles_openai, requete_test, requete_ticket,
     RequeteHttp, ResultatTest,
@@ -234,9 +238,180 @@ pub async fn lire_ticket(
     Ok(dto)
 }
 
+/// Proposition de l'IA pour une ligne d'import (2.6), avec l'identifiant de la catégorie.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PropositionDto {
+    index: usize,
+    tiers: Option<String>,
+    categorie_id: Option<i64>,
+    categorie: Option<String>,
+    confiance: u8,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CategorisationDto {
+    propositions: Vec<PropositionDto>,
+    /// Lots en échec (les autres propositions restent utilisables).
+    erreurs: Vec<String>,
+    duree_ms: u64,
+}
+
+/// Ce que l'IA reçoit du fichier : les catégories (« Parent : Enfant ») avec leur identifiant,
+/// et les derniers classements faits à partir d'un relevé, comme exemples.
+pub struct ContexteCategorisation {
+    categories: Vec<(String, i64)>,
+    exemples: Vec<ExempleClassement>,
+}
+
+pub fn contexte_dans(f: &pointo_store::Fichier) -> Resultat<ContexteCategorisation> {
+    let libelles = f.libelles_categories().map_err(|e| e.to_string())?;
+    let mut categories: Vec<(String, i64)> = f
+        .lister_categories()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|c| c.nom != pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT)
+        .map(|c| (libelles.get(&c.id.0).cloned().unwrap_or(c.nom), c.id.0))
+        .collect();
+    categories.sort_by_key(|(l, _)| l.to_lowercase());
+    let exemples = f
+        .exemples_classement(categorisation::NB_EXEMPLES)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter_map(|(libelle, tiers, c)| {
+            Some(ExempleClassement {
+                libelle,
+                tiers,
+                categorie: libelles.get(&c.0)?.clone(),
+            })
+        })
+        .collect();
+    Ok(ContexteCategorisation {
+        categories,
+        exemples,
+    })
+}
+
+fn vers_proposition(p: PropositionIa, categories: &[(String, i64)]) -> PropositionDto {
+    let categorie_id = p
+        .categorie
+        .as_ref()
+        .and_then(|c| categories.iter().find(|(l, _)| l == c).map(|(_, id)| *id));
+    PropositionDto {
+        index: p.index,
+        tiers: p.tiers,
+        categorie_id,
+        categorie: p.categorie,
+        confiance: p.confiance,
+    }
+}
+
+/// Propose un tiers lisible et une catégorie pour les lignes d'un import (2.6). Rien n'est
+/// enregistré : l'écran d'import montre les propositions, que l'on garde ou corrige.
+#[tauri::command]
+pub async fn categoriser_import(
+    etat: tauri::State<'_, EtatIa>,
+    comptes: tauri::State<'_, crate::session::Etat>,
+    lignes: Vec<LigneACategoriser>,
+) -> Resultat<CategorisationDto> {
+    let reglages = lire_reglages(etat.chemin.as_deref());
+    if reglages == ReglagesIa::Desactivee {
+        return Err(
+            "L'IA est désactivée : choisissez LM Studio ou Claude dans les Paramètres.".into(),
+        );
+    }
+    let contexte = comptes.avec(|s| contexte_dans(s.fichier()?))?;
+    let noms: Vec<String> = contexte.categories.iter().map(|(l, _)| l.clone()).collect();
+    let cle = coffre::lire();
+    let debut = std::time::Instant::now();
+    let mut propositions = Vec::new();
+    let mut erreurs = Vec::new();
+    for lot in lignes.chunks(categorisation::TAILLE_LOT) {
+        let requete =
+            requete_categorisation(&reglages, cle.as_deref(), lot, &noms, &contexte.exemples)
+                .map_err(|e| e.to_string())?;
+        let lu = match envoyer(requete, 180).await {
+            Ok((statut, corps)) => {
+                lire_reponse_categorisation(&reglages, statut, &corps, lot, &noms)
+                    .map_err(|e| e.to_string())
+            }
+            Err(e) => Err(e),
+        };
+        match lu {
+            Ok(p) => propositions.extend(
+                p.into_iter()
+                    .map(|p| vers_proposition(p, &contexte.categories)),
+            ),
+            Err(e) => erreurs.push(e),
+        }
+    }
+    if propositions.is_empty() {
+        if let Some(e) = erreurs.first() {
+            return Err(e.clone());
+        }
+    }
+    Ok(CategorisationDto {
+        propositions,
+        erreurs,
+        duree_ms: u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contexte_avec_categories_et_classements_passes() {
+        use pointo_core::{Compte, CompteId, Devise, Montant, Operation, OperationId, TypeCompte};
+        let mut f = pointo_store::Fichier::en_memoire().unwrap();
+        let c = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::ZERO,
+                pointo_core::date::nouvelle(2026, 1, 1).unwrap(),
+            ))
+            .unwrap();
+        let ctx = contexte_dans(&f).unwrap();
+        assert!(!ctx.categories.is_empty());
+        assert!(ctx.exemples.is_empty());
+        assert!(ctx
+            .categories
+            .iter()
+            .all(|(l, _)| l != pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT));
+        let (libelle, id) = ctx.categories[0].clone();
+
+        let mut op = Operation::nouvelle(
+            OperationId(0),
+            c,
+            pointo_core::date::nouvelle(2026, 11, 2).unwrap(),
+            Montant::centimes(-1_000),
+        );
+        op.libelle_bancaire = Some("CB LIDL 0211".into());
+        op.categorie_id = Some(pointo_core::CategorieId(id));
+        f.ajouter_operation(&op).unwrap();
+        let ctx = contexte_dans(&f).unwrap();
+        assert_eq!(
+            ctx.exemples,
+            vec![ExempleClassement {
+                libelle: "CB LIDL 0211".into(),
+                tiers: None,
+                categorie: libelle.clone(),
+            }]
+        );
+        let p = vers_proposition(
+            PropositionIa {
+                index: 4,
+                tiers: Some("Lidl".into()),
+                categorie: Some(libelle),
+                confiance: 80,
+            },
+            &ctx.categories,
+        );
+        assert_eq!(p.categorie_id, Some(id));
+    }
 
     #[test]
     fn ticket_lu_mis_en_forme_avec_alertes() {
