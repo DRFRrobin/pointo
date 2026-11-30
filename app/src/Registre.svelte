@@ -191,7 +191,7 @@
         <tr ondblclick={() => (edition = l.id)} title="Double-clic pour modifier">
           <td>
             <button
-              class="lien etat"
+              class="etat"
               onclick={() => pointer(l)}
               disabled={lectureSeule || l.etat === "rapproche"}
               title={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer" : "Cliquer pour pointer"}
@@ -209,7 +209,7 @@
             {l.montant}{#if l.devise_origine} <small>({l.devise_origine})</small>{/if}
           </td>
           <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
-          <td><button class="lien" onclick={() => (edition = l.id)}>Modifier</button></td>
+          <td><button class="mini" onclick={() => (edition = l.id)}>Modifier</button></td>
         </tr>
       {/each}
     </tbody>
@@ -272,7 +272,7 @@
   tfoot td { vertical-align: top; }
   tfoot td input, tfoot td select { width: 100%; box-sizing: border-box; margin-bottom: 2px; }
   tfoot td.montant input { display: block; min-width: 6.5rem; text-align: right; }
-  td button.lien { white-space: nowrap; }
+  td button.mini { white-space: nowrap; }
   td button.etat { min-width: 1.6rem; text-align: center; }
   table { table-layout: auto; }
   td, th { overflow-wrap: anywhere; }

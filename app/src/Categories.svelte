@@ -72,10 +72,10 @@
     {:else}
       <strong>{c.nom}</strong> <small>({c.nature === "revenu" ? "revenu" : "dépense"}, {c.usages} utilisation(s))</small>
       {#if !lectureSeule}
-        <button class="lien" onclick={() => (renomme = { id: c.id, nom: c.nom })}>Renommer</button>
-        <button class="lien" onclick={() => (fusion = { source: c.id, cible: null })}>Fusionner dans…</button>
+        <button class="mini" onclick={() => (renomme = { id: c.id, nom: c.nom })}>Renommer</button>
+        <button class="mini" onclick={() => (fusion = { source: c.id, cible: null })}>Fusionner dans…</button>
         {#if c.usages === 0 && !enfants(c.id).length}
-          <button class="lien" onclick={() => agir(() => supprimerCategorie(c.id))}>Supprimer</button>
+          <button class="mini danger" onclick={() => agir(() => supprimerCategorie(c.id))}>Supprimer</button>
         {/if}
       {/if}
     {/if}

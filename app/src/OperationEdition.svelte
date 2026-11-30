@@ -102,7 +102,7 @@
     {#if op.virement_id}
       <p>
         Cette opération fait partie d'un virement : la date et le montant se modifient avec le virement.
-        <button class="lien" onclick={() => onvirement(op.virement_id)}>Modifier le virement</button>
+        <button class="mini" onclick={() => onvirement(op.virement_id)}>Modifier le virement</button>
       </p>
     {/if}
     {#if rapprochee}
@@ -153,7 +153,7 @@
           <select bind:value={l.categorie_id}>{#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}</select>
           <input class="montant" bind:value={l.montant} size="9" />
           <input bind:value={l.memo} placeholder="Article / mémo" />
-          <button class="lien" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
+          <button class="mini danger" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
         </div>
       {/each}
       <button onclick={ajouterLigne}>+ Ajouter une ligne</button>
@@ -171,7 +171,7 @@
           <figure>
             {#if p.miniature}<img src={p.miniature} alt={p.nom} />{:else}<span>📄</span>{/if}
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
-              {#if !lectureSeule}<button class="lien" onclick={() => retirer(p.id)}>Retirer</button>{/if}
+              {#if !lectureSeule}<button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>{/if}
             </figcaption>
           </figure>
         {/each}

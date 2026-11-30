@@ -380,6 +380,8 @@
     padding: 0.35rem 0.6rem;
     cursor: pointer;
     font: inherit;
+    box-shadow: none;
+    transform: none;
   }
   nav button::after {
     content: "";

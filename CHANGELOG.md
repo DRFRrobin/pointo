@@ -9,6 +9,11 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 ## [0.1.14] - à venir
 
+### Modifié
+
+- **Vrais boutons partout** : relief léger, bordure, survol qui soulève et appui qui enfonce, dans tous les thèmes. Les actions qui ressemblaient à des liens (Retour des Paramètres, Modifier, Supprimer, Annuler, Ignorer, Restaurer, Renommer, Fusionner…) sont devenues des boutons ; Supprimer et Retirer passent en rouge au survol. Les pastilles de pointage sont des boutons ronds. Seuls le tri des colonnes et le détail d'une ligne du récapitulatif restent des liens.
+- Écrans Bienvenue et Comptes alignés sur le même style de boutons ; fichiers récents présentés en boutons.
+
 ### Corrigé
 
 - **Menu replié compact** : quand les onglets ne tiennent pas dans la barre, le menu s'ouvre en petit panneau sous son bouton (largeur limitée, hauteur adaptée à la fenêtre avec défilement si besoin) au lieu d'occuper toute la largeur et une grande partie de l'écran. Il se ferme par Échap ou par un clic ailleurs.

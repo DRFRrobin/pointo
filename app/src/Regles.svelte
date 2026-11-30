@@ -72,8 +72,8 @@
         <td>{r.tiers}</td>
         <td>
           {#if !lectureSeule}
-            <button class="lien" onclick={() => (edition = { ...r })}>Modifier</button>
-            <button class="lien" onclick={() => agir(() => supprimerRegle(r.id))}>Supprimer</button>
+            <button class="mini" onclick={() => (edition = { ...r })}>Modifier</button>
+            <button class="mini danger" onclick={() => agir(() => supprimerRegle(r.id))}>Supprimer</button>
           {/if}
         </td>
       </tr>

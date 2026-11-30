@@ -17,7 +17,7 @@
 
 <div class="entete">
   <h2>Paramètres</h2>
-  <button class="lien" onclick={onfermer}>Retour</button>
+  <button class="mini" onclick={onfermer}><span aria-hidden="true">←</span> Retour</button>
 </div>
 <p class="aide">Ces réglages sont mémorisés sur ce PC et s'appliquent tout de suite.</p>
 
