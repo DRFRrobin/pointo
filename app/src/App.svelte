@@ -35,7 +35,7 @@
         majMasquee = false;
         majMessage = {
           a_jour: "Pointo est à jour.",
-          portable: "La version portable ne se met pas à jour toute seule : téléchargez la nouvelle version.",
+          portable: "Recherche impossible pour cette version portable (release trop ancienne) : téléchargez la nouvelle version à la main.",
           inactive: "La mise à jour automatique n'est pas activée dans cette version.",
           disponible: "",
         }[maj.statut];
@@ -170,9 +170,10 @@
   <div class="bandeau" role="status">
     <strong>Pointo {maj.version} est disponible.</strong>
     <button onclick={installerMaj} disabled={majEnCours}>
-      {majEnCours ? "Installation…" : "Installer et redémarrer"}
+      {majEnCours ? (maj.portable ? "Remplacement…" : "Installation…") : maj.portable ? "Télécharger et remplacer pointo.exe" : "Installer et redémarrer"}
     </button>
     <button onclick={() => (majMasquee = true)} disabled={majEnCours}>Plus tard</button>
+    {#if maj.portable}<span>Version portable : seul le dossier de pointo.exe est modifié, puis Pointo se relance.</span>{/if}
     {#if maj.notes}<details><summary>Nouveautés</summary><pre>{maj.notes}</pre></details>{/if}
   </div>
 {/if}

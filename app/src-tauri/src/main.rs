@@ -335,6 +335,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
             let recents = app

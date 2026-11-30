@@ -7,6 +7,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.8] - à venir
+
+### Ajouté
+
+- **Mise à jour de la version portable** (tâche 1d.12) : `pointo.exe` seul cherche maintenant une version plus récente et propose « Télécharger et remplacer pointo.exe ». Le fichier est téléchargé, sa **signature est vérifiée** (même clé que les installateurs), puis l'ancien exécutable est renommé en `pointo.exe.ancien`, le nouveau le remplace dans le même dossier et Pointo se relance. Rien n'est modifié sans clic, ni en dehors du dossier de `pointo.exe` ; si ce dossier n'est pas modifiable, l'ancien reste en place et un message l'explique.
+- Le workflow Release signe l'exécutable portable et joint `latest-portable.json` **dès que** les secrets de signature existent ; sans eux, la release se fait comme avant. Les releases antérieures n'ont pas ce fichier : la portable indique alors de télécharger à la main.
+
 ## [0.1.7] - à venir
 
 ### Ajouté
