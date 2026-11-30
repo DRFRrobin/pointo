@@ -39,6 +39,7 @@ keyring = { version = "3", features = ["windows-native"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+image.workspace = true
 
 [lints]
 workspace = true

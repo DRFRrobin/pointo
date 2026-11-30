@@ -19,6 +19,7 @@ mod rapprochement;
 mod recapitulatif;
 mod registre;
 mod session;
+mod ticket;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -374,6 +375,9 @@ fn main() {
             ia::enregistrer_cle_ia,
             ia::tester_ia,
             ia::lire_ticket,
+            ticket::apercu_ticket,
+            ticket::candidats_ticket,
+            ticket::valider_ticket,
             fermer_fichier,
             types_de_compte,
             liste_comptes,
