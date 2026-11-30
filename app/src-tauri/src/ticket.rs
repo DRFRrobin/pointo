@@ -4,9 +4,11 @@
 //! avec la photo (F-63).
 
 use pointo_core::date::{self, Date};
+use pointo_core::Devise;
 use pointo_core::{CompteId, Montant, OperationId};
+use pointo_ia::{ArticleExtrait, TicketExtrait};
 use pointo_store::{ErreurStockage, Fichier};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::registre::{enregistrer_operation_dans, OperationForm};
 use crate::session::{Etat, Resultat};
@@ -112,6 +114,57 @@ pub fn candidats_ticket(
     })
 }
 
+/// Ticket tel que l'utilisateur l'a validé, quand il a corrigé la lecture de l'IA (F-61).
+#[derive(Debug, Deserialize)]
+pub struct ExempleForm {
+    pub commercant: Option<String>,
+    pub date: Option<String>,
+    pub total_centimes: i64,
+    pub devise: String,
+    #[serde(default)]
+    pub articles: Vec<ArticleExempleForm>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ArticleExempleForm {
+    pub libelle: String,
+    pub quantite: Option<u32>,
+    pub centimes: i64,
+    pub categorie: Option<String>,
+}
+
+impl ExempleForm {
+    fn en_ticket(&self) -> TicketExtrait {
+        TicketExtrait {
+            commercant: self.commercant.clone().filter(|c| !c.trim().is_empty()),
+            date: self.date.as_deref().and_then(|d| d.parse().ok()),
+            total_ttc: Montant::centimes(self.total_centimes.abs()),
+            devise: Devise::nouvelle(&self.devise).unwrap_or(Devise::EUR),
+            moyen_paiement: None,
+            articles: self
+                .articles
+                .iter()
+                .map(|a| ArticleExtrait {
+                    libelle: a.libelle.clone(),
+                    quantite: a.quantite,
+                    prix: Montant::centimes(a.centimes),
+                    categorie_proposee: a.categorie.clone(),
+                })
+                .collect(),
+            confiance: Vec::new(),
+        }
+    }
+}
+
+/// Exemples mémorisés dans le fichier, du plus récent au plus ancien.
+pub fn exemples_dans(f: &Fichier, nombre: usize) -> Vec<TicketExtrait> {
+    f.exemples_ia(nombre)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|j| serde_json::from_str(j).ok())
+        .collect()
+}
+
 fn nom_photo(chemin: &str) -> String {
     std::path::Path::new(chemin)
         .file_name()
@@ -129,7 +182,12 @@ pub fn valider_dans(
     photo: &[u8],
     operation: &OperationForm,
     rattacher: Option<i64>,
+    exemple: Option<&ExempleForm>,
 ) -> Resultat<i64> {
+    let exemple = exemple
+        .map(|e| serde_json::to_string(&e.en_ticket()))
+        .transpose()
+        .map_err(msg)?;
     let invalide = |e: String| ErreurStockage::DonneeInvalide(e);
     f.en_un_lot(|f| {
         let id = match rattacher {
@@ -155,6 +213,9 @@ pub fn valider_dans(
             }
         };
         f.ajouter_piece_jointe(OperationId(id), nom, photo)?;
+        if let Some(e) = &exemple {
+            f.ajouter_exemple_ia(e)?;
+        }
         Ok(id)
     })
     .map_err(msg)
@@ -166,6 +227,7 @@ pub fn valider_ticket(
     chemin: String,
     operation: OperationForm,
     rattacher: Option<i64>,
+    exemple: Option<ExempleForm>,
 ) -> Resultat<i64> {
     let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
     etat.avec(|s| {
@@ -175,6 +237,7 @@ pub fn valider_ticket(
             &octets,
             &operation,
             rattacher,
+            exemple.as_ref(),
         )
     })
 }
@@ -249,7 +312,7 @@ mod tests {
     #[test]
     fn nouvelle_operation_avec_photo_annulable_d_un_coup() {
         let (mut f, c) = fichier();
-        let id = valider_dans(&mut f, "ticket.png", &photo(), &formulaire(c), None).unwrap();
+        let id = valider_dans(&mut f, "ticket.png", &photo(), &formulaire(c), None, None).unwrap();
         let op = f.obtenir_operation(OperationId(id)).unwrap();
         assert_eq!(op.montant, Montant::centimes(-1_250));
         assert!(op.tiers_id.is_some());
@@ -259,13 +322,50 @@ mod tests {
     }
 
     #[test]
+    fn correction_memorisee_comme_exemple() {
+        let (mut f, c) = fichier();
+        let exemple: ExempleForm = serde_json::from_value(serde_json::json!({
+            "commercant": "Primeur du coin", "date": "2026-11-20", "total_centimes": -1250,
+            "devise": "EUR",
+            "articles": [{"libelle": "Pommes", "quantite": 2, "centimes": 1250,
+                          "categorie": "Fruits et légumes"}]
+        }))
+        .unwrap();
+        valider_dans(
+            &mut f,
+            "t.png",
+            &photo(),
+            &formulaire(c),
+            None,
+            Some(&exemple),
+        )
+        .unwrap();
+        let exemples = exemples_dans(&f, 5);
+        assert_eq!(exemples.len(), 1);
+        assert_eq!(exemples[0].commercant.as_deref(), Some("Primeur du coin"));
+        assert_eq!(exemples[0].total_ttc, Montant::centimes(1_250));
+        assert_eq!(
+            exemples[0].articles[0].categorie_proposee.as_deref(),
+            Some("Fruits et légumes")
+        );
+    }
+
+    #[test]
     fn rattachement_complete_sans_changer_le_montant() {
         let (mut f, c) = fichier();
         let existante = ajouter(&mut f, c, 21, -1_300);
         let categorie = f.lister_categories().unwrap()[0].id;
         let mut form = formulaire(c);
         form.categorie_id = Some(categorie.0);
-        let id = valider_dans(&mut f, "ticket.png", &photo(), &form, Some(existante.0)).unwrap();
+        let id = valider_dans(
+            &mut f,
+            "ticket.png",
+            &photo(),
+            &form,
+            Some(existante.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(id, existante.0);
         let op = f.obtenir_operation(existante).unwrap();
         assert_eq!(op.montant, Montant::centimes(-1_300));

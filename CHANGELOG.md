@@ -7,7 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.20] - à venir
+## [0.1.21] - à venir
+
+### Ajouté
+
+- **L'IA apprend de vos corrections** (étape 2.4) : quand vous corrigez ce qu'elle a lu sur un ticket (tiers, date, montant ou catégorie), la version corrigée est gardée dans le fichier de comptes. Les 5 dernières sont jointes à chaque nouvelle lecture comme modèles : noms de commerçants et catégories à votre façon.
+- **Tickets par lot** : « 📷 Tickets… » accepte jusqu'à 20 photos d'un coup. Les lectures s'enchaînent à l'avance, une par une, pendant que vous validez les tickets à la suite (« Ticket 3 sur 12 »). « Passer ce ticket » en laisse un de côté, « Arrêter le lot » s'arrête là ; un bilan s'affiche à la fin.
+
+### Format du fichier
+
+- Nouvelle table `exemple_ia` (migration 0004) : les lectures corrigées, 50 au plus. Un fichier ouvert par cette version ne s'ouvre plus avec une version plus ancienne de Pointo.
+
+## [0.1.20] - 2026-11-30
 
 ### Ajouté
 

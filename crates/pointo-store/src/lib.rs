@@ -11,6 +11,7 @@ pub mod audit;
 mod conversion;
 pub mod demo;
 pub mod echeances;
+pub mod exemples_ia;
 pub mod export;
 pub mod importation;
 pub mod journal;

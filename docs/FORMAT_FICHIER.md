@@ -27,6 +27,7 @@ format est dans `PRAGMA user_version`.
 | `piece_jointe` | Photos des justificatifs, stockées dans le fichier (`contenu`). |
 | `import`, `profil_import` | Historique des imports et profils de colonnes CSV. |
 | `taux_change` | Taux par devise et par date. |
+| `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
 ## Fichiers à côté du fichier de comptes

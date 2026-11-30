@@ -9,7 +9,9 @@
   } from "./lib/api.js";
   import { normaliser } from "./lib/guide.js";
 
-  let { chemin, compteId, categories, onferme, onmodifie } = $props();
+  // En lot (F-62) : `position` (« 3 sur 12 »), `lectureEnCours` (lecture déjà lancée par le lot)
+  // et `onpasser` (ticket suivant sans rien enregistrer).
+  let { chemin, compteId, categories, onferme, onmodifie, position = null, lectureEnCours = null, onpasser = null } = $props();
 
   let dialogue;
   let apercu = $state(null);
@@ -24,6 +26,7 @@
   });
   let candidats = $state([]);
   let rattacher = $state(null); // null = nouvelle opération
+  let proposition = null; // ce que l'IA a proposé, pour savoir si l'utilisateur l'a corrigé
 
   const MOYENS = [
     ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
@@ -93,13 +96,14 @@
     } else {
       etatLecture = "en_cours";
       try {
-        lecture = await lireTicket(chemin);
+        lecture = await (lectureEnCours ?? lireTicket(chemin));
         etatLecture = "lu";
         if (lecture.date) op.date = lecture.date;
         op.tiers = lecture.commercant ?? "";
         op.montant = lecture.total_centimes ? `-${enTexte(lecture.total_centimes)}` : "";
         op.moyen_paiement = moyen(lecture.moyen_paiement);
         await proposerCategorie();
+        proposition = { tiers: op.tiers, date: op.date, montant: op.montant, categorie_id: op.categorie_id };
       } catch (e) {
         etatLecture = "echec";
         messageLecture = String(e);
@@ -117,11 +121,33 @@
     return c !== undefined && c < 70;
   };
 
+  /** Lecture corrigée par l'utilisateur, gardée comme exemple pour les prochaines (F-61). */
+  function exempleCorrige() {
+    if (!lecture || !proposition) return null;
+    const corrige = ["tiers", "date", "montant", "categorie_id"].some(
+      (k) => String(op[k] ?? "").trim() !== String(proposition[k] ?? "").trim(),
+    );
+    if (!corrige) return null;
+    const choisie = categories.find((c) => c.id === op.categorie_id);
+    const nomChoisi = op.categorie_id !== proposition.categorie_id && choisie
+      ? choisie.libelle.split(":").pop().trim()
+      : null;
+    return {
+      commercant: op.tiers.trim() || null,
+      date: op.date || null,
+      total_centimes: Math.abs(enCentimes(op.montant) ?? lecture.total_centimes),
+      devise: lecture.devise,
+      articles: lecture.articles.map((a) => ({
+        libelle: a.libelle, quantite: a.quantite, centimes: a.centimes, categorie: nomChoisi ?? a.categorie,
+      })),
+    };
+  }
+
   async function valider() {
     erreur = "";
     occupe = true;
     try {
-      await validerTicket(chemin, op, rattacher);
+      await validerTicket(chemin, op, rattacher, exempleCorrige());
       onmodifie();
     } catch (e) {
       erreur = String(e);
@@ -133,7 +159,7 @@
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme} class="ticket">
-  <h2>Ticket de caisse</h2>
+  <h2>Ticket de caisse{#if position}<small class="position"> · {position}</small>{/if}</h2>
   <div class="colonnes">
     <figure class="photo">
       {#if apercu}<img src={apercu} alt="Photo du ticket" />{:else}<div class="attente">Chargement de la photo…</div>{/if}
@@ -147,7 +173,7 @@
       {:else if etatLecture === "echec"}
         <p class="statut alerte">La lecture a échoué ({messageLecture}). Saisissez l'opération, la photo y sera jointe.</p>
       {:else if etatLecture === "lu"}
-        <p class="statut">Lu en {(lecture.duree_ms / 1000).toFixed(1)} s. Vérifiez avant de valider : les champs douteux sont en orange.</p>
+        <p class="statut">Lu{lecture.duree_ms ? ` en ${(lecture.duree_ms / 1000).toFixed(1)} s` : ""}. Vérifiez avant de valider : les champs douteux sont en orange.</p>
       {/if}
       {#each lecture?.alertes ?? [] as a}<p class="alerte">⚠ {a}</p>{/each}
 
@@ -209,7 +235,8 @@
         <button class="primaire" onclick={valider} disabled={occupe || etatLecture === "en_cours"}>
           {rattacher === null ? "Créer l'opération" : "Joindre la photo"}
         </button>
-        <button onclick={() => dialogue.close()}>Annuler</button>
+        {#if onpasser}<button onclick={onpasser} disabled={occupe}>Passer ce ticket</button>{/if}
+        <button onclick={() => dialogue.close()}>{onpasser ? "Arrêter le lot" : "Annuler"}</button>
       </div>
     </div>
   </div>
@@ -230,6 +257,7 @@
   .alerte { color: #d97706; margin: 0.2rem 0; }
   fieldset { border: 1px solid var(--bordure); border-radius: var(--rayon); margin: 0.6rem 0; display: grid; gap: 0.35rem; }
   .choix { display: block; cursor: pointer; }
+  .position { color: var(--texte-doux); font-weight: normal; font-size: 0.8em; }
   details table { width: 100%; }
   .roue { width: 1em; height: 1em; border-radius: 50%; border: 2px solid var(--bordure); border-top-color: var(--encre); animation: tourne 0.8s linear infinite; }
   @keyframes tourne { to { transform: rotate(360deg); } }

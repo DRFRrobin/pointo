@@ -229,5 +229,12 @@ export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
 export const apercuTicket = (chemin) => appeler("apercu_ticket", { chemin });
 export const candidatsTicket = (compte_id, centimes, date) =>
   appeler("candidats_ticket", { compteId: compte_id, centimes, date });
-export const validerTicket = (chemin, operation, rattacher) =>
-  appeler("valider_ticket", { chemin, operation, rattacher });
+export const validerTicket = (chemin, operation, rattacher, exemple = null) =>
+  appeler("valider_ticket", { chemin, operation, rattacher, exemple });
+export async function choisirPhotos(titre) {
+  if (!dansTauri) return [];
+  const r = await window.__TAURI__.dialog.open({
+    title: titre, multiple: true, filters: [{ name: titre, extensions: ["jpg", "jpeg", "png"] }],
+  });
+  return r ? (Array.isArray(r) ? r : [r]) : [];
+}

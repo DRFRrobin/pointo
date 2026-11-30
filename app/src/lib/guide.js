@@ -42,7 +42,8 @@ export const RUBRIQUES = [
       "« Saisie ventilée » répartit un montant sur plusieurs catégories. « Virement » crée les deux opérations liées entre deux comptes.",
       "Cliquez sur un en-tête de colonne pour trier ; double-cliquez sur une ligne pour la modifier.",
       "La pastille ronde à gauche pointe ou dépointe une opération (C = pointée, R = rapprochée).",
-      "« 📷 Ticket… » part de la photo d'un ticket de caisse : l'IA (si elle est activée) propose date, montant, tiers et catégorie, que vous corrigez ; puis vous créez l'opération, ou joignez la photo à une opération existante de même montant (par exemple déjà importée du relevé).",
+      "« 📷 Tickets… » part de la photo d'un ticket de caisse : l'IA (si elle est activée) propose date, montant, tiers et catégorie, que vous corrigez ; puis vous créez l'opération, ou joignez la photo à une opération existante de même montant (par exemple déjà importée du relevé).",
+      "Vous pouvez choisir jusqu'à 20 photos d'un coup : elles sont lues à l'avance, une à une, et vous les validez à la suite (« Passer ce ticket » pour en laisser un de côté). Vos corrections sont retenues et aident l'IA à mieux lire les tickets suivants.",
     ],
   },
   {
@@ -132,7 +133,7 @@ export const RUBRIQUES = [
     onglets: ["parametres"],
     texte: [
       "Désactivée par défaut. Bouton ⚙, carte « Intelligence artificielle » : choisissez LM Studio (sur ce PC, rien ne quitte l'ordinateur) ou Claude (la photo est envoyée à Anthropic, avec votre clé d'API).",
-      "Dans le registre, « 📷 Ticket… » lit un ticket photographié et ouvre l'écran de validation. « Essayer sur une photo de ticket » (Paramètres) lit un ticket : commerçant, date, total et articles. La photo est d'abord remise à l'endroit, contrastée et réduite sur le PC. Les incohérences (somme des articles différente du total, date improbable) sont signalées en orange. Rien n'est enregistré : l'IA propose, vous décidez.",
+      "Dans le registre, « 📷 Tickets… » lit un ticket photographié et ouvre l'écran de validation. « Essayer sur une photo de ticket » (Paramètres) lit un ticket : commerçant, date, total et articles. La photo est d'abord remise à l'endroit, contrastée et réduite sur le PC. Les incohérences (somme des articles différente du total, date improbable) sont signalées en orange. Rien n'est enregistré : l'IA propose, vous décidez.",
     ],
   },
   {
