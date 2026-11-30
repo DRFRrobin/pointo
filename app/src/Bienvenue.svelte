@@ -47,7 +47,7 @@
   <p>Tenez vos comptes, pointez, rapprochez. Tout reste sur votre PC, dans un seul fichier.</p>
 
   <div class="actions">
-    <button class="principal" onclick={nouveau}>Nouveau fichier de comptes</button>
+    <button class="primaire" onclick={nouveau}>Nouveau fichier de comptes</button>
     <button onclick={ouvrir}>Ouvrir un fichier…</button>
     <button onclick={demo}>Essayer avec des données de démonstration</button>
   </div>
@@ -58,7 +58,7 @@
     <h3>Fichiers récents</h3>
     <ul>
       {#each recents as chemin}
-        <li><button class="lien" onclick={() => ouvrirRecent(chemin)}>{chemin}</button></li>
+        <li><button class="recent" onclick={() => ouvrirRecent(chemin)}><span aria-hidden="true">📄</span> {chemin}</button></li>
       {/each}
     </ul>
   {/if}
@@ -75,28 +75,22 @@
     gap: 0.75rem;
     margin: 1.5rem 0;
   }
-  button {
-    font: inherit;
+  .actions button {
     padding: 0.55rem 1rem;
-    border-radius: 6px;
-    border: 1px solid var(--encre);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  .principal {
-    background: var(--encre);
-    color: var(--papier);
   }
   ul {
     list-style: none;
     padding: 0;
   }
-  .lien {
-    border: none;
-    padding: 0.25rem 0;
-    color: var(--encre);
-    text-decoration: underline;
+  ul {
+    display: grid;
+    gap: 0.4rem;
+  }
+  .recent {
+    width: 100%;
     text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

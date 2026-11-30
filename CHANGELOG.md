@@ -7,6 +7,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.14] - à venir
+
+### Ajouté
+
+- **Fichiers `.pointo` reconnus par Windows** (installateur et MSI) : type « Fichier de comptes Pointo » avec l'icône de Pointo et « Ouvrir avec Pointo » ; un **double-clic** ouvre le fichier dans Pointo, comme un document Word.
+  - Si Pointo est déjà ouvert, le fichier s'ouvre dans la fenêtre existante, ramenée au premier plan (une seule instance de Pointo).
+  - Double-clic sur le fichier déjà ouvert : rien ne change. Fichier invalide ou introuvable : un bandeau l'explique et le fichier en cours reste ouvert.
+  - Version portable : pas d'association automatique (rien n'est installé), mais « Ouvrir avec… » vers `pointo.exe` fonctionne.
+
+### Modifié
+
+- **Vrais boutons partout** : relief léger, bordure, survol qui soulève et appui qui enfonce, dans tous les thèmes. Les actions qui ressemblaient à des liens (Retour des Paramètres, Modifier, Supprimer, Annuler, Ignorer, Restaurer, Renommer, Fusionner…) sont devenues des boutons ; Supprimer et Retirer passent en rouge au survol. Les pastilles de pointage sont des boutons ronds. Seuls le tri des colonnes et le détail d'une ligne du récapitulatif restent des liens.
+- Écrans Bienvenue et Comptes alignés sur le même style de boutons ; fichiers récents présentés en boutons.
+
+### Corrigé
+
+- **Menu replié compact** : quand les onglets ne tiennent pas dans la barre, le menu s'ouvre en petit panneau sous son bouton (largeur limitée, hauteur adaptée à la fenêtre avec défilement si besoin) au lieu d'occuper toute la largeur et une grande partie de l'écran. Il se ferme par Échap ou par un clic ailleurs.
+- Plus de bandes de surlignage étirées sur toute la largeur de la fenêtre dans le menu.
+- Fenêtre très étroite : le nom « Pointo » s'efface pour ne plus être recouvert par le bouton du menu.
+
 ## [0.1.13] - à venir
 
 ### Ajouté

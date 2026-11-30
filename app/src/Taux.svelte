@@ -50,7 +50,7 @@
     {#each donnees.taux as t}
       <tr>
         <td>{t.devise}</td><td>{t.date}</td><td class="montant">{t.taux}</td>
-        <td>{#if !lectureSeule}<button class="lien" onclick={() => agir(() => supprimerTaux(t.devise, t.date))}>Supprimer</button>{/if}</td>
+        <td>{#if !lectureSeule}<button class="mini danger" onclick={() => agir(() => supprimerTaux(t.devise, t.date))}>Supprimer</button>{/if}</td>
       </tr>
     {/each}
   </tbody>

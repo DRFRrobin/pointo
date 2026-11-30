@@ -12,6 +12,9 @@ pub type Resultat<T> = Result<T, String>;
 /// État partagé de l'application (géré par Tauri).
 pub struct Etat {
     pub session: std::sync::Mutex<Session>,
+    /// Échec d'ouverture du fichier passé au lancement (double-clic dans Windows), à montrer
+    /// une fois à l'interface.
+    pub erreur_lancement: std::sync::Mutex<Option<String>>,
 }
 
 impl Etat {
@@ -22,7 +25,7 @@ impl Etat {
 }
 
 /// Ce que l'interface doit savoir du fichier ouvert.
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct EtatFichier {
     pub ouvert: bool,
     pub nom: String,
@@ -133,6 +136,32 @@ impl Session {
         }
     }
 
+    /// Ouverture demandée par Windows (double-clic sur un fichier `.pointo`). Si c'est déjà le
+    /// fichier ouvert, rien ne change (`Ok(false)`). Sinon le nouveau fichier est ouvert
+    /// **avant** de fermer l'ancien : un fichier invalide ne fait rien perdre.
+    pub fn ouvrir_externe(&mut self, chemin: &Path) -> Resultat<bool> {
+        let deja = self
+            .fichier
+            .as_ref()
+            .and_then(|f| f.chemin())
+            .is_some_and(|c| meme_fichier(c, chemin));
+        if deja {
+            return Ok(false);
+        }
+        let f = Fichier::ouvrir(chemin).map_err(|e| {
+            format!(
+                "Impossible d'ouvrir « {} » : {e}",
+                chemin
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| chemin.display().to_string())
+            )
+        })?;
+        self.fermer();
+        self.installer(f, chemin);
+        Ok(true)
+    }
+
     /// Fichier de démonstration en mémoire.
     pub fn ouvrir_demo(&mut self, fichier: Fichier) {
         self.fermer();
@@ -172,9 +201,77 @@ impl Session {
     }
 }
 
+fn meme_fichier(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Fichier de comptes passé en argument (Windows lance `pointo.exe "C:\…\Famille.pointo"`
+/// au double-clic). Le premier élément est l'exécutable ; un chemin relatif part de `dossier`.
+pub fn fichier_en_argument(arguments: &[String], dossier: &Path) -> Option<PathBuf> {
+    arguments
+        .iter()
+        .skip(1)
+        .map(Path::new)
+        .find(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(pointo_store::EXTENSION))
+        })
+        .map(|p| dossier.join(p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fichier_passe_par_windows() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let dossier = Path::new("/maison");
+        assert_eq!(fichier_en_argument(&args(&["pointo.exe"]), dossier), None);
+        assert_eq!(
+            fichier_en_argument(&args(&["pointo.exe", "--flag", "Comptes.POINTO"]), dossier),
+            Some(PathBuf::from("/maison/Comptes.POINTO"))
+        );
+        assert_eq!(
+            fichier_en_argument(&args(&["pointo.exe", "/d/Famille.pointo"]), dossier),
+            Some(PathBuf::from("/d/Famille.pointo"))
+        );
+        assert_eq!(
+            fichier_en_argument(&args(&["a.exe", "notes.txt"]), dossier),
+            None
+        );
+    }
+
+    #[test]
+    fn double_clic_garde_le_fichier_ouvert_si_le_nouveau_est_invalide() {
+        let dossier = tempfile::tempdir().unwrap();
+        let mut s = Session::nouvelle(None);
+        let famille = dossier.path().join("Famille.pointo");
+        s.creer(famille.to_str().unwrap()).unwrap();
+
+        // Même fichier : rien ne change.
+        assert!(!s.ouvrir_externe(&famille).unwrap());
+
+        // Fichier invalide : message clair, l'ancien reste ouvert.
+        let faux = dossier.path().join("Faux.pointo");
+        std::fs::write(&faux, "pas une base SQLite").unwrap();
+        let erreur = s.ouvrir_externe(&faux).unwrap_err();
+        assert!(
+            erreur.starts_with("Impossible d'ouvrir « Faux.pointo »"),
+            "{erreur}"
+        );
+        assert_eq!(s.etat().nom, "Famille");
+
+        // Un autre fichier valide remplace le premier.
+        let autre = dossier.path().join("Autre.pointo");
+        s.creer(autre.to_str().unwrap()).unwrap();
+        s.ouvrir(famille.to_str().unwrap(), false).unwrap();
+        assert!(s.ouvrir_externe(&autre).unwrap());
+        assert_eq!(s.etat().nom, "Autre");
+    }
 
     #[test]
     fn creer_fermer_rouvrir_et_recents() {

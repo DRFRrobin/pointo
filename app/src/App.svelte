@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, etatAnnuler, annuler, refaire } from "./lib/api.js";
+  import { version, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ecouterOuvertureExterne, etatAnnuler, annuler, refaire } from "./lib/api.js";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -51,6 +51,21 @@
     menuOuvert = false;
   }
 
+  // Le menu replié est un panneau compact ancré sous son bouton ; il se ferme par Échap ou par
+  // un clic ailleurs.
+  let boutonMenu = $state(null);
+  let panneauMenu = $state(null);
+  let gaucheMenu = $state(0);
+  function basculerMenu() {
+    gaucheMenu = boutonMenu?.offsetLeft ?? 0;
+    menuOuvert = !menuOuvert;
+  }
+  function clicAilleurs(e) {
+    if (menuOuvert && !panneauMenu?.contains(e.target) && !boutonMenu?.contains(e.target)) {
+      menuOuvert = false;
+    }
+  }
+
   let numero = $state("");
   let fichier = $state(null);
   let onglet = $state("accueil");
@@ -97,10 +112,27 @@
     }
   }
 
-  onMount(async () => {
-    numero = await version();
-    fichier = await etatFichier();
-    chercherMiseAJour();
+  // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
+  let erreurOuverture = $state("");
+  onMount(() => {
+    const arret = ecouterOuvertureExterne(({ etat, erreur }) => {
+      erreurOuverture = erreur ?? "";
+      if (etat) {
+        const autre = etat.chemin !== fichier?.chemin;
+        fichier = etat;
+        if (autre) {
+          onglet = "accueil";
+          modifie();
+        }
+      }
+    });
+    (async () => {
+      numero = await version();
+      fichier = await etatFichier();
+      erreurOuverture = (await erreurLancement()) ?? "";
+      chercherMiseAJour();
+    })();
+    return arret;
   });
 
   async function majAnnuler() {
@@ -130,6 +162,11 @@
 
   // Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) : sauf dans un champ de saisie, où ils gardent leur sens.
   function clavier(e) {
+    if (e.key === "Escape" && menuOuvert) {
+      menuOuvert = false;
+      boutonMenu?.focus();
+      return;
+    }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
     const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
     if (dansChamp) return;
@@ -177,7 +214,7 @@
   }
 </script>
 
-<svelte:window onkeydown={clavier} onscroll={() => (defile = window.scrollY > 4)} />
+<svelte:window onkeydown={clavier} onpointerdown={clicAilleurs} onscroll={() => (defile = window.scrollY > 4)} />
 
 <header class:defile class:replie bind:clientWidth={largeurBarre}>
   <div class="marque">
@@ -187,14 +224,14 @@
     {/if}
   </div>
   {#if fichier?.ouvert}
-    <button class="menu" aria-expanded={menuOuvert} aria-controls="navigation" onclick={() => (menuOuvert = !menuOuvert)}>
+    <button class="menu" bind:this={boutonMenu} aria-expanded={menuOuvert} aria-controls="navigation" onclick={basculerMenu}>
       <span class="hamburger" class:croix={menuOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
       {ONGLETS.find(([c]) => c === onglet)?.[1] ?? "Menu"}
     </button>
     <div class="mesure" aria-hidden="true" bind:clientWidth={largeurOnglets}>
       {#each ONGLETS as [, libelle]}<span>{libelle}</span>{/each}
     </div>
-    <nav id="navigation" class:ouvert={menuOuvert}>
+    <nav id="navigation" class:ouvert={menuOuvert} bind:this={panneauMenu} style:--gauche-menu="{gaucheMenu}px">
       {#each ONGLETS as [code, libelle]}
         <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)}>{libelle}</button>
       {/each}
@@ -235,6 +272,13 @@
     {#if echeancesInfo.a_valider.length}<span><strong>{echeancesInfo.a_valider.length}</strong> échéance(s) à valider.</span>{/if}
     <button onclick={() => { onglet = "echeances"; echeancesInfo = null; }}>Voir les échéances</button>
     <button onclick={() => (echeancesInfo = null)}>Fermer</button>
+  </div>
+{/if}
+
+{#if erreurOuverture}
+  <div class="bandeau" role="alert" transition:slide={{ duration: duree(200) }}>
+    <span class="negatif">{erreurOuverture}</span>
+    <button onclick={() => (erreurOuverture = "")}>Fermer</button>
   </div>
 {/if}
 
@@ -360,6 +404,8 @@
     padding: 0.35rem 0.6rem;
     cursor: pointer;
     font: inherit;
+    box-shadow: none;
+    transform: none;
   }
   nav button::after {
     content: "";
@@ -460,38 +506,56 @@
   header.replie .menu {
     display: inline-flex;
   }
+  /* Panneau compact sous le bouton : largeur limitée, hauteur bornée à la fenêtre (défilement
+     au besoin), sans déborder à droite. */
   header.replie nav {
     position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
+    top: calc(100% + 6px);
+    left: min(var(--gauche-menu, 0px), calc(100vw - 15rem - 1rem));
+    flex: none;
+    width: max-content;
+    min-width: 13rem;
+    max-width: min(15rem, calc(100vw - 1.5rem));
+    max-height: calc(100vh - var(--hauteur-barre) - 1.5rem);
+    overflow-x: hidden;
+    overflow-y: auto;
     flex-direction: column;
-    gap: 0;
-    padding: 0.4rem;
+    gap: 1px;
+    padding: 0.35rem;
+    box-sizing: border-box;
     background: var(--encre);
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.25);
-    overflow: hidden;
-    max-height: 0;
-    padding-block: 0;
+    border: 1px solid color-mix(in srgb, var(--sur-encre) 18%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
     opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top left;
     pointer-events: none;
-    transition: max-height calc(var(--vitesse) * 1.5) ease, opacity var(--vitesse), padding var(--vitesse);
+    transition:
+      opacity var(--vitesse),
+      transform var(--vitesse) ease-out,
+      visibility 0s linear var(--vitesse);
   }
   header.replie nav.ouvert {
-    max-height: 80vh;
-    overflow-y: auto;
-    padding-block: 0.4rem;
     opacity: 1;
+    visibility: visible;
+    transform: none;
     pointer-events: auto;
+    transition:
+      opacity var(--vitesse),
+      transform var(--vitesse) ease-out;
   }
   header.replie nav button {
+    flex: none;
     text-align: left;
-    padding: 0.55rem 0.9rem;
+    padding: 0.45rem 0.75rem;
   }
   header.replie nav button::after {
     display: none;
   }
   @media (max-width: 640px) {
+    h1,
     .fichier,
     .version {
       display: none;

@@ -53,7 +53,7 @@
   <label>Notes <textarea bind:value={f.notes} rows="3"></textarea></label>
 
   <div class="boutons">
-    <button type="submit" class="principal">Enregistrer</button>
+    <button type="submit" class="primaire">Enregistrer</button>
     <button type="button" onclick={onannuler}>Annuler</button>
   </div>
 </form>
@@ -78,18 +78,5 @@
   .boutons {
     display: flex;
     gap: 0.75rem;
-  }
-  button {
-    font: inherit;
-    padding: 0.5rem 1rem;
-    border-radius: 6px;
-    border: 1px solid var(--encre);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  .principal {
-    background: var(--encre);
-    color: var(--papier);
   }
 </style>

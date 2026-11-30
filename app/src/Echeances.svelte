@@ -126,7 +126,7 @@
             <td>
               {#if !lectureSeule}
                 <button class="primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, montantsAjustes[cle(o)] || null))}>Valider</button>
-                <button class="lien" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
+                <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
               {/if}
             </td>
           </tr>
@@ -208,7 +208,7 @@
       </label>
       <label><input type="checkbox" bind:checked={formulaire.report_jour_ouvre} /> Reporter au jour ouvré suivant</label>
     </div>
-    <p><button class="primaire" type="submit">Enregistrer</button> <button class="lien" type="button" onclick={() => (formulaire = null)}>Annuler</button></p>
+    <p><button class="primaire" type="submit">Enregistrer</button> <button class="mini" type="button" onclick={() => (formulaire = null)}>Annuler</button></p>
   </form>
 {/if}
 
@@ -223,8 +223,8 @@
         <td>{e.prochaine ?? "terminée"}</td>
         <td>
           {#if !lectureSeule}
-            <button class="lien" onclick={() => modifier(e)}>Modifier</button>
-            <button class="lien" onclick={() => agir(() => supprimerEcheance(e.id))}>Supprimer</button>
+            <button class="mini" onclick={() => modifier(e)}>Modifier</button>
+            <button class="mini danger" onclick={() => agir(() => supprimerEcheance(e.id))}>Supprimer</button>
           {/if}
         </td>
       </tr>

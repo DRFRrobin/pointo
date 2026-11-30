@@ -61,7 +61,7 @@
   />
 {:else}
   <p>
-    <button class="principal" onclick={nouveau} disabled={lectureSeule}>Nouveau compte</button>
+    <button class="primaire" onclick={nouveau} disabled={lectureSeule}>Nouveau compte</button>
   </p>
   <table>
     <thead>
@@ -75,9 +75,9 @@
           <td>{c.banque}</td>
           <td>{c.numero_masque}</td>
           <td class="boutons">
-            <button onclick={() => (edition = { ...c })} disabled={lectureSeule}>Modifier</button>
-            <button onclick={() => basculerFerme(c)} disabled={lectureSeule}>{c.ferme ? "Rouvrir" : "Fermer"}</button>
-            <button onclick={() => supprimer(c)} disabled={lectureSeule}>Supprimer</button>
+            <button class="mini" onclick={() => (edition = { ...c })} disabled={lectureSeule}>Modifier</button>
+            <button class="mini" onclick={() => basculerFerme(c)} disabled={lectureSeule}>{c.ferme ? "Rouvrir" : "Fermer"}</button>
+            <button class="mini danger" onclick={() => supprimer(c)} disabled={lectureSeule}>Supprimer</button>
           </td>
         </tr>
       {:else}
@@ -112,23 +112,6 @@
   .boutons {
     text-align: right;
     white-space: nowrap;
-  }
-  button {
-    font: inherit;
-    padding: 0.3rem 0.7rem;
-    border-radius: 6px;
-    border: 1px solid var(--encre);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  .principal {
-    background: var(--encre);
-    color: var(--papier);
   }
   .note {
     opacity: 0.7;

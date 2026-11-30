@@ -73,18 +73,38 @@ button, select, input, textarea { font: inherit; }
   transition: background var(--vitesse), color var(--vitesse), border-color var(--vitesse),
     transform var(--vitesse), box-shadow var(--vitesse);
 }
-button:not(:disabled):active { transform: scale(0.97); }
+/* Vrais boutons : relief léger, bordure, survol qui soulève, appui qui enfonce. */
 button.primaire {
-  background: var(--encre); color: var(--sur-encre); border: 0; border-radius: 8px;
-  padding: 0.45rem 1rem; cursor: pointer; font-weight: 600; box-shadow: var(--ombre);
+  background: linear-gradient(180deg, color-mix(in srgb, white 14%, var(--encre)), var(--encre));
+  color: var(--sur-encre); border: 1px solid color-mix(in srgb, black 18%, var(--encre));
+  border-radius: 8px; padding: 0.45rem 1rem; cursor: pointer; font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 0 color-mix(in srgb, black 30%, var(--encre)), var(--ombre);
 }
-button.primaire:not(:disabled):hover { filter: brightness(1.08); box-shadow: 0 6px 16px color-mix(in srgb, var(--encre) 35%, transparent); }
+button.primaire:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 color-mix(in srgb, black 30%, var(--encre)), 0 8px 18px color-mix(in srgb, var(--encre) 35%, transparent); }
+button.primaire:not(:disabled):active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25); }
 :where(button:not(.primaire):not(.lien)) {
-  background: var(--surface); color: var(--texte); border: 1px solid var(--bordure);
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--brume) 70%, var(--surface)));
+  color: var(--texte); border: 1px solid var(--bordure);
   border-radius: 8px; padding: 0.35rem 0.8rem; cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 50%, transparent), 0 1px 0 var(--bordure), 0 1px 3px rgba(16, 24, 40, 0.08);
 }
-:where(button:not(.primaire):not(.lien):not(:disabled)):hover { border-color: var(--encre); color: var(--encre); }
-button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: underline; text-underline-offset: 2px; }
+:where(button:not(.primaire):not(.lien):not(:disabled)):hover {
+  border-color: var(--encre); color: var(--encre); transform: translateY(-1px);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--encre) 40%, var(--bordure)), 0 4px 10px rgba(16, 24, 40, 0.12);
+}
+:where(button:not(.primaire):not(.lien):not(:disabled)):active {
+  transform: translateY(1px); background: var(--brume);
+  box-shadow: inset 0 2px 4px rgba(16, 24, 40, 0.18);
+}
+/* Petits boutons d'action dans les tableaux et formulaires (Modifier, Annuler, Retour…). */
+button.mini { padding: 0.2rem 0.65rem; font-size: 0.88em; font-weight: 500; }
+:where(button.danger:not(:disabled)):hover { border-color: var(--crayon); color: var(--crayon); }
+/* Pastille de pointage : bouton rond. */
+button.etat { width: 1.8rem; height: 1.8rem; min-width: 0; padding: 0; border-radius: 50%; font-weight: 600; line-height: 1; }
+/* Seuls les vrais liens (tri des colonnes, détail d'une ligne) gardent l'aspect texte. */
+button.lien { background: none; border: 0; color: var(--encre); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: none; }
+button.lien:hover { text-decoration: underline; text-underline-offset: 2px; }
+th button.lien { color: inherit; font-weight: inherit; }
 button:disabled { opacity: 0.5; cursor: default; }
 :focus-visible { outline: 2px solid var(--encre); outline-offset: 2px; border-radius: 4px; }
 :where(input, select, textarea) {

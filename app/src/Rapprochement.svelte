@@ -144,7 +144,7 @@
             <label>Date du relevé <input type="date" bind:value={formulaire.date} /></label>
             <label>Solde final <input bind:value={formulaire.solde} size="12" /></label>
             <button onclick={enregistrerReleve}>Enregistrer</button>
-            <button class="lien" onclick={() => (edition = false)}>Annuler</button>
+            <button class="mini" onclick={() => (edition = false)}>Annuler</button>
           </div>
         {:else}
           <div class="barre">
@@ -190,7 +190,7 @@
                 {#each liste as o (o.id)}
                   <tr class:suspecte={o.suspecte} class:doublon={o.doublon}>
                     <td>
-                      <button class="lien etat" disabled={lectureSeule} onclick={() => pointer(o)}
+                      <button class="etat" disabled={lectureSeule} onclick={() => pointer(o)}
                         aria-label={o.pointee ? "Pointée" : "Non pointée"}>{o.pointee ? "C" : "○"}</button>
                     </td>
                     <td>{o.date}</td>
@@ -232,7 +232,7 @@
     {/if}
 
     <h2>
-      <button class="lien" onclick={() => (afficherAudit = !afficherAudit)}>
+      <button class="mini" onclick={() => (afficherAudit = !afficherAudit)}>
         Journal des modifications d'opérations rapprochées ({audit.length}) {afficherAudit ? "▲" : "▼"}
       </button>
     </h2>

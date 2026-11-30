@@ -27,6 +27,7 @@ const factice = {
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
+  erreur_lancement: null,
   liste_comptes: comptesFactices,
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
   journal_audit: [],
@@ -66,6 +67,14 @@ export const etatFichier = () => appeler("etat_fichier");
 export const fichiersRecents = () => appeler("fichiers_recents");
 export const nouveauFichier = (chemin) => appeler("nouveau_fichier", { chemin });
 export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier", { chemin, forcer });
+// Double-clic sur un fichier .pointo dans Windows : erreur éventuelle au lancement, puis
+// ouvertures suivantes relayées à la fenêtre déjà ouverte ({ etat, erreur }).
+export const erreurLancement = () => appeler("erreur_lancement");
+export function ecouterOuvertureExterne(rappel) {
+  if (!dansTauri) return () => {};
+  const arret = window.__TAURI__.event.listen("ouverture-externe", (e) => rappel(e.payload));
+  return () => arret.then((f) => f());
+}
 export const ouvrirDemo = () => appeler("ouvrir_demo");
 export const fermerFichier = () => appeler("fermer_fichier");
 export const typesDeCompte = () => appeler("types_de_compte");

@@ -129,7 +129,7 @@
           <td class="montant">{s.taille_ko} Ko</td>
           <td>
             {#if !lectureSeule}
-              <button class="lien" onclick={() => (aRestaurer = s)}>Restaurer…</button>
+              <button class="mini" onclick={() => (aRestaurer = s)}>Restaurer…</button>
             {/if}
           </td>
         </tr>
@@ -144,7 +144,7 @@
       L'état actuel sera d'abord sauvegardé, vous pourrez y revenir.
     </p>
     <button class="primaire" onclick={restaurer}>Restaurer</button>
-    <button class="lien" onclick={() => (aRestaurer = null)}>Annuler</button>
+    <button class="mini" onclick={() => (aRestaurer = null)}>Annuler</button>
   </div>
 {/if}
 

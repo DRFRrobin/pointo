@@ -165,7 +165,7 @@
         {/each}
       </tbody>
     </table>
-    <button class="lien" onclick={() => (detail = null)}>Fermer le détail</button>
+    <button class="mini" onclick={() => (detail = null)}>Fermer le détail</button>
   {/if}
 {/if}
 
