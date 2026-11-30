@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.14] - à venir
+
+### Corrigé
+
+- **Menu replié compact** : quand les onglets ne tiennent pas dans la barre, le menu s'ouvre en petit panneau sous son bouton (largeur limitée, hauteur adaptée à la fenêtre avec défilement si besoin) au lieu d'occuper toute la largeur et une grande partie de l'écran. Il se ferme par Échap ou par un clic ailleurs.
+- Plus de bandes de surlignage étirées sur toute la largeur de la fenêtre dans le menu.
+- Fenêtre très étroite : le nom « Pointo » s'efface pour ne plus être recouvert par le bouton du menu.
+
 ## [0.1.13] - à venir
 
 ### Ajouté
