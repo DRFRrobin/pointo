@@ -71,6 +71,24 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
+      - name: Préparer la description de la release (section du CHANGELOG)
+        shell: pwsh
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $notes = New-Object System.Collections.Generic.List[string]
+          $dedans = $false
+          foreach ($ligne in Get-Content -Encoding utf8 CHANGELOG.md) {
+            if ($ligne -match '^## \[(.+?)\]') {
+              if ($dedans) { break }
+              if ($Matches[1] -eq $version) { $dedans = $true; continue }
+            }
+            elseif ($dedans) { $notes.Add($ligne) }
+          }
+          $texte = ($notes -join "`n").Trim()
+          if (-not $texte) { $texte = "_Pas de notes de version dans CHANGELOG.md pour $version._" }
+          $texte += "`n`n---`n`n**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement. **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
+          "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
       - name: Construire l'installateur et l'ajouter à la release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -79,7 +97,7 @@ jobs:
           projectPath: app
           tagName: ${{ env.TAG }}
           releaseName: "Pointo ${{ env.TAG }}"
-          releaseBody: "Installateur Windows **non signé** : Windows affichera un avertissement SmartScreen au premier lancement. Une version portable (pointo.exe seul, sans installation) est jointe en plus. Elle demande le composant WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
+          releaseBody: ${{ env.NOTES }}
           # La release reste en brouillon : c'est vous qui la publiez après vérification.
           releaseDraft: true
           prerelease: true
