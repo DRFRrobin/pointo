@@ -7,6 +7,7 @@
 //! À venir (voir `docs/PLAN_DE_DEVELOPPEMENT.md`) : verrou multi-PC (F-03), chiffrement
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
+pub mod audit;
 mod conversion;
 pub mod echeances;
 pub mod importation;
@@ -14,6 +15,7 @@ pub mod journal;
 pub mod migrations;
 pub mod operations;
 pub mod pieces;
+pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
 pub mod sauvegarde;
@@ -486,6 +488,8 @@ mod tests_1b;
 
 #[cfg(test)]
 mod tests_1c;
+#[cfg(test)]
+mod tests_1c_pointage;
 
 #[cfg(test)]
 mod tests {

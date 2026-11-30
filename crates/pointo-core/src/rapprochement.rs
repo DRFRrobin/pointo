@@ -88,6 +88,34 @@ impl Rapprochement {
             .collect()
     }
 
+    /// Doublons probables parmi les opérations à examiner : même montant, même tiers et dates
+    /// à trois jours d'écart au plus. Une paire par résultat, la plus ancienne d'abord (F-41).
+    pub fn doublons_probables<'a>(
+        &self,
+        operations: &'a [Operation],
+    ) -> Vec<(&'a Operation, &'a Operation)> {
+        let a_voir = self.a_examiner(operations);
+        let mut paires = Vec::new();
+        for (i, a) in a_voir.iter().enumerate() {
+            for b in &a_voir[i + 1..] {
+                let proches = crate::date::jours_entre(a.date, b.date).abs() <= 3;
+                if a.montant == b.montant
+                    && a.tiers_id == b.tiers_id
+                    && a.virement_id.is_none()
+                    && b.virement_id.is_none()
+                    && proches
+                {
+                    paires.push(if (a.date, a.id) <= (b.date, b.id) {
+                        (*a, *b)
+                    } else {
+                        (*b, *a)
+                    });
+                }
+            }
+        }
+        paires
+    }
+
     fn concerne(&self, op: &Operation) -> bool {
         op.compte_id == self.compte_id && op.date <= self.date_releve
     }
@@ -138,6 +166,26 @@ mod tests {
         assert_eq!(ops[1].rapprochement_id, Some(RapprochementId(1)));
         assert_eq!(ops[2].etat, EtatPointage::NonPointe);
         assert!(r.date_cloture.is_some());
+    }
+
+    #[test]
+    fn doublons_probables_meme_montant_et_tiers_proches() {
+        let mut a = op(1, -700, EtatPointage::NonPointe);
+        let mut b = op(2, -700, EtatPointage::NonPointe);
+        b.date = date(12);
+        let mut c = op(3, -700, EtatPointage::NonPointe);
+        c.date = date(25);
+        a.tiers_id = Some(crate::ids::TiersId(4));
+        b.tiers_id = Some(crate::ids::TiersId(4));
+        c.tiers_id = Some(crate::ids::TiersId(4));
+        let ops = vec![a, b, c];
+        let r = rappro(0);
+        let paires = r.doublons_probables(&ops);
+        assert_eq!(paires.len(), 1);
+        assert_eq!(
+            (paires[0].0.id, paires[0].1.id),
+            (OperationId(1), OperationId(2))
+        );
     }
 
     #[test]

@@ -373,6 +373,14 @@ impl Fichier {
         }
         let tx = self.connexion.transaction()?;
         mettre_a_jour_operation(&tx, op)?;
+        if avant.etat == EtatPointage::Rapproche {
+            crate::audit::tracer(
+                &tx,
+                "modification d'une opération rapprochée",
+                &avant,
+                Some(op),
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -385,6 +393,9 @@ impl Fichier {
             return Err(Erreur::OperationRapprochee.into());
         }
         let tx = self.connexion.transaction()?;
+        if op.etat == EtatPointage::Rapproche {
+            crate::audit::tracer(&tx, "suppression d'une opération rapprochée", &op, None)?;
+        }
         if let Some(v) = op.virement_id {
             crate::virements::supprimer_virement_tx(&tx, v)?;
         } else {

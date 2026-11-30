@@ -28,6 +28,8 @@ const factice = {
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   liste_comptes: comptesFactices,
+  vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
+  journal_audit: [],
   types_de_compte: [
     { code: "compte_courant", libelle: "Compte courant", groupe: "courants" },
     { code: "livret_a", libelle: "Livret A", groupe: "epargne" },
@@ -143,3 +145,16 @@ export const validerOccurrence = (echeance_id, date, montant = null) =>
   appeler("valider_occurrence", { echeance_id, date, montant });
 export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeance_id, date });
 export const echeancesAVenir = () => appeler("echeances_a_venir");
+
+// --- Pointage et rapprochement (étape 1c) ---
+export const basculerPointage = (id) => appeler("basculer_pointage", { id });
+export const vueRapprochement = (compte_id) => appeler("vue_rapprochement", { compteId: compte_id });
+export const demarrerRapprochement = (compte_id, date_releve, solde_fin) =>
+  appeler("demarrer_rapprochement", { compteId: compte_id, dateReleve: date_releve, soldeFin: solde_fin });
+export const modifierRapprochement = (compte_id, id, date_releve, solde_fin) =>
+  appeler("modifier_rapprochement", { compteId: compte_id, id, dateReleve: date_releve, soldeFin: solde_fin });
+export const abandonnerRapprochement = (id) => appeler("abandonner_rapprochement", { id });
+export const terminerRapprochement = (id, ajuster) => appeler("terminer_rapprochement", { id, ajuster });
+export const annulerDernierRapprochement = (compte_id) =>
+  appeler("annuler_dernier_rapprochement", { compteId: compte_id });
+export const journalAudit = () => appeler("journal_audit");

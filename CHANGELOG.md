@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.9] - à venir
+
+### Ajouté
+
+- **Pointage et rapprochement** (étape 1c, tâches 1c.5 à 1c.10) :
+  - **pointage** dans le registre : un clic (ou la barre d'espace) sur la colonne d'état bascule une opération entre non pointée et pointée, avec annulation possible ;
+  - nouvel écran **Rapprochement** : date et solde du relevé, bandeau solde de début / relevé / total pointé / **écart**, opérations en deux colonnes (débits, crédits), **pause** (le pointage survit à la fermeture du fichier), terminer à écart nul, ou **ajuster** l'écart par une opération « Écart de rapprochement » (après confirmation) ;
+  - **historique** des rapprochements et **annulation du dernier** (opérations de nouveau pointées, ajustement supprimé) ;
+  - **aide à l'écart** : opérations dont le montant égale l'écart ou sa moitié (signe inversé) et doublons probables ;
+  - mêmes règles pour la **caisse** (comptage) et les **cartes à débit différé** (relevé de carte) ;
+  - une opération ou un virement **rapproché** ne se modifie ni ne se supprime sans confirmation ; chaque modification confirmée est **tracée** (avant / après) dans le journal, consultable depuis l'écran Rapprochement.
+
 ## [0.1.8] - à venir
 
 ### Ajouté

@@ -90,6 +90,7 @@ impl Fichier {
         let (s, e) = jambes(&self.connexion, id)?;
         let mut sortie = lire_operation(&self.connexion, s)?;
         let mut entree = lire_operation(&self.connexion, e)?;
+        let (avant_sortie, avant_entree) = (sortie.clone(), entree.clone());
         if !confirme
             && (sortie.etat == EtatPointage::Rapproche || entree.etat == EtatPointage::Rapproche)
         {
@@ -113,6 +114,16 @@ impl Fichier {
         entree.montant = nouvelle_entree.montant;
         entree.memo.clone_from(&d.memo);
         let tx = self.connexion.transaction()?;
+        for (avant, apres) in [(&avant_sortie, &sortie), (&avant_entree, &entree)] {
+            if avant.etat == EtatPointage::Rapproche {
+                crate::audit::tracer(
+                    &tx,
+                    "modification d'un virement rapproché",
+                    avant,
+                    Some(apres),
+                )?;
+            }
+        }
         mettre_a_jour_operation(&tx, &sortie)?;
         mettre_a_jour_operation(&tx, &entree)?;
         tx.commit()?;
@@ -122,12 +133,20 @@ impl Fichier {
     pub fn supprimer_virement(&mut self, id: VirementId, confirme: bool) -> ResultatStockage<()> {
         self.ecrire()?;
         let (s, e) = jambes(&self.connexion, id)?;
+        let mut rapprochees = Vec::new();
         for op in [s, e] {
-            if !confirme && lire_operation(&self.connexion, op)?.etat == EtatPointage::Rapproche {
-                return Err(Erreur::OperationRapprochee.into());
+            let o = lire_operation(&self.connexion, op)?;
+            if o.etat == EtatPointage::Rapproche {
+                if !confirme {
+                    return Err(Erreur::OperationRapprochee.into());
+                }
+                rapprochees.push(o);
             }
         }
         let tx = self.connexion.transaction()?;
+        for o in &rapprochees {
+            crate::audit::tracer(&tx, "suppression d'un virement rapproché", o, None)?;
+        }
         supprimer_virement_tx(&tx, id)?;
         tx.commit()?;
         Ok(())
