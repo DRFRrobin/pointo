@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pointo",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "identifier": "fr.pointo.app",
   "build": {
     "frontendDist": "../dist",
@@ -47,7 +47,10 @@
         "installMode": "currentUser",
         "languages": [
           "French"
-        ]
+        ],
+        "customLanguageFiles": {
+          "French": "installateur/French.nsh"
+        }
       },
       "wix": {
         "language": "fr-FR"
