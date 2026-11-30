@@ -30,6 +30,13 @@ const factice = {
   liste_comptes: comptesFactices,
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
   journal_audit: [],
+  recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-65,00", total_revenus: "250,00",
+    lignes: [
+      { categorie_id: 1, libelle: "Alimentation : Courses", total: "-45,00", centimes: -4500, mois_precedent: "-38,00", moyenne_12_mois: "-41,00" },
+      { categorie_id: 2, libelle: "Loisirs", total: "-20,00", centimes: -2000, mois_precedent: "0,00", moyenne_12_mois: "-12,00" },
+      { categorie_id: 3, libelle: "Salaire", total: "250,00", centimes: 25000, mois_precedent: "250,00", moyenne_12_mois: "250,00" },
+    ] },
+  operations_recap: [],
   types_de_compte: [
     { code: "compte_courant", libelle: "Compte courant", groupe: "courants" },
     { code: "livret_a", libelle: "Livret A", groupe: "epargne" },
@@ -158,3 +165,19 @@ export const terminerRapprochement = (id, ajuster) => appeler("terminer_rapproch
 export const annulerDernierRapprochement = (compte_id) =>
   appeler("annuler_dernier_rapprochement", { compteId: compte_id });
 export const journalAudit = () => appeler("journal_audit");
+
+// --- Récapitulatif (étape 1d) ---
+export const recapitulatif = (param) => appeler("recapitulatif", { param });
+export const operationsRecap = (param, categorie_id) =>
+  appeler("operations_recap", { param, categorieId: categorie_id });
+export const exporterRecapPdf = (param, chemin) => appeler("exporter_recap_pdf", { param, chemin });
+
+/** Boîte « Enregistrer sous » pour un PDF ; renvoie le chemin choisi ou null. */
+export async function choisirEnregistrementPdf(nomParDefaut) {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({
+    title: "Enregistrer le récapitulatif",
+    defaultPath: nomParDefaut,
+    filters: [{ name: "Document PDF", extensions: ["pdf"] }],
+  });
+}

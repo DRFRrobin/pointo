@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.10] - à venir
+
+### Ajouté
+
+- **Récapitulatif par catégorie** (étape 1d, tâches 1d.1 et 1d.2) : nouvel onglet avec, pour un mois, le total de chaque catégorie, le **mois précédent** et la **moyenne des 12 mois précédents** ; ou pour une **période libre**, les totaux seuls. Les virements entre comptes sont exclus et une opération ventilée compte pour sa part dans chaque catégorie.
+- **Graphique** en barres des dépenses par catégorie ; un clic sur une catégorie affiche les **opérations** qui la composent.
+- **Export PDF** du récapitulatif (tableau et barres), généré par Pointo sans bibliothèque externe.
+
 ## [0.1.9] - à venir
 
 ### Ajouté

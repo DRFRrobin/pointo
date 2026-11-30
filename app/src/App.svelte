@@ -11,6 +11,7 @@
   import Import from "./Import.svelte";
   import Echeances from "./Echeances.svelte";
   import Rapprochement from "./Rapprochement.svelte";
+  import Recapitulatif from "./Recapitulatif.svelte";
 
   let numero = $state("");
   let fichier = $state(null);
@@ -148,6 +149,7 @@
     <nav>
       <button class:actif={onglet === "accueil"} onclick={() => (onglet = "accueil")}>Accueil</button>
       <button class:actif={onglet === "registre"} onclick={() => (onglet = "registre")}>Registre</button>
+      <button class:actif={onglet === "recapitulatif"} onclick={() => (onglet = "recapitulatif")}>Récapitulatif</button>
       <button class:actif={onglet === "rapprochement"} onclick={() => (onglet = "rapprochement")}>Rapprochement</button>
       <button class:actif={onglet === "echeances"} onclick={() => (onglet = "echeances")}>Échéances</button>
       <button class:actif={onglet === "import"} onclick={() => (onglet = "import")}>Importer</button>
@@ -213,6 +215,8 @@
     <Accueil {rafraichir} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "recapitulatif"}
+    <Recapitulatif {rafraichir} />
   {:else if onglet === "rapprochement"}
     <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "echeances"}

@@ -12,6 +12,7 @@ mod echeances;
 mod import;
 mod maj;
 mod rapprochement;
+mod recapitulatif;
 mod registre;
 mod session;
 
@@ -389,6 +390,9 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            recapitulatif::recapitulatif,
+            recapitulatif::operations_recap,
+            recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,
             rapprochement::demarrer_rapprochement,
             rapprochement::modifier_rapprochement,

@@ -48,7 +48,7 @@ Chaque tâche cite les exigences (F-xx) qu'elle couvre, les fichiers concernés 
 **définition de « fini »**. Une tâche n'est finie que si ses tests passent et que
 `cargo clippy --workspace --all-targets -- -D warnings` ne dit rien.
 
-**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances), `v0.1.8` (mise à jour de la version portable), `v0.1.9` (pointage et rapprochement) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
+**Versions :** la pré-release de l'étape 0 est `v0.1.0` ; les suivantes sont `v0.1.1` (squelette terminé) puis `v0.1.2` (étapes 1a et 1b), `v0.1.3` (version portable, brouillon sans l'exe), `v0.1.4` (correction de la version portable), `v0.1.5` (mise à jour automatique), `v0.1.6` (relevés Crédit Mutuel), `v0.1.7` (échéances), `v0.1.8` (mise à jour de la version portable), `v0.1.9` (pointage et rapprochement), `v0.1.10` (récapitulatif) et chaque pull request suivante incrémente le numéro de patch, avant `v0.2.0`. Un tag `v*` lance le workflow Release ; la version est lue dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`, à tenir synchronisées avec le tag.
 
 Les étapes et leurs conditions de passage reprennent le § 11.1 du cahier des charges.
 
@@ -151,8 +151,8 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 | # | Tâche | Exigences | Où |
 |---|---|---|---|
-| ⬜ 1d.1 | Récapitulatif mensuel par catégorie (virements exclus, ventilation au prorata — déjà dans `solde::totaux_par_categorie`), comparaisons M-1 et moyenne 12 mois. | F-43, F-44 | `pointo-core` |
-| ⬜ 1d.2 | Graphiques, clic sur un total → opérations, période libre, PDF. | F-45 à F-47 | `app/ui`, `pointo-export` |
+| ✅ 1d.1 | Récapitulatif mensuel par catégorie (virements exclus, ventilation au prorata — déjà dans `solde::totaux_par_categorie`), comparaisons M-1 et moyenne 12 mois. **Fait (v0.1.10)** : `pointo-core::recapitulatif`, testé (janvier ↔ décembre, fenêtre de 12 mois, virements exclus). | F-43, F-44 | `pointo-core` |
+| ✅ 1d.2 | Graphiques, clic sur un total → opérations, période libre, PDF. **Fait (v0.1.10)** : onglet Récapitulatif (barres par catégorie, mois ou période libre, clic → opérations, export PDF écrit sans dépendance). | F-45 à F-47 | `app/ui`, `pointo-export` |
 | ⬜ 1d.3 | Export complet ZIP (CSV par table + JSON + photos). | F-48, F-50 | `pointo-export` |
 | ⬜ 1d.4 | Exports partiels CSV, XLSX, QIF, OFX. | F-49 | `pointo-export` |
 | ⬜ 1d.5 | Sauvegarde à la fermeture et avant import / migration, 10 conservées, restauration en 2 clics. | § 9 | `pointo-store::sauvegarde` |

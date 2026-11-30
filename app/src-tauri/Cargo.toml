@@ -20,6 +20,7 @@ tauri-build = { version = "2", features = [] }
 pointo-core.workspace = true
 pointo-store.workspace = true
 pointo-import.workspace = true
+pointo-export.workspace = true
 jiff.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }

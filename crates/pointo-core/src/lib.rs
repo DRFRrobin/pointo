@@ -18,6 +18,7 @@ pub mod ids;
 pub mod montant;
 pub mod operation;
 pub mod rapprochement;
+pub mod recapitulatif;
 pub mod regle;
 pub mod solde;
 pub mod tiers;
