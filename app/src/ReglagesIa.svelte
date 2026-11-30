@@ -2,7 +2,7 @@
   // Réglages de l'IA (F-57 à F-59) : désactivée par défaut ; LM Studio (tout reste sur le PC)
   // ou Claude (la photo part chez Anthropic, clé rangée dans le gestionnaire de Windows).
   import { onMount } from "svelte";
-  import { reglagesIa, enregistrerReglagesIa, enregistrerCleIa, testerIa } from "./lib/api.js";
+  import { reglagesIa, enregistrerReglagesIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier } from "./lib/api.js";
 
   const ADRESSE_LM = "http://localhost:1234";
   const MODELE_CLAUDE = "claude-opus-5-5";
@@ -58,6 +58,26 @@
       message = { ok: false, texte: String(e) };
     }
   }
+
+  let lecture = $state(null);
+  let lectureEnCours = $state(false);
+
+  // Essai de lecture d'un ticket (2.2) : rien n'est enregistré, le résultat est seulement affiché.
+  async function essayerTicket() {
+    const chemin = await choisirFichier("Photo d'un ticket de caisse", ["jpg", "jpeg", "png"]);
+    if (!chemin) return;
+    lectureEnCours = true;
+    message = null;
+    lecture = null;
+    try {
+      lecture = await lireTicket(chemin);
+    } catch (e) {
+      message = { ok: false, texte: String(e) };
+    }
+    lectureEnCours = false;
+  }
+
+  const confiance = (champ) => lecture?.confiance.find(([c]) => c === champ)?.[1];
 
   async function tester() {
     enCours = true;
@@ -126,6 +146,29 @@
   {#if fournisseur !== "desactivee"}
     <div class="ligne">
       <button class="primaire" onclick={tester} disabled={enCours}>{enCours ? "Test en cours…" : "Tester la connexion"}</button>
+      <button onclick={essayerTicket} disabled={lectureEnCours}>{lectureEnCours ? "Lecture du ticket…" : "Essayer sur une photo de ticket"}</button>
+    </div>
+  {/if}
+  {#if lecture}
+    <div class="lecture">
+      <dl>
+        <dt>Commerçant</dt><dd>{lecture.commercant ?? "—"}{#if confiance("commercant") !== undefined}<small> · {confiance("commercant")} %</small>{/if}</dd>
+        <dt>Date</dt><dd>{lecture.date ?? "—"}{#if confiance("date") !== undefined}<small> · {confiance("date")} %</small>{/if}</dd>
+        <dt>Total</dt><dd><strong>{lecture.total}</strong>{#if confiance("total") !== undefined}<small> · {confiance("total")} %</small>{/if}</dd>
+        {#if lecture.moyen_paiement}<dt>Paiement</dt><dd>{lecture.moyen_paiement}</dd>{/if}
+      </dl>
+      {#if lecture.articles.length}
+        <table>
+          <thead><tr><th>Article</th><th>Qté</th><th>Catégorie proposée</th><th class="montant">Prix</th></tr></thead>
+          <tbody>
+            {#each lecture.articles as a}
+              <tr><td>{a.libelle}</td><td>{a.quantite ?? ""}</td><td>{a.categorie ?? ""}</td><td class="montant">{a.prix}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+      {#each lecture.alertes as a}<p class="alerte">⚠ {a}</p>{/each}
+      <p class="aide">Lu en {(lecture.duree_ms / 1000).toFixed(1)} s, image envoyée de {lecture.image[0]} × {lecture.image[1]} pixels. Essai seulement : rien n'est enregistré.</p>
     </div>
   {/if}
   {#if message}
@@ -151,4 +194,11 @@
   .champs label { display: grid; gap: 0.2rem; flex: 1 1 14rem; }
   .ligne { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0; }
   .succes { color: var(--succes); }
+  .lecture { border: 1px solid var(--bordure); border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; }
+  .lecture dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.5rem; }
+  .lecture dt { color: var(--texte-doux); }
+  .lecture dd { margin: 0; }
+  .lecture small { color: var(--texte-doux); }
+  .lecture table { width: 100%; }
+  .alerte { color: #d97706; margin: 0.3rem 0; }
 </style>
