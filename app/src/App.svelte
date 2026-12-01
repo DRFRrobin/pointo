@@ -19,22 +19,38 @@
   import Guide from "./Guide.svelte";
   import Visite from "./Visite.svelte";
   import { appliquer, duree } from "./lib/reglages.svelte.js";
+  import { compteActif } from "./lib/compteActif.svelte.js";
 
   appliquer();
 
-  const ONGLETS = [
+  // Les écrans de tous les jours restent visibles (Ctrl+1 à Ctrl+6) ; les réglages occasionnels
+  // se rangent sous « Gérer ».
+  const PRINCIPAUX = [
     ["accueil", "Accueil"],
     ["registre", "Registre"],
-    ["recapitulatif", "Récapitulatif"],
+    ["import", "Importer"],
     ["rapprochement", "Rapprochement"],
     ["echeances", "Échéances"],
-    ["import", "Importer"],
+    ["recapitulatif", "Récapitulatif"],
+  ];
+  const GERER = [
+    ["comptes", "Comptes"],
     ["categories", "Catégories"],
     ["regles", "Règles"],
     ["taux", "Devises"],
     ["exports", "Exports"],
-    ["comptes", "Comptes"],
   ];
+  const ONGLETS = [...PRINCIPAUX, ...GERER];
+  const dansGerer = $derived(GERER.some(([c]) => c === onglet));
+  let gererOuvert = $state(false);
+  let boutonGerer = $state(null);
+  let panneauGerer = $state(null);
+  let placeGerer = $state("");
+  function basculerGerer() {
+    const r = boutonGerer?.getBoundingClientRect();
+    if (r) placeGerer = `top:${r.bottom + 6}px;left:${Math.min(r.left, window.innerWidth - 224)}px`;
+    gererOuvert = !gererOuvert;
+  }
   let menuOuvert = $state(false);
   let defile = $state(false);
   // Barre adaptative : si les onglets ne tiennent pas dans la largeur de la fenêtre (taille du
@@ -52,6 +68,13 @@
   function aller(o) {
     onglet = o;
     menuOuvert = false;
+    gererOuvert = false;
+  }
+
+  /** Accueil : un clic sur un compte ouvre son registre. */
+  function ouvrirCompte(id) {
+    compteActif.id = id;
+    aller("registre");
   }
 
   // Le menu replié est un panneau compact ancré sous son bouton ; il se ferme par Échap ou par
@@ -64,6 +87,9 @@
     menuOuvert = !menuOuvert;
   }
   function clicAilleurs(e) {
+    if (gererOuvert && !panneauGerer?.contains(e.target) && !boutonGerer?.contains(e.target)) {
+      gererOuvert = false;
+    }
     if (menuOuvert && !panneauMenu?.contains(e.target) && !boutonMenu?.contains(e.target)) {
       menuOuvert = false;
     }
@@ -270,9 +296,20 @@
       guideOuvert = false;
       return;
     }
+    if (e.key === "Escape" && gererOuvert) {
+      gererOuvert = false;
+      boutonGerer?.focus();
+      return;
+    }
     if (e.key === "Escape" && menuOuvert) {
       menuOuvert = false;
       boutonMenu?.focus();
+      return;
+    }
+    // Ctrl+1 à Ctrl+6 : écrans principaux, même depuis un champ de saisie.
+    if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-6]$/.test(e.key)) {
+      e.preventDefault();
+      aller(PRINCIPAUX[Number(e.key) - 1][0]);
       return;
     }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
@@ -315,6 +352,7 @@
 
   async function fermer() {
     fichier = await fermerFichier();
+    compteActif.id = null;
     onglet = "accueil";
   }
 
@@ -343,12 +381,28 @@
       {ONGLETS.find(([c]) => c === onglet)?.[1] ?? "Menu"}
     </button>
     <div class="mesure" aria-hidden="true" bind:clientWidth={largeurOnglets}>
-      {#each ONGLETS as [, libelle]}<span>{libelle}</span>{/each}
+      {#each PRINCIPAUX as [, libelle]}<span>{libelle}</span>{/each}<span>Gérer ▾</span>
     </div>
     <nav id="navigation" class:ouvert={menuOuvert} bind:this={panneauMenu} style:--gauche-menu="{gaucheMenu}px">
-      {#each ONGLETS as [code, libelle]}
-        <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)}>{libelle}</button>
+      {#each PRINCIPAUX as [code, libelle], i}
+        <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)} title="{libelle} (Ctrl+{i + 1})">{libelle}</button>
       {/each}
+      <button
+        class="gerer"
+        class:actif={dansGerer}
+        bind:this={boutonGerer}
+        aria-haspopup="true"
+        aria-expanded={gererOuvert}
+        aria-controls="menu-gerer"
+        onclick={basculerGerer}
+        title="Comptes, catégories, règles, devises, exports"
+      >{dansGerer ? GERER.find(([c]) => c === onglet)[1] : "Gérer"} <span aria-hidden="true">▾</span></button>
+      <span class="titre-gerer" aria-hidden="true">Gérer</span>
+      <div id="menu-gerer" class="gerer-liste" class:ouvert={gererOuvert} bind:this={panneauGerer} style={placeGerer}>
+        {#each GERER as [code, libelle]}
+          <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)}>{libelle}</button>
+        {/each}
+      </div>
     </nav>
   {/if}
   <div class="actions" bind:clientWidth={largeurActions}>
@@ -443,7 +497,7 @@
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
   {:else if onglet === "accueil"}
-    <Accueil {rafraichir} />
+    <Accueil {rafraichir} onouvrir={ouvrirCompte} onaller={aller} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "exports"}
@@ -560,6 +614,10 @@
   }
   nav::-webkit-scrollbar {
     display: none;
+  }
+  /* Onglets dépliés : c'est le nom du fichier qui se raccourcit, pas la liste d'onglets. */
+  header:not(.replie) nav {
+    flex: 0 0 auto;
   }
   nav button,
   .fermer,
@@ -723,6 +781,66 @@
   }
   header.replie nav button::after {
     display: none;
+  }
+  /* « Gérer » : petit menu déroulant sous son bouton ; dans le menu replié, simple rubrique. */
+  .titre-gerer {
+    display: none;
+  }
+  .gerer-liste {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 12rem;
+    padding: 0.35rem;
+    background: var(--encre);
+    color: var(--sur-encre);
+    border: 1px solid color-mix(in srgb, var(--sur-encre) 18%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition: opacity var(--vitesse), transform var(--vitesse) ease-out, visibility 0s linear var(--vitesse);
+  }
+  .gerer-liste.ouvert {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity var(--vitesse), transform var(--vitesse) ease-out;
+  }
+  nav .gerer-liste button {
+    text-align: left;
+    padding: 0.45rem 0.75rem;
+  }
+  nav .gerer-liste button::after {
+    display: none;
+  }
+  header.replie nav .gerer {
+    display: none;
+  }
+  header.replie .titre-gerer {
+    display: block;
+    margin: 0.4rem 0.75rem 0.15rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid color-mix(in srgb, var(--sur-encre) 25%, transparent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.75;
+  }
+  header.replie .gerer-liste {
+    position: static;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    opacity: 1;
+    visibility: inherit;
+    transform: none;
   }
   @media (max-width: 640px) {
     h1,

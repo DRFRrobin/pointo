@@ -1,4 +1,5 @@
 <script>
+  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
@@ -81,7 +82,8 @@
     try {
       comptes = (await listeComptes()).filter((c) => !c.ferme);
       categories = await listeCategories();
-      if (compteId === null || !comptes.some((c) => c.id === compteId)) compteId = comptes[0]?.id ?? null;
+      // Le compte actif (choisi ailleurs, ou d'un clic à l'accueil) prime sur le compte affiché.
+      if (compteId === null || compteId !== compteActif.id || !comptes.some((c) => c.id === compteId)) compteId = choisirCompte(comptes);
       await recharger();
     } catch (e) {
       erreur = String(e);
@@ -330,7 +332,7 @@
 {:else}
   <div class="barre">
     <label>Compte
-      <select bind:value={compteId} onchange={recharger}>
+      <select bind:value={compteId} onchange={() => { compteActif.id = compteId; recharger(); }}>
         {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
       </select>
     </label>

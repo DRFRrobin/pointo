@@ -1,4 +1,5 @@
 <script>
+  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
@@ -32,7 +33,7 @@
 
   onMount(async () => {
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
-    compteId = comptes[0]?.id ?? null;
+    compteId = choisirCompte(comptes);
     iaActive = await reglagesIa()
       .then((v) => v.reglages.fournisseur !== "desactivee")
       .catch(() => false);
@@ -221,7 +222,7 @@
   {:else if !analyse}
     <div class="barre">
       <label>Compte
-        <select bind:value={compteId}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
+        <select bind:value={compteId} onchange={() => (compteActif.id = compteId)}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
       </label>
       <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier (OFX, QIF, CSV, XLSX)…</button>
     </div>
