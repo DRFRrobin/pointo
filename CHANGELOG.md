@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.32] - à venir
+
+### Modifié
+
+- **Filtres du registre** : seule la recherche reste affichée ; les autres filtres (dates, montants, catégorie, pointage) se déplient avec le bouton « Filtres », avec des étiquettes visibles. Les filtres en cours s'affichent en pastilles (« « edf » ✕ », « non pointées ✕ ») avec « Tout effacer » : un filtre oublié ne fait plus croire que des opérations ont disparu.
+- **Messages d'erreur** : plus de « Error: » en tête, et les erreurs techniques fréquentes de Windows et du fichier (fichier utilisé par un autre programme, accès refusé, disque plein, fichier introuvable, serveur injoignable…) sont expliquées en une phrase, avec le détail d'origine entre parenthèses.
+
+### Ajouté
+
+- **États vides utiles** : un registre vide propose d'importer un relevé ou de saisir une première opération ; une recherche sans résultat propose d'effacer les filtres. Sans aucun compte, le registre, l'import et le rapprochement proposent un bouton « Créer un compte ».
+- **Confirmation de saisie** : après une opération saisie dans le registre, « ✓ Opération enregistrée (EDF, -89,00) » s'affiche quelques secondes avec un lien « Annuler ».
+
 ## [0.1.31] - à venir
 
 ### Modifié

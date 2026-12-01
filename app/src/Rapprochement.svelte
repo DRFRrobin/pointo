@@ -7,7 +7,7 @@
     basculerPointage, journalAudit, aujourdHui,
   } from "./lib/api.js";
 
-  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
   let comptes = $state([]);
   let compteId = $state(null);
@@ -101,7 +101,8 @@
 </script>
 
 {#if comptes.length === 0}
-  <p>Créez d'abord un compte (onglet Comptes).</p>
+  <p>Le rapprochement compare un compte à son relevé bancaire. Commencez par créer votre premier compte.</p>
+  {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>{/if}
 {:else}
   <div class="barre">
     <label>Compte

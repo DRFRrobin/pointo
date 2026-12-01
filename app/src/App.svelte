@@ -499,17 +499,17 @@
   {:else if onglet === "accueil"}
     <Accueil {rafraichir} onouvrir={ouvrirCompte} onaller={aller} />
   {:else if onglet === "registre"}
-    <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+    <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "exports"}
     <Exports lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "recapitulatif"}
     <Recapitulatif {rafraichir} />
   {:else if onglet === "rapprochement"}
-    <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+    <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "echeances"}
     <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "import"}
-    <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
+    <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "categories"}
     <Categories lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "regles"}

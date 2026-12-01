@@ -3,14 +3,14 @@
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
-    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
+    genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
   } from "./lib/api.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
 
-  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
   let comptes = $state([]);
   let categories = $state([]);
@@ -20,7 +20,51 @@
   let info = $state("");
   let tri = $state("date");
   let decroissant = $state(false);
-  let filtre = $state({ texte: "", montant_min: "", montant_max: "", du: "", au: "", categorie_id: null, etat: null });
+  const FILTRE_VIDE = { texte: "", montant_min: "", montant_max: "", du: "", au: "", categorie_id: null, etat: null };
+  let filtre = $state({ ...FILTRE_VIDE });
+  let filtresOuverts = $state(false);
+  const ETATS = { non_pointe: "non pointées", pointe: "pointées", rapproche: "rapprochées" };
+  const fr = (d) => d.split("-").reverse().join("/");
+  /** Filtres en cours, en clair, chacun avec ce qu'il faut remettre à zéro pour l'enlever. */
+  const filtresActifs = $derived.by(() => {
+    const f = filtre;
+    const l = [];
+    if (f.texte.trim()) l.push([`« ${f.texte.trim()} »`, { texte: "" }]);
+    if (f.du) l.push([`depuis le ${fr(f.du)}`, { du: "" }]);
+    if (f.au) l.push([`jusqu'au ${fr(f.au)}`, { au: "" }]);
+    if (f.montant_min) l.push([`montant ≥ ${f.montant_min}`, { montant_min: "" }]);
+    if (f.montant_max) l.push([`montant ≤ ${f.montant_max}`, { montant_max: "" }]);
+    if (f.categorie_id !== null) l.push([categories.find((c) => c.id === f.categorie_id)?.libelle ?? "catégorie", { categorie_id: null }]);
+    if (f.etat) l.push([ETATS[f.etat], { etat: null }]);
+    return l;
+  });
+  function retirerFiltre(remise) {
+    Object.assign(filtre, remise);
+    recharger();
+  }
+  function effacerFiltres() {
+    Object.assign(filtre, FILTRE_VIDE);
+    recharger();
+  }
+
+  // Confirmation discrète après une saisie, avec « Annuler » (comme Ctrl+Z).
+  let confirmation = $state("");
+  let minuterie;
+  function confirmer(texte) {
+    confirmation = texte;
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => (confirmation = ""), 8000);
+  }
+  async function annulerDerniere() {
+    confirmation = "";
+    try {
+      await annuler();
+      await recharger();
+      onmodifie();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
   let suggestions = $state([]);
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
   let virement = $state(null); // null | { id } pour la boîte de virement
@@ -138,10 +182,12 @@
         moyen_paiement: saisie.moyen_paiement, numero: saisie.numero, memo: saisie.memo,
         categorie_id: saisie.categorie_id, ventilation: [],
       });
+      const resume = [saisie.tiers.trim(), saisie.depense ? `-${saisie.depense.replace(/^-/, "")}` : saisie.recette].filter(Boolean).join(", ");
       saisie = { ...vide(), date: saisie.date };
       suggestions = [];
       await recharger();
       onmodifie();
+      confirmer(`Opération enregistrée${resume ? ` (${resume})` : ""}.`);
       champDate?.focus();
     } catch (e) {
       erreur = String(e);
@@ -328,7 +374,10 @@
 <svelte:window onkeydown={raccourcis} />
 
 {#if comptes.length === 0}
-  <p>Créez d'abord un compte (onglet Comptes).</p>
+  <div class="vide-ecran">
+    <p>Le registre liste les opérations d'un compte. Commencez par créer votre premier compte.</p>
+    {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>{/if}
+  </div>
 {:else}
   <div class="barre">
     <label>Compte
@@ -337,20 +386,12 @@
       </select>
     </label>
     <input placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher" />
-    <input type="date" title="Du" bind:value={filtre.du} onchange={recharger} />
-    <input type="date" title="Au" bind:value={filtre.au} onchange={recharger} />
-    <input placeholder="Montant min" size="9" bind:value={filtre.montant_min} onchange={recharger} />
-    <input placeholder="Montant max" size="9" bind:value={filtre.montant_max} onchange={recharger} />
-    <select bind:value={filtre.categorie_id} onchange={recharger}>
-      <option value={null}>Toutes catégories</option>
-      {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-    </select>
-    <select bind:value={filtre.etat} onchange={recharger}>
-      <option value={null}>Tous états</option>
-      <option value="non_pointe">Non pointées</option>
-      <option value="pointe">Pointées</option>
-      <option value="rapproche">Rapprochées</option>
-    </select>
+    <button
+      class:actif={filtresOuverts}
+      aria-expanded={filtresOuverts}
+      aria-controls="filtres-registre"
+      onclick={() => (filtresOuverts = !filtresOuverts)}
+    >Filtres{filtresActifs.length - (filtre.texte.trim() ? 1 : 0) > 0 ? ` (${filtresActifs.length - (filtre.texte.trim() ? 1 : 0)})` : ""} {filtresOuverts ? "▴" : "▾"}</button>
     {#if !lectureSeule}
       <button onclick={() => (edition = 0)}>Saisie ventilée…</button>
       <button onclick={() => (virement = { id: 0 })}>Virement…</button>
@@ -360,8 +401,45 @@
       {/if}
     {/if}
   </div>
+  {#if filtresOuverts}
+    <div class="barre filtres" id="filtres-registre">
+      <label>Du <input type="date" bind:value={filtre.du} onchange={recharger} /></label>
+      <label>Au <input type="date" bind:value={filtre.au} onchange={recharger} /></label>
+      <label>Montant de <input size="7" bind:value={filtre.montant_min} onchange={recharger} placeholder="min" /></label>
+      <label>à <input size="7" bind:value={filtre.montant_max} onchange={recharger} placeholder="max" /></label>
+      <label>Catégorie
+        <select bind:value={filtre.categorie_id} onchange={recharger}>
+          <option value={null}>Toutes</option>
+          {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
+        </select>
+      </label>
+      <label>Pointage
+        <select bind:value={filtre.etat} onchange={recharger}>
+          <option value={null}>Toutes</option>
+          <option value="non_pointe">Non pointées</option>
+          <option value="pointe">Pointées</option>
+          <option value="rapproche">Rapprochées</option>
+        </select>
+      </label>
+    </div>
+  {/if}
+  {#if filtresActifs.length}
+    <div class="barre actifs" aria-label="Filtres actifs">
+      <span>Filtré :</span>
+      {#each filtresActifs as [texte, remise]}
+        <button class="pastille" onclick={() => retirerFiltre(remise)} title="Retirer ce filtre" aria-label="Retirer le filtre {texte}">{texte} <span aria-hidden="true">✕</span></button>
+      {/each}
+      <button class="lien" onclick={effacerFiltres}>Tout effacer</button>
+    </div>
+  {/if}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
   {#if info}<p role="status">{info}</p>{/if}
+  {#if confirmation}
+    <p class="confirmation" role="status">
+      <span aria-hidden="true">✓</span> {confirmation}
+      {#if !lectureSeule}<button class="lien" onclick={annulerDerniere}>Annuler (Ctrl+Z)</button>{/if}
+    </p>
+  {/if}
   {#if selection.size > 1 && !lectureSeule}
     <div class="barre selection" role="toolbar" aria-label="Lignes sélectionnées">
       <strong>{selection.size} lignes sélectionnées</strong>
@@ -438,6 +516,21 @@
           </td>
           <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
           <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)}>Modifier</button></td>
+        </tr>
+      {:else}
+        <tr class="vide">
+          <td colspan="8">
+            {#if filtresActifs.length}
+              Aucune opération ne correspond aux filtres.
+              <button class="lien" onclick={effacerFiltres}>Effacer les filtres</button>
+            {:else}
+              Aucune opération dans ce compte pour l'instant.
+              {#if !lectureSeule}
+                Importez un relevé de votre banque, ou saisissez une première opération sur la ligne ci-dessous.
+                <button onclick={() => onaller("import")}>Importer un relevé…</button>
+              {/if}
+            {/if}
+          </td>
         </tr>
       {/each}
     </tbody>
@@ -542,6 +635,18 @@
     background: var(--surface); border: 1px solid var(--encre); border-radius: var(--rayon); box-shadow: var(--ombre);
   }
   .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tr.vide td { padding: 1.2rem 0.8rem; color: var(--texte-doux); text-align: center; }
+  tr.vide button { margin-left: 0.5rem; }
+  .vide-ecran { padding: 2rem 0; display: grid; gap: 0.8rem; justify-items: start; }
+  .filtres label { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--texte-doux); font-size: 0.9rem; }
+  .actifs { font-size: 0.9rem; color: var(--texte-doux); }
+  button.pastille {
+    padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.85rem;
+    background: color-mix(in srgb, var(--encre) 12%, var(--surface)); border-color: color-mix(in srgb, var(--encre) 35%, var(--bordure));
+    color: var(--texte); box-shadow: none;
+  }
+  button.actif { border-color: var(--encre); color: var(--encre-texte); }
+  .confirmation { color: var(--succes); margin: 0.3rem 0; }
   tfoot td { vertical-align: top; }
   tfoot td input, tfoot td select { width: 100%; box-sizing: border-box; margin-bottom: 2px; }
   tfoot td.montant input { display: block; min-width: 6.5rem; text-align: right; }
