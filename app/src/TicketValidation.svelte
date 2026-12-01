@@ -17,6 +17,7 @@
   let dialogue;
   let apercu = $state(null);
   let lecture = $state(null);
+  let lectureLocale = $state(false);
   let etatLecture = $state("attente"); // attente | en_cours | lu | sans_ia | echec
   let messageLecture = $state("");
   let erreur = $state("");
@@ -64,6 +65,8 @@
   }
 
   async function proposerCategorie() {
+    // Lecture locale : catégorie déjà trouvée par vos règles ou vos corrections passées.
+    if (lecture?.categorie_id) return (op.categorie_id = lecture.categorie_id);
     if (op.tiers) {
       const s = await suggestionsTiers(op.tiers, compteId).catch(() => []);
       const exacte = s.find((x) => x.nom.toLowerCase() === op.tiers.toLowerCase());
@@ -88,7 +91,10 @@
     apercuTicket(chemin).then((a) => (apercu = a)).catch((e) => (erreur = String(e)));
     let actif = false;
     try {
-      actif = (await reglagesIa()).reglages.fournisseur !== "desactivee";
+      const v = await reglagesIa();
+      // IA réglée, ou module de lecture locale activé.
+      actif = v.reglages.fournisseur !== "desactivee" || v.ocr_actif;
+      lectureLocale = v.ocr_actif;
     } catch {
       actif = false;
     }
@@ -168,13 +174,13 @@
 
     <div class="saisie">
       {#if etatLecture === "en_cours"}
-        <p class="statut"><span class="roue" aria-hidden="true"></span> Lecture du ticket par l'IA…</p>
+        <p class="statut"><span class="roue" aria-hidden="true"></span> Lecture du ticket {lectureLocale ? "sur ce PC" : "par l'IA"}…</p>
       {:else if etatLecture === "sans_ia"}
-        <p class="statut">L'IA est désactivée (Paramètres) : saisissez l'opération, la photo y sera jointe.</p>
+        <p class="statut">Aucune lecture automatique (IA ou module local, voir les Paramètres) : saisissez l'opération, la photo y sera jointe.</p>
       {:else if etatLecture === "echec"}
         <p class="statut alerte">La lecture a échoué ({messageLecture}). Saisissez l'opération, la photo y sera jointe.</p>
       {:else if etatLecture === "lu"}
-        <p class="statut">Lu{lecture.duree_ms ? ` en ${(lecture.duree_ms / 1000).toFixed(1)} s` : ""}. Vérifiez avant de valider : les champs douteux sont en orange.</p>
+        <p class="statut">Lu{lecture.source === "local" ? " sur ce PC" : ""}{lecture.duree_ms ? ` en ${(lecture.duree_ms / 1000).toFixed(1)} s` : ""}. Vérifiez avant de valider : les champs douteux sont en orange.</p>
       {/if}
       {#each lecture?.alertes ?? [] as a}<p class="alerte">⚠ {a}</p>{/each}
 

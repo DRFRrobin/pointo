@@ -526,10 +526,16 @@ mod tests {
             nom_connu(Some("Carrefour Markt"), &l, &connus).as_deref(),
             Some("Carrefour Market")
         );
-        assert_eq!(nom_connu(Some("LIDL"), &l, &connus).as_deref(), Some("Lidl"));
+        assert_eq!(
+            nom_connu(Some("LIDL"), &l, &connus).as_deref(),
+            Some("Lidl")
+        );
         // Nom lu inconnu, mais un nom connu figure dans l'en-tête.
         let l = lignes("Bienvenue chez\nLIDL FRANCE SNC\nTOTAL 3,00");
-        assert_eq!(nom_connu(Some("Bienvenue"), &l, &connus).as_deref(), Some("Lidl"));
+        assert_eq!(
+            nom_connu(Some("Bienvenue"), &l, &connus).as_deref(),
+            Some("Lidl")
+        );
         // Trop court pour être cherché dans le texte (« ED » est partout).
         let l = lignes("MERCI DE VOTRE VISITE");
         assert_eq!(nom_connu(None, &l, &connus), None);

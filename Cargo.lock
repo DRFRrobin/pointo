@@ -3114,6 +3114,7 @@ dependencies = [
  "pointo-ia",
  "pointo-import",
  "pointo-mcp",
+ "pointo-ocr",
  "pointo-store",
  "reqwest",
  "rustls",

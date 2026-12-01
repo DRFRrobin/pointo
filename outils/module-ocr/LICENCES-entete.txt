@@ -12,5 +12,5 @@ Ce module est facultatif ; Pointo le télécharge à la demande. Il contient :
   https://www.apache.org/licenses/LICENSE-2.0
 - onnxruntime.dll : ONNX Runtime (Windows x64), Copyright (c) Microsoft Corporation.
   Licence MIT, reproduite ci-dessous avec les mentions des composants tiers.
-  Source : https://github.com/microsoft/onnxruntime
+  Source : paquet NuGet Microsoft.ML.OnnxRuntime (https://github.com/microsoft/onnxruntime)
 

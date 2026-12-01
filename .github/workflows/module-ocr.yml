@@ -66,22 +66,20 @@ jobs:
             --opset_version 14 --enable_onnx_checker True
           python outils/module-ocr/extraire_dictionnaire.py travail/rec/inference.yml paquet/dictionnaire.txt
 
-          gh release view "v$ORT" -R microsoft/onnxruntime --json assets --jq '.assets[].name' | grep -E "x64" || true
-          gh release download "v$ORT" -R microsoft/onnxruntime -D travail \
-            -p "onnxruntime-win-x64-$ORT.zip" -p "onnxruntime-linux-x64-$ORT.tgz"
-          unzip -q "travail/onnxruntime-win-x64-$ORT.zip" -d travail
-          cp "travail/onnxruntime-win-x64-$ORT/lib/onnxruntime.dll" paquet/
+          # ONNX Runtime officiel (Microsoft), paquet NuGet : bibliothèques Windows et Linux.
+          curl -fsSL -o travail/ort.nupkg "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
+          unzip -q travail/ort.nupkg -d travail/ort
+          ls travail/ort travail/ort/runtimes/win-x64/native travail/ort/runtimes/linux-x64/native
+          cp travail/ort/runtimes/win-x64/native/onnxruntime.dll paquet/
           {
             cat outils/module-ocr/LICENCES-entete.txt
-            echo "----- ONNX Runtime : LICENSE -----"
-            cat "travail/onnxruntime-win-x64-$ORT/LICENSE"
+            echo "----- ONNX Runtime $ORT : LICENSE -----"
+            cat travail/ort/LICENSE*
             echo
             echo "----- ONNX Runtime : ThirdPartyNotices.txt -----"
-            cat "travail/onnxruntime-win-x64-$ORT/ThirdPartyNotices.txt"
+            cat travail/ort/ThirdPartyNotices*
           } > paquet/LICENCES.txt
 
-          # ONNX Runtime pour Linux, seulement pour l'essai ci-dessous.
-          tar -xzf "travail/onnxruntime-linux-x64-$ORT.tgz" -C travail
           ls -l paquet
 
       - uses: dtolnay/rust-toolchain@stable
@@ -92,7 +90,8 @@ jobs:
           set -euo pipefail
           ATTENDU=$(python outils/module-ocr/ticket_essai.py essai/ticket.jpg)
           export POINTO_OCR_DOSSIER="$PWD/paquet"
-          export POINTO_OCR_BIBLIOTHEQUE="$PWD/travail/onnxruntime-linux-x64-$ORT/lib/libonnxruntime.so.$ORT"
+          # ONNX Runtime pour Linux, seulement pour cet essai.
+          export POINTO_OCR_BIBLIOTHEQUE="$PWD/travail/ort/runtimes/linux-x64/native/libonnxruntime.so"
           export POINTO_OCR_PHOTO="$PWD/essai/ticket.jpg"
           export POINTO_OCR_ATTENDU="$ATTENDU"
           cargo test --release -p pointo-ocr lecture_reelle -- --ignored --nocapture
