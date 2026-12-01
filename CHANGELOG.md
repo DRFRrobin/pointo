@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.41] - à venir
+
+### Modifié
+
+- **Lecture locale des tickets : lignes penchées et tickets de transport.**
+  - Une ligne un peu penchée (ticket courbé, photo de biais) est maintenant suivie le long de sa pente avant d'être lue. Avant, la lecture mordait sur les lignes voisines : sur un ticket TCL, « Justificatif d'achat » sortait en « Justificatifd'ac », espaces et fin de ligne perdus.
+  - Les titres génériques (« Justificatif d'achat », « Reçu », « Ticket client », « Facture », « Duplicata »…) ne sont plus pris pour le commerçant.
+  - « Le réseau X vous remercie » et « X vous remercie » donnent le nom du commerçant, même s'il est court (« TCL »).
+  - Transports reconnus avec leur catégorie : réseaux urbains (TCL, RATP, Navigo, Tisséo, TBM, RTM, Ilévia…), trains (SNCF, TER, Ouigo, Trainline), cars et covoiturage (FlixBus, BlaBlaCar), péages et parkings (Vinci Autoroutes, APRR, Sanef, Bip&Go, Indigo, Effia…), taxis et VTC (G7, Uber, Heetch). Sans enseigne connue, « 1 VOYAGE ZONE 1 », « TITRE DE TRANSPORT » ou « GARE DE PEAGE » suffisent pour proposer la catégorie.
+
 ## [0.1.40] - à venir
 
 ### Ajouté
