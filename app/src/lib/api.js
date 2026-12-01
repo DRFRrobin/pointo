@@ -88,6 +88,12 @@ const comptesFactices = [
     date_ouverture: "2026-11-01", taux_interet: "", plafond: "", compte_lie: null,
     jour_prelevement: null, groupe: "courants", couleur: "", notes: "", ferme: false,
   },
+  {
+    id: 2, nom: "Livret A (factice)", type_compte: "livret_a", libelle_type: "Livret A",
+    banque: "", numero: "", numero_masque: "", devise: "EUR", solde_ouverture: "8 650,00",
+    date_ouverture: "2026-11-01", taux_interet: "3,00", plafond: "", compte_lie: null,
+    jour_prelevement: null, groupe: "epargne", couleur: "", notes: "", ferme: false,
+  },
 ];
 
 const factice = {
@@ -100,8 +106,15 @@ const factice = {
       compte_nom: "Compte courant (factice)", destination_nom: null,
     },
   ],
-  traiter_echeances: { creees: 0, a_valider: [] },
-  echeances_a_venir: [],
+  traiter_echeances: { creees: 0, a_valider: [
+    { echeance_id: 2, date: "2026-11-28", compte: "Compte courant (factice)", compte_destination: null, libelle: "EDF", montant: "-68,00", centimes: -6800, mode: "rappel" },
+  ] },
+  echeances_a_venir: [
+    { echeance_id: 1, date: "2026-12-05", compte: "Compte courant (factice)", compte_destination: null, libelle: "Propriétaire", montant: "-750,00", centimes: -75000, mode: "rappel" },
+    { echeance_id: 3, date: "2026-12-06", compte: "Compte courant (factice)", compte_destination: null, libelle: "Entreprise Exemple", montant: "2 450,00", centimes: 245000, mode: "automatique" },
+    { echeance_id: 4, date: "2026-12-10", compte: "Compte courant (factice)", compte_destination: null, libelle: "Netflix", montant: "-13,99", centimes: -1399, mode: "automatique" },
+    { echeance_id: 5, date: "2026-12-15", compte: "Compte courant (factice)", compte_destination: "Livret A (factice)", libelle: "Épargne mensuelle", montant: "200,00", centimes: 20000, mode: "automatique" },
+  ],
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
@@ -141,7 +154,89 @@ const factice = {
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
   ],
   suggestions_tiers: [],
-  vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
+  prochain_numero_cheque: "2042",
+  resume_comptes: {
+    groupes: [
+      { code: "courants", titre: "Comptes courants", comptes: [
+        { id: 1, nom: "Compte courant (factice)", type_compte: "compte_courant", libelle_type: "Compte courant", banque: "Banque Exemple", numero_masque: "•••• 4521", devise: "EUR",
+          solde_actuel: "3 762,50 €", actuel_centimes: 376250, solde_pointe: "1 457,90 €", solde_a_venir: "3 762,50 €", solde_fin_de_mois: "3 694,50 €", fin_de_mois_centimes: 369450,
+          dernier_import: "2026-11-28", rapprochement_en_cours: false, dernier_rapprochement: "2026-10-31" },
+      ] },
+      { code: "epargne", titre: "Épargne", comptes: [
+        { id: 2, nom: "Livret A (factice)", type_compte: "livret_a", libelle_type: "Livret A", banque: "Banque Exemple", numero_masque: "", devise: "EUR",
+          solde_actuel: "8 650,00 €", actuel_centimes: 865000, solde_pointe: "8 650,00 €", solde_a_venir: "8 650,00 €", solde_fin_de_mois: "8 650,00 €", fin_de_mois_centimes: 865000,
+          dernier_import: null, rapprochement_en_cours: false, dernier_rapprochement: null },
+      ] },
+    ],
+    patrimoine: "12 412,50 €", patrimoine_centimes: 1241250, echeances_en_retard: 1, echeances_a_valider: 1,
+  },
+  rechercher_operations: [
+    { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
+  ],
+  prevision_compte: {
+    devise: "EUR",
+    lignes: [
+      { echeance_id: 2, date: "2026-11-28", libelle: "EDF", categorie: "Logement : Électricité", montant: "-68,00", centimes: -6800, solde: "3 694,50", solde_centimes: 369450, en_retard: true, rappel: true, virement: false },
+      { echeance_id: 1, date: "2026-12-05", libelle: "Propriétaire", categorie: "Logement : Loyer", montant: "-750,00", centimes: -75000, solde: "2 944,50", solde_centimes: 294450, en_retard: false, rappel: true, virement: false },
+      { echeance_id: 3, date: "2026-12-06", libelle: "Entreprise Exemple", categorie: "Salaire", montant: "2 450,00", centimes: 245000, solde: "5 394,50", solde_centimes: 539450, en_retard: false, rappel: false, virement: false },
+      { echeance_id: 5, date: "2026-12-15", libelle: "Épargne mensuelle", categorie: "Virement", montant: "-200,00", centimes: -20000, solde: "5 194,50", solde_centimes: 519450, en_retard: false, rappel: false, virement: true },
+    ],
+    points: Array.from({ length: 61 }, (_, i) => {
+      const d = new Date(2026, 10, 30 + i);
+      const p = (n) => String(n).padStart(2, "0");
+      const c = 369450 - (i >= 5 ? 75000 : 0) + (i >= 6 ? 245000 : 0) - (i >= 15 ? 20000 : 0) - (i >= 35 ? 75000 : 0) + (i >= 36 ? 245000 : 0) - i * 900;
+      return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, centimes: c };
+    }),
+    point_bas: { date: "2026-12-05", centimes: 289950 }, point_bas_texte: "2 899,50 €", solde_fin: "7 402,50 €", solde_fin_centimes: 740250,
+  },
+  rapport_mensuel: { devise: "EUR", total_depenses: "-21 350,00 €", total_revenus: "29 400,00 €", moyenne_depenses: "-1 779,17 €", moyenne_revenus: "2 450,00 €",
+    mois: ["déc. 2025", "janv. 2026", "févr. 2026", "mars 2026", "avr. 2026", "mai 2026", "juin 2026", "juil. 2026", "août 2026", "sept. 2026", "oct. 2026", "nov. 2026"].map((libelle, i) => {
+      const dep = -(150000 + ((i * 37) % 9) * 9000);
+      return { annee: i === 0 ? 2025 : 2026, mois: i === 0 ? 12 : i, libelle, depenses: `${(dep / 100).toFixed(2).replace(".", ",")} €`, depenses_centimes: dep, revenus: "2 450,00 €", revenus_centimes: 245000, solde: `${((245000 + dep) / 100).toFixed(2).replace(".", ",")} €`, solde_centimes: 245000 + dep };
+    }) },
+  rapport_tiers: { devise: "EUR", debut: "2025-11-21", fin: "2026-11-20", total_depenses: "-11 432,10 €", total_revenus: "29 400,00 €", lignes: [
+    { tiers_id: 1, nom: "Propriétaire", total: "-9 000,00 €", centimes: -900000, nombre: 12 },
+    { tiers_id: 2, nom: "Carrefour Market", total: "-1 210,40 €", centimes: -121040, nombre: 31 },
+    { tiers_id: 3, nom: "EDF", total: "-1 068,00 €", centimes: -106800, nombre: 12 },
+    { tiers_id: 4, nom: "SNCF", total: "-153,70 €", centimes: -15370, nombre: 4 },
+    { tiers_id: 5, nom: "Entreprise Exemple", total: "29 400,00 €", centimes: 2940000, nombre: 12 },
+  ] },
+  detail_operation: { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
+    categorie_id: 4, ventilation: [], etat: "non_pointe", virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "" },
+  detail_virement: { id: 1, date: "2026-11-15", compte_source: 1, compte_destination: 2, montant_debite: "200,00", montant_credite: "200,00", memo: "Épargne" },
+  operations_rapport: [
+    { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
+  ],
+  rapport_patrimoine: { devise: "EUR", devises_sans_taux: [], evolution: "+2 912,50 €", evolution_centimes: 291250,
+    mois: ["déc. 2025", "janv. 2026", "févr. 2026", "mars 2026", "avr. 2026", "mai 2026", "juin 2026", "juil. 2026", "août 2026", "sept. 2026", "oct. 2026", "nov. 2026"].map((libelle, i) => {
+      const c = 950000 + i * 26000 + ((i * 53) % 7) * 4000;
+      return { annee: 2026, mois: i + 1, libelle, total: `${(c / 100).toFixed(2).replace(".", ",")} €`, centimes: c, groupes: [] };
+    }) },
+  rapport_prevision: { devise: "EUR", comptes: ["Compte courant (factice)"], depart: "3 762,50 €", point_bas: { date: "2026-12-05", centimes: 289950 }, point_bas_texte: "2 899,50 €", solde_fin: "7 402,50 €",
+    points: Array.from({ length: 61 }, (_, i) => {
+      const d = new Date(2026, 10, 30 + i);
+      const p = (n) => String(n).padStart(2, "0");
+      const c = 376250 - (i >= 5 ? 75000 : 0) + (i >= 6 ? 245000 : 0) - (i >= 15 ? 20000 : 0) - (i >= 35 ? 75000 : 0) + (i >= 36 ? 245000 : 0) - i * 900;
+      return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, centimes: c };
+    }), evenements: [
+      { date: "2026-12-05", compte: "Compte courant (factice)", libelle: "Propriétaire", montant: "-750,00 €", centimes: -75000, en_retard: false },
+      { date: "2026-12-06", compte: "Compte courant (factice)", libelle: "Entreprise Exemple", montant: "2 450,00 €", centimes: 245000, en_retard: false },
+    ] },
+  rapports_favoris: [],
+  enregistrer_rapports_favoris: null,
+  liste_tiers: [
+    { id: 1, nom: "Propriétaire", categorie_id: 5, categorie: "Logement : Loyer", usages: 12, libelles: ["VIR LOYER"] },
+    { id: 2, nom: "Carrefour Market", categorie_id: 2, categorie: "Alimentation : Courses", usages: 31, libelles: ["CB CARREFOUR MKT"] },
+    { id: 3, nom: "EDF", categorie_id: 4, categorie: "Logement : Électricité", usages: 12, libelles: [] },
+    { id: 4, nom: "SNCF", categorie_id: 11, categorie: "Transports : Train", usages: 4, libelles: [] },
+  ],
+  fiche_categorie: { titre: "Alimentation : Courses", devise: "EUR", total_mois: "-312,40 €", total_annee: "-3 610,20 €", moyenne_12_mois: "-298,10 €", budget: "350,00 € par mois", nombre_operations: 31,
+    details: [], serie: ["déc. 2025", "janv. 2026", "févr. 2026", "mars 2026", "avr. 2026", "mai 2026", "juin 2026", "juil. 2026", "août 2026", "sept. 2026", "oct. 2026", "nov. 2026"].map((libelle, i) => ({ libelle, montant: "", centimes: -(25000 + ((i * 41) % 11) * 1200) })),
+    dernieres: [{ id: 1, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10 €", centimes: -4210 }] },
+  fiche_tiers: { titre: "Carrefour Market", devise: "EUR", total_mois: "-142,10 €", total_annee: "-1 210,40 €", moyenne_12_mois: "-100,90 €", budget: null, nombre_operations: 31,
+    details: ["Catégorie par défaut : Alimentation : Courses"], serie: [], dernieres: [] },
+
+  vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [], releve_propose: { date: "2026-11-28", solde: "1 457,90" } },
   journal_audit: [],
   recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-65,00", total_revenus: "250,00",
     lignes: [
@@ -318,7 +413,7 @@ export const traiterEcheances = () => appeler("traiter_echeances");
 export const validerOccurrence = (echeance_id, date, montant = null) =>
   appeler("valider_occurrence", { echeanceId: echeance_id, date, montant });
 export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeanceId: echeance_id, date });
-export const echeancesAVenir = () => appeler("echeances_a_venir");
+export const echeancesAVenir = (jours = null) => appeler("echeances_a_venir", { jours });
 
 // --- Pointage et rapprochement (étape 1c) ---
 export const basculerPointage = (id) => appeler("basculer_pointage", { id });
@@ -449,3 +544,26 @@ export async function choisirPhotos(titre) {
   });
   return r ? (Array.isArray(r) ? r : [r]) : [];
 }
+
+// --- Ergonomie « Money moderne » : barre latérale, recherche, prévision, rapports, tiers ------
+/** Comptes groupés avec soldes (barre latérale, en-tête du registre) et badge de l'Échéancier. */
+export const resumeComptes = () => appeler("resume_comptes");
+/** Recherche d'opérations dans tous les comptes (Ctrl+K). */
+export const rechercherOperations = (texte) => appeler("rechercher_operations", { texte });
+/** Échéances attendues d'un compte (lignes grises du registre) et courbe de prévision. */
+export const previsionCompte = (compte_id, jours = 60) => appeler("prevision_compte", { compteId: compte_id, jours });
+export const prochainNumeroCheque = (compte_id) => appeler("prochain_numero_cheque", { compteId: compte_id });
+export const rapportMensuel = (param) => appeler("rapport_mensuel", { param });
+export const rapportTiers = (param) => appeler("rapport_tiers", { param });
+export const operationsRapport = (param, tiers_id) => appeler("operations_rapport", { param, tiersId: tiers_id });
+export const rapportPatrimoine = (param) => appeler("rapport_patrimoine", { param });
+export const rapportPrevision = (param) => appeler("rapport_prevision", { param });
+export const rapportsFavoris = () => appeler("rapports_favoris");
+export const enregistrerRapportsFavoris = (favoris) => appeler("enregistrer_rapports_favoris", { favoris });
+export const listeTiers = () => appeler("liste_tiers");
+export const renommerTiers = (id, nom) => appeler("renommer_tiers", { id, nom });
+export const fusionnerTiers = (source, cible) => appeler("fusionner_tiers", { source, cible });
+export const supprimerTiers = (id) => appeler("supprimer_tiers", { id });
+export const definirCategorieTiers = (id, categorie_id) => appeler("definir_categorie_tiers", { id, categorieId: categorie_id });
+export const ficheCategorie = (id) => appeler("fiche_categorie", { id });
+export const ficheTiers = (id) => appeler("fiche_tiers", { id });

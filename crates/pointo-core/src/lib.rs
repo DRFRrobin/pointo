@@ -8,6 +8,7 @@
 //! des entiers dans la plus petite unité de la devise (centimes pour l'euro), voir [`Montant`].
 
 pub mod abonnement;
+pub mod analyse;
 pub mod bce;
 pub mod budget;
 pub mod carte;
@@ -20,6 +21,7 @@ pub mod erreur;
 pub mod ids;
 pub mod montant;
 pub mod operation;
+pub mod prevision;
 pub mod rapprochement;
 pub mod recapitulatif;
 pub mod regle;

@@ -15,14 +15,19 @@
       texte: "Le nom du fichier ouvert s'affiche ici. Ce fichier de démonstration contient trois mois fictifs : modifiez tout ce que vous voulez, rien n'est enregistré.",
     },
     {
-      cibles: ["#navigation:not(:empty)", "button.menu"],
-      titre: "Les écrans",
-      texte: "Les écrans de tous les jours : accueil, registre, import, rapprochement, échéances, récapitulatif, budgets (Ctrl+1 à Ctrl+7). Comptes, catégories, règles, devises et exports sont rangés sous « Gérer ». Quand la fenêtre est étroite, tout se range dans ce menu.",
+      cibles: [".laterale", "button.menu"],
+      titre: "La barre latérale",
+      texte: "Les écrans de tous les jours (Ctrl+1 à Ctrl+7), puis tous vos comptes avec leur solde : un clic ouvre le registre du compte. Comptes, catégories et tiers, règles, devises et exports sont rangés sous « Gérer ». Dans une fenêtre étroite, la barre s'ouvre avec le bouton menu.",
     },
     {
-      cibles: ["main table", "main"],
+      cibles: ["header .chercher"],
+      titre: "Rechercher et aller à (Ctrl+K)",
+      texte: "Tapez quelques lettres : un compte, un écran, une action (« rapprocher », « nouvelle échéance ») ou une opération de n'importe quel compte. Les flèches ‹ › à côté (ou Alt+← / Alt+→) reviennent à l'écran précédent.",
+    },
+    {
+      cibles: [".modules", "main"],
       titre: "L'accueil",
-      texte: "Tous vos comptes avec leur solde actuel, pointé et à venir, et les échéances des 30 prochains jours.",
+      texte: "Factures à payer, dépenses du mois, prévision de solde, budgets, points à vérifier et vos comptes. « Personnaliser » choisit les modules et leur ordre.",
     },
     {
       cibles: ['button[aria-label="Annuler"]'],

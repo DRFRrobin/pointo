@@ -1,0 +1,113 @@
+<script>
+  // Courbe de solde (prévision, patrimoine…) dessinée en SVG : une aire au-dessus ou sous zéro,
+  // la ligne du zéro, un repère sur le point le plus bas, une bulle au survol. Les valeurs sont
+  // en centimes. Clic sur un point : `onchoisir(point, index)`.
+  import { montantCourt, dateFr } from "./lib/format.js";
+
+  let {
+    points = [], // [{ libelle?, date?, centimes }]
+    hauteur = 160,
+    devise = "€",
+    repere = null, // index à marquer (point bas)
+    seuil = null, // centimes : ligne d'alerte (découvert autorisé…)
+    titre = "Courbe",
+    onchoisir = null,
+  } = $props();
+
+  let largeur = $state(600);
+  let survol = $state(null);
+  const marge = { haut: 12, bas: 22, gauche: 8, droite: 8 };
+
+  const valeurs = $derived(points.map((p) => p.centimes));
+  const min = $derived(Math.min(0, ...valeurs, seuil ?? 0));
+  const max = $derived(Math.max(0, ...valeurs, 1));
+  const x = (i) => marge.gauche + (points.length > 1 ? (i * (largeur - marge.gauche - marge.droite)) / (points.length - 1) : 0);
+  const y = (v) => marge.haut + ((max - v) * (hauteur - marge.haut - marge.bas)) / (max - min || 1);
+  const trace = $derived(points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.centimes).toFixed(1)}`).join(""));
+  const aire = $derived(points.length ? `${trace}L${x(points.length - 1).toFixed(1)},${y(0).toFixed(1)}L${x(0).toFixed(1)},${y(0).toFixed(1)}Z` : "");
+  const libelle = (p) => p.libelle ?? dateFr(p.date);
+  // Quelques étiquettes en bas (début, milieu, fin).
+  const etiquettes = $derived(points.length ? [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, t) => t.indexOf(v) === i) : []);
+  const negatif = $derived(min < 0);
+
+  function bouger(e) {
+    if (!points.length) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * largeur;
+    const i = Math.round(((px - marge.gauche) / (largeur - marge.gauche - marge.droite)) * (points.length - 1));
+    survol = Math.max(0, Math.min(points.length - 1, i));
+  }
+</script>
+
+<figure class="courbe" bind:clientWidth={largeur}>
+  {#if points.length}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+    <svg
+      width={largeur}
+      height={hauteur}
+      viewBox="0 0 {largeur} {hauteur}"
+      role="img"
+      aria-label="{titre} : de {montantCourt(valeurs[0])} {devise} à {montantCourt(valeurs.at(-1))} {devise}, minimum {montantCourt(Math.min(...valeurs))} {devise}"
+      onpointermove={bouger}
+      onpointerleave={() => (survol = null)}
+      onclick={() => survol != null && onchoisir?.(points[survol], survol)}
+      class:cliquable={!!onchoisir}
+    >
+      <defs>
+        <linearGradient id="degrade-courbe" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="var(--encre)" stop-opacity="0.28" />
+          <stop offset="1" stop-color="var(--encre)" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      {#if negatif}
+        <rect x="0" y={y(0)} width={largeur} height={Math.max(0, hauteur - marge.bas - y(0))} class="zone-negative" />
+      {/if}
+      <path d={aire} fill="url(#degrade-courbe)" />
+      <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(0)} y2={y(0)} class="zero" />
+      {#if seuil != null}
+        <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(seuil)} y2={y(seuil)} class="seuil" />
+      {/if}
+      <path d={trace} class="ligne" />
+      {#if repere != null && points[repere]}
+        <circle cx={x(repere)} cy={y(points[repere].centimes)} r="4.5" class="repere" />
+      {/if}
+      {#each etiquettes as i}
+        <text x={x(i)} y={hauteur - 6} text-anchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"}>{libelle(points[i])}</text>
+      {/each}
+      {#if survol != null}
+        <line x1={x(survol)} x2={x(survol)} y1={marge.haut} y2={hauteur - marge.bas} class="curseur" />
+        <circle cx={x(survol)} cy={y(points[survol].centimes)} r="4" class="point" />
+      {/if}
+    </svg>
+    {#if survol != null}
+      <div class="bulle" style:left="{Math.min(Math.max(x(survol), 70), largeur - 70)}px">
+        <small>{libelle(points[survol])}</small>
+        <strong class:negatif={points[survol].centimes < 0}>{montantCourt(points[survol].centimes)} {devise}</strong>
+      </div>
+    {/if}
+  {:else}
+    <p class="vide">Pas encore de données.</p>
+  {/if}
+</figure>
+
+<style>
+  .courbe { position: relative; margin: 0; width: 100%; min-width: 0; }
+  svg { display: block; overflow: visible; touch-action: none; }
+  svg.cliquable { cursor: pointer; }
+  .ligne { fill: none; stroke: var(--encre-texte); stroke-width: 2; stroke-linejoin: round; }
+  .zero { stroke: var(--texte-doux); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.7; }
+  .seuil { stroke: var(--crayon); stroke-width: 1; stroke-dasharray: 5 4; }
+  .zone-negative { fill: color-mix(in srgb, var(--crayon) 8%, transparent); }
+  .repere { fill: var(--crayon); stroke: var(--surface); stroke-width: 2; }
+  .point { fill: var(--encre-texte); stroke: var(--surface); stroke-width: 2; }
+  .curseur { stroke: var(--texte-doux); stroke-width: 1; opacity: 0.5; }
+  text { font-size: 11px; fill: var(--texte-doux); }
+  .bulle {
+    position: absolute; top: 0; transform: translateX(-50%); pointer-events: none;
+    display: grid; justify-items: center; padding: 0.2rem 0.5rem; border-radius: 6px;
+    background: var(--surface); border: 1px solid var(--bordure); box-shadow: var(--ombre); font-size: 0.85rem; white-space: nowrap;
+  }
+  .bulle small { color: var(--texte-doux); }
+  .negatif { color: var(--crayon); }
+  .vide { color: var(--texte-doux); margin: 0; }
+</style>

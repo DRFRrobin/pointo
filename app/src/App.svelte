@@ -1,18 +1,18 @@
 <script>
   import { onMount } from "svelte";
-  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
+  import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
   import Registre from "./Registre.svelte";
-  import Categories from "./Categories.svelte";
+  import CategoriesTiers from "./CategoriesTiers.svelte";
   import Regles from "./Regles.svelte";
   import Taux from "./Taux.svelte";
   import Import from "./Import.svelte";
   import Echeances from "./Echeances.svelte";
   import Rapprochement from "./Rapprochement.svelte";
-  import Recapitulatif from "./Recapitulatif.svelte";
+  import Rapports from "./Rapports.svelte";
   import Budgets from "./Budgets.svelte";
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
@@ -21,81 +21,164 @@
   import Visite from "./Visite.svelte";
   import Chargement from "./Chargement.svelte";
   import { appliquer, duree } from "./lib/reglages.svelte.js";
-  import { compteActif } from "./lib/compteActif.svelte.js";
+  import { compteActif, demander } from "./lib/compteActif.svelte.js";
+  import BarreLaterale from "./BarreLaterale.svelte";
+  import Palette from "./Palette.svelte";
+  import Icone from "./Icone.svelte";
+  import { reglages } from "./lib/reglages.svelte.js";
+  import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
 
   appliquer();
 
-  // Les écrans de tous les jours restent visibles (Ctrl+1 à Ctrl+7) ; les réglages occasionnels
-  // se rangent sous « Gérer ».
-  const PRINCIPAUX = [
-    ["accueil", "Accueil"],
-    ["registre", "Registre"],
-    ["import", "Importer"],
-    ["rapprochement", "Rapprochement"],
-    ["echeances", "Échéances"],
-    ["recapitulatif", "Récapitulatif"],
-    ["budgets", "Budgets"],
-  ];
+  // Les grandes zones (barre latérale, Ctrl+1 à Ctrl+7, dans cet ordre de raccourcis) et les
+  // réglages occasionnels rangés sous « Gérer ». Les comptes eux-mêmes sont listés dans la barre.
+  const RACCOURCIS = ["accueil", "registre", "import", "rapprochement", "echeances", "rapports", "budgets"];
+  const ZONES = [
+    ["accueil", "Accueil", "accueil"],
+    ["echeances", "Échéancier", "echeancier"],
+    ["rapports", "Rapports", "rapports"],
+    ["budgets", "Budgets", "budgets"],
+    ["import", "Importer un relevé", "import"],
+    ["rapprochement", "Rapprochements", "rapprochement"],
+  ].map(([c, l, i]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null]);
   const GERER = [
-    ["comptes", "Comptes"],
-    ["categories", "Catégories"],
-    ["regles", "Règles"],
-    ["taux", "Devises"],
-    ["exports", "Exports"],
+    ["comptes", "Comptes", "comptes"],
+    ["categories", "Catégories et tiers", "categories"],
+    ["regles", "Règles", "regles"],
+    ["taux", "Devises", "devises"],
+    ["exports", "Exports et sauvegardes", "exports"],
   ];
-  const ONGLETS = [...PRINCIPAUX, ...GERER];
-  const dansGerer = $derived(GERER.some(([c]) => c === onglet));
-  let gererOuvert = $state(false);
-  let boutonGerer = $state(null);
-  let panneauGerer = $state(null);
-  let placeGerer = $state("");
-  function basculerGerer() {
-    const r = boutonGerer?.getBoundingClientRect();
-    if (r) placeGerer = `top:${r.bottom + 6}px;left:${Math.min(r.left, window.innerWidth - 224)}px`;
-    gererOuvert = !gererOuvert;
-  }
-  let menuOuvert = $state(false);
-  let defile = $state(false);
-  // Barre adaptative : si les onglets ne tiennent pas dans la largeur de la fenêtre (taille du
-  // texte comprise), ils se replient derrière un bouton « menu ».
-  let largeurBarre = $state(0);
-  let largeurMarque = $state(0);
-  let largeurActions = $state(0);
-  let largeurOnglets = $state(0);
-  // Le nom du fichier se raccourcit d'abord (au moins 6 rem gardés) avant de replier les onglets.
-  const replie = $derived(largeurOnglets + largeurMarque + largeurActions + 140 > largeurBarre);
+  const LIBELLES = Object.fromEntries([
+    ...ZONES.map(([c, l]) => [c, l]),
+    ...GERER.map(([c, l]) => [c, l]),
+    ["registre", "Registre"],
+    ["parametres", "Paramètres"],
+  ]);
+
+  // Barre latérale : complète, réduite à des icônes (réglage, ou fenêtre moyenne), ou tiroir
+  // (fenêtre étroite, ouvert par le bouton menu).
+  let largeur = $state(typeof window === "undefined" ? 1400 : window.innerWidth);
+  const etroite = $derived(largeur < 760);
+  const reduite = $derived(!etroite && (reglages.barre === "icones" || largeur < 1100));
+  let tiroirOuvert = $state(false);
   $effect(() => {
-    if (!replie) menuOuvert = false;
+    if (!etroite) tiroirOuvert = false;
   });
 
-  function aller(o) {
+  // Historique façon navigateur : Précédent / Suivant, Alt+← / Alt+→, boutons de la souris.
+  let historique = $state(nouvelHistorique({ onglet: "accueil", compte: null, params: null }));
+  let params = $state(null); // paramètres de l'écran courant (rapport ouvert…)
+
+  function aller(o, p = null) {
     onglet = o;
-    menuOuvert = false;
-    gererOuvert = false;
+    params = p;
+    tiroirOuvert = false;
+    historique = visiter(historique, { onglet: o, compte: o === "registre" ? compteActif.id : null, params: p });
   }
 
-  /** Accueil : un clic sur un compte ouvre son registre. */
+  function appliquerEtape(e) {
+    if (e.compte != null) compteActif.id = e.compte;
+    onglet = e.onglet;
+    params = e.params ?? null;
+  }
+  function precedent() {
+    if (!peutReculer(historique)) return;
+    historique = reculer(historique);
+    appliquerEtape(courante(historique));
+  }
+  function suivant() {
+    if (!peutAvancer(historique)) return;
+    historique = avancer(historique);
+    appliquerEtape(courante(historique));
+  }
+  // Le compte change dans le registre (liste de l'en-tête) : l'étape courante suit, sans en
+  // ajouter une.
+  $effect(() => {
+    const id = compteActif.id;
+    const e = courante(historique);
+    if (onglet === "registre" && e?.onglet === "registre" && e.compte !== id) {
+      historique = remplacer(historique, { ...e, compte: id });
+    }
+  });
+
+  /** Accueil, barre latérale, Ctrl+K : un clic sur un compte ouvre son registre. */
   function ouvrirCompte(id) {
     compteActif.id = id;
     aller("registre");
   }
 
-  // Le menu replié est un panneau compact ancré sous son bouton ; il se ferme par Échap ou par
-  // un clic ailleurs.
+  // Résumé des comptes (barre latérale, badge de l'Échéancier), rechargé à chaque modification.
+  let resume = $state(null);
+  async function chargerResume() {
+    if (!fichier?.ouvert) {
+      resume = null;
+      return;
+    }
+    try {
+      resume = await resumeComptes();
+    } catch {
+      // La barre garde les derniers soldes connus.
+    }
+  }
+  $effect(() => {
+    rafraichir;
+    fichier?.ouvert;
+    fichier?.chemin;
+    chargerResume();
+  });
+
+  // Ctrl+K : aller à un écran, un compte, une action, ou retrouver une opération.
+  let paletteOuverte = $state(false);
+  const nomCompteActif = $derived(
+    resume?.groupes.flatMap((g) => g.comptes).find((c) => c.id === compteActif.id)?.nom ?? null,
+  );
+  const entreesPalette = $derived.by(() => {
+    const comptes = resume?.groupes.flatMap((g) => g.comptes) ?? [];
+    const ecrans = [...ZONES.map(([c, l, , r]) => [c, l, r]), ["registre", "Registre", "Ctrl+2"], ...GERER.map(([c, l]) => [c, l, null]), ["parametres", "Paramètres", null]]
+      .map(([c, l, r]) => ({ groupe: "Aller à", libelle: l, raccourci: r, mots: c, faire: () => aller(c) }));
+    const ecrit = !fichier?.lecture_seule;
+    const actions = [
+      ...(ecrit ? [{ groupe: "Actions", libelle: nomCompteActif ? `Nouvelle opération dans ${nomCompteActif}` : "Nouvelle opération", mots: "saisir depense recette ajouter", raccourci: "Ctrl+N", faire: () => { demander("saisie"); aller("registre"); } }] : []),
+      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouveau virement", mots: "transfert", faire: () => { demander("saisie", "virement"); aller("registre"); } }] : []),
+      ...(ecrit ? comptes.map((c) => ({ groupe: "Actions", libelle: `Rapprocher ${c.nom}`, mots: "releve pointer equilibrer", faire: () => { compteActif.id = c.id; demander("rapprocher"); aller("registre"); } })) : []),
+      ...(ecrit ? [{ groupe: "Actions", libelle: "Importer un relevé", mots: "ofx qif csv banque", faire: () => aller("import") }] : []),
+      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouvelle échéance", mots: "facture abonnement loyer recurrent", faire: () => { demander("nouvelle-echeance"); aller("echeances"); } }] : []),
+      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouveau compte", mots: "creer", faire: () => { demander("nouveau-compte"); aller("comptes"); } }] : []),
+      { groupe: "Actions", libelle: "Ouvrir le guide", mots: "aide", raccourci: "F1", faire: () => (guideOuvert = true) },
+      { groupe: "Actions", libelle: "Visite guidée", mots: "aide decouvrir", faire: lancerVisite },
+    ];
+    const rapports = [
+      ["ou-va", "Où va mon argent"], ["mensuel", "Évolution mois par mois"], ["revenus", "Revenus et dépenses"],
+      ["tiers", "Qui je paie"], ["patrimoine", "Évolution du patrimoine"], ["prevision", "Prévision de trésorerie"],
+    ].map(([id, l]) => ({ groupe: "Rapports", libelle: l, mots: "rapport graphique", faire: () => aller("rapports", { rapport: id }) }));
+    return [
+      ...comptes.map((c) => ({ groupe: "Comptes", libelle: c.nom, detail: c.libelle_type, montant: c.solde_actuel, negatif: c.actuel_centimes < 0, mots: "compte registre", faire: () => ouvrirCompte(c.id) })),
+      ...ecrans,
+      ...actions,
+      ...rapports,
+    ];
+  });
+  function ouvrirOperation(o) {
+    compteActif.id = o.compte_id;
+    demander("operation", o.id);
+    aller("registre");
+  }
+
+  let defile = $state(false);
   let boutonMenu = $state(null);
-  let panneauMenu = $state(null);
-  let gaucheMenu = $state(0);
-  function basculerMenu() {
-    gaucheMenu = boutonMenu?.offsetLeft ?? 0;
-    menuOuvert = !menuOuvert;
+  // Boutons latéraux de la souris (3 = précédent, 4 = suivant).
+  function boutonSouris(e) {
+    if (!fichier?.ouvert) return;
+    if (e.button === 3) {
+      e.preventDefault();
+      precedent();
+    } else if (e.button === 4) {
+      e.preventDefault();
+      suivant();
+    }
   }
   function clicAilleurs(e) {
-    if (gererOuvert && !panneauGerer?.contains(e.target) && !boutonGerer?.contains(e.target)) {
-      gererOuvert = false;
-    }
-    if (menuOuvert && !panneauMenu?.contains(e.target) && !boutonMenu?.contains(e.target)) {
-      menuOuvert = false;
-    }
+    if (tiroirOuvert && !e.target.closest?.(".laterale") && !boutonMenu?.contains(e.target)) tiroirOuvert = false;
   }
 
   let numero = $state("");
@@ -229,6 +312,8 @@
             fichier = etat;
             if (autre) {
               onglet = "accueil";
+              params = null;
+              historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
               modifie();
             }
           }
@@ -302,7 +387,7 @@
   let visiteOuverte = $state(false);
   function lancerVisite() {
     guideOuvert = false;
-    onglet = "accueil";
+    aller("accueil");
     visiteOuverte = true;
   }
   $effect(() => {
@@ -325,20 +410,28 @@
       guideOuvert = false;
       return;
     }
-    if (e.key === "Escape" && gererOuvert) {
-      gererOuvert = false;
-      boutonGerer?.focus();
-      return;
-    }
-    if (e.key === "Escape" && menuOuvert) {
-      menuOuvert = false;
+    if (e.key === "Escape" && tiroirOuvert) {
+      tiroirOuvert = false;
       boutonMenu?.focus();
       return;
     }
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
-      aller(PRINCIPAUX[Number(e.key) - 1][0]);
+      aller(RACCOURCIS[Number(e.key) - 1]);
+      return;
+    }
+    // Ctrl+K : recherche universelle.
+    if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      paletteOuverte = true;
+      return;
+    }
+    // Alt+← / Alt+→ : Précédent / Suivant.
+    if (fichier?.ouvert && e.altKey && !e.ctrlKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      if (e.key === "ArrowLeft") precedent();
+      else suivant();
       return;
     }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
@@ -383,6 +476,8 @@
     fichier = await fermerFichier();
     compteActif.id = null;
     onglet = "accueil";
+    params = null;
+    historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
   }
 
   async function reprendreVerrou() {
@@ -395,46 +490,30 @@
   }
 </script>
 
-<svelte:window onkeydown={clavier} onpointerdown={clicAilleurs} onscroll={() => (defile = window.scrollY > 4)} />
+<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} />
 
-<header class:defile class:replie bind:clientWidth={largeurBarre}>
+<header class:defile>
+  {#if fichier?.ouvert && etroite}
+    <button class="icone menu" bind:this={boutonMenu} aria-expanded={tiroirOuvert} aria-controls="navigation" onclick={() => (tiroirOuvert = !tiroirOuvert)} aria-label="Menu" title="Menu">
+      <span class="hamburger" class:croix={tiroirOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+  {/if}
   <div class="marque">
-    <span class="logo" bind:clientWidth={largeurMarque}><img src="/logo.svg" alt="" width="30" height="30" /><h1>Pointo</h1></span>
+    <span class="logo"><img src="/logo.svg" alt="" width="30" height="30" /><h1>Pointo</h1></span>
     {#if fichier?.ouvert}
       <span class="fichier" title={fichier.chemin ?? fichier.nom}>{fichier.nom}{fichier.demo ? " (démonstration)" : ""}</span>
     {/if}
   </div>
   {#if fichier?.ouvert}
-    <button class="menu" bind:this={boutonMenu} aria-expanded={menuOuvert} aria-controls="navigation" onclick={basculerMenu}>
-      <span class="hamburger" class:croix={menuOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
-      {ONGLETS.find(([c]) => c === onglet)?.[1] ?? "Menu"}
-    </button>
-    <div class="mesure" aria-hidden="true" bind:clientWidth={largeurOnglets}>
-      {#each PRINCIPAUX as [, libelle]}<span>{libelle}</span>{/each}<span>Gérer ▾</span>
+    <div class="naviguer">
+      <button class="icone" onclick={precedent} disabled={!peutReculer(historique)} title="Précédent (Alt+←)" aria-label="Précédent"><Icone nom="precedent" /></button>
+      <button class="icone" onclick={suivant} disabled={!peutAvancer(historique)} title="Suivant (Alt+→)" aria-label="Suivant"><Icone nom="suivant" /></button>
     </div>
-    <nav id="navigation" class:ouvert={menuOuvert} bind:this={panneauMenu} style:--gauche-menu="{gaucheMenu}px">
-      {#each PRINCIPAUX as [code, libelle], i}
-        <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)} title="{libelle} (Ctrl+{i + 1})">{libelle}</button>
-      {/each}
-      <button
-        class="gerer"
-        class:actif={dansGerer}
-        bind:this={boutonGerer}
-        aria-haspopup="true"
-        aria-expanded={gererOuvert}
-        aria-controls="menu-gerer"
-        onclick={basculerGerer}
-        title="Comptes, catégories, règles, devises, exports"
-      >{dansGerer ? GERER.find(([c]) => c === onglet)[1] : "Gérer"} <span aria-hidden="true">▾</span></button>
-      <span class="titre-gerer" aria-hidden="true">Gérer</span>
-      <div id="menu-gerer" class="gerer-liste" class:ouvert={gererOuvert} bind:this={panneauGerer} style={placeGerer}>
-        {#each GERER as [code, libelle]}
-          <button class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => aller(code)}>{libelle}</button>
-        {/each}
-      </div>
-    </nav>
+    <button class="chercher" onclick={() => (paletteOuverte = true)} title="Aller à un compte, un écran, une action ou une opération (Ctrl+K)">
+      <Icone nom="recherche" /><span class="texte-chercher">Rechercher…</span><kbd>Ctrl+K</kbd>
+    </button>
   {/if}
-  <div class="actions" bind:clientWidth={largeurActions}>
+  <div class="actions">
     {#if fichier?.ouvert && !fichier.lecture_seule}
       <button class="icone" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
       <button class="icone" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
@@ -506,7 +585,7 @@
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
     {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
     {#if echeancesInfo.a_valider.length}<span><strong>{echeancesInfo.a_valider.length}</strong> échéance(s) à valider.</span>{/if}
-    <button onclick={() => { onglet = "echeances"; echeancesInfo = null; }}>Voir les échéances</button>
+    <button onclick={() => { aller("echeances"); echeancesInfo = null; }}>Voir l'échéancier</button>
     <button onclick={() => (echeancesInfo = null)}>Fermer</button>
   </div>
 {/if}
@@ -530,6 +609,22 @@
   </div>
 {/if}
 
+<div class="corps" class:avec-barre={fichier?.ouvert && !etroite}>
+{#if fichier?.ouvert && (!etroite || tiroirOuvert)}
+  <BarreLaterale
+    {onglet}
+    compteId={compteActif.id}
+    {resume}
+    {reduite}
+    tiroir={etroite}
+    zones={ZONES}
+    gerer={GERER}
+    onaller={aller}
+    oncompte={ouvrirCompte}
+    onnouveaucompte={() => { demander("nouveau-compte"); aller("comptes"); }}
+    onreduire={() => (reglages.barre = reglages.barre === "icones" ? "complete" : "icones")}
+  />
+{/if}
 <main>
   {#key onglet}
   <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
@@ -543,23 +638,23 @@
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
   {:else if onglet === "accueil"}
-    <Accueil {rafraichir} onouvrir={ouvrirCompte} onaller={aller} />
+    <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "exports"}
     <Exports lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "recapitulatif"}
-    <Recapitulatif {rafraichir} />
+  {:else if onglet === "rapports"}
+    <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
   {:else if onglet === "budgets"}
     <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "rapprochement"}
     <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "echeances"}
-    <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+    <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "import"}
     <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "categories"}
-    <Categories lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+    <CategoriesTiers lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onoperation={ouvrirOperation} onaller={aller} />
   {:else if onglet === "regles"}
     <Regles lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "taux"}
@@ -570,6 +665,11 @@
   </div>
   {/key}
 </main>
+</div>
+
+{#if paletteOuverte}
+  <Palette entrees={entreesPalette} onfermer={() => (paletteOuverte = false)} onoperation={ouvrirOperation} />
+{/if}
 
 {#if guideOuvert}
   <Guide
@@ -654,25 +754,8 @@
     padding-left: 0.6rem;
     border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   }
-  nav {
-    display: flex;
-    gap: 0.15rem;
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  nav::-webkit-scrollbar {
-    display: none;
-  }
-  /* Onglets dépliés : c'est le nom du fichier qui se raccourcit, pas la liste d'onglets. */
-  header:not(.replie) nav {
-    flex: 0 0 auto;
-  }
-  nav button,
   .fermer,
-  .icone,
-  .menu {
+  .icone {
     position: relative;
     white-space: nowrap;
     background: transparent;
@@ -685,30 +768,9 @@
     box-shadow: none;
     transform: none;
   }
-  nav button::after {
-    content: "";
-    position: absolute;
-    left: 0.6rem;
-    right: 0.6rem;
-    bottom: 0.15rem;
-    height: 2px;
-    border-radius: 2px;
-    background: currentColor;
-    transform: scaleX(0);
-    transition: transform var(--vitesse) ease-out;
-  }
-  nav button:hover,
   .icone:not(:disabled):hover,
-  .fermer:hover,
-  .menu:hover {
+  .fermer:hover {
     background: color-mix(in srgb, currentColor 14%, transparent);
-  }
-  nav button.actif {
-    background: color-mix(in srgb, currentColor 18%, transparent);
-    font-weight: 600;
-  }
-  nav button.actif::after {
-    transform: scaleX(1);
   }
   .actions {
     display: flex;
@@ -738,164 +800,31 @@
     font-size: 0.8rem;
     margin-left: 0.4rem;
   }
-  .menu {
-    display: none;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: 600;
+  .menu { display: inline-flex; align-items: center; }
+  .hamburger { display: inline-grid; gap: 3px; width: 1rem; }
+  .hamburger i { display: block; height: 2px; border-radius: 2px; background: currentColor; transition: transform var(--vitesse), opacity var(--vitesse); }
+  .hamburger.croix i:nth-child(1) { transform: translateY(5px) rotate(45deg); }
+  .hamburger.croix i:nth-child(2) { opacity: 0; }
+  .hamburger.croix i:nth-child(3) { transform: translateY(-5px) rotate(-45deg); }
+  .naviguer { display: flex; gap: 0.1rem; flex-shrink: 0; }
+  .chercher {
+    display: flex; align-items: center; gap: 0.5rem; flex: 0 1 22rem; min-width: 2.4rem; margin-left: 0.5rem;
+    padding: 0.35rem 0.6rem; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; cursor: text;
+    box-shadow: none; transform: none; text-align: left; opacity: 0.92;
   }
-  .hamburger {
-    display: inline-grid;
-    gap: 3px;
-    width: 1rem;
-  }
-  .hamburger i {
-    display: block;
-    height: 2px;
-    border-radius: 2px;
-    background: currentColor;
-    transition: transform var(--vitesse), opacity var(--vitesse);
-  }
-  .hamburger.croix i:nth-child(1) {
-    transform: translateY(5px) rotate(45deg);
-  }
-  .hamburger.croix i:nth-child(2) {
-    opacity: 0;
-  }
-  .hamburger.croix i:nth-child(3) {
-    transform: translateY(-5px) rotate(-45deg);
-  }
-
-  /* Mesure invisible de la largeur de tous les onglets (mêmes marges que les boutons). */
-  .mesure {
-    position: absolute;
-    visibility: hidden;
-    pointer-events: none;
-    display: flex;
-    gap: 0.15rem;
-    white-space: nowrap;
-  }
-  .mesure span {
-    padding: 0.35rem 0.6rem;
-    border: 1px solid transparent;
-  }
-
-  /* Pas assez de place : le menu se replie derrière un bouton et se déroule sous la barre. */
-  header.replie .menu {
-    display: inline-flex;
-  }
-  /* Panneau compact sous le bouton : largeur limitée, hauteur bornée à la fenêtre (défilement
-     au besoin), sans déborder à droite. */
-  header.replie nav {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: min(var(--gauche-menu, 0px), calc(100vw - 15rem - 1rem));
-    flex: none;
-    width: max-content;
-    min-width: 13rem;
-    max-width: min(15rem, calc(100vw - 1.5rem));
-    max-height: calc(100vh - var(--hauteur-barre) - 1.5rem);
-    overflow-x: hidden;
-    overflow-y: auto;
-    flex-direction: column;
-    gap: 1px;
-    padding: 0.35rem;
-    box-sizing: border-box;
-    background: var(--encre);
-    border: 1px solid color-mix(in srgb, var(--sur-encre) 18%, transparent);
-    border-radius: 12px;
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-6px) scale(0.98);
-    transform-origin: top left;
-    pointer-events: none;
-    transition:
-      opacity var(--vitesse),
-      transform var(--vitesse) ease-out,
-      visibility 0s linear var(--vitesse);
-  }
-  header.replie nav.ouvert {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    pointer-events: auto;
-    transition:
-      opacity var(--vitesse),
-      transform var(--vitesse) ease-out;
-  }
-  header.replie nav button {
-    flex: none;
-    text-align: left;
-    padding: 0.45rem 0.75rem;
-  }
-  header.replie nav button::after {
-    display: none;
-  }
-  /* « Gérer » : petit menu déroulant sous son bouton ; dans le menu replié, simple rubrique. */
-  .titre-gerer {
-    display: none;
-  }
-  .gerer-liste {
-    position: fixed;
-    z-index: 60;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 12rem;
-    padding: 0.35rem;
-    background: var(--encre);
-    color: var(--sur-encre);
-    border: 1px solid color-mix(in srgb, var(--sur-encre) 18%, transparent);
-    border-radius: 12px;
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-6px);
-    transition: opacity var(--vitesse), transform var(--vitesse) ease-out, visibility 0s linear var(--vitesse);
-  }
-  .gerer-liste.ouvert {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    transition: opacity var(--vitesse), transform var(--vitesse) ease-out;
-  }
-  nav .gerer-liste button {
-    text-align: left;
-    padding: 0.45rem 0.75rem;
-  }
-  nav .gerer-liste button::after {
-    display: none;
-  }
-  header.replie nav .gerer {
-    display: none;
-  }
-  header.replie .titre-gerer {
-    display: block;
-    margin: 0.4rem 0.75rem 0.15rem;
-    padding-top: 0.4rem;
-    border-top: 1px solid color-mix(in srgb, var(--sur-encre) 25%, transparent);
-    font-size: 0.75rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    opacity: 0.75;
-  }
-  header.replie .gerer-liste {
-    position: static;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-    background: none;
-    opacity: 1;
-    visibility: inherit;
-    transform: none;
+  .chercher:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+  .texte-chercher { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chercher kbd { font: inherit; font-size: 0.75rem; opacity: 0.75; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
+  .corps { display: block; }
+  .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) {
+    .version, .texte-chercher, .chercher kbd { display: none; }
+    .chercher { flex: none; }
   }
   @media (max-width: 640px) {
     h1,
-    .fichier,
-    .version {
+    .fichier {
       display: none;
     }
     .fermer {
@@ -923,6 +852,9 @@
     padding: var(--esp-page);
     max-width: 1400px;
     margin: 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
   }
 
   .notifs {

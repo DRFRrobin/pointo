@@ -24,6 +24,7 @@ pub mod pieces;
 pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
+pub mod releves;
 pub mod sauvegarde;
 pub mod taux;
 pub mod verrou;
@@ -514,6 +515,8 @@ mod tests_1c_pointage;
 mod tests_1d;
 #[cfg(test)]
 mod tests_perf;
+#[cfg(test)]
+mod tests_tiers_cheques;
 
 #[cfg(test)]
 mod tests {

@@ -253,6 +253,25 @@ impl Fichier {
 
     pub fn renommer_tiers(&mut self, id: TiersId, nom: &str) -> ResultatStockage<()> {
         self.ecrire()?;
+        if nom.trim().is_empty() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "le nom du tiers est vide".into(),
+            ));
+        }
+        let homonyme: Option<i64> = self
+            .connexion
+            .query_row(
+                "SELECT id FROM tiers WHERE nom = ?1 COLLATE NOCASE AND id <> ?2",
+                params![nom.trim(), id.0],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if homonyme.is_some() {
+            return Err(ErreurStockage::DonneeInvalide(format!(
+                "un tiers s'appelle déjà « {} » : fusionnez plutôt les deux tiers",
+                nom.trim()
+            )));
+        }
         self.connexion.execute(
             "UPDATE tiers SET nom = ?2 WHERE id = ?1",
             params![id.0, nom.trim()],
@@ -271,6 +290,89 @@ impl Fichier {
             params![id.0, categorie.map(|c| c.0)],
         )?;
         Ok(())
+    }
+
+    /// Fusionne le tiers `source` dans `cible` (« CARREFOUR MKT 123 » dans « Carrefour ») :
+    /// opérations, échéances, règles et libellés bancaires basculent, puis `source` disparaît.
+    /// La catégorie par défaut de la cible est gardée, ou reprise de la source si elle n'en a pas.
+    pub fn fusionner_tiers(&mut self, source: TiersId, cible: TiersId) -> ResultatStockage<()> {
+        self.ecrire()?;
+        if source == cible {
+            return Err(ErreurStockage::DonneeInvalide(
+                "choisissez deux tiers différents".into(),
+            ));
+        }
+        let tx = self.connexion.transaction()?;
+        let categorie_source: Option<i64> = tx
+            .query_row(
+                "SELECT categorie_par_defaut FROM tiers WHERE id = ?1",
+                [source.0],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| ErreurStockage::Introuvable(format!("tiers {}", source.0)))?;
+        tx.query_row("SELECT id FROM tiers WHERE id = ?1", [cible.0], |r| {
+            r.get::<_, i64>(0)
+        })
+        .optional()?
+        .ok_or_else(|| ErreurStockage::Introuvable(format!("tiers {}", cible.0)))?;
+        for (table, colonne) in [
+            ("operation", "tiers_id"),
+            ("echeance", "tiers_id"),
+            ("regle", "tiers"),
+        ] {
+            tx.execute(
+                &format!("UPDATE {table} SET {colonne} = ?2 WHERE {colonne} = ?1"),
+                [source.0, cible.0],
+            )?;
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO tiers_libelle (tiers_id, libelle)
+             SELECT ?2, libelle FROM tiers_libelle WHERE tiers_id = ?1",
+            [source.0, cible.0],
+        )?;
+        tx.execute("DELETE FROM tiers_libelle WHERE tiers_id = ?1", [source.0])?;
+        if let Some(c) = categorie_source {
+            tx.execute(
+                "UPDATE tiers SET categorie_par_defaut = ?2
+                 WHERE id = ?1 AND categorie_par_defaut IS NULL",
+                [cible.0, c],
+            )?;
+        }
+        tx.execute("DELETE FROM tiers WHERE id = ?1", [source.0])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Supprime un tiers qui n'est plus utilisé par aucune opération ni échéance.
+    pub fn supprimer_tiers(&mut self, id: TiersId) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let utilisations: i64 = self.connexion.query_row(
+            "SELECT (SELECT COUNT(*) FROM operation WHERE tiers_id = ?1)
+                  + (SELECT COUNT(*) FROM echeance WHERE tiers_id = ?1)",
+            [id.0],
+            |r| r.get(0),
+        )?;
+        if utilisations > 0 {
+            return Err(ErreurStockage::DonneeInvalide(
+                "ce tiers est utilisé : fusionnez-le plutôt dans un autre".into(),
+            ));
+        }
+        let tx = self.connexion.transaction()?;
+        tx.execute("UPDATE regle SET tiers = NULL WHERE tiers = ?1", [id.0])?;
+        tx.execute("DELETE FROM tiers_libelle WHERE tiers_id = ?1", [id.0])?;
+        tx.execute("DELETE FROM tiers WHERE id = ?1", [id.0])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Nombre d'opérations par tiers, pour l'écran Catégories et tiers.
+    pub fn usages_tiers(&self) -> ResultatStockage<HashMap<i64, i64>> {
+        let mut req = self.connexion.prepare(
+            "SELECT tiers_id, COUNT(*) FROM operation WHERE tiers_id IS NOT NULL GROUP BY tiers_id",
+        )?;
+        let lignes = req.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;
+        Ok(lignes.collect::<Result<_, _>>()?)
     }
 
     /// Mémorise qu'un libellé bancaire désigne ce tiers (reconnu ensuite à l'import).
