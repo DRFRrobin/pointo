@@ -18,6 +18,7 @@
   import { fly, slide } from "svelte/transition";
   import Guide from "./Guide.svelte";
   import Visite from "./Visite.svelte";
+  import Chargement from "./Chargement.svelte";
   import { appliquer, duree } from "./lib/reglages.svelte.js";
   import { compteActif } from "./lib/compteActif.svelte.js";
 
@@ -537,6 +538,8 @@
 {#if boiteOuverte}
   <AValider lectureSeule={fichier?.lecture_seule} onferme={() => (boiteOuverte = false)} onmodifie={modifie} />
 {/if}
+
+<Chargement />
 
 <style>
   .attente-ouverture { display: flex; align-items: center; gap: 0.6rem; color: var(--texte-doux); }
