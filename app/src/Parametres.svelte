@@ -121,9 +121,9 @@
     transition: border-color var(--vitesse), transform var(--vitesse);
   }
   .theme:hover { transform: translateY(-2px); }
-  .theme.choisi { border-color: var(--encre); }
+  .theme.choisi { border-color: var(--encre-texte); }
   .theme input { position: absolute; opacity: 0; pointer-events: none; }
-  .theme:has(input:focus-visible) { outline: 2px solid var(--encre); outline-offset: 2px; }
+  .theme:has(input:focus-visible) { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
   .vignette { display: grid; grid-template-columns: 1fr 2fr; gap: 3px; width: 100%; height: 3.2rem; border-radius: 6px; padding: 4px; box-sizing: border-box; }
   .vignette i:first-child { grid-row: span 2; border-radius: 3px; background: var(--encre); }
   .vignette i { border-radius: 3px; }

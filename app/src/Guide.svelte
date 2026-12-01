@@ -105,7 +105,7 @@
   .titre small {
     margin-left: 0.4rem;
     font-weight: 500;
-    color: var(--encre);
+    color: var(--encre-texte);
   }
   p {
     margin: 0.35rem 0.2rem 0.6rem 1.2rem;
