@@ -51,6 +51,43 @@ fn pointage_bascule_et_s_annule() {
     assert_eq!(etat(&f, a), EtatPointage::NonPointe);
 }
 
+#[test]
+fn pointage_en_lot_un_seul_annuler() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let deja = op(&mut f, c, 7, -700);
+    f.basculer_pointage(deja).unwrap();
+    // Seules les opérations qui changent d'état sont comptées.
+    assert_eq!(f.pointer_operations(&[a, b, deja], true).unwrap(), 2);
+    assert_eq!(etat(&f, a), EtatPointage::Pointe);
+    assert_eq!(etat(&f, b), EtatPointage::Pointe);
+    // Un seul Ctrl+Z défait tout le lot, pas l'opération pointée avant.
+    assert!(f.annuler().unwrap());
+    assert_eq!(etat(&f, a), EtatPointage::NonPointe);
+    assert_eq!(etat(&f, b), EtatPointage::NonPointe);
+    assert_eq!(etat(&f, deja), EtatPointage::Pointe);
+    assert_eq!(f.pointer_operations(&[deja, a], false).unwrap(), 1);
+    assert_eq!(etat(&f, deja), EtatPointage::NonPointe);
+    assert_eq!(f.pointer_operations(&[a], false).unwrap(), 0);
+}
+
+#[test]
+fn pointage_en_lot_ignore_les_rapprochees() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let r = rapprocher(&mut f, c, 97_500);
+    f.basculer_pointage(a).unwrap();
+    f.terminer_rapprochement(r, false, d(2026, 12, 1)).unwrap();
+    assert_eq!(f.pointer_operations(&[a, b], false).unwrap(), 0);
+    assert_eq!(f.pointer_operations(&[a, b], true).unwrap(), 1);
+    assert_eq!(etat(&f, a), EtatPointage::Rapproche);
+    assert_eq!(etat(&f, b), EtatPointage::Pointe);
+}
+
 fn rapprocher(f: &mut Fichier, c: CompteId, solde_fin: i64) -> pointo_core::RapprochementId {
     f.demarrer_rapprochement(c, d(2026, 11, 30), Montant::centimes(solde_fin))
         .unwrap()

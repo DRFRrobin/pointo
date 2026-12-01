@@ -1,6 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { listeRegles, listeCategories, enregistrerRegle, supprimerRegle } from "./lib/api.js";
+  import ChoixCategorie from "./ChoixCategorie.svelte";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
 
@@ -48,10 +49,7 @@
     <select bind:value={edition.operateur}>{#each Object.entries(OPERATEURS) as [k, v]}<option value={k}>{v}</option>{/each}</select>
     <input placeholder="texte" bind:value={edition.valeur} />
     <span>→</span>
-    <select bind:value={edition.categorie_id}>
-      <option value={null}>(pas de catégorie)</option>
-      {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-    </select>
+    <ChoixCategorie {categories} bind:value={edition.categorie_id} vide="(pas de catégorie)" />
     <input placeholder="tiers (facultatif)" bind:value={edition.tiers} />
     <input type="number" title="Priorité" bind:value={edition.priorite} style="width:5rem" />
     <button class="primaire" onclick={() => agir(async () => { await enregistrerRegle(edition); edition = neuve(); })}>

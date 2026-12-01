@@ -1,4 +1,5 @@
 <script>
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   // Boîte « À valider » (2.5, F-64, F-65) : opérations proposées par un assistant à travers le
   // serveur MCP. Rien n'entre au registre sans votre accord ; chaque décision s'annule (Ctrl+Z).
   import { onMount } from "svelte";
@@ -76,10 +77,7 @@
         <label>Montant <input class="montant" bind:value={b.montant} disabled={lectureSeule || b.ventilation.length > 0} /></label>
         {#if !b.ventilation.length}
           <label>Catégorie
-            <select bind:value={b.categorie_id} disabled={lectureSeule}>
-              <option value={null}>—</option>
-              {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-            </select>
+            <ChoixCategorie {categories} bind:value={b.categorie_id} disabled={lectureSeule} />
           </label>
         {/if}
         <label>Mémo <input bind:value={b.memo} disabled={lectureSeule} /></label>

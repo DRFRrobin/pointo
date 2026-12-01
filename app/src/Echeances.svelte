@@ -1,4 +1,5 @@
 <script>
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
     listeEcheances, enregistrerEcheance, supprimerEcheance, traiterEcheances,
@@ -159,10 +160,7 @@
       {#if !formulaire.virement}
         <label>Tiers <input bind:value={formulaire.tiers} placeholder="Propriétaire" /></label>
         <label>Catégorie
-          <select bind:value={formulaire.categorie_id}>
-            <option value={null}>—</option>
-            {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-          </select>
+          <ChoixCategorie {categories} bind:value={formulaire.categorie_id} />
         </label>
       {/if}
       <label>Montant <input size="10" bind:value={formulaire.montant} placeholder={formulaire.virement ? "200,00" : "-750,00"} /></label>

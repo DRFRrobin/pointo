@@ -156,7 +156,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 :where(input, select, textarea):focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 22%, transparent); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--encre); }
 
-:where(table) { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre); }
+:where(table) { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: var(--rayon); overflow: clip; box-shadow: var(--ombre); }
 :where(th, td) { padding: var(--esp-cellule); text-align: left; border-bottom: 1px solid var(--brume); }
 :where(th) { font-weight: 600; font-size: 0.85rem; color: var(--texte-doux); background: color-mix(in srgb, var(--brume) 60%, var(--surface)); }
 :where(tbody tr) { transition: background var(--vitesse); }

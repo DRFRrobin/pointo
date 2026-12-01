@@ -1,4 +1,5 @@
 <script>
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
@@ -346,10 +347,7 @@
                   {#if !l.tiers}
                     <input aria-label="Tiers" placeholder="Tiers" bind:value={decisions[i].tiers} />
                   {/if}
-                  <select aria-label="Catégorie" bind:value={decisions[i].categorie_id}>
-                    <option value={null}>— sans catégorie —</option>
-                    {#each categories as c (c.id)}<option value={c.id}>{c.libelle}</option>{/each}
-                  </select>
+                  <ChoixCategorie {categories} bind:value={decisions[i].categorie_id} vide="— sans catégorie —" />
                   <button class="mini" onclick={() => oublierProposition(i)} title="Ignorer la proposition">✕</button>
                 </div>
               {/if}

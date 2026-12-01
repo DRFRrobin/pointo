@@ -1,4 +1,5 @@
 <script>
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
@@ -128,10 +129,7 @@
       <label>Mémo <input bind:value={op.memo} /></label>
       {#if !op.ventilation.length}
         <label>Catégorie
-          <select bind:value={op.categorie_id}>
-            <option value={null}>—</option>
-            {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-          </select>
+          <ChoixCategorie {categories} bind:value={op.categorie_id} />
         </label>
       {/if}
     </div>
@@ -150,7 +148,7 @@
     {#if op.ventilation.length}
       {#each op.ventilation as l, i}
         <div class="barre">
-          <select bind:value={l.categorie_id}>{#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}</select>
+          <ChoixCategorie {categories} bind:value={l.categorie_id} />
           <input class="montant" bind:value={l.montant} size="9" />
           <input bind:value={l.memo} placeholder="Article / mémo" />
           <button class="mini danger" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
