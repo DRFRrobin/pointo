@@ -165,7 +165,9 @@ impl Echeance {
             if theorique > au && effective > au {
                 break;
             }
-            if effective >= du && effective <= au {
+            // Avec le report au jour ouvré, deux dates théoriques (samedi et dimanche d'une
+            // échéance quotidienne) tombent le même lundi : une seule occurrence.
+            if effective >= du && effective <= au && dates.last() != Some(&effective) {
                 dates.push(effective);
             }
         }
@@ -440,5 +442,24 @@ mod tests {
         e.jour = JourEcheance::Fixe(5);
         e.frequence.intervalle = 0;
         assert!(e.valider().is_err());
+    }
+
+    #[test]
+    fn report_au_jour_ouvre_sans_doublon() {
+        // Bug : une échéance quotidienne reportée au jour ouvré donnait trois fois le lundi
+        // (samedi, dimanche et lundi), donc trois opérations créées le même jour.
+        let mut e = echeance(
+            date(2026, 11, 27),
+            Frequence::QUOTIDIENNE,
+            JourEcheance::CommeLaDateDeDebut,
+        );
+        e.report_jour_ouvre = true;
+        let dates = e
+            .occurrences_entre(date(2026, 11, 27), date(2026, 12, 1))
+            .unwrap();
+        assert_eq!(
+            dates,
+            [date(2026, 11, 27), date(2026, 11, 30), date(2026, 12, 1)]
+        );
     }
 }

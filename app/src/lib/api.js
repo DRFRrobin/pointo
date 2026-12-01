@@ -92,7 +92,14 @@ const comptesFactices = [
 
 const factice = {
   version: "dev",
-  liste_echeances: [],
+  liste_echeances: [
+    {
+      id: 1, compte_id: 1, compte_destination: null, tiers: "Propriétaire", categorie_id: null, montant: "-750,00",
+      memo: "Loyer", frequence: { periode: "mois", intervalle: 1 }, jour: { fixe: 5 }, date_debut: "2026-09-05",
+      duree: "sans_fin", mode: "rappel", report_jour_ouvre: false, prochaine: "2026-12-05",
+      compte_nom: "Compte courant (factice)", destination_nom: null,
+    },
+  ],
   traiter_echeances: { creees: 0, a_valider: [] },
   echeances_a_venir: [],
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },

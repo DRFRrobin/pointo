@@ -7,6 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.38] - à venir
+
+### Corrigé (échéances)
+
+- **« Modifier » une échéance ne faisait rien** : le formulaire ne s'ouvrait pas (erreur interne en copiant l'échéance affichée). Il s'ouvre maintenant, prérempli, et l'écran défile jusqu'à lui. La même erreur empêchait de choisir un profil d'import mémorisé.
+- **Date de début avancée** : une échéance pas encore utilisée dont on avançait la date de début (du 5 décembre au 5 novembre) sautait les occurrences d'avant l'ancienne date. Elle repart maintenant de la nouvelle date.
+- **Échéance terminée prolongée** : si sa dernière occurrence avait été ignorée, elle était proposée une seconde fois. Pointo repart désormais de la dernière occurrence traitée, créée ou ignorée.
+- **Report au jour ouvré** : une échéance quotidienne reportée au jour ouvré créait trois opérations le lundi (samedi, dimanche, lundi). Une seule désormais.
+- **Montant ajusté d'un rappel** : tapé sans signe (« 92 » pour un prélèvement de -89,00), il devenait une recette. Il garde maintenant le sens de l'échéance.
+- **Virement récurrent** : le montant est toujours enregistré positif, même s'il avait été saisi en débit avant de cocher « Virement ».
+
+### Modifié
+
+- Échéances : la date de la prochaine occurrence s'affiche au format français, et « Supprimer » demande une confirmation (les opérations déjà créées restent).
+
 ## [0.1.37] - à venir
 
 ### Modifié

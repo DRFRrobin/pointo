@@ -187,19 +187,25 @@ impl Fichier {
         self.ecrire()?;
         self.verifier_echeance(e)?;
         let ancienne = self.obtenir_echeance(e.id)?;
+        // Aucune occurrence encore traitée : le nouveau calendrier repart de sa date de début (sinon
+        // avancer la date de début ferait sauter les occurrences d'avant l'ancienne date).
+        let premiere_ancienne = ancienne
+            .echeance
+            .premiere_occurrence_apres(jour_avant(ancienne.echeance.date_debut))?;
+        let rien_traite = ancienne.prochaine.is_some() && ancienne.prochaine == premiere_ancienne;
         let base = match ancienne.prochaine {
+            _ if rien_traite => jour_avant(e.date_debut),
             Some(p) => jour_avant(p),
             None => {
-                // Échéance terminée : on repart de la dernière opération qu'elle a générée.
-                let derniere: Option<String> = self.connexion.query_row(
-                    "SELECT MAX(date) FROM operation WHERE echeance_id = ?1",
-                    [e.id.0],
-                    |r| r.get(0),
-                )?;
-                match derniere {
-                    Some(d) => date_depuis(&d)?,
-                    None => jour_avant(e.date_debut),
+                // Échéance terminée : toutes ses occurrences ont été traitées (créées, validées ou
+                // ignorées). On repart de la dernière, pour ne pas reproposer une occurrence ignorée.
+                let mut derniere = None;
+                let mut curseur = jour_avant(ancienne.echeance.date_debut);
+                while let Some(x) = ancienne.echeance.premiere_occurrence_apres(curseur)? {
+                    derniere = Some(x);
+                    curseur = x;
                 }
+                derniere.unwrap_or_else(|| jour_avant(e.date_debut))
             }
         };
         let prochaine = e.premiere_occurrence_apres(base)?;

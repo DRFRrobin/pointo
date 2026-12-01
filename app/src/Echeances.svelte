@@ -54,7 +54,9 @@
     const j = e.jour;
     const jour_type = typeof j === "string" ? (j === "dernier_du_mois" ? "dernier" : "comme_debut") : "fixe" in j ? "fixe" : "nieme";
     formulaire = {
-      ...structuredClone(e),
+      // $state.snapshot : structuredClone échoue sur une donnée réactive (bug : « Modifier » ne
+      // faisait rien).
+      ...$state.snapshot(e),
       jour_type,
       jour_fixe: typeof j === "object" && "fixe" in j ? j.fixe : 1,
       jour_rang: typeof j === "object" && "nieme_jour_semaine" in j ? j.nieme_jour_semaine.rang : 1,
@@ -64,6 +66,8 @@
       occurrences: typeof e.duree === "object" && "occurrences" in e.duree ? e.duree.occurrences : 12,
       virement: e.compte_destination !== null,
     };
+    // Le formulaire s'ouvre au-dessus de la liste : on le montre.
+    setTimeout(() => document.getElementById("formulaire-echeance")?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
   }
 
   function versDto(f) {
@@ -80,7 +84,8 @@
       id: f.id, compte_id: Number(f.compte_id),
       compte_destination: f.virement && f.compte_destination ? Number(f.compte_destination) : null,
       tiers: f.virement ? "" : f.tiers, categorie_id: f.virement ? null : f.categorie_id,
-      montant: f.montant, memo: f.memo,
+      // Un virement récurrent a toujours un montant positif (le sens est donné par les comptes).
+      montant: f.virement ? String(f.montant ?? "").trim().replace(/^[-−+]\s*/, "") : f.montant, memo: f.memo,
       frequence: { periode: f.frequence.periode, intervalle: Number(f.frequence.intervalle) },
       jour, date_debut: f.date_debut, duree, mode: f.mode, report_jour_ouvre: f.report_jour_ouvre,
     };
@@ -105,6 +110,15 @@
   }
 
   const cle = (o) => `${o.echeance_id}|${o.date}`;
+  // Montant ajusté d'un rappel : tapé sans signe, il garde le sens de l'échéance (bug : « 92 »
+  // pour un prélèvement de -89,00 devenait une recette de 92,00).
+  function montantAjuste(o) {
+    const t = String(montantsAjustes[cle(o)] ?? "").trim();
+    if (!t) return null;
+    if (/^[-−+]/.test(t) || o.compte_destination) return t;
+    return o.centimes < 0 ? `-${t}` : t;
+  }
+  let aSupprimer = $state(null); // id de l'échéance dont on confirme la suppression
   const libelleJour = (j) =>
     typeof j === "string" ? (j === "dernier_du_mois" ? "dernier jour du mois" : "même jour que le début")
     : "fixe" in j ? `le ${j.fixe}` : `${j.nieme_jour_semaine.rang === 5 ? "dernier" : j.nieme_jour_semaine.rang + "e"} ${j.nieme_jour_semaine.jour}`;
@@ -128,7 +142,7 @@
             <td class="montant"><input size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant ajusté" /></td>
             <td>
               {#if !lectureSeule}
-                <button class="primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, montantsAjustes[cle(o)] || null))}>Valider</button>
+                <button class="primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, montantAjuste(o)))}>Valider</button>
                 <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
               {/if}
             </td>
@@ -144,7 +158,7 @@
 {/if}
 
 {#if formulaire}
-  <form class="carte" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
+  <form class="carte" id="formulaire-echeance" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
     <h3>{formulaire.id ? "Modifier l'échéance" : "Nouvelle échéance"}</h3>
     <div class="barre">
       <label>Compte
@@ -224,11 +238,19 @@
         <td>{e.tiers || e.memo || "(sans libellé)"} <small>{e.compte_nom}{e.destination_nom ? ` → ${e.destination_nom}` : ""} · {e.mode === "automatique" ? "automatique" : "rappel"}</small></td>
         <td>{libelleFreq(e.frequence)}{e.frequence.periode === "mois" ? `, ${libelleJour(e.jour)}` : ""}</td>
         <td class="montant">{e.montant}</td>
-        <td>{e.prochaine ?? "terminée"}</td>
+        <td>{e.prochaine ? dateFr(e.prochaine) : "terminée"}</td>
         <td>
           {#if !lectureSeule}
-            <button class="mini" onclick={() => modifier(e)}>Modifier</button>
-            <button class="mini danger" onclick={() => agir(() => supprimerEcheance(e.id))}>Supprimer</button>
+            {#if aSupprimer === e.id}
+              <span class="confirmer" role="group" aria-label="Confirmer la suppression">
+                Supprimer ? <small>(les opérations déjà créées restent)</small>
+                <button class="mini danger" onclick={() => agir(async () => { await supprimerEcheance(e.id); aSupprimer = null; if (formulaire?.id === e.id) formulaire = null; })}>Oui, supprimer</button>
+                <button class="mini" onclick={() => (aSupprimer = null)}>Non</button>
+              </span>
+            {:else}
+              <button class="mini" onclick={() => modifier(e)}>Modifier</button>
+              <button class="mini danger" onclick={() => (aSupprimer = e.id)}>Supprimer</button>
+            {/if}
           {/if}
         </td>
       </tr>
