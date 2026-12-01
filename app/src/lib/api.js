@@ -101,6 +101,9 @@ export const installerMiseAJour = () => appeler("installer_mise_a_jour");
 export const accueil = () => appeler("accueil");
 export const etatFichier = () => appeler("etat_fichier");
 export const fichiersRecents = () => appeler("fichiers_recents");
+// Retirer un fichier de la liste, ou la vider : les fichiers eux-mêmes restent sur le disque.
+export const oublierFichierRecent = (chemin) => appeler("oublier_fichier_recent", { chemin });
+export const viderFichiersRecents = () => appeler("vider_fichiers_recents");
 export const nouveauFichier = (chemin) => appeler("nouveau_fichier", { chemin });
 export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier", { chemin, forcer });
 // Double-clic sur un fichier .pointo dans Windows : erreur éventuelle au lancement, puis

@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.30] - à venir
+
+### Ajouté
+
+- **Fichiers récents** (écran d'accueil) : un bouton ✕ à côté de chaque fichier le retire de la liste, et « Vider la liste… » la vide entièrement après confirmation. Les fichiers eux-mêmes ne sont jamais supprimés, seulement oubliés de la liste ; c'est rappelé à l'écran.
+
 ## [0.1.29] - à venir
 
 ### Ajouté

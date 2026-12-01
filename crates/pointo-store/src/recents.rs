@@ -24,6 +24,11 @@ impl Recents {
         self.chemins.retain(|c| c != chemin);
     }
 
+    /// Vide la liste (les fichiers eux-mêmes ne sont pas touchés).
+    pub fn vider(&mut self) {
+        self.chemins.clear();
+    }
+
     /// Lit la liste depuis du JSON ; un contenu illisible donne une liste vide.
     pub fn depuis_json(texte: &str) -> Self {
         serde_json::from_str(texte).unwrap_or_default()
@@ -57,6 +62,9 @@ mod tests {
         );
         r.retirer("C:/comptes/5.pointo");
         assert!(!r.chemins.contains(&"C:/comptes/5.pointo".to_owned()));
+        assert_eq!(r.chemins.len(), MAXIMUM - 1);
+        r.vider();
+        assert!(r.chemins.is_empty());
     }
 
     #[test]
