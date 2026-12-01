@@ -106,6 +106,20 @@ impl Session {
         self.recents.chemins.clone()
     }
 
+    /// Retire un fichier de la liste des récents (le fichier lui-même reste sur le disque).
+    pub fn oublier_recent(&mut self, chemin: &str) -> Vec<String> {
+        self.recents.retirer(chemin);
+        self.enregistrer_recents();
+        self.recents()
+    }
+
+    /// Vide la liste des fichiers récents (aucun fichier n'est supprimé).
+    pub fn vider_recents(&mut self) -> Vec<String> {
+        self.recents.vider();
+        self.enregistrer_recents();
+        self.recents()
+    }
+
     /// Crée un fichier (un seul fichier ouvert à la fois : l'ancien est fermé d'abord).
     pub fn creer(&mut self, chemin: &str) -> Resultat<()> {
         let chemin = Self::avec_extension(chemin);
@@ -313,8 +327,25 @@ mod tests {
         assert_eq!(s.recents().len(), 1);
 
         // Les récents survivent à un redémarrage.
-        let s2 = Session::nouvelle(Some(recents));
+        let s2 = Session::nouvelle(Some(recents.clone()));
         assert_eq!(s2.recents(), s.recents());
+
+        // Retirer ou vider la liste ne touche pas au fichier, et survit aussi au redémarrage.
+        let mut s3 = Session::nouvelle(Some(recents.clone()));
+        let autre = dossier.path().join("Autre.pointo").display().to_string();
+        assert_eq!(s3.oublier_recent(&autre).len(), 1);
+        assert!(s3.oublier_recent(&s.recents()[0]).is_empty());
+        assert!(fichier.exists());
+        assert!(Session::nouvelle(Some(recents.clone()))
+            .recents()
+            .is_empty());
+        s.fermer();
+        s.ouvrir(fichier.to_str().unwrap(), false).unwrap();
+        let mut s4 = Session::nouvelle(Some(recents.clone()));
+        assert_eq!(s4.recents().len(), 1);
+        assert!(s4.vider_recents().is_empty());
+        assert!(Session::nouvelle(Some(recents)).recents().is_empty());
+        assert!(fichier.exists());
     }
 
     #[test]

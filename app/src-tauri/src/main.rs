@@ -97,6 +97,18 @@ fn fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
     etat.avec(|s| Ok(s.recents()))
 }
 
+/// Retire un fichier de la liste des récents ; renvoie la liste à jour.
+#[tauri::command]
+fn oublier_fichier_recent(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<Vec<String>> {
+    etat.avec(|s| Ok(s.oublier_recent(&chemin)))
+}
+
+/// Vide la liste des fichiers récents (les fichiers eux-mêmes ne sont pas supprimés).
+#[tauri::command]
+fn vider_fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
+    etat.avec(|s| Ok(s.vider_recents()))
+}
+
 #[tauri::command]
 fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<EtatFichier> {
     etat.avec(|s| {
@@ -422,6 +434,8 @@ fn main() {
             accueil,
             etat_fichier,
             fichiers_recents,
+            oublier_fichier_recent,
+            vider_fichiers_recents,
             nouveau_fichier,
             ouvrir_fichier,
             ouvrir_demo,

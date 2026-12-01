@@ -1,4 +1,5 @@
 <script>
+  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
@@ -7,10 +8,11 @@
     reglagesIa, categoriserImport, listeCategories,
   } from "./lib/api.js";
 
-  let { lectureSeule = false, onmodifie = () => {} } = $props();
+  let { lectureSeule = false, onmodifie = () => {}, onaller = () => {} } = $props();
 
   let comptes = $state([]);
   let compteId = $state(null);
+  let charge = $state(false); // comptes lus : on peut dire s'il n'y en a aucun
   let chemin = $state("");
   let apercu = $state(null);
   let profil = $state(null);
@@ -32,7 +34,8 @@
 
   onMount(async () => {
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
-    compteId = comptes[0]?.id ?? null;
+    compteId = choisirCompte(comptes);
+    charge = true;
     iaActive = await reglagesIa()
       .then((v) => v.reglages.fournisseur !== "desactivee")
       .catch(() => false);
@@ -218,10 +221,13 @@
       <button onclick={annulerImport}>Annuler cet import</button>
       <button class="primaire" onclick={() => (resultat = null)}>Importer un autre relevé</button>
     </div>
+  {:else if !analyse && charge && !comptes.length}
+    <p>Un relevé s'importe dans un compte. Commencez par créer votre premier compte.</p>
+    <button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>
   {:else if !analyse}
     <div class="barre">
       <label>Compte
-        <select bind:value={compteId}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
+        <select bind:value={compteId} onchange={() => (compteActif.id = compteId)}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
       </label>
       <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier (OFX, QIF, CSV, XLSX)…</button>
     </div>

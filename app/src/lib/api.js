@@ -2,12 +2,43 @@
 // (par exemple `npm run dev` dans un navigateur), on renvoie des données factices.
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+// Erreurs techniques fréquentes (Windows, SQLite, réseau) traduites en phrases utiles ; le détail
+// d'origine reste à la fin, entre parenthèses, pour un éventuel signalement de bug.
+const TRADUCTIONS = [
+  [/database is locked|SQLITE_BUSY/i, "Le fichier de comptes est occupé par une autre opération. Réessayez dans un instant."],
+  [/os error 32\b|being used by another process/i, "Le fichier est utilisé par un autre programme (OneDrive, antivirus, Excel…). Fermez-le ou attendez la fin de la synchronisation, puis réessayez."],
+  [/os error 5\b|Permission denied|Accès refusé/i, "Windows refuse l'accès à ce fichier ou à ce dossier. Vérifiez qu'il n'est pas en lecture seule, ou choisissez un autre emplacement."],
+  [/os error 112\b|No space left|disk full/i, "Le disque est plein : libérez de la place, puis réessayez."],
+  [/os error 3\b|os error 2\b|No such file|cannot find the (file|path)/i, "Fichier ou dossier introuvable : il a peut-être été déplacé, renommé ou supprimé."],
+  [/os error 10061\b|Connection refused|error sending request|dns error|timed out|connexion refusée/i, "Impossible de joindre le service. Vérifiez votre connexion, ou que LM Studio est bien démarré (Paramètres › Intelligence artificielle)."],
+  [/file is not a database|malformed/i, "Ce fichier n'est pas un fichier de comptes Pointo lisible. S'il s'agit d'un de vos fichiers, ouvrez plutôt une sauvegarde récente (dossier « Sauvegardes »)."],
+];
+
+/** Message d'erreur lisible : jamais de « Error: » en tête, et une phrase claire si possible. */
+export function messageErreur(e) {
+  const brut = (e instanceof Error ? e.message : String(e ?? "")).replace(/^(Uncaught )?Error:\s*/, "").trim();
+  const trouve = TRADUCTIONS.find(([motif]) => motif.test(brut));
+  if (!trouve) return brut || "Une erreur inattendue s'est produite.";
+  return `${trouve[1]} (Détail : ${brut})`;
+}
+
+/** Erreur renvoyée aux écrans : `String(erreur)` donne directement le message lisible. */
+class ErreurPointo extends Error {
+  toString() {
+    return this.message;
+  }
+}
+
 async function appeler(commande, args) {
   if (dansTauri) {
-    return window.__TAURI__.core.invoke(commande, args);
+    try {
+      return await window.__TAURI__.core.invoke(commande, args);
+    } catch (e) {
+      throw new ErreurPointo(messageErreur(e));
+    }
   }
   if (commande in factice) return structuredClone(factice[commande]);
-  throw new Error(`« ${commande} » n'est disponible que dans l'application Pointo.`);
+  throw new ErreurPointo(`« ${commande} » n'est disponible que dans l'application Pointo (aperçu dans un navigateur).`);
 }
 
 const comptesFactices = [
@@ -102,6 +133,9 @@ export const installerMiseAJour = () => appeler("installer_mise_a_jour");
 export const accueil = () => appeler("accueil");
 export const etatFichier = () => appeler("etat_fichier");
 export const fichiersRecents = () => appeler("fichiers_recents");
+// Retirer un fichier de la liste, ou la vider : les fichiers eux-mêmes restent sur le disque.
+export const oublierFichierRecent = (chemin) => appeler("oublier_fichier_recent", { chemin });
+export const viderFichiersRecents = () => appeler("vider_fichiers_recents");
 export const nouveauFichier = (chemin) => appeler("nouveau_fichier", { chemin });
 export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier", { chemin, forcer });
 // Double-clic sur un fichier .pointo dans Windows : erreur éventuelle au lancement, puis

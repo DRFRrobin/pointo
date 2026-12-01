@@ -7,9 +7,45 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.34] - à venir
+
 ### Ajouté
 
 - **Lecture des tickets sur le PC, sans IA** : un module facultatif, absent de l'installateur. Dans les Paramètres, « Télécharger » (une trentaine de Mo, avec barre de progression ; une coupure se reprend où elle s'est arrêtée, et chaque fichier est vérifié par son empreinte SHA-256), puis un interrupteur pour l'activer. Le montant, la date, le commerçant et le moyen de paiement sont trouvés sur la photo ; la catégorie vient de vos règles, du tiers ou de vos corrections passées. La photo ne quitte jamais l'ordinateur. Comptez 1 à 3 secondes par ticket sur un petit PC. Le module se supprime depuis les Paramètres.
+
+## [0.1.32] - à venir
+
+### Modifié
+
+- **Filtres du registre** : seule la recherche reste affichée ; les autres filtres (dates, montants, catégorie, pointage) se déplient avec le bouton « Filtres », avec des étiquettes visibles. Les filtres en cours s'affichent en pastilles (« « edf » ✕ », « non pointées ✕ ») avec « Tout effacer » : un filtre oublié ne fait plus croire que des opérations ont disparu.
+- **Messages d'erreur** : plus de « Error: » en tête, et les erreurs techniques fréquentes de Windows et du fichier (fichier utilisé par un autre programme, accès refusé, disque plein, fichier introuvable, serveur injoignable…) sont expliquées en une phrase, avec le détail d'origine entre parenthèses.
+
+### Ajouté
+
+- **États vides utiles** : un registre vide propose d'importer un relevé ou de saisir une première opération ; une recherche sans résultat propose d'effacer les filtres. Sans aucun compte, le registre, l'import et le rapprochement proposent un bouton « Créer un compte ».
+- **Confirmation de saisie** : après une opération saisie dans le registre, « ✓ Opération enregistrée (EDF, -89,00) » s'affiche quelques secondes avec un lien « Annuler ».
+
+## [0.1.31] - à venir
+
+### Modifié
+
+- **Barre du haut resserrée** : six écrans de tous les jours restent visibles (Accueil, Registre, Importer, Rapprochement, Échéances, Récapitulatif). Comptes, Catégories, Règles, Devises et Exports sont rangés sous « Gérer ▾ ». La barre tient sur un écran plus étroit avant de se replier en menu ; c'est le nom du fichier qui se raccourcit d'abord.
+- **Ctrl+1 à Ctrl+6** ouvrent les six écrans principaux.
+- **Compte actif partagé** : le compte choisi dans le registre, l'import ou le rapprochement reste le même en passant d'un écran à l'autre.
+
+### Ajouté
+
+- **Accueil** : un clic sur un compte ouvre son registre ; « Voir toutes les échéances » et un clic sur une échéance ouvrent l'écran des échéances.
+
+### Corrigé
+
+- Accueil : le message sur les taux de change renvoyait à un onglet « Taux de change » qui s'appelle « Devises » ; c'est maintenant un lien vers cet écran.
+
+## [0.1.30] - à venir
+
+### Ajouté
+
+- **Fichiers récents** (écran d'accueil) : un bouton ✕ à côté de chaque fichier le retire de la liste, et « Vider la liste… » la vide entièrement après confirmation. Les fichiers eux-mêmes ne sont jamais supprimés, seulement oubliés de la liste ; c'est rappelé à l'écran.
 
 ## [0.1.29] - à venir
 
