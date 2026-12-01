@@ -128,6 +128,73 @@ pub fn suivre_budgets(
         .collect()
 }
 
+/// Avance tolérée sur le rythme du mois, en points de pourcentage, avant de signaler un budget.
+pub const AVANCE_TOLEREE_POINTS: i64 = 15;
+
+/// Pourquoi un budget est signalé sur l'Accueil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MotifAlerte {
+    /// Le budget est dépassé.
+    Depasse,
+    /// Au moins [`SEUIL_ALERTE_POURCENT`] % du budget est consommé.
+    BientotAtteint,
+    /// La dépense va plus vite que le mois : consommé en avance d'au moins
+    /// [`AVANCE_TOLEREE_POINTS`] points sur la part du mois écoulée.
+    EnAvance,
+}
+
+/// Un budget à signaler, avec la dépense attendue à ce jour au rythme d'un mois régulier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlerteBudget {
+    pub suivi: SuiviBudget,
+    pub motif: MotifAlerte,
+    /// Budget × part du mois écoulée.
+    pub attendu_a_ce_jour: Montant,
+}
+
+/// Part du mois écoulée le jour `jour` (1 à 31) d'un mois de `jours_du_mois` jours, en pour
+/// cent entiers : 100 le dernier jour.
+pub fn part_ecoulee(jour: u32, jours_du_mois: u32) -> i64 {
+    if jours_du_mois == 0 {
+        return 100;
+    }
+    i64::from(jour.min(jours_du_mois)) * 100 / i64::from(jours_du_mois)
+}
+
+/// Budgets à signaler en cours de mois (dépassés, bientôt atteints, ou en avance sur le
+/// rythme), du plus consommé au moins consommé.
+pub fn alertes(suivis: &[SuiviBudget], jour: u32, jours_du_mois: u32) -> Vec<AlerteBudget> {
+    let ecoule = part_ecoulee(jour, jours_du_mois);
+    let mut sortie: Vec<AlerteBudget> = suivis
+        .iter()
+        .filter_map(|s| {
+            let motif = match s.etat {
+                EtatBudget::Depasse => MotifAlerte::Depasse,
+                EtatBudget::BientotAtteint => MotifAlerte::BientotAtteint,
+                EtatBudget::DansLeBudget if s.pourcent >= ecoule + AVANCE_TOLEREE_POINTS => {
+                    MotifAlerte::EnAvance
+                }
+                EtatBudget::DansLeBudget => return None,
+            };
+            let attendu = s.budget.en_centimes() * i64::from(jour.min(jours_du_mois))
+                / i64::from(jours_du_mois.max(1));
+            Some(AlerteBudget {
+                suivi: *s,
+                motif,
+                attendu_a_ce_jour: Montant::centimes(attendu),
+            })
+        })
+        .collect();
+    sortie.sort_by(|a, b| {
+        b.suivi
+            .pourcent
+            .cmp(&a.suivi.pourcent)
+            .then(a.suivi.categorie.cmp(&b.suivi.categorie))
+    });
+    sortie
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,5 +357,45 @@ mod tests {
     fn remboursements_superieurs_aux_depenses() {
         let (p, e) = etat(Montant::centimes(10_000), Montant::centimes(-2_000));
         assert_eq!((p, e), (0, EtatBudget::DansLeBudget));
+    }
+
+    fn suivi(categorie: i64, budget_c: i64, realise_c: i64) -> SuiviBudget {
+        let (pourcent, e) = etat(Montant::centimes(budget_c), Montant::centimes(realise_c));
+        SuiviBudget {
+            categorie: CategorieId(categorie),
+            budget: Montant::centimes(budget_c),
+            realise: Montant::centimes(realise_c),
+            reste: Montant::centimes(budget_c - realise_c),
+            pourcent,
+            etat: e,
+        }
+    }
+
+    #[test]
+    fn budget_a_85_pour_cent_le_10_du_mois_est_signale() {
+        let a = alertes(&[suivi(1, 10_000, 8_500)], 10, 30);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].motif, MotifAlerte::BientotAtteint);
+        assert_eq!(a[0].attendu_a_ce_jour, Montant::centimes(3_333));
+    }
+
+    #[test]
+    fn rythme_du_mois() {
+        let suivis = [
+            suivi(1, 10_000, 5_000),  // 50 % le 10 (33 % écoulé) : en avance
+            suivi(2, 10_000, 4_000),  // 40 % : dans la tolérance
+            suivi(3, 10_000, 12_000), // dépassé
+            suivi(4, 10_000, 0),
+        ];
+        let a = alertes(&suivis, 10, 30);
+        let motifs: Vec<_> = a.iter().map(|x| (x.suivi.categorie.0, x.motif)).collect();
+        assert_eq!(
+            motifs,
+            vec![(3, MotifAlerte::Depasse), (1, MotifAlerte::EnAvance)]
+        );
+        // En fin de mois, plus d'« avance » possible sous 100 %.
+        assert!(alertes(&[suivi(1, 10_000, 7_900)], 30, 30).is_empty());
+        assert_eq!(part_ecoulee(31, 31), 100);
+        assert_eq!(part_ecoulee(1, 0), 100);
     }
 }

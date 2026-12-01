@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.46] - à venir
+
+### Ajouté
+
+- **Budgets à surveiller sur l'Accueil.** Une section « Budgets à surveiller ce mois-ci » liste, pour la devise de référence :
+  - les budgets dépassés (de combien) ;
+  - les budgets bientôt atteints, à partir de 80 % (ce qui reste) ;
+  - les budgets dépensés plus vite que le mois ne s'écoule, avec la dépense attendue à ce jour (par exemple 50 % du budget dès le 10 du mois).
+- Un clic ouvre l'écran Budgets. Sans budget à signaler, la section n'apparaît pas.
+
 ## [0.1.45] - 2026-12-01
 
 ### Ajouté

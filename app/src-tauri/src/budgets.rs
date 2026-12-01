@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use pointo_core::budget::{depenses_cumulees, suivre_budgets, EtatBudget};
+use pointo_core::budget::{alertes, depenses_cumulees, suivre_budgets, EtatBudget, MotifAlerte};
 use pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT;
 use pointo_core::date::Date;
 use pointo_core::recapitulatif::bornes_du_mois;
@@ -307,6 +307,55 @@ pub fn definir(f: &mut Fichier, categorie: i64, devise: &str, montant: &str) -> 
         .map_err(msg)
 }
 
+/// Un budget signalé sur l'Accueil (3.3).
+#[derive(Debug, Serialize)]
+pub struct AlerteBudgetDto {
+    pub categorie_id: i64,
+    pub libelle: String,
+    pub motif: MotifAlerte,
+    pub budget: String,
+    pub realise: String,
+    pub reste: String,
+    pub reste_centimes: i64,
+    pub pourcent: i64,
+    pub attendu_a_ce_jour: String,
+    pub devise: String,
+}
+
+/// Budgets du mois en cours à signaler sur l'Accueil, dans la devise de référence.
+pub fn alertes_accueil(f: &Fichier, aujourd_hui: Date) -> Resultat<Vec<AlerteBudgetDto>> {
+    let devise = f.devise_reference().map_err(msg)?;
+    let budgets = f.budgets(devise).map_err(msg)?;
+    if budgets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (debut, fin) = bornes_du_mois(aujourd_hui.year().into(), aujourd_hui.month() as u32)
+        .ok_or("Mois invalide.")?;
+    let ops = operations(f, devise)?;
+    let categories = f.lister_categories().map_err(msg)?;
+    let suivis = suivre_budgets(&budgets, &categories, &ops, debut, fin);
+    let libelles = f.libelles_categories().map_err(msg)?;
+    let fmt = |m: Montant| m.formater(devise);
+    Ok(alertes(&suivis, aujourd_hui.day() as u32, fin.day() as u32)
+        .into_iter()
+        .map(|a| AlerteBudgetDto {
+            categorie_id: a.suivi.categorie.0,
+            libelle: libelles
+                .get(&a.suivi.categorie.0)
+                .cloned()
+                .unwrap_or_else(|| format!("Catégorie {}", a.suivi.categorie)),
+            motif: a.motif,
+            budget: fmt(a.suivi.budget),
+            realise: fmt(a.suivi.realise),
+            reste: fmt(a.suivi.reste),
+            reste_centimes: a.suivi.reste.en_centimes(),
+            pourcent: a.suivi.pourcent,
+            attendu_a_ce_jour: fmt(a.attendu_a_ce_jour),
+            devise: devise.code().to_owned(),
+        })
+        .collect())
+}
+
 #[tauri::command]
 pub fn budgets(etat: tauri::State<'_, Etat>, param: ParamBudgets) -> Resultat<BudgetsDto> {
     etat.avec(|s| construire(s.fichier()?, &param, pointo_core::date::aujourd_hui()))
@@ -441,5 +490,24 @@ mod tests {
         let (d, f) = douze_mois_avant(2026, 1).unwrap();
         assert_eq!(d, pointo_core::date::nouvelle(2025, 1, 1).unwrap());
         assert_eq!(f, pointo_core::date::nouvelle(2025, 12, 31).unwrap());
+    }
+
+    #[test]
+    fn alertes_de_l_accueil() {
+        let (mut f, c) = fichier();
+        assert!(alertes_accueil(&f, jour(11, 10)).unwrap().is_empty());
+        depense(&mut f, c, jour(11, 3), -8_500, "Loisirs");
+        depense(&mut f, c, jour(11, 4), -1_000, "Restaurant");
+        let loisirs = f.categorie_par_nom("Loisirs").unwrap().unwrap();
+        definir(&mut f, loisirs.0, "EUR", "100").unwrap();
+        let resto = f.categorie_par_nom("Restaurant").unwrap().unwrap();
+        definir(&mut f, resto.0, "EUR", "100").unwrap();
+        let a = alertes_accueil(&f, jour(11, 10)).unwrap();
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].libelle, "Loisirs");
+        assert_eq!(a[0].motif, MotifAlerte::BientotAtteint);
+        assert_eq!(a[0].pourcent, 85);
+        // Le mois suivant repart de zéro.
+        assert!(alertes_accueil(&f, jour(12, 10)).unwrap().is_empty());
     }
 }

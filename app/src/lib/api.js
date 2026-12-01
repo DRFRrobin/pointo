@@ -179,6 +179,11 @@ const factice = {
     totaux: [{ devise: "EUR", actuel: "684,81 €", pointe: "704,80 €", a_venir: "934,81 €" }],
     devises_sans_taux: [],
     a_venir: [],
+    budgets: [
+      { categorie_id: 6, libelle: "Loisirs", motif: "depasse", budget: "100,00 €", realise: "125,00 €", reste: "-25,00 €", reste_centimes: -2500, pourcent: 125, attendu_a_ce_jour: "33,33 €", devise: "EUR" },
+      { categorie_id: 2, libelle: "Alimentation : Restaurant", motif: "bientot_atteint", budget: "60,00 €", realise: "52,00 €", reste: "8,00 €", reste_centimes: 800, pourcent: 86, attendu_a_ce_jour: "20,00 €", devise: "EUR" },
+      { categorie_id: 10, libelle: "Transports", motif: "en_avance", budget: "100,00 €", realise: "56,40 €", reste: "43,60 €", reste_centimes: 4360, pourcent: 56, attendu_a_ce_jour: "33,33 €", devise: "EUR" },
+    ],
   },
 };
 
