@@ -41,6 +41,26 @@ const factice = {
     modele_propose: "qwen2.5-vl-7b-instruct",
   },
   liste_comptes: comptesFactices,
+  liste_categories: [
+    { id: 1, parent_id: null, nom: "Boulangerie", nature: "depense", libelle: "Alimentation : Boulangerie", usages: 4 },
+    { id: 2, parent_id: null, nom: "Courses", nature: "depense", libelle: "Alimentation : Courses", usages: 31 },
+    { id: 3, parent_id: null, nom: "Restaurant", nature: "depense", libelle: "Alimentation : Restaurant", usages: 6 },
+    { id: 4, parent_id: null, nom: "Électricité", nature: "depense", libelle: "Logement : Électricité", usages: 12 },
+    { id: 5, parent_id: null, nom: "Loyer", nature: "depense", libelle: "Logement : Loyer", usages: 12 },
+    { id: 6, parent_id: null, nom: "Loisirs", nature: "depense", libelle: "Loisirs", usages: 3 },
+    { id: 7, parent_id: null, nom: "Retraits d'espèces", nature: "depense", libelle: "Retraits d'espèces", usages: 8 },
+    { id: 8, parent_id: null, nom: "Salaire", nature: "depense", libelle: "Salaire", usages: 12 },
+    { id: 9, parent_id: null, nom: "Pharmacie", nature: "depense", libelle: "Santé : Pharmacie", usages: 2 },
+    { id: 10, parent_id: null, nom: "Carburant", nature: "depense", libelle: "Transports : Carburant", usages: 9 },
+    { id: 11, parent_id: null, nom: "Train", nature: "depense", libelle: "Transports : Train", usages: 4 },
+  ],
+  registre: [
+    { id: 1, date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10", centimes: -4210, solde: "1 457,90", solde_centimes: 145790, etat: "pointe", symbole: "C", moyen_paiement: "carte" },
+    { id: 2, date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00", centimes: -8900, solde: "1 368,90", solde_centimes: 136890, etat: "non_pointe", symbole: "", moyen_paiement: "prelevement" },
+    { id: 3, date: "2026-11-26", tiers: "SNCF", categorie: "Transports : Train", memo: "", montant: "-56,40", centimes: -5640, solde: "1 312,50", solde_centimes: 131250, etat: "non_pointe", symbole: "", moyen_paiement: "carte" },
+    { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
+  ],
+  suggestions_tiers: [],
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [] },
   journal_audit: [],
   recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-65,00", total_revenus: "250,00",
@@ -184,6 +204,8 @@ export const echeancesAVenir = () => appeler("echeances_a_venir");
 
 // --- Pointage et rapprochement (étape 1c) ---
 export const basculerPointage = (id) => appeler("basculer_pointage", { id });
+/** Pointe (pointe = true) ou dépointe une sélection d'opérations, en un seul Ctrl+Z. */
+export const pointerOperations = (ids, pointe) => appeler("pointer_operations", { ids, pointe });
 export const vueRapprochement = (compte_id) => appeler("vue_rapprochement", { compteId: compte_id });
 export const demarrerRapprochement = (compte_id, date_releve, solde_fin) =>
   appeler("demarrer_rapprochement", { compteId: compte_id, dateReleve: date_releve, soldeFin: solde_fin });

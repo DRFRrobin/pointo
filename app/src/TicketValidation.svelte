@@ -1,4 +1,5 @@
 <script>
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   // Écran de validation d'un ticket photographié (2.3, F-60, F-63) : la photo à gauche, ce que
   // l'IA a lu à droite, corrigeable. On crée une opération ou on rattache la photo à une
   // opération existante (par exemple déjà importée du relevé). Sans IA, ou si la lecture
@@ -188,10 +189,7 @@
           <input bind:value={op.tiers} onchange={proposerCategorie} />
         </label>
         <label>Catégorie
-          <select bind:value={op.categorie_id}>
-            <option value={null}>—</option>
-            {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-          </select>
+          <ChoixCategorie {categories} bind:value={op.categorie_id} />
         </label>
         <label>Moyen de paiement
           <select bind:value={op.moyen_paiement} disabled={rattacher !== null}>

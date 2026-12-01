@@ -40,9 +40,11 @@ export const RUBRIQUES = [
     texte: [
       "Le registre liste les opérations d'un compte avec le solde courant. La ligne de saisie en bas : date, tiers, catégorie, mémo, dépense ou recette, puis Entrée.",
       "Le tiers est proposé au fur et à mesure de la frappe ; sa dernière catégorie est reprise automatiquement.",
+      "Pour la catégorie, tapez quelques lettres (« cour » pour « Alimentation : Courses ») : la liste se réduit, les plus utilisées en tête ; flèches puis Entrée ou Tab pour choisir.",
       "« Saisie ventilée » répartit un montant sur plusieurs catégories. « Virement » crée les deux opérations liées entre deux comptes.",
       "Cliquez sur un en-tête de colonne pour trier ; double-cliquez sur une ligne pour la modifier.",
-      "La pastille ronde à gauche pointe ou dépointe une opération (C = pointée, R = rapprochée).",
+      "La case à gauche pointe ou dépointe une opération (coche = pointée, cadenas = rapprochée). Maj+clic sur une autre case pointe toute la plage entre les deux ; la case de l'en-tête pointe toutes les lignes affichées. Un seul Ctrl+Z annule un pointage en lot.",
+      "Au clavier : cliquez une ligne (ou Tab jusqu'à la liste), puis flèches haut et bas pour vous déplacer, Maj+flèche pour sélectionner plusieurs lignes, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer (Ctrl+Z la rétablit).",
       "« 📷 Tickets… » part de la photo d'un ticket de caisse : l'IA (si elle est activée) propose date, montant, tiers et catégorie, que vous corrigez ; puis vous créez l'opération, ou joignez la photo à une opération existante de même montant (par exemple déjà importée du relevé).",
       "Vous pouvez choisir jusqu'à 20 photos d'un coup : elles sont lues à l'avance, une à une, et vous les validez à la suite (« Passer ce ticket » pour en laisser un de côté). Vos corrections sont retenues et aident l'IA à mieux lire les tickets suivants.",
     ],
@@ -164,6 +166,7 @@ export const RUBRIQUES = [
     onglets: [],
     texte: [
       "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide. Entrée : valider la saisie d'une opération.",
+      "Dans le registre : Ctrl+N place le curseur sur la ligne de saisie, Ctrl+F sur la recherche. Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer, Échap pour désélectionner.",
     ],
   },
   {

@@ -488,6 +488,7 @@ fn main() {
             rapprochement::terminer_rapprochement,
             rapprochement::annuler_dernier_rapprochement,
             rapprochement::basculer_pointage,
+            rapprochement::pointer_operations,
             rapprochement::journal_audit,
             echeances::liste_echeances,
             echeances::enregistrer_echeance,

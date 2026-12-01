@@ -179,6 +179,40 @@ impl Fichier {
         Ok(nouveau)
     }
 
+    /// Pointe (ou dépointe) plusieurs opérations d'un coup, en **un seul** Ctrl+Z : sélection
+    /// au clavier ou à la souris dans le registre. Les opérations rapprochées et celles déjà
+    /// dans l'état voulu sont laissées telles quelles. Retourne le nombre d'opérations changées.
+    pub fn pointer_operations(
+        &mut self,
+        ids: &[OperationId],
+        pointe: bool,
+    ) -> ResultatStockage<usize> {
+        let voulu = if pointe {
+            EtatPointage::Pointe
+        } else {
+            EtatPointage::NonPointe
+        };
+        let mut a_changer = Vec::new();
+        for &id in ids {
+            let op = lire_operation(&self.connexion, id)?;
+            if op.etat != EtatPointage::Rapproche && op.etat != voulu {
+                a_changer.push(id);
+            }
+        }
+        if a_changer.is_empty() {
+            return Ok(0);
+        }
+        self.en_un_lot(|f| {
+            for id in &a_changer {
+                f.connexion.execute(
+                    "UPDATE operation SET etat = ?2 WHERE id = ?1",
+                    params![id.0, vers_texte(&voulu)?],
+                )?;
+            }
+            Ok(a_changer.len())
+        })
+    }
+
     /// L'état complet d'un rapprochement pour l'écran (total pointé, écart, aides).
     pub fn etat_rapprochement(&self, id: RapprochementId) -> ResultatStockage<EtatRapprochement> {
         let rapprochement = lire(&self.connexion, id)?;

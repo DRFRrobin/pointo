@@ -7,6 +7,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.29] - à venir
+
+### Ajouté
+
+- **Catégorie au clavier** : au lieu d'une longue liste déroulante, on tape quelques lettres (« cour » pour « Alimentation : Courses ») et la liste se réduit aux catégories qui les contiennent, sans tenir compte des accents ni des majuscules. Les catégories les plus utilisées sont en tête. Flèches puis Entrée ou Tab pour choisir, Échap pour annuler. Partout où l'on choisit une catégorie : registre, modification d'une opération et ventilation, import, tickets, échéances, règles, boîte « À valider ».
+- **Registre au clavier** : un clic sur une ligne (ou Tab jusqu'à la liste) la rend active. Ensuite :
+  - flèches haut et bas, Début, Fin, Page préc. et Page suiv. pour se déplacer ;
+  - Maj+flèche ou Maj+clic pour sélectionner plusieurs lignes, Ctrl+clic pour en ajouter une, Ctrl+A pour tout sélectionner, Échap pour désélectionner ;
+  - Espace pour pointer ou dépointer, Entrée pour modifier, Suppr pour supprimer (Ctrl+Z la rétablit) ;
+  - Ctrl+N place le curseur sur la ligne de saisie, Ctrl+F sur la recherche.
+- **Cases de pointage** : la pastille ronde (« C », « R ») devient une vraie case à cocher, plus grande et plus facile à viser. Coche = pointée, cadenas = rapprochée.
+  - Maj+clic sur une autre case pointe (ou dépointe) toute la plage entre les deux.
+  - La case de l'en-tête pointe toutes les lignes affichées, ou les dépointe si elles le sont déjà ; combinée aux filtres, elle pointe par exemple toutes les opérations d'un mois.
+  - Avec plusieurs lignes sélectionnées, une barre propose « Pointer », « Dépointer » et « Désélectionner ».
+  - Un pointage en lot s'annule d'un seul Ctrl+Z ; les opérations rapprochées ne changent jamais.
+
+### Modifié
+
+- Registre : les titres de colonnes restent visibles en haut pendant le défilement, et la ligne de saisie reste visible en bas de la fenêtre.
+- Registre : le bouton « Modifier » n'apparaît que sur la ligne survolée ou active, et la colonne d'état s'appelle « Pointé » au lieu de « É ».
+- Guide (F1) : rubriques « Registre » et « Raccourcis clavier » mises à jour.
+
 ## [0.1.28] - à venir
 
 ### Corrigé

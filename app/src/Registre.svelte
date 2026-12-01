@@ -2,10 +2,11 @@
   import { onMount } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
-    genererPrelevementsCarte, aujourdHui, basculerPointage, choisirPhotos, lireTicket, reglagesIa,
+    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
   } from "./lib/api.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
+  import ChoixCategorie from "./ChoixCategorie.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -152,15 +153,154 @@
     }
   }
 
-  /** Clic ou barre d'espace sur l'état : non pointé ↔ pointé (F-38). */
-  async function pointer(l) {
+  // Sélection et déplacement au clavier dans la liste (flèches, Maj pour étendre).
+  let curseur = $state(-1); // index de la ligne active, -1 = aucune
+  let selection = $state(new Set()); // ids sélectionnés
+  let ancre = -1; // début d'une sélection étendue (Maj+flèche ou Maj+clic)
+  let corps = $state();
+  let champRecherche = $state();
+  const pointables = $derived(lignes.filter((l) => l.etat !== "rapproche"));
+  const toutesPointees = $derived(pointables.length > 0 && pointables.every((l) => l.etat === "pointe"));
+  const certainesPointees = $derived(pointables.some((l) => l.etat === "pointe"));
+
+  // La liste change (filtre, compte, tri) : la sélection ne garde que les lignes encore visibles.
+  $effect(() => {
+    const ids = new Set(lignes.map((l) => l.id));
+    if ([...selection].some((id) => !ids.has(id))) selection = new Set([...selection].filter((id) => ids.has(id)));
+    if (curseur >= lignes.length) curseur = lignes.length - 1;
+  });
+
+  function activer(i, etendre = false) {
+    if (!lignes.length) return;
+    i = Math.max(0, Math.min(lignes.length - 1, i));
+    if (etendre && ancre >= 0) {
+      const [a, b] = ancre < i ? [ancre, i] : [i, ancre];
+      selection = new Set(lignes.slice(a, b + 1).map((l) => l.id));
+    } else {
+      ancre = i;
+      selection = new Set([lignes[i].id]);
+    }
+    curseur = i;
+    corps?.querySelectorAll("tr")[i]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function clicLigne(e, i) {
+    if (e.target.closest("button, input, select, a")) return;
+    if (e.shiftKey && ancre >= 0) activer(i, true);
+    else if (e.ctrlKey || e.metaKey) {
+      const s = new Set(selection);
+      s.has(lignes[i].id) ? s.delete(lignes[i].id) : s.add(lignes[i].id);
+      selection = s;
+      curseur = ancre = i;
+    } else activer(i);
+    corps?.focus({ preventScroll: true });
+  }
+
+  /** Lignes visées par une action : la sélection, sinon la ligne active. */
+  function visees() {
+    if (selection.size) return lignes.filter((l) => selection.has(l.id));
+    return curseur >= 0 && lignes[curseur] ? [lignes[curseur]] : [];
+  }
+
+  async function appliquerPointage(liste, pointe) {
+    erreur = "";
+    info = "";
+    try {
+      const n = await pointerOperations(liste.map((l) => l.id), pointe);
+      await recharger();
+      onmodifie();
+      if (liste.length > 1) {
+        info = n
+          ? `${n} opération${n > 1 ? "s" : ""} ${pointe ? "pointée" : "dépointée"}${n > 1 ? "s" : ""}. Ctrl+Z pour annuler.`
+          : `Rien à changer : ces opérations sont déjà ${pointe ? "pointées" : "dépointées"} ou rapprochées.`;
+      }
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  /** Espace : bascule la ligne active ; plusieurs lignes prennent l'état inverse de la première. */
+  function basculerVisees() {
+    const liste = visees().filter((l) => l.etat !== "rapproche");
+    if (!liste.length) return;
+    return appliquerPointage(liste, liste[0].etat !== "pointe");
+  }
+
+  /** Clic sur une case (F-38) ; Maj+clic applique le même état à toutes les lignes entre les deux. */
+  async function pointer(e, l, i) {
+    if (e.shiftKey && ancre >= 0 && ancre !== i) {
+      const [a, b] = ancre < i ? [ancre, i] : [i, ancre];
+      const plage = lignes.slice(a, b + 1).filter((x) => x.etat !== "rapproche");
+      curseur = i;
+      selection = new Set(lignes.slice(a, b + 1).map((x) => x.id));
+      return appliquerPointage(plage, l.etat !== "pointe");
+    }
+    ancre = curseur = i;
     erreur = "";
     try {
       await basculerPointage(l.id);
       await recharger();
       onmodifie();
+    } catch (err) {
+      erreur = String(err);
+    }
+  }
+
+  function pointerTout() {
+    return appliquerPointage(pointables, !toutesPointees);
+  }
+
+  async function supprimerActive() {
+    const l = lignes[curseur];
+    if (!l || l.etat === "rapproche") return;
+    erreur = "";
+    try {
+      await supprimerOperation(l.id);
+      info = `Opération « ${l.tiers || l.memo || l.montant} » supprimée. Ctrl+Z pour la rétablir.`;
+      selection = new Set();
+      await recharger();
+      onmodifie();
     } catch (e) {
       erreur = String(e);
+    }
+  }
+
+  function toucheListe(e) {
+    if (e.target !== corps) return;
+    const page = 10;
+    switch (e.key) {
+      case "ArrowDown": e.preventDefault(); activer(curseur + 1, e.shiftKey); break;
+      case "ArrowUp": e.preventDefault(); activer(curseur < 0 ? lignes.length - 1 : curseur - 1, e.shiftKey); break;
+      case "PageDown": e.preventDefault(); activer(curseur + page, e.shiftKey); break;
+      case "PageUp": e.preventDefault(); activer(curseur - page, e.shiftKey); break;
+      case "Home": e.preventDefault(); activer(0, e.shiftKey); break;
+      case "End": e.preventDefault(); activer(lignes.length - 1, e.shiftKey); break;
+      case " ": e.preventDefault(); if (!lectureSeule) basculerVisees(); break;
+      case "Enter": e.preventDefault(); if (lignes[curseur]) edition = lignes[curseur].id; break;
+      case "Delete": e.preventDefault(); if (!lectureSeule) supprimerActive(); break;
+      case "Escape": selection = new Set(); break;
+      case "a":
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); selection = new Set(lignes.map((l) => l.id)); }
+        break;
+    }
+  }
+
+  function focusListe() {
+    if (curseur < 0 && lignes.length) activer(lignes.length - 1);
+  }
+
+  // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
+  function raccourcis(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || edition !== null || virement || lot) return;
+    const k = e.key.toLowerCase();
+    if (k === "n" && !lectureSeule) {
+      e.preventDefault();
+      champDate?.focus();
+      champDate?.scrollIntoView({ block: "nearest" });
+    } else if (k === "f") {
+      e.preventDefault();
+      champRecherche?.focus();
+      champRecherche?.select();
     }
   }
 
@@ -183,6 +323,8 @@
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
 </script>
 
+<svelte:window onkeydown={raccourcis} />
+
 {#if comptes.length === 0}
   <p>Créez d'abord un compte (onglet Comptes).</p>
 {:else}
@@ -192,7 +334,7 @@
         {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
       </select>
     </label>
-    <input placeholder="Rechercher…" bind:value={filtre.texte} oninput={recharger} />
+    <input placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher" />
     <input type="date" title="Du" bind:value={filtre.du} onchange={recharger} />
     <input type="date" title="Au" bind:value={filtre.au} onchange={recharger} />
     <input placeholder="Montant min" size="9" bind:value={filtre.montant_min} onchange={recharger} />
@@ -217,31 +359,70 @@
     {/if}
   </div>
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-  {#if info}<p>{info}</p>{/if}
-
-  <table>
+  {#if info}<p role="status">{info}</p>{/if}
+  {#if selection.size > 1 && !lectureSeule}
+    <div class="barre selection" role="toolbar" aria-label="Lignes sélectionnées">
+      <strong>{selection.size} lignes sélectionnées</strong>
+      <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
+      <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
+      <button class="mini" onclick={() => (selection = new Set())}>Désélectionner</button>
+    </div>
+  {/if}
+  <table class="registre">
     <thead>
       <tr>
-        <th><button class="lien" onclick={() => trier("etat")}>É{fleche("etat")}</button></th>
+        <th class="col-pointage">
+          <span class="tete-pointage">
+            {#if !lectureSeule}
+              <button
+                class="case"
+                class:cochee={toutesPointees}
+                class:partielle={!toutesPointees && certainesPointees}
+                disabled={!pointables.length}
+                onclick={pointerTout}
+                title={toutesPointees ? "Dépointer toutes les lignes affichées" : "Pointer toutes les lignes affichées (non rapprochées)"}
+                aria-label={toutesPointees ? "Dépointer toutes les lignes affichées" : "Pointer toutes les lignes affichées"}
+              >{toutesPointees ? "✓" : certainesPointees ? "–" : ""}</button>
+            {/if}
+            <button class="lien" onclick={() => trier("etat")} title="Trier par état de pointage">Pointé{fleche("etat")}</button>
+          </span>
+        </th>
         <th><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
         <th><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button></th>
         <th><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
         <th>Mémo</th>
         <th class="montant"><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
         <th class="montant">Solde</th>
+        <th><span class="visuellement-cache">Actions</span></th>
       </tr>
     </thead>
-    <tbody>
-      {#each lignes as l (l.id)}
-        <tr ondblclick={() => (edition = l.id)} title="Double-clic pour modifier">
-          <td>
+    <tbody
+      bind:this={corps}
+      tabindex="0"
+      aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer"
+      onkeydown={toucheListe}
+      onfocus={focusListe}
+    >
+      {#each lignes as l, i (l.id)}
+        <tr
+          class:active={i === curseur}
+          class:choisie={selection.has(l.id)}
+          onclick={(e) => clicLigne(e, i)}
+          ondblclick={() => (edition = l.id)}
+          aria-selected={selection.has(l.id)}
+        >
+          <td class="col-pointage">
             <button
-              class="etat"
-              onclick={() => pointer(l)}
+              class="case"
+              class:cochee={l.etat !== "non_pointe"}
+              class:verrou={l.etat === "rapproche"}
+              tabindex="-1"
+              onclick={(e) => pointer(e, l, i)}
               disabled={lectureSeule || l.etat === "rapproche"}
-              title={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer" : "Cliquer pour pointer"}
+              title={l.etat === "rapproche" ? "Rapprochée : verrouillée par un rapprochement terminé" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer (Maj+clic : toute une plage)" : "Non pointée : cliquer pour pointer (Maj+clic : toute une plage)"}
               aria-label={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée" : "Non pointée"}
-            >{l.symbole || "○"}</button>
+              aria-pressed={l.etat !== "non_pointe"}
+            >{l.etat === "rapproche" ? "🔒" : l.etat === "pointe" ? "✓" : ""}</button>
           </td>
           <td>{l.date}</td>
           <td>
@@ -254,7 +435,7 @@
             {l.montant}{#if l.devise_origine} <small>({l.devise_origine})</small>{/if}
           </td>
           <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
-          <td><button class="mini" onclick={() => (edition = l.id)}>Modifier</button></td>
+          <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)}>Modifier</button></td>
         </tr>
       {/each}
     </tbody>
@@ -262,16 +443,13 @@
       <tfoot>
         <tr onkeydown={touche}>
           <td></td>
-          <td><input type="date" bind:value={saisie.date} bind:this={champDate} aria-label="Date" /></td>
+          <td><input type="date" bind:value={saisie.date} bind:this={champDate} aria-label="Date" title="Nouvelle opération (Ctrl+N)" /></td>
           <td>
             <input list="tiers-suggestions" placeholder="Tiers" bind:value={saisie.tiers} oninput={chercherTiers} onchange={chercherTiers} aria-label="Tiers" />
             <datalist id="tiers-suggestions">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
           </td>
           <td>
-            <select bind:value={saisie.categorie_id} aria-label="Catégorie">
-              <option value={null}>—</option>
-              {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
-            </select>
+            <ChoixCategorie {categories} bind:value={saisie.categorie_id} />
           </td>
           <td>
             <select bind:value={saisie.moyen_paiement} aria-label="Moyen de paiement">
@@ -328,11 +506,44 @@
 {/if}
 
 <style>
+  /* Titres de colonnes et ligne de saisie restent visibles pendant le défilement. */
+  .registre thead th { position: sticky; top: var(--hauteur-barre); z-index: 2; }
+  .registre tfoot td {
+    position: sticky; bottom: 0; z-index: 2; background: var(--surface);
+    box-shadow: 0 -1px 0 var(--bordure), 0 -6px 12px -8px rgba(0, 0, 0, 0.25);
+  }
+  tbody:focus { outline: none; }
+  tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
+  tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
+  tr.choisie { background: color-mix(in srgb, var(--encre-texte) 20%, transparent); }
+  tbody tr { cursor: default; user-select: none; }
+  /* « Modifier » n'apparaît que sur la ligne survolée ou active. */
+  td.col-action button { visibility: hidden; }
+  tr:hover td.col-action button, tr.active td.col-action button, tr.choisie td.col-action button { visibility: visible; }
+  th.col-pointage, td.col-pointage { width: 1%; white-space: nowrap; text-align: center; }
+  .tete-pointage { display: inline-flex; align-items: center; gap: 0.15rem; }
+  /* Case de pointage : grande, carrée, lisible ; cochée = pointée, cadenas = rapprochée. */
+  button.case {
+    width: 1.35rem; height: 1.35rem; min-width: 0; padding: 0; border-radius: 5px;
+    display: inline-grid; place-items: center; font-size: 0.9rem; font-weight: 700; line-height: 1;
+    border: 2px solid color-mix(in srgb, var(--texte-doux) 70%, transparent); background: var(--surface);
+    box-shadow: none; transform: none; position: relative;
+  }
+  /* Zone cliquable d'environ 30 px autour de la case. */
+  button.case::before { content: ""; position: absolute; inset: -0.35rem; }
+  button.case:not(:disabled):hover { border-color: var(--encre); transform: none; box-shadow: none; }
+  button.case.cochee { background: var(--encre); border-color: var(--encre); color: var(--sur-encre); }
+  button.case.partielle { border-color: var(--encre); color: var(--encre-texte); }
+  button.case.verrou { background: var(--brume); border-color: var(--bordure); font-size: 0.7rem; opacity: 1; }
+  .selection {
+    position: sticky; top: calc(var(--hauteur-barre) + 0.25rem); z-index: 3; padding: 0.3rem 0.6rem;
+    background: var(--surface); border: 1px solid var(--encre); border-radius: var(--rayon); box-shadow: var(--ombre);
+  }
+  .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   tfoot td { vertical-align: top; }
   tfoot td input, tfoot td select { width: 100%; box-sizing: border-box; margin-bottom: 2px; }
   tfoot td.montant input { display: block; min-width: 6.5rem; text-align: right; }
   td button.mini { white-space: nowrap; }
-  td button.etat { min-width: 1.6rem; text-align: center; }
   table { table-layout: auto; }
   td, th { overflow-wrap: anywhere; }
 </style>

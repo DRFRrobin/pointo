@@ -271,6 +271,21 @@ pub fn basculer_pointage(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<Poin
     })
 }
 
+/// Pointage d'une sélection de lignes du registre (un seul Ctrl+Z) ; retourne le nombre changé.
+#[tauri::command]
+pub fn pointer_operations(
+    etat: tauri::State<'_, Etat>,
+    ids: Vec<i64>,
+    pointe: bool,
+) -> Resultat<usize> {
+    etat.avec(|s| {
+        let ids: Vec<OperationId> = ids.into_iter().map(OperationId).collect();
+        s.fichier_mut()?
+            .pointer_operations(&ids, pointe)
+            .map_err(msg)
+    })
+}
+
 #[derive(Debug, Serialize)]
 pub struct EntreeAuditDto {
     pub date: String,
