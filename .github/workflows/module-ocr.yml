@@ -53,10 +53,6 @@ jobs:
           set -euo pipefail
           mkdir -p paquet travail/rec essai
           HF=https://huggingface.co/PaddlePaddle
-          for depot in PP-OCRv5_mobile_det_onnx latin_PP-OCRv5_mobile_rec; do
-            echo "== $depot"; curl -fsSL "https://huggingface.co/api/models/PaddlePaddle/$depot/tree/main" | python -c "import json,sys; [print(' ', f['path'], f.get('size')) for f in json.load(sys.stdin)]" || true
-          done
-          set -x
           curl -fsSL -o paquet/detection.onnx "$HF/PP-OCRv5_mobile_det_onnx/resolve/main/inference.onnx"
           for f in inference.json inference.pdiparams inference.yml; do
             curl -fsSL -o "travail/rec/$f" "$HF/latin_PP-OCRv5_mobile_rec/resolve/main/$f"
@@ -69,7 +65,6 @@ jobs:
           # ONNX Runtime officiel (Microsoft), paquet NuGet : bibliothèques Windows et Linux.
           curl -fsSL -o travail/ort.nupkg "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
           unzip -q travail/ort.nupkg -d travail/ort
-          ls travail/ort travail/ort/runtimes/win-x64/native travail/ort/runtimes/linux-x64/native
           cp travail/ort/runtimes/win-x64/native/onnxruntime.dll paquet/
           {
             cat outils/module-ocr/LICENCES-entete.txt

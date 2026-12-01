@@ -7,6 +7,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+### Ajouté
+
+- **Lecture des tickets sur le PC, sans IA** : un module facultatif, absent de l'installateur. Dans les Paramètres, « Télécharger » (une trentaine de Mo, avec barre de progression ; une coupure se reprend où elle s'est arrêtée, et chaque fichier est vérifié par son empreinte SHA-256), puis un interrupteur pour l'activer. Le montant, la date, le commerçant et le moyen de paiement sont trouvés sur la photo ; la catégorie vient de vos règles, du tiers ou de vos corrections passées. La photo ne quitte jamais l'ordinateur. Comptez 1 à 3 secondes par ticket sur un petit PC. Le module se supprime depuis les Paramètres.
+
 ## [0.1.29] - à venir
 
 ### Ajouté

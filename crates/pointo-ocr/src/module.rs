@@ -49,32 +49,33 @@ impl FichierModule {
     }
 }
 
-/// Fichiers publiés par le workflow « Module OCR » (voir le résumé de son exécution).
+/// Fichiers publiés par le workflow « Module OCR » (voir le résumé de son exécution) :
+/// 25 Mo en tout.
 pub const FICHIERS: &[FichierModule] = &[
     FichierModule {
         nom: BIBLIOTHEQUE,
-        taille: 0,
-        sha256: "",
+        taille: 12_418_080,
+        sha256: "579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559",
     },
     FichierModule {
         nom: DETECTION,
-        taille: 0,
-        sha256: "",
+        taille: 4_826_518,
+        sha256: "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
     },
     FichierModule {
         nom: RECONNAISSANCE,
-        taille: 0,
-        sha256: "",
+        taille: 8_024_488,
+        sha256: "ee6df5874d9ec7ff1a0b01e44b081e01b2c28ed60ffa42c3943fa9fd16b96fd3",
     },
     FichierModule {
         nom: DICTIONNAIRE,
-        taille: 0,
-        sha256: "",
+        taille: 2_616,
+        sha256: "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff",
     },
     FichierModule {
         nom: LICENCES,
-        taille: 0,
-        sha256: "",
+        taille: 335_150,
+        sha256: "da029e514dc91817a9c72d21a43f59d445f6d66cdc3434224700c16a2cabe9eb",
     },
 ];
 
@@ -255,7 +256,7 @@ mod tests {
                 .adresse()
                 .starts_with("https://github.com/DRFRrobin/pointo/releases/"));
         }
-        // Quelques centaines de Mo au plus (en pratique une trentaine).
+        // Quelques centaines de Mo au plus (en pratique 25).
         assert!(taille_totale() < 100_000_000);
     }
 
