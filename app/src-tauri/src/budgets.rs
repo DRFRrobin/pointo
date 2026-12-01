@@ -400,7 +400,10 @@ mod tests {
         assert_eq!(b.nombre_depasses, 1);
         // Les sous-catégories suivent leur parente.
         let pos = |nom: &str| b.lignes.iter().position(|l| l.nom == nom).unwrap();
-        assert_eq!(pos("Supermarché"), pos("Alimentation") + 1);
+        let mut enfants = [pos("Boulangerie"), pos("Restaurant"), pos("Supermarché")];
+        enfants.sort_unstable();
+        let a = pos("Alimentation");
+        assert_eq!(enfants, [a + 1, a + 2, a + 3]);
         assert!(b.lignes.iter().all(|l| l.nom != "Salaire"));
 
         let ops = detail(&f, &param(), alim.0).unwrap();
