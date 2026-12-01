@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import {
     fichiersRecents,
+    oublierFichierRecent,
+    viderFichiersRecents,
     nouveauFichier,
     ouvrirFichier,
     ouvrirDemo,
@@ -40,6 +42,26 @@
     });
   const ouvrirRecent = (chemin) => essayer(() => ouvrirFichier(chemin));
   const demo = () => essayer(ouvrirDemo);
+
+  // La liste ne fait que mémoriser des chemins : la vider ne supprime aucun fichier.
+  let confirmerVider = $state(false);
+  async function oublier(chemin) {
+    erreur = "";
+    try {
+      recents = await oublierFichierRecent(chemin);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function vider() {
+    erreur = "";
+    try {
+      recents = await viderFichiersRecents();
+    } catch (e) {
+      erreur = String(e);
+    }
+    confirmerVider = false;
+  }
 </script>
 
 <section>
@@ -55,12 +77,33 @@
   {#if erreur}<p class="negatif" role="alert">{erreur}</p>{/if}
 
   {#if recents.length}
-    <h3>Fichiers récents</h3>
+    <div class="tete-recents">
+      <h3>Fichiers récents</h3>
+      {#if !confirmerVider}
+        <button class="mini" onclick={() => (confirmerVider = true)}>Vider la liste…</button>
+      {/if}
+    </div>
+    {#if confirmerVider}
+      <div class="confirmation" role="alertdialog" aria-label="Vider la liste des fichiers récents">
+        <span>Retirer {recents.length > 1 ? `les ${recents.length} fichiers` : "ce fichier"} de la liste ? Les fichiers eux-mêmes ne sont pas supprimés.</span>
+        <button class="primaire" onclick={vider}>Vider la liste</button>
+        <button onclick={() => (confirmerVider = false)}>Annuler</button>
+      </div>
+    {/if}
     <ul>
-      {#each recents as chemin}
-        <li><button class="recent" onclick={() => ouvrirRecent(chemin)}><span aria-hidden="true">📄</span> {chemin}</button></li>
+      {#each recents as chemin (chemin)}
+        <li>
+          <button class="recent" onclick={() => ouvrirRecent(chemin)} title="Ouvrir {chemin}"><span aria-hidden="true">📄</span> {chemin}</button>
+          <button
+            class="oublier"
+            onclick={() => oublier(chemin)}
+            title="Retirer de la liste (le fichier n'est pas supprimé)"
+            aria-label="Retirer {chemin} de la liste"
+          >✕</button>
+        </li>
       {/each}
     </ul>
+    <p class="aide">✕ retire un fichier de cette liste seulement : il reste sur votre disque.</p>
   {/if}
 </section>
 
@@ -86,7 +129,45 @@
     display: grid;
     gap: 0.4rem;
   }
+  li {
+    display: flex;
+    gap: 0.4rem;
+    align-items: stretch;
+  }
+  .tete-recents {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .confirmation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.8rem;
+    margin-bottom: 0.6rem;
+    border: 1px solid var(--bordure);
+    border-left: 4px solid var(--encre);
+    border-radius: var(--rayon);
+    background: var(--surface);
+  }
+  .confirmation span {
+    flex: 1 1 18rem;
+  }
+  .oublier {
+    flex: none;
+    width: 2.2rem;
+    padding: 0;
+    color: var(--texte-doux);
+  }
+  .aide {
+    color: var(--texte-doux);
+    font-size: 0.85rem;
+  }
   .recent {
+    flex: 1;
+    min-width: 0;
     width: 100%;
     text-align: left;
     overflow: hidden;
