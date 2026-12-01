@@ -23,6 +23,12 @@ pub enum Genre {
     Beaute,
     Jardinage,
     TabacPresse,
+    /// Bus, tram, métro, train, car, covoiturage.
+    TransportEnCommun,
+    /// Péage d'autoroute ou parking.
+    PeageParking,
+    /// Taxi ou VTC.
+    Taxi,
 }
 
 impl Genre {
@@ -43,6 +49,25 @@ impl Genre {
             Genre::Beaute => &["hygiene", "beaute", "parfumerie"],
             Genre::Jardinage => &["jardin", "jardinage", "maison"],
             Genre::TabacPresse => &["tabac", "presse", "journaux"],
+            Genre::TransportEnCommun => &[
+                "transports en commun",
+                "transport en commun",
+                "train",
+                "transports",
+                "transport",
+                "deplacements",
+            ],
+            Genre::PeageParking => &[
+                "peage",
+                "peages",
+                "autoroute",
+                "parking",
+                "stationnement",
+                "transports",
+                "transport",
+                "deplacements",
+            ],
+            Genre::Taxi => &["taxi", "vtc", "transports", "transport", "deplacements"],
         }
     }
 }
@@ -154,6 +179,55 @@ const ENSEIGNES: &[(&str, &str, Genre)] = &[
     (r"GAMM\s*VERT", "Gamm Vert", Genre::Jardinage),
     (r"\bBOTANIC\b", "Botanic", Genre::Jardinage),
     (r"\bRELAY\b", "Relay", Genre::TabacPresse),
+    // Transports en commun : réseaux urbains, trains, cars, covoiturage.
+    (r"\bTCL\b", "TCL", Genre::TransportEnCommun),
+    (r"\bRATP\b", "RATP", Genre::TransportEnCommun),
+    (r"\bNAVIGO\b", "Navigo", Genre::TransportEnCommun),
+    (r"\bOUIGO\b", "Ouigo", Genre::TransportEnCommun),
+    (r"\bINOUI\b", "SNCF", Genre::TransportEnCommun),
+    (
+        r"\bTER\s+(SNCF|AURA|AUVERGNE|GRAND EST|HAUTS DE FRANCE|NORMANDIE|BFC|BOURGOGNE|CENTRE|OCCITANIE|NOUVELLE.AQUITAINE|PAYS DE LA LOIRE|BRETAGNE|SUD|PACA)\b|\bBILLET TER\b",
+        "TER",
+        Genre::TransportEnCommun,
+    ),
+    (r"\bSNCF\b", "SNCF", Genre::TransportEnCommun),
+    (r"TRAINLINE", "Trainline", Genre::TransportEnCommun),
+    (r"\bTISSEO\b", "Tisséo", Genre::TransportEnCommun),
+    (r"\bILEVIA\b", "Ilévia", Genre::TransportEnCommun),
+    (r"\bTBM\b", "TBM", Genre::TransportEnCommun),
+    (r"\bRTM\b", "RTM", Genre::TransportEnCommun),
+    (r"\bKEOLIS\b", "Keolis", Genre::TransportEnCommun),
+    (r"\bTRANSDEV\b", "Transdev", Genre::TransportEnCommun),
+    (r"FLIX\s*BUS", "FlixBus", Genre::TransportEnCommun),
+    (r"BLA\s*BLA\s*CAR", "BlaBlaCar", Genre::TransportEnCommun),
+    // Péages et parkings.
+    (
+        r"VINCI\s*AUTOROUTES?",
+        "Vinci Autoroutes",
+        Genre::PeageParking,
+    ),
+    (
+        r"AUTOROUTES DU SUD",
+        "Vinci Autoroutes",
+        Genre::PeageParking,
+    ),
+    (r"\bAPRR\b", "APRR", Genre::PeageParking),
+    (r"\bSANEF\b", "Sanef", Genre::PeageParking),
+    (r"\bESCOTA\b", "Escota", Genre::PeageParking),
+    (r"COFIROUTE", "Cofiroute", Genre::PeageParking),
+    (r"\bBIP\s*&?\s*GO\b", "Bip&Go", Genre::PeageParking),
+    (r"\bULYS\b", "Ulys", Genre::PeageParking),
+    (r"\bINDIGO\b", "Indigo", Genre::PeageParking),
+    (r"\bEFFIA\b", "Effia", Genre::PeageParking),
+    (r"\bSAEMES\b", "Saemes", Genre::PeageParking),
+    (r"ONEPARK", "Onepark", Genre::PeageParking),
+    (r"ZENPARK", "Zenpark", Genre::PeageParking),
+    (r"\bQ.?PARK\b", "Q-Park", Genre::PeageParking),
+    // Taxis et VTC (Uber Eats est un repas, pas une course).
+    (r"UBER\s*EATS", "Uber Eats", Genre::Restaurant),
+    (r"\bUBER\b", "Uber", Genre::Taxi),
+    (r"\bTAXIS?\s*G7\b|\bG7\s*TAXI", "G7", Genre::Taxi),
+    (r"\bHEETCH\b", "Heetch", Genre::Taxi),
 ];
 
 static MOTIFS: LazyLock<Vec<(Regex, &'static str, Genre)>> =
@@ -182,6 +256,11 @@ const METIERS: &[(&str, Genre)] = &[
     ),
     (r"\bQUINCAILLERIE\b", Genre::Bricolage),
     (r"\bFLEURISTE\b|\bJARDINERIE\b", Genre::Jardinage),
+    (r"\bTAXIS?\b|\bVTC\b", Genre::Taxi),
+    (
+        r"\bPEAGE\b|\bAUTOROUTES?\b|\bPARKING\b",
+        Genre::PeageParking,
+    ),
 ];
 
 static METIERS_RE: LazyLock<Vec<(Regex, Genre)>> =
@@ -208,6 +287,14 @@ const PRODUITS: &[(&str, Genre)] = &[
     (
         r"\b(FIDELITE|CARTE (U|CLUB|PASS|PLUS)|NB(RE)? ?D?.?ARTICLES|NOMBRE D.ARTICLES|ARTICLES VENDUS|CAGNOTTE|ECONOMIES)\b",
         Genre::Supermarche,
+    ),
+    (
+        r"\b(TITRES? DE TRANSPORT|\d+ VOYAGES?|VOYAGE ZONE|ZONES? \d+ ?[+-] ?(ZONE )?\d+|TICKET T\+|PASS NAVIGO|ALLER (SIMPLE|RETOUR))\b",
+        Genre::TransportEnCommun,
+    ),
+    (
+        r"\b(GARE DE PEAGE|PEAGE|DUREE DE STATIONNEMENT|STATIONNEMENT|HEURE D.ENTREE)\b",
+        Genre::PeageParking,
     ),
 ];
 

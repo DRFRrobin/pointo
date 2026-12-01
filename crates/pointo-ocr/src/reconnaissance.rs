@@ -28,16 +28,55 @@ pub fn largeur_cible(largeur: u32, hauteur: u32) -> u32 {
     (l as u32).clamp(LARGEUR_MIN, LARGEUR_MAX)
 }
 
+/// En dessous de cette pente, la ligne est lue telle quelle.
+const PENTE_NEGLIGEABLE: f32 = 0.01;
+
+/// Valeur interpolée du pixel (x, y) ; blanc hors de l'image.
+fn pixel(image: &GrayImage, x: f32, y: f32) -> f32 {
+    let (l, h) = (image.width() as f32, image.height() as f32);
+    if x < 0.0 || y < 0.0 || x > l - 1.0 || y > h - 1.0 {
+        return 255.0;
+    }
+    let (x0, y0) = (x.floor(), y.floor());
+    let (fx, fy) = (x - x0, y - y0);
+    let (xa, ya) = (x0 as u32, y0 as u32);
+    let (xb, yb) = (
+        (xa + 1).min(image.width() - 1),
+        (ya + 1).min(image.height() - 1),
+    );
+    let v = |x: u32, y: u32| f32::from(image.get_pixel(x, y).0[0]);
+    let haut = v(xa, ya) * (1.0 - fx) + v(xb, ya) * fx;
+    let bas = v(xa, yb) * (1.0 - fx) + v(xb, yb) * fx;
+    haut * (1.0 - fy) + bas * fy
+}
+
+/// Découpe la zone. Une ligne penchée est suivie le long de sa pente et remise à plat, pour
+/// ne pas lire en même temps le haut ou le bas des lignes voisines.
+pub fn decouper(image: &GrayImage, zone: &Zone) -> GrayImage {
+    let (largeur, hauteur) = (zone.largeur().max(1), zone.hauteur().max(1));
+    if zone.pente.abs() < PENTE_NEGLIGEABLE {
+        return image::imageops::crop_imm(image, zone.x0, zone.y0, largeur, hauteur).to_image();
+    }
+    // La boîte droite contient la ligne et sa pente : l'épaisseur propre de la ligne est ce qui
+    // reste une fois la pente retirée.
+    let epaisseur = (hauteur as f32 - zone.pente.abs() * largeur as f32)
+        .max(hauteur as f32 * 0.35)
+        .max(8.0);
+    let (cx, cy) = (
+        (zone.x0 + zone.x1) as f32 / 2.0,
+        (zone.y0 + zone.y1) as f32 / 2.0,
+    );
+    let haut = epaisseur.round().max(1.0) as u32;
+    GrayImage::from_fn(largeur, haut, |u, v| {
+        let x = zone.x0 as f32 + u as f32;
+        let y = cy + zone.pente * (x - cx) - epaisseur / 2.0 + v as f32;
+        image::Luma([pixel(image, x, y).round().clamp(0.0, 255.0) as u8])
+    })
+}
+
 /// Découpe la zone et la prépare (valeurs ramenées entre -1 et 1, trois canaux identiques).
 pub fn preparer(image: &GrayImage, zone: &Zone) -> EntreeLigne {
-    let decoupe = image::imageops::crop_imm(
-        image,
-        zone.x0,
-        zone.y0,
-        zone.largeur().max(1),
-        zone.hauteur().max(1),
-    )
-    .to_image();
+    let decoupe = decouper(image, zone);
     let largeur = largeur_cible(decoupe.width(), decoupe.height());
     let ligne = image::imageops::resize(&decoupe, largeur, HAUTEUR, FilterType::Triangle);
     let n = (largeur * HAUTEUR) as usize;
@@ -137,10 +176,41 @@ mod tests {
             x1: 70,
             y1: 22,
             score: 1.0,
+            pente: 0.0,
         };
         let e = preparer(&image, &zone);
         assert_eq!(e.largeur, 240);
         assert_eq!(e.donnees.len(), 3 * 48 * 240);
         assert!((e.donnees[0] + 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ligne_penchee_remise_a_plat() {
+        // Trait noir de 4 pixels d'épaisseur qui descend d'un pixel tous les 10 pixels.
+        let mut image = GrayImage::from_pixel(120, 60, image::Luma([255]));
+        for x in 0..100u32 {
+            for e in 0..4 {
+                image.put_pixel(10 + x, 20 + x / 10 + e, image::Luma([0]));
+            }
+        }
+        let zone = Zone {
+            x0: 10,
+            y0: 18,
+            x1: 110,
+            y1: 36,
+            score: 1.0,
+            pente: 0.1,
+        };
+        let d = decouper(&image, &zone);
+        assert_eq!(d.width(), 100);
+        assert!(d.height() < zone.hauteur());
+        // Chaque colonne garde le trait sur les mêmes rangées : la ligne est à plat.
+        let rangees = |u: u32| {
+            (0..d.height())
+                .filter(|&v| d.get_pixel(u, v).0[0] < 128)
+                .collect::<Vec<_>>()
+        };
+        assert!(!rangees(5).is_empty());
+        assert_eq!(rangees(5), rangees(95));
     }
 }

@@ -62,7 +62,7 @@ static CHEQUE: LazyLock<Regex> = LazyLock::new(|| re(r"\bCHEQUES?\b"));
 /// Lignes d'en-tête qui ne sont pas le nom du commerçant.
 static PAS_UN_NOM: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"\b(TICKET|BIENVENUE|MERCI|TEL|FAX|SIRET|SIREN|RCS|TVA|NAF|APE|WWW|HTTPS?|RUE|AVENUE|AV|BD|BOULEVARD|ROUTE|PLACE|CHEMIN|ALLEE|IMPASSE|QUAI|CEDEX|CAISSE|CAISSIER|CAISSIERE|DATE|HEURE|MAGASIN N|CLIENT|FACTURE|DUPLICATA)\b|@|\b\d{5}\b|\d{2}[ .]\d{2}[ .]\d{2}[ .]\d{2}",
+        r"\b(TICKET|BIENVENUE|MERCI|TEL|FAX|SIRET|SIREN|RCS|TVA|NAF|APE|WWW|HTTPS?|RUE|AVENUE|AV|BD|BOULEVARD|ROUTE|PLACE|CHEMIN|ALLEE|IMPASSE|QUAI|CEDEX|CAISSE|CAISSIER|CAISSIERE|DATE|HEURE|MAGASIN N|CLIENT|FACTURE|DUPLICATA|RECU|ACHAT|QUITTANCE|COPIE|ORIGINAL|SUPPORT|QUANTITE|NOTE)\b|JUSTIFICATIF|@|\b\d{5}\b|\d{2}[ .]\d{2}[ .]\d{2}[ .]\d{2}",
     )
 });
 
@@ -271,6 +271,13 @@ static CHEZ: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// « Le réseau X vous remercie », « X vous remercie de votre visite ».
+static REMERCIE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^(?:LE RESEAU|LA SOCIETE|L.EQUIPE(?: DE| D.)?|LE MAGASIN|LA BOUTIQUE|VOTRE MAGASIN)?\s*(.{2,}?)\s+VOUS REMERCIE\b",
+    )
+});
+
 /// La ligne ressemble-t-elle à un nom (assez de lettres, peu de bruit de lecture) ?
 fn ressemble_a_un_nom(n: &str) -> bool {
     let lettres = n.chars().filter(|c| c.is_alphabetic()).count();
@@ -304,7 +311,7 @@ struct Commercant {
 
 /// Nom du commerçant, par ordre de sûreté :
 /// 1. une enseigne connue écrite n'importe où (site web, SIRET, pied de ticket) ;
-/// 2. « Bienvenue chez X » ou « Merci de votre visite chez X » ;
+/// 2. « Bienvenue chez X », « Merci de votre visite chez X » ou « Le réseau X vous remercie » ;
 /// 3. une ligne d'en-tête qui porte un métier (« PHARMACIE DU CENTRE ») ;
 /// 4. la première ligne d'en-tête qui ressemble à un nom (ni adresse, ni téléphone, ni bruit).
 fn commercant(lignes: &[String], normalisees: &[String]) -> Option<Commercant> {
@@ -326,6 +333,26 @@ fn commercant(lignes: &[String], normalisees: &[String]) -> Option<Commercant> {
                     genre: commerce::metier(&normaliser(&nom)),
                     nom,
                     confiance: 75,
+                });
+            }
+        }
+    }
+    for (l, n) in lignes.iter().zip(normalisees) {
+        if let Some(m) = REMERCIE.captures(n).and_then(|c| c.get(1)) {
+            let debut = n[..m.start()].chars().count();
+            let longueur = m.as_str().chars().count();
+            let nom: String = l.chars().skip(debut).take(longueur).collect();
+            let nom = nettoyer_nom(&nom);
+            let cle = normaliser(&nom);
+            // Les sigles courts (« TCL ») sont admis ici : la tournure suffit à désigner le nom.
+            if nom.chars().filter(|c| c.is_alphabetic()).count() >= 2
+                && !PAS_UN_NOM.is_match(&cle)
+                && montants(&cle).is_empty()
+            {
+                return Some(Commercant {
+                    genre: commerce::metier(&cle),
+                    nom,
+                    confiance: 70,
                 });
             }
         }
@@ -742,6 +769,73 @@ mod tests {
         );
         assert_eq!(a.ticket.commercant.as_deref(), Some("Le Petit Zinc"));
         assert_eq!(a.genre, Some(Genre::Restaurant));
+    }
+
+    /// Ticket de transport réel (réseau TCL, Lyon), tel que lu par le module ; les numéros de
+    /// support, de carte et d'autorisation sont remplacés par des chiffres quelconques.
+    const TICKET_TCL: &str = "Justificatifd'ac
+        30/09/2026 11 :27
+        01DIMA--CHA231-0647
+        No recu : 1234
+        Support : 6-11111111111111111111
+        TCL
+        TCL - 1 VOYAGE ZONE 1 + ZONE 2
+        Quantite : 1
+        Prix unitaire : 2,10 EUR
+        TVA 10,00% : 0.19 EUR
+        HT : 1,91 EUR
+        TTC : 2,10 EUR
+        PAIEMENT CARTE BANCAIRE
+        CARTE BANCAIRE
+        SANS CONTACT
+        A0000000000000
+        CB
+        le 30/09/26 a 11:27:39
+        SPL RU
+        LYON
+        69003
+        ************0000
+        No AUTO : 000000
+        MONTANT REEL=
+        2,10 EUR
+        DEBIT
+        TICKET CLIENT
+        A CONSERVER
+        Le réseau TCL vous remercie";
+
+    #[test]
+    fn ticket_de_transport_tcl() {
+        let a = analyser(&lignes(TICKET_TCL), jour(2026, 12, 1));
+        assert_eq!(a.ticket.commercant.as_deref(), Some("TCL"));
+        assert_eq!(a.genre, Some(Genre::TransportEnCommun));
+        assert_eq!(a.ticket.total_ttc, Montant::centimes(210));
+        assert_eq!(a.ticket.date, Some(jour(2026, 9, 30)));
+        // Même lu proprement, le titre « Justificatif d'achat » n'est pas un commerçant.
+        let propre = TICKET_TCL.replacen("Justificatifd'ac", "Justificatif d'achat", 1);
+        let a = analyser(&lignes(&propre), jour(2026, 12, 1));
+        assert_eq!(a.ticket.commercant.as_deref(), Some("TCL"));
+    }
+
+    #[test]
+    fn titres_generiques_ignores_et_reseau_inconnu() {
+        let a = analyse(
+            "TICKET CLIENT
+             Justificatif d'achat
+             Duplicata
+             1 VOYAGE ZONE 1
+             TOTAL 1,80
+             Le réseau Tango vous remercie",
+        );
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Tango"));
+        assert_eq!(a.genre, Some(Genre::TransportEnCommun));
+    }
+
+    #[test]
+    fn peage_et_parking() {
+        let a = analyse("VINCI AUTOROUTES\nGARE DE PEAGE DE VIENNE\nCLASSE 1\nMONTANT 4,20");
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Vinci Autoroutes"));
+        assert_eq!(a.genre, Some(Genre::PeageParking));
+        assert_eq!(a.ticket.total_ttc, Montant::centimes(420));
     }
 
     #[test]
