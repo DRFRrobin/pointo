@@ -35,7 +35,8 @@ pointo/
 │   ├── pointo-import   Relevés OFX / QIF / CSV, profils de banque, détection des doublons
 │   ├── pointo-export   CSV, XLSX, QIF, OFX, JSON, archive ZIP, PDF du récapitulatif
 │   ├── pointo-ia       Lecture de tickets via LM Studio (local) ou Claude (lot 2)
-│   └── pointo-mcp      Serveur MCP : outils en lecture + brouillons (lot 2)
+│   ├── pointo-mcp      Serveur MCP : outils en lecture + brouillons (lot 2)
+│   └── pointo-ocr      Lecture locale des tickets, sans IA (module téléchargeable)
 ├── app/
 │   ├── src-tauri       Application de bureau Tauri 2 (binaire `pointo`)
 │   └── (racine)        Interface web Svelte 5 + Vite : src/, public/, package.json
@@ -50,6 +51,7 @@ pointo/
 | `pointo-export` | Format CSV pour Excel français | 1d |
 | `pointo-ia` | Réglages, requêtes LM Studio et Claude (sans réseau), préparation de la photo (redressement, contraste, réduction), schéma d'un ticket extrait, contrôles de cohérence | 2 |
 | `pointo-mcp` | Protocole MCP (JSON-RPC) et 5 outils : comptes, catégories, recherche, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » | 2 |
+| `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR (détection + lecture latine) exécuté par ONNX Runtime chargé à l'activation, remise en lignes, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » | 2 |
 | `pointo-app` | Fenêtre Tauri : Accueil, Registre, Importer, Catégories, Règles, Taux de change, Comptes | 1c, 1d |
 
 ## Développer
@@ -86,6 +88,9 @@ une décision contraire :
 - **Interface : Tauri 2** (cœur Rust + interface web dans WebView2). L'interface est en Svelte 5 + Vite (proposition par défaut, à confirmer).
 - **Stockage : SQLite** embarqué, un fichier `.pointo` par dossier de comptes.
 - **Licence : GPL-3.0** ou ultérieure.
+- **Lecture locale des tickets : PaddleOCR + ONNX Runtime** (Apache-2.0 et MIT), plutôt que
+  Tesseract : bien meilleur sur des photos de tickets, et assez rapide sur un petit PC
+  (1 à 3 s par ticket). Hors de l'installateur : on le télécharge dans les Paramètres.
 - **Langue** : interface, documentation et code en français (vocabulaire métier repris du
   cahier des charges : `Compte`, `Operation`, `EtatPointage`…).
 

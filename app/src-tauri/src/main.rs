@@ -19,6 +19,7 @@ mod icone_fichiers;
 mod import;
 mod maj;
 mod mcp;
+mod ocr;
 mod rapprochement;
 mod recapitulatif;
 mod registre;
@@ -418,6 +419,7 @@ fn main() {
             app.manage(mcp::EtatMcp::nouveau(
                 donnees.as_ref().map(|d| d.join("mcp.json")),
             ));
+            app.manage(ocr::EtatOcr::nouveau(donnees.clone()));
             app.manage(ia::EtatIa {
                 chemin: donnees.as_ref().map(|d| d.join("ia.json")),
             });
@@ -445,6 +447,11 @@ fn main() {
             ia::tester_ia,
             ia::lire_ticket,
             ia::categoriser_import,
+            ocr::etat_module_ocr,
+            ocr::telecharger_module_ocr,
+            ocr::annuler_module_ocr,
+            ocr::activer_module_ocr,
+            ocr::supprimer_module_ocr,
             mcp::reglages_mcp,
             mcp::enregistrer_reglages_mcp,
             brouillons::liste_brouillons,

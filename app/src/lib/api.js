@@ -59,6 +59,7 @@ const factice = {
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   erreur_lancement: null,
+  etat_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false },
   ouverture_en_cours: null,
   reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
   enregistrer_reglages_ia: null,
@@ -295,6 +296,17 @@ export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages
 export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
+// Module de lecture locale des tickets (facultatif, téléchargé depuis les Paramètres).
+export const etatModuleOcr = () => appeler("etat_module_ocr");
+export const telechargerModuleOcr = () => appeler("telecharger_module_ocr");
+export const annulerModuleOcr = () => appeler("annuler_module_ocr");
+export const activerModuleOcr = (actif) => appeler("activer_module_ocr", { actif });
+export const supprimerModuleOcr = () => appeler("supprimer_module_ocr");
+export function ecouterModuleOcr(rappel) {
+  if (!dansTauri) return () => {};
+  const arret = window.__TAURI__.event.listen("module-ocr-progression", (e) => rappel(e.payload));
+  return () => arret.then((f) => f());
+}
 // 2.6 : tiers lisible et catégorie proposés pour des lignes d'import ({ index, libelle, centimes }).
 export const categoriserImport = (lignes) => appeler("categoriser_import", { lignes });
 // --- Étape 2.5 : serveur MCP et boîte « À valider » -------------------------------------------

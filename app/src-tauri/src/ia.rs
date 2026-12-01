@@ -28,6 +28,8 @@ pub struct VueIa {
     cle_enregistree: bool,
     /// Faux hors de Windows : la clé ne peut pas être rangée en lieu sûr.
     coffre_disponible: bool,
+    /// Le module de lecture locale est installé et activé : il lit les tickets à la place de l'IA.
+    ocr_actif: bool,
 }
 
 pub fn lire_reglages(chemin: Option<&std::path::Path>) -> ReglagesIa {
@@ -84,8 +86,12 @@ mod coffre {
 }
 
 #[tauri::command]
-pub fn reglages_ia(etat: tauri::State<'_, EtatIa>) -> VueIa {
+pub fn reglages_ia(
+    etat: tauri::State<'_, EtatIa>,
+    ocr: tauri::State<'_, crate::ocr::EtatOcr>,
+) -> VueIa {
     VueIa {
+        ocr_actif: ocr.actif(),
         reglages: lire_reglages(etat.chemin.as_deref()),
         cle_enregistree: coffre::lire().is_some(),
         coffre_disponible: coffre::DISPONIBLE,
@@ -176,10 +182,19 @@ pub struct LectureTicketDto {
     alertes: Vec<String>,
     /// Dimensions de l'image réellement envoyée, pour information.
     image: (u32, u32),
-    duree_ms: u64,
+    pub duree_ms: u64,
+    /// « ia » ou « local » (module OCR sur le PC).
+    pub source: &'static str,
+    /// Catégorie proposée sans IA (règles, tiers, tickets corrigés), pour le module local.
+    pub categorie_id: Option<i64>,
+    /// Texte lu, ligne par ligne (module local seulement).
+    pub texte: Vec<String>,
 }
 
-fn vers_dto(t: &TicketExtrait, aujourd_hui: pointo_core::date::Date) -> LectureTicketDto {
+pub(crate) fn vers_dto(
+    t: &TicketExtrait,
+    aujourd_hui: pointo_core::date::Date,
+) -> LectureTicketDto {
     LectureTicketDto {
         commercant: t.commercant.clone(),
         date: t.date.map(|d| d.to_string()),
@@ -205,6 +220,9 @@ fn vers_dto(t: &TicketExtrait, aujourd_hui: pointo_core::date::Date) -> LectureT
             .collect(),
         image: (0, 0),
         duree_ms: 0,
+        source: "ia",
+        categorie_id: None,
+        texte: Vec::new(),
     }
 }
 
@@ -213,15 +231,20 @@ fn vers_dto(t: &TicketExtrait, aujourd_hui: pointo_core::date::Date) -> LectureT
 #[tauri::command]
 pub async fn lire_ticket(
     etat: tauri::State<'_, EtatIa>,
+    ocr: tauri::State<'_, crate::ocr::EtatOcr>,
     comptes: tauri::State<'_, crate::session::Etat>,
     chemin: String,
 ) -> Resultat<LectureTicketDto> {
+    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    // Module local activé : il lit le ticket sur le PC, sans IA (pointo-ocr).
+    if let Some(dto) = crate::ocr::lire_si_actif(&ocr, &comptes, octets.clone()).await? {
+        return Ok(dto);
+    }
     let reglages = lire_reglages(etat.chemin.as_deref());
     // Les dernières corrections de l'utilisateur servent de modèles (F-61).
     let exemples = comptes
         .avec(|s| Ok(crate::ticket::exemples_dans(s.fichier()?, 5)))
         .unwrap_or_default();
-    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
     let debut = std::time::Instant::now();
     let photo = tauri::async_runtime::spawn_blocking(move || photo::preparer(&octets))
         .await

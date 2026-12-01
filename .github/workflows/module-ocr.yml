@@ -1,0 +1,124 @@
+# Module OCR (lecture locale des tickets) : construit les fichiers du module téléchargeable,
+# les essaie sur un ticket de test, puis les publie dans la release `module-ocr-v1`.
+#
+# La release est marquée « pré-version » et jamais « dernière version » : la mise à jour
+# automatique de Pointo (releases/latest) n'est pas touchée. Une fois publiés, les fichiers ne
+# sont plus jamais remplacés : leur empreinte SHA-256 est écrite dans le programme
+# (crates/pointo-ocr/src/module.rs). Pour changer de modèles, il faut une version 2 du module.
+name: Module OCR
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/module-ocr.yml"
+      - "outils/module-ocr/**"
+
+permissions:
+  contents: write
+
+env:
+  TAG: module-ocr-v1
+  ORT: "1.22.0"
+
+jobs:
+  module:
+    name: Construire, essayer et publier le module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release déjà publiée ?
+        id: existe
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "oui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "oui=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Outils de conversion
+        run: pip install "paddlepaddle==3.0.0" "paddle2onnx==2.0.1" pyyaml pillow
+
+      - name: Construire les fichiers du module
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p paquet travail/rec essai
+          HF=https://huggingface.co/PaddlePaddle
+          curl -fsSL -o paquet/detection.onnx "$HF/PP-OCRv5_mobile_det_onnx/resolve/main/inference.onnx"
+          for f in inference.json inference.pdiparams inference.yml; do
+            curl -fsSL -o "travail/rec/$f" "$HF/latin_PP-OCRv5_mobile_rec/resolve/main/$f"
+          done
+          paddle2onnx --model_dir travail/rec --model_filename inference.json \
+            --params_filename inference.pdiparams --save_file paquet/reconnaissance.onnx \
+            --opset_version 14 --enable_onnx_checker True
+          python outils/module-ocr/extraire_dictionnaire.py travail/rec/inference.yml paquet/dictionnaire.txt
+
+          # ONNX Runtime officiel (Microsoft), paquet NuGet : bibliothèques Windows et Linux.
+          curl -fsSL -o travail/ort.nupkg "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
+          unzip -q travail/ort.nupkg -d travail/ort
+          cp travail/ort/runtimes/win-x64/native/onnxruntime.dll paquet/
+          {
+            cat outils/module-ocr/LICENCES-entete.txt
+            echo "----- ONNX Runtime $ORT : LICENSE -----"
+            cat travail/ort/LICENSE*
+            echo
+            echo "----- ONNX Runtime : ThirdPartyNotices.txt -----"
+            cat travail/ort/ThirdPartyNotices*
+          } > paquet/LICENCES.txt
+
+          ls -l paquet
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Essai réel sur un ticket de test
+        run: |
+          set -euo pipefail
+          ATTENDU=$(python outils/module-ocr/ticket_essai.py essai/ticket.jpg)
+          export POINTO_OCR_DOSSIER="$PWD/paquet"
+          # ONNX Runtime pour Linux, seulement pour cet essai.
+          export POINTO_OCR_BIBLIOTHEQUE="$PWD/travail/ort/runtimes/linux-x64/native/libonnxruntime.so"
+          export POINTO_OCR_PHOTO="$PWD/essai/ticket.jpg"
+          export POINTO_OCR_ATTENDU="$ATTENDU"
+          cargo test --release -p pointo-ocr lecture_reelle -- --ignored --nocapture
+
+      - name: Empreintes (à écrire dans crates/pointo-ocr/src/module.rs)
+        run: |
+          cd paquet
+          {
+            echo '### Fichiers du module'
+            echo
+            echo '| Fichier | Taille (octets) | SHA-256 |'
+            echo '|---|---|---|'
+            for f in onnxruntime.dll detection.onnx reconnaissance.onnx dictionnaire.txt LICENCES.txt; do
+              echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -d' ' -f1) |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Garder les fichiers construits
+        uses: actions/upload-artifact@v4
+        with:
+          name: module-ocr
+          path: |
+            paquet
+            essai/ticket.jpg
+
+      - name: Publier la release (une seule fois)
+        if: steps.existe.outputs.oui == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$TAG" paquet/* \
+            --target "$GITHUB_SHA" \
+            --prerelease --latest=false \
+            --title "Module de lecture locale des tickets (v1)" \
+            --notes "Module facultatif de Pointo, téléchargé depuis les Paramètres. Il lit les tickets de caisse sur le PC, sans IA ni réseau. Ne pas installer à la main. Licences : voir LICENCES.txt."
