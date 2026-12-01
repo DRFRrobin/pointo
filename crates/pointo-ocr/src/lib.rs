@@ -10,10 +10,12 @@
 //!   deux réseaux PaddleOCR (détection des zones de texte, puis lecture de chaque zone) ;
 //! - [`lignes`] : remise des morceaux de texte en lignes, de haut en bas ;
 //! - [`extraction`] : montant, date, commerçant et moyen de paiement trouvés par des règles ;
+//! - [`commerce`] : enseignes connues et genre de commerce, pour proposer une catégorie ;
 //! - [`moteur`] : exécution des réseaux par ONNX Runtime, chargé depuis le module.
 //!
 //! Comme l'IA, l'OCR ne fait que **proposer** : l'utilisateur valide toujours.
 
+pub mod commerce;
 pub mod detection;
 pub mod extraction;
 pub mod lignes;
