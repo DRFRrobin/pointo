@@ -291,8 +291,8 @@ export const enregistrerEcheance = (echeance) => appeler("enregistrer_echeance",
 export const supprimerEcheance = (id) => appeler("supprimer_echeance", { id });
 export const traiterEcheances = () => appeler("traiter_echeances");
 export const validerOccurrence = (echeance_id, date, montant = null) =>
-  appeler("valider_occurrence", { echeance_id, date, montant });
-export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeance_id, date });
+  appeler("valider_occurrence", { echeanceId: echeance_id, date, montant });
+export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeanceId: echeance_id, date });
 export const echeancesAVenir = () => appeler("echeances_a_venir");
 
 // --- Pointage et rapprochement (étape 1c) ---

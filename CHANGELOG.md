@@ -20,6 +20,16 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - À côté de la photo, les champs lus (tiers, date, montant, catégorie, moyen de paiement) restent modifiables pour comparer et corriger sans fermer la photo. Le texte lu par le module local y est aussi affiché.
 - Disponible à la validation d'un ticket, dans l'essai du module de lecture (Paramètres) et sur les photos jointes à une opération.
 
+## [0.1.42] - à venir
+
+### Corrigé
+
+- **Échéances : « Valider » et « Ignorer » ne marchaient pas** (« invalid args `echeanceId` for command `valider_occurrence` »). L'interface envoyait le paramètre sous le mot `echeance_id` alors que Pointo l'attend sous la forme `echeanceId` : aucun rappel ne pouvait être validé ni ignoré depuis l'écran Échéances (bug présent depuis la v0.1.7).
+
+### Ajouté
+
+- Vérification automatique (`npm run verifier`, lancée par la CI) : chaque appel de l'interface est comparé aux paramètres de la commande correspondante, pour que ce genre d'erreur ne puisse plus passer. Les 97 appels actuels sont conformes.
+
 ## [0.1.41] - à venir
 
 ### Modifié
