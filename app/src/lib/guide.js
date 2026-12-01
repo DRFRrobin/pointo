@@ -70,6 +70,16 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "budgets",
+    titre: "Budgets mensuels",
+    onglets: ["budgets"],
+    texte: [
+      "Fixez un montant à ne pas dépasser chaque mois pour une catégorie de dépense : tapez-le dans la colonne « Budget mensuel » puis Entrée. Videz le champ pour retirer le budget. « Proposer » reprend votre dépense moyenne des 12 derniers mois, arrondie à l'euro.",
+      "Un budget sur une catégorie compte aussi ses sous-catégories : le budget « Alimentation » suit le supermarché, la boulangerie et le restaurant. Les virements entre vos comptes ne comptent pas ; un remboursement diminue le dépensé.",
+      "La jauge passe à l'orange à 80 % du budget et au rouge au-delà. Le trait vertical montre la part du mois déjà écoulée. Cliquez sur un montant dépensé pour voir les opérations du mois.",
+    ],
+  },
+  {
     id: "echeances",
     titre: "Échéances (opérations récurrentes)",
     onglets: ["echeances", "accueil"],
@@ -165,7 +175,7 @@ export const RUBRIQUES = [
     titre: "Raccourcis clavier",
     onglets: [],
     texte: [
-      "Ctrl+1 à Ctrl+6 : Accueil, Registre, Importer, Rapprochement, Échéances, Récapitulatif.",
+      "Ctrl+1 à Ctrl+7 : Accueil, Registre, Importer, Rapprochement, Échéances, Récapitulatif, Budgets.",
       "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide. Entrée : valider la saisie d'une opération.",
       "Dans le registre : Ctrl+N place le curseur sur la ligne de saisie, Ctrl+F sur la recherche, Ctrl+Fin descend aux dernières opérations et Ctrl+Début remonte en haut de la liste. Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer, Échap pour désélectionner.",
     ],

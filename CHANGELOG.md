@@ -7,6 +7,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.44] - à venir
+
+### Ajouté
+
+- **Budgets mensuels (début de l'étape 3).** Nouvel écran « Budgets » (Ctrl+7) :
+  - un montant mensuel par catégorie de dépense, saisi directement dans la liste (Entrée pour enregistrer, champ vide pour retirer) ; chaque changement s'annule par Ctrl+Z ;
+  - un budget sur une catégorie compte aussi ses sous-catégories (« Alimentation » suit le supermarché, la boulangerie, le restaurant) ;
+  - dépensé du mois, reste et jauge par catégorie : verte, orange à partir de 80 %, rouge en cas de dépassement ; un trait montre la part du mois déjà écoulée ;
+  - totaux budgété / dépensé / reste et dépenses hors budget ; nombre de budgets dépassés ;
+  - « Proposer » remplit le budget avec la dépense moyenne des 12 derniers mois, arrondie à l'euro ;
+  - un clic sur un montant dépensé affiche les opérations du mois.
+- Comme dans le récapitulatif, les virements entre comptes ne comptent pas, une opération ventilée compte pour sa part et un remboursement diminue le dépensé.
+- Fusionner deux catégories garde le budget (celui de la catégorie qui reste, sinon celui de la catégorie fusionnée).
+- Plan de développement : tâches de l'étape 3 détaillées (3.1 à 3.10).
+
+### Format de fichier
+
+- Nouvelle table `budget` (migration 0006). Un fichier ouvert avec cette version ne s'ouvre plus avec une version plus ancienne de Pointo (une sauvegarde est faite avant la migration).
+
 ## [0.1.43] - à venir
 
 ### Ajouté

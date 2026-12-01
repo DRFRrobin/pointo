@@ -150,6 +150,15 @@ const factice = {
       { categorie_id: 3, libelle: "Salaire", total: "250,00", centimes: 25000, mois_precedent: "250,00", moyenne_12_mois: "250,00" },
     ] },
   operations_recap: [],
+  budgets: { titre: "Budgets – aperçu", devise: "EUR", mois_ecoule: 40, total_budget: "450,00", total_realise: "268,40", total_reste: "181,60", total_reste_centimes: 18160, hors_budget: "56,40", nombre_depasses: 1,
+    lignes: [
+      { categorie_id: 1, parent_id: null, nom: "Alimentation", libelle: "Alimentation", budget: "350,00", budget_saisie: "350,00", realise: "143,40", realise_centimes: 14340, reste: "206,60", reste_centimes: 20660, pourcent: 40, etat: "dans_le_budget", proposition: "380,00" },
+      { categorie_id: 2, parent_id: 1, nom: "Restaurant", libelle: "Alimentation : Restaurant", budget: "60,00", budget_saisie: "60,00", realise: "52,00", realise_centimes: 5200, reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint", proposition: "55,00" },
+      { categorie_id: 6, parent_id: null, nom: "Loisirs", libelle: "Loisirs", budget: "100,00", budget_saisie: "100,00", realise: "125,00", realise_centimes: 12500, reste: "-25,00", reste_centimes: -2500, pourcent: 125, etat: "depasse", proposition: "90,00" },
+      { categorie_id: 10, parent_id: null, nom: "Transports", libelle: "Transports", budget: null, budget_saisie: "", realise: "56,40", realise_centimes: 5640, reste: null, reste_centimes: null, pourcent: null, etat: null, proposition: "70,00" },
+    ] },
+  operations_budget: [],
+  definir_budget: null,
   liste_sauvegardes: [],
   etat_taux_bce: { actif: true, dernier: null, devises: [] },
   actualiser_taux_bce: null,
@@ -315,6 +324,14 @@ export const recapitulatif = (param) => appeler("recapitulatif", { param });
 export const operationsRecap = (param, categorie_id) =>
   appeler("operations_recap", { param, categorieId: categorie_id });
 export const exporterRecapPdf = (param, chemin) => appeler("exporter_recap_pdf", { param, chemin });
+
+// --- Budgets (étape 3) ---
+export const budgets = (param) => appeler("budgets", { param });
+export const operationsBudget = (param, categorie_id) =>
+  appeler("operations_budget", { param, categorieId: categorie_id });
+/** Fixe le budget mensuel d'une catégorie ; un texte vide le retire. */
+export const definirBudget = (categorie_id, devise, montant) =>
+  appeler("definir_budget", { categorieId: categorie_id, devise, montant });
 
 /** Boîte « Enregistrer sous » pour un PDF ; renvoie le chemin choisi ou null. */
 export async function choisirEnregistrementPdf(nomParDefaut) {

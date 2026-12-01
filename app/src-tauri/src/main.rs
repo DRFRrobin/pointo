@@ -9,6 +9,7 @@
 
 mod bce;
 mod brouillons;
+mod budgets;
 mod comptes;
 mod demarrage;
 mod echeances;
@@ -506,6 +507,9 @@ fn main() {
             exports::liste_sauvegardes,
             exports::restaurer_sauvegarde,
             recapitulatif::recapitulatif,
+            budgets::budgets,
+            budgets::operations_budget,
+            budgets::definir_budget,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,

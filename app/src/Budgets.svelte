@@ -1,0 +1,214 @@
+<script>
+  import { dateFr } from "./lib/format.js";
+  import { onMount } from "svelte";
+  import { listeComptes, budgets, operationsBudget, definirBudget, aujourdHui } from "./lib/api.js";
+
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
+
+  const aujourd = aujourdHui();
+  let comptes = $state([]);
+  let devise = $state("EUR");
+  let annee = $state(Number(aujourd.slice(0, 4)));
+  let mois = $state(Number(aujourd.slice(5, 7)));
+  let vue = $state(null);
+  let toutes = $state(false);
+  let saisies = $state({}); // categorie_id → texte saisi
+  let detail = $state(null); // { libelle, operations }
+  let erreur = $state("");
+
+  const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const devises = $derived([...new Set(comptes.map((c) => c.devise))]);
+  const param = () => ({ devise, annee: Number(annee), mois: Number(mois) });
+  const avecBudget = $derived((vue?.lignes ?? []).filter((l) => l.budget));
+  // Sans aucun budget, on montre toutes les catégories pour pouvoir en saisir.
+  const lignes = $derived(toutes || avecBudget.length === 0 ? vue?.lignes ?? [] : avecBudget);
+
+  async function charger() {
+    erreur = "";
+    try {
+      vue = await budgets(param());
+      saisies = Object.fromEntries(vue.lignes.map((l) => [l.categorie_id, l.budget_saisie]));
+    } catch (e) {
+      erreur = String(e);
+      vue = null;
+    }
+  }
+
+  onMount(async () => {
+    comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
+    if (comptes.length && !comptes.some((c) => c.devise === devise)) devise = comptes[0].devise;
+    charger();
+  });
+  $effect(() => {
+    rafraichir;
+    charger();
+  });
+
+  function decaler(n) {
+    const index = Number(annee) * 12 + Number(mois) - 1 + n;
+    annee = Math.floor(index / 12);
+    mois = (index % 12) + 1;
+    detail = null;
+    charger();
+  }
+
+  async function enregistrer(ligne, texte = saisies[ligne.categorie_id]) {
+    if ((texte ?? "").trim() === ligne.budget_saisie) return;
+    erreur = "";
+    try {
+      await definirBudget(ligne.categorie_id, devise, texte ?? "");
+      onmodifie();
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  function touche(e, ligne) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      enregistrer(ligne);
+    } else if (e.key === "Escape") {
+      saisies[ligne.categorie_id] = ligne.budget_saisie;
+    }
+  }
+
+  async function voir(ligne) {
+    try {
+      detail = { libelle: ligne.libelle, operations: await operationsBudget(param(), ligne.categorie_id) };
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  const ETATS = { dans_le_budget: "Dans le budget", bientot_atteint: "Bientôt atteint", depasse: "Dépassé" };
+  const largeur = (l) => Math.min(100, Math.max(0, l.pourcent ?? 0));
+</script>
+
+<div class="barre">
+  <button class="mini" onclick={() => decaler(-1)} aria-label="Mois précédent">◀</button>
+  <select bind:value={mois} onchange={() => { detail = null; charger(); }} aria-label="Mois">
+    {#each NOMS_MOIS as nom, i}<option value={i + 1}>{nom}</option>{/each}
+  </select>
+  <input type="number" bind:value={annee} onchange={charger} min="1990" max="2100" aria-label="Année" />
+  <button class="mini" onclick={() => decaler(1)} aria-label="Mois suivant">▶</button>
+  {#if devises.length > 1}
+    <label>Devise
+      <select bind:value={devise} onchange={charger}>
+        {#each devises as d}<option value={d}>{d}</option>{/each}
+      </select>
+    </label>
+  {/if}
+  {#if avecBudget.length}
+    <label class="case"><input type="checkbox" bind:checked={toutes} /> Toutes les catégories</label>
+  {/if}
+</div>
+{#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+
+{#if vue}
+  <h2>{vue.titre}</h2>
+  {#if avecBudget.length}
+    <p class="resume">
+      Budgété : <strong>{vue.total_budget} {vue.devise}</strong> ·
+      Dépensé : <strong>{vue.total_realise} {vue.devise}</strong> ·
+      Reste : <strong class:negatif={vue.total_reste_centimes < 0}>{vue.total_reste} {vue.devise}</strong>
+      · Hors budget : {vue.hors_budget} {vue.devise}
+      {#if vue.mois_ecoule > 0 && vue.mois_ecoule < 100}<small>(mois écoulé à {vue.mois_ecoule} %)</small>{/if}
+    </p>
+    {#if vue.nombre_depasses}
+      <p class="alerte" role="status">
+        {vue.nombre_depasses === 1 ? "1 budget est dépassé" : `${vue.nombre_depasses} budgets sont dépassés`} ce mois-ci.
+      </p>
+    {/if}
+  {:else}
+    <p>
+      Aucun budget pour l'instant. Saisissez un montant mensuel en face d'une catégorie, ou reprenez la
+      proposition calculée sur vos dépenses des 12 derniers mois. Un budget sur une catégorie compte aussi
+      ses sous-catégories.
+    </p>
+  {/if}
+
+  <table>
+    <thead>
+      <tr>
+        <th>Catégorie</th><th class="montant">Budget mensuel</th><th class="montant">Dépensé</th>
+        <th class="progression">Progression</th><th class="montant">Reste</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each lignes as l (l.categorie_id)}
+        <tr class:sous={l.parent_id !== null}>
+          <td>{l.parent_id !== null && !toutes && avecBudget.length ? l.libelle : l.nom}</td>
+          <td class="montant">
+            <input
+              class="saisie"
+              inputmode="decimal"
+              bind:value={saisies[l.categorie_id]}
+              onkeydown={(e) => touche(e, l)}
+              onblur={() => enregistrer(l)}
+              disabled={lectureSeule}
+              placeholder="—"
+              aria-label="Budget mensuel : {l.libelle}"
+            />
+            {#if !l.budget && l.proposition && !lectureSeule}
+              <button class="mini" onclick={() => enregistrer(l, l.proposition)} title="Moyenne des 12 derniers mois, arrondie à l'euro">
+                Proposer {l.proposition}
+              </button>
+            {/if}
+          </td>
+          <td class="montant">
+            {#if l.realise_centimes !== 0}
+              <button class="lien" onclick={() => voir(l)} title="Voir les opérations">{l.realise}</button>
+            {:else}{l.realise}{/if}
+          </td>
+          <td class="progression">
+            {#if l.etat}
+              <div class="jauge {l.etat}" title="{ETATS[l.etat]} : {l.pourcent} %">
+                <span style="width: {largeur(l)}%"></span>
+                {#if vue.mois_ecoule > 0 && vue.mois_ecoule < 100}
+                  <i style="left: {vue.mois_ecoule}%" aria-hidden="true"></i>
+                {/if}
+              </div>
+              <small class="etat {l.etat}">{l.pourcent} % · {ETATS[l.etat]}</small>
+            {/if}
+          </td>
+          <td class="montant" class:negatif={(l.reste_centimes ?? 0) < 0}>{l.reste ?? ""}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+
+  {#if detail}
+    <h3>Opérations : {detail.libelle}</h3>
+    <table>
+      <thead><tr><th>Date</th><th>Compte</th><th>Tiers</th><th>Mémo</th><th class="montant">Montant</th></tr></thead>
+      <tbody>
+        {#each detail.operations as o (o.id)}
+          <tr><td>{dateFr(o.date)}</td><td>{o.compte}</td><td>{o.tiers}</td><td>{o.memo}</td>
+            <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+    <button class="mini" onclick={() => (detail = null)}>Fermer le détail</button>
+  {/if}
+{/if}
+
+<style>
+  .barre { display: flex; flex-wrap: wrap; gap: var(--ecart); align-items: center; }
+  .barre input[type="number"] { width: 5.5rem; }
+  .case { display: inline-flex; gap: 0.3rem; align-items: center; }
+  .resume { font-variant-numeric: tabular-nums; }
+  .alerte { color: var(--crayon); font-weight: 600; }
+  tr.sous td:first-child { padding-left: 1.6rem; color: var(--texte-doux); }
+  .saisie { width: 6.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .progression { min-width: 10rem; width: 30%; }
+  .jauge { position: relative; height: 0.6rem; border-radius: 999px; background: var(--brume); overflow: hidden; }
+  .jauge span { display: block; height: 100%; border-radius: 999px; background: var(--succes); transition: width var(--vitesse) ease-out; }
+  .jauge.bientot_atteint span { background: #e08a00; }
+  .jauge.depasse span { background: var(--crayon); }
+  .jauge i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--texte-doux); }
+  .etat { color: var(--texte-doux); }
+  .etat.bientot_atteint { color: color-mix(in srgb, #e08a00 75%, var(--texte)); }
+  .etat.depasse { color: var(--crayon); }
+  @media (max-width: 700px) { .progression { min-width: 6rem; } }
+</style>

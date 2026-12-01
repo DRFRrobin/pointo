@@ -13,6 +13,7 @@
   import Echeances from "./Echeances.svelte";
   import Rapprochement from "./Rapprochement.svelte";
   import Recapitulatif from "./Recapitulatif.svelte";
+  import Budgets from "./Budgets.svelte";
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
@@ -24,7 +25,7 @@
 
   appliquer();
 
-  // Les écrans de tous les jours restent visibles (Ctrl+1 à Ctrl+6) ; les réglages occasionnels
+  // Les écrans de tous les jours restent visibles (Ctrl+1 à Ctrl+7) ; les réglages occasionnels
   // se rangent sous « Gérer ».
   const PRINCIPAUX = [
     ["accueil", "Accueil"],
@@ -33,6 +34,7 @@
     ["rapprochement", "Rapprochement"],
     ["echeances", "Échéances"],
     ["recapitulatif", "Récapitulatif"],
+    ["budgets", "Budgets"],
   ];
   const GERER = [
     ["comptes", "Comptes"],
@@ -333,8 +335,8 @@
       boutonMenu?.focus();
       return;
     }
-    // Ctrl+1 à Ctrl+6 : écrans principaux, même depuis un champ de saisie.
-    if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-6]$/.test(e.key)) {
+    // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
+    if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
       aller(PRINCIPAUX[Number(e.key) - 1][0]);
       return;
@@ -548,6 +550,8 @@
     <Exports lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "recapitulatif"}
     <Recapitulatif {rafraichir} />
+  {:else if onglet === "budgets"}
+    <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else if onglet === "rapprochement"}
     <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "echeances"}
