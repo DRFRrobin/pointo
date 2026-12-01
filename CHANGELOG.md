@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.28] - à venir
+
+### Corrigé
+
+- **Navigation au clavier** : dans la barre du haut, le contour qui montre l'élément sélectionné (touche Tab) avait la couleur de la barre et restait invisible. Il est désormais blanc (ou noir sur un accent clair).
+- **Thème sombre plus lisible** : les liens, les survols de boutons, le contour clavier et les choix sélectionnés des Paramètres utilisent une version éclaircie de la couleur d'accent (le bleu par défaut passait sous le seuil de lisibilité sur fond sombre). Les messages de réussite sont d'un vert plus clair.
+- **Montants négatifs** : rouge un peu plus foncé en thème clair et plus clair en thème sombre, pour un contraste suffisant sur les deux fonds.
+- **Import par IA** : le message affichait « 5 proposition(s) sur 0 ligne(s) » ; il donne maintenant le bon nombre de lignes envoyées, avec les pluriels accordés (« 5 propositions pour 6 lignes »).
+
 ## [0.1.26] - à venir
 
 ### Ajouté

@@ -223,9 +223,9 @@
     transition: border-color var(--vitesse), transform var(--vitesse);
   }
   .choix label:hover { transform: translateY(-2px); }
-  .choix label.choisi { border-color: var(--encre); }
+  .choix label.choisi { border-color: var(--encre-texte); }
   .choix input { position: absolute; opacity: 0; pointer-events: none; }
-  .choix label:has(input:focus-visible) { outline: 2px solid var(--encre); outline-offset: 2px; }
+  .choix label:has(input:focus-visible) { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
   .choix span { color: var(--texte-doux); font-size: 0.88rem; }
   .champs { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.5rem; }
   .champs label { display: grid; gap: 0.2rem; flex: 1 1 14rem; }

@@ -513,6 +513,10 @@
     box-sizing: border-box;
     transition: box-shadow var(--vitesse), background-color var(--vitesse);
   }
+  /* Contour clavier : dans la barre, l'accent se confondrait avec le fond. */
+  header :global(:focus-visible) {
+    outline-color: var(--sur-encre);
+  }
   header.defile {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
   }

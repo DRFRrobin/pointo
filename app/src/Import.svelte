@@ -42,11 +42,15 @@
     analyse ? analyse.lignes.filter((l, i) => decisions[i]?.action === "creer" && !l.categorie_id && !propositions.has(i)) : [],
   );
 
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
   async function proposerIa() {
     iaEnCours = true;
     iaMessage = null;
     try {
       if (!categories.length) categories = await listeCategories();
+      // Compté avant l'envoi : une fois les catégories proposées, ces lignes ne sont plus « à classer ».
+      const envoyees = aClasser.length;
       const r = await categoriserImport(aClasser.map((l) => ({ index: l.index, libelle: l.libelle, centimes: l.centimes })));
       const m = new Map(propositions);
       for (const p of r.propositions) {
@@ -59,7 +63,7 @@
       const secondes = Math.max(1, Math.round(r.duree_ms / 1000));
       iaMessage = {
         ok: !r.erreurs.length,
-        texte: `${r.propositions.length} proposition(s) sur ${aClasser.length} ligne(s), en ${secondes} s. Vérifiez-les avant de valider.`
+        texte: `${pluriel(r.propositions.length, "proposition")} pour ${pluriel(envoyees, "ligne")}, en ${secondes} s. Vérifiez-les avant de valider.`
           + (r.erreurs.length ? ` Une partie n'a pas abouti : ${r.erreurs[0]}` : ""),
       };
     } catch (e) {
