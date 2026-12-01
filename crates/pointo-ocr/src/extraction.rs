@@ -359,6 +359,49 @@ pub fn extraire(lignes: &[String], aujourd_hui: Date) -> TicketExtrait {
     }
 }
 
+/// Clé de comparaison d'un nom : lettres et chiffres seulement, sans accents.
+fn cle(nom: &str) -> String {
+    normaliser(nom)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+/// Rapproche le commerçant lu d'un nom déjà connu de Pointo (tiers existants, tickets déjà
+/// corrigés) : « CARREFOUR MKT » lu devient « Carrefour Market » s'il est connu ainsi. Cherche
+/// aussi un nom connu dans les premières lignes, quand le nom lu n'a rien donné.
+pub fn nom_connu(commercant: Option<&str>, lignes: &[String], connus: &[String]) -> Option<String> {
+    const SIMILITUDE_MIN: f64 = 0.92;
+    const LONGUEUR_MIN: usize = 4;
+    let connus: Vec<(&String, String)> = connus
+        .iter()
+        .map(|n| (n, cle(n)))
+        .filter(|(_, c)| c.len() >= 3)
+        .collect();
+    if let Some(lu) = commercant.map(cle).filter(|c| !c.is_empty()) {
+        let exact = connus.iter().find(|(_, c)| *c == lu);
+        let proche = || {
+            connus
+                .iter()
+                .map(|(n, c)| (n, strsim::jaro_winkler(c, &lu)))
+                .filter(|(_, s)| *s >= SIMILITUDE_MIN)
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(n, _)| *n)
+        };
+        if let Some(n) = exact.map(|(n, _)| *n).or_else(proche) {
+            return Some(n.clone());
+        }
+    }
+    // Un nom connu (assez long pour ne pas tomber par hasard) écrit en haut du ticket.
+    let haut: Vec<String> = lignes.iter().take(LIGNES_ENTETE).map(|l| cle(l)).collect();
+    connus
+        .iter()
+        .filter(|(_, c)| c.len() >= LONGUEUR_MIN)
+        .filter(|(_, c)| haut.iter().any(|l| l.contains(c.as_str())))
+        .max_by_key(|(_, c)| c.len())
+        .map(|(n, _)| (*n).clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,6 +516,23 @@ mod tests {
         let t = extraire(&l, jour(2026, 12, 1));
         assert_eq!(t.date, Some(jour(2019, 5, 4)));
         assert_eq!(confiance(&t, "date"), Some(40));
+    }
+
+    #[test]
+    fn nom_rapproche_des_tiers_connus() {
+        let connus = vec!["Carrefour Market".to_owned(), "Lidl".into(), "Ed".into()];
+        let l = lignes("CARREFOUR MARKET\nTOTAL 3,00");
+        assert_eq!(
+            nom_connu(Some("Carrefour Markt"), &l, &connus).as_deref(),
+            Some("Carrefour Market")
+        );
+        assert_eq!(nom_connu(Some("LIDL"), &l, &connus).as_deref(), Some("Lidl"));
+        // Nom lu inconnu, mais un nom connu figure dans l'en-tête.
+        let l = lignes("Bienvenue chez\nLIDL FRANCE SNC\nTOTAL 3,00");
+        assert_eq!(nom_connu(Some("Bienvenue"), &l, &connus).as_deref(), Some("Lidl"));
+        // Trop court pour être cherché dans le texte (« ED » est partout).
+        let l = lignes("MERCI DE VOTRE VISITE");
+        assert_eq!(nom_connu(None, &l, &connus), None);
     }
 
     #[test]

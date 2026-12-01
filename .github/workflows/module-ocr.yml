@@ -51,6 +51,10 @@ jobs:
           set -euo pipefail
           mkdir -p paquet travail/rec essai
           HF=https://huggingface.co/PaddlePaddle
+          for depot in PP-OCRv5_mobile_det_onnx latin_PP-OCRv5_mobile_rec; do
+            echo "== $depot"; curl -fsSL "https://huggingface.co/api/models/PaddlePaddle/$depot/tree/main" | python -c "import json,sys; [print(' ', f['path'], f.get('size')) for f in json.load(sys.stdin)]" || true
+          done
+          set -x
           curl -fsSL -o paquet/detection.onnx "$HF/PP-OCRv5_mobile_det_onnx/resolve/main/inference.onnx"
           for f in inference.json inference.pdiparams inference.yml; do
             curl -fsSL -o "travail/rec/$f" "$HF/latin_PP-OCRv5_mobile_rec/resolve/main/$f"
