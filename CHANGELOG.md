@@ -17,6 +17,12 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - Le nom est rapproché de vos tiers, même s'il est écrit en pied de ticket ou mal lu d'une lettre.
   - Catégorie proposée dans cet ordre : vos règles (sur le nom ou sur une ligne du ticket), puis la dernière catégorie utilisée chez ce tiers, puis votre dernière correction, puis le genre de commerce (gazole donne Carburant, Doliprane donne Pharmacie, couverts donnent Restaurant, baguette donne Boulangerie).
 
+## [0.1.36] - à venir
+
+### Ajouté
+
+- **Débit ou crédit** : dans les fenêtres de saisie et de modification d'une opération (y compris ventilée et ses lignes, montant en devise), la validation d'un ticket et le formulaire d'échéance, deux boutons « Débit » / « Crédit » à côté du montant. On tape le montant sans signe ; Débit est choisi par défaut (ou le sens du total pour une ligne de ventilation). Au clavier, la touche « - » choisit Débit et « + » Crédit ; un montant tapé ou collé avec un signe moins est toujours compris. Le montant s'affiche en rouge pour un débit, en vert pour un crédit.
+
 ## [0.1.35] - à venir
 
 ### Ajouté

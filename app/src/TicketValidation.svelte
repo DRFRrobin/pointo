@@ -1,5 +1,6 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import MontantSens from "./MontantSens.svelte";
   // Écran de validation d'un ticket photographié (2.3, F-60, F-63) : la photo à gauche, ce que
   // l'IA a lu à droite, corrigeable. On crée une opération ou on rattache la photo à une
   // opération existante (par exemple déjà importée du relevé). Sans IA, ou si la lecture
@@ -188,9 +189,9 @@
         <label class:douteux={douteux("date")}>Date
           <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
         </label>
-        <label class:douteux={douteux("total")}>Montant
-          <input class="montant" bind:value={op.montant} onchange={chercherCandidats} placeholder="-12,50" disabled={rattacher !== null} />
-        </label>
+        <div class="champ" class:douteux={douteux("total")}>Montant
+          <MontantSens bind:value={op.montant} onchange={chercherCandidats} disabled={rattacher !== null} />
+        </div>
         <label class:douteux={douteux("commercant")}>Tiers
           <input bind:value={op.tiers} onchange={proposerCategorie} />
         </label>
@@ -254,7 +255,7 @@
   .photo img { display: block; width: 100%; }
   .attente { padding: 3rem 1rem; text-align: center; color: var(--texte-doux); }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
-  .grille label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  .grille label, .grille .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   .douteux input, .douteux select { border-color: #d97706; box-shadow: 0 0 0 1px #d97706; }
   .douteux { color: #d97706; }
   .statut { color: var(--texte-doux); margin: 0 0 0.4rem; display: flex; gap: 0.5rem; align-items: center; }

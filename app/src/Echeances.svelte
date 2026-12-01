@@ -1,6 +1,7 @@
 <script>
   import { dateFr } from "./lib/format.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import MontantSens from "./MontantSens.svelte";
   import { onMount } from "svelte";
   import {
     listeEcheances, enregistrerEcheance, supprimerEcheance, traiterEcheances,
@@ -164,7 +165,11 @@
           <ChoixCategorie {categories} bind:value={formulaire.categorie_id} />
         </label>
       {/if}
-      <label>Montant <input size="10" bind:value={formulaire.montant} placeholder={formulaire.virement ? "200,00" : "-750,00"} /></label>
+      {#if formulaire.virement}
+        <label>Montant <input size="10" bind:value={formulaire.montant} placeholder="200,00" /></label>
+      {:else}
+        <div class="champ">Montant <MontantSens bind:value={formulaire.montant} size="10" placeholder="750,00" /></div>
+      {/if}
       <label>Mémo <input bind:value={formulaire.memo} /></label>
     </div>
     <div class="barre">
