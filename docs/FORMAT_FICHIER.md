@@ -29,7 +29,7 @@ format est dans `PRAGMA user_version`.
 | `taux_change` | Taux par devise et par date. |
 | `brouillon` | Boîte « À valider » : opérations proposées par un assistant (serveur MCP), en attente ; `ventilation` en JSON. |
 | `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
-| `budget` | Budgets mensuels par catégorie de dépense et par devise (`montant` en centimes positifs). |
+| `budget` | Budgets par catégorie de dépense et par devise : `montant` en centimes positifs, `periode` (`mensuel` ou `annuel`), `report` (1 : reste d'un mois reporté sur le suivant, depuis janvier). |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
 ## Fichiers à côté du fichier de comptes

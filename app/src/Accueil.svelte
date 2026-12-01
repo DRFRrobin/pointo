@@ -85,13 +85,13 @@
       {#each donnees.budgets as b (b.categorie_id)}
         <li>
           <button class="alerte-budget {b.motif}" onclick={() => onaller("budgets")} title="Ouvrir les budgets">
-            <span class="nom-budget">{b.libelle}</span>
+            <span class="nom-budget">{b.libelle}{#if b.annuel} <small>(budget annuel)</small>{/if}</span>
             <span class="jauge" aria-hidden="true"><span style="width: {Math.min(100, b.pourcent)}%"></span></span>
             <span class="detail">
               {b.realise} sur {b.budget} ({b.pourcent} %) ·
               {#if b.motif === "depasse"}<strong>dépassé de {b.reste.replace("-", "")}</strong>
               {:else if b.motif === "bientot_atteint"}<strong>reste {b.reste}</strong>
-              {:else}<strong>en avance sur le mois</strong> (attendu à ce jour : {b.attendu_a_ce_jour}){/if}
+              {:else}<strong>en avance sur {b.annuel ? "l'année" : "le mois"}</strong> (attendu à ce jour : {b.attendu_a_ce_jour}){/if}
             </span>
           </button>
         </li>

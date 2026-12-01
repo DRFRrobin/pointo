@@ -16,6 +16,13 @@ _Chaque pull request incrémente la version de patch et ajoute ici sa section da
   - les budgets bientôt atteints, à partir de 80 % (ce qui reste) ;
   - les budgets dépensés plus vite que le mois ne s'écoule, avec la dépense attendue à ce jour (par exemple 50 % du budget dès le 10 du mois).
 - Un clic ouvre l'écran Budgets. Sans budget à signaler, la section n'apparaît pas.
+- **Budgets annuels.** Chaque budget se fixe « par mois » ou « par an ». Un budget annuel (vacances, impôts, cadeaux…) se suit de janvier à la fin du mois affiché, et l'Accueil le compare à la part de l'année écoulée.
+- **Report d'un mois sur l'autre.** Avec la case « reporter », ce qui reste d'un mois s'ajoute au suivant et un dépassement s'en retire (par exemple 130 € dépensés en janvier pour 100 € : 70 € disponibles en février). Le report repart de zéro chaque mois de janvier.
+- **Bilan de l'année** d'un budget, mois par mois : reporté, disponible, dépensé, reste.
+
+### Format de fichier
+
+- Table `budget` : colonnes `periode` et `report` (migration 0007).
 
 ## [0.1.45] - 2026-12-01
 

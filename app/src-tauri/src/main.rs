@@ -513,6 +513,7 @@ fn main() {
             budgets::budgets,
             budgets::operations_budget,
             budgets::definir_budget,
+            budgets::bilan_budget,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,

@@ -1,9 +1,13 @@
-//! Commandes de l'écran Budgets (étape 3, F-69 à F-71) : suivi d'un mois, saisie d'un budget,
-//! opérations derrière un réalisé. Le calcul est dans `pointo_core::budget`.
+//! Commandes de l'écran Budgets (étape 3, F-69 à F-72) : suivi d'un mois, saisie d'un budget
+//! (mensuel ou annuel, avec ou sans report), opérations derrière un réalisé, bilan de l'année.
+//! Le calcul est dans `pointo_core::budget`.
 
 use std::collections::HashMap;
 
-use pointo_core::budget::{alertes, depenses_cumulees, suivre_budgets, EtatBudget, MotifAlerte};
+use pointo_core::budget::{
+    alertes, bilan_annuel, depenses_cumulees, suivre_budgets, EtatBudget, MotifAlerte,
+    PeriodeBudget,
+};
 use pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT;
 use pointo_core::date::Date;
 use pointo_core::recapitulatif::bornes_du_mois;
@@ -46,10 +50,18 @@ pub struct LigneBudgetDto {
     pub parent_id: Option<i64>,
     pub nom: String,
     pub libelle: String,
-    /// Budget formaté ; `None` : pas de budget pour cette catégorie.
+    /// Disponible formaté (montant + report) ; `None` : pas de budget pour cette catégorie.
     pub budget: Option<String>,
-    /// Budget tel qu'à saisir (« 350,00 »), vide sans budget.
+    /// Montant saisi (par mois ou par an), tel qu'à saisir (« 350,00 »), vide sans budget.
     pub budget_saisie: String,
+    /// `None` sans budget.
+    pub periode: Option<PeriodeBudget>,
+    /// Option « reporter le reste » cochée.
+    pub report_actif: bool,
+    /// Reste reporté des mois précédents (signé), si non nul.
+    pub report: Option<String>,
+    pub report_centimes: i64,
+    /// Dépensé du mois, ou de l'année jusqu'à ce mois pour un budget annuel.
     pub realise: String,
     pub realise_centimes: i64,
     pub reste: Option<String>,
@@ -67,8 +79,9 @@ pub struct BudgetsDto {
     /// Écoulé du mois en pour cent (100 pour un mois passé, 0 pour un mois futur).
     pub mois_ecoule: i64,
     pub lignes: Vec<LigneBudgetDto>,
+    /// Totaux des budgets **mensuels** (les budgets annuels se suivent sur l'année).
     pub total_budget: String,
-    /// Dépensé dans les catégories qui ont un budget (sans compter deux fois une
+    /// Dépensé dans les catégories qui ont un budget mensuel (sans compter deux fois une
     /// sous-catégorie dont la catégorie parente a aussi un budget).
     pub total_realise: String,
     pub total_reste: String,
@@ -116,10 +129,11 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
     let ops = operations(f, devise)?;
     let categories = f.lister_categories().map_err(msg)?;
     let budgets = f.budgets(devise).map_err(msg)?;
-    let suivis: HashMap<CategorieId, _> = suivre_budgets(&budgets, &categories, &ops, debut, fin)
-        .into_iter()
-        .map(|s| (s.categorie, s))
-        .collect();
+    let suivis: HashMap<CategorieId, _> =
+        suivre_budgets(&budgets, &categories, &ops, p.annee, p.mois)
+            .into_iter()
+            .map(|s| (s.categorie, s))
+            .collect();
     let realises = depenses_cumulees(&ops, &categories, debut, fin);
     let moyennes = match douze_mois_avant(p.annee, p.mois) {
         Some((d, fi)) => depenses_cumulees(&ops, &categories, d, fi),
@@ -148,8 +162,11 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
     let lignes: Vec<LigneBudgetDto> = ordonnees
         .iter()
         .map(|c| {
-            let realise = realises.get(&c.id).copied().unwrap_or(Montant::ZERO);
             let suivi = suivis.get(&c.id);
+            let realise = suivi
+                .map(|s| s.realise)
+                .unwrap_or_else(|| realises.get(&c.id).copied().unwrap_or(Montant::ZERO));
+            let report_actif = budgets.iter().any(|b| b.categorie == c.id && b.report);
             let moyenne = moyennes.get(&c.id).map_or(0, |m| m.en_centimes()) / 12;
             let proposition = (moyenne > 0).then(|| {
                 let arrondi = (moyenne + 99) / 100 * 100;
@@ -164,7 +181,11 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
                     .cloned()
                     .unwrap_or_else(|| c.nom.clone()),
                 budget: suivi.map(|s| fmt(s.budget)),
-                budget_saisie: suivi.map(|s| saisie(s.budget)).unwrap_or_default(),
+                budget_saisie: suivi.map(|s| saisie(s.montant)).unwrap_or_default(),
+                periode: suivi.map(|s| s.periode),
+                report_actif,
+                report: suivi.filter(|s| !s.report.est_nul()).map(|s| fmt(s.report)),
+                report_centimes: suivi.map_or(0, |s| s.report.en_centimes()),
                 realise: fmt(realise),
                 realise_centimes: realise.en_centimes(),
                 reste: suivi.map(|s| fmt(s.reste)),
@@ -178,12 +199,17 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
 
     // Totaux : une sous-catégorie dont la parente a un budget n'est comptée qu'une fois (dans
     // la parente). Une sous-catégorie à budget sous une parente sans budget compte seule.
+    // Le « hors budget » est celui du mois : une catégorie à budget annuel en est exclue.
     let a_budget = |id: CategorieId| suivis.contains_key(&id);
     let parent_a_budget =
         |id: CategorieId| matches!(parents.get(&id), Some(Some(p)) if a_budget(*p));
+    let du_mois = |id: CategorieId| realises.get(&id).copied().unwrap_or(Montant::ZERO);
     let (mut total_budget, mut total_realise, mut hors_budget) =
         (Montant::ZERO, Montant::ZERO, Montant::ZERO);
-    for s in suivis.values().filter(|s| !parent_a_budget(s.categorie)) {
+    for s in suivis
+        .values()
+        .filter(|s| s.periode == PeriodeBudget::Mensuel && !parent_a_budget(s.categorie))
+    {
         total_budget += s.budget;
         total_realise += s.realise;
     }
@@ -196,7 +222,7 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
         let mut reste = *realise;
         for s in suivis.values() {
             if parents.get(&s.categorie).copied().flatten() == Some(*id) {
-                reste -= s.realise;
+                reste -= du_mois(s.categorie);
             }
         }
         hors_budget += reste;
@@ -233,12 +259,21 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
     })
 }
 
-/// Opérations du mois derrière le réalisé d'une catégorie (sous-catégories comprises).
+/// Opérations derrière le réalisé d'une catégorie (sous-catégories comprises) : celles du
+/// mois, ou de janvier à la fin du mois pour un budget annuel.
 pub fn detail(f: &Fichier, p: &ParamBudgets, categorie: i64) -> Resultat<Vec<OperationRecapDto>> {
     let devise = devise_de(p)?;
-    let (debut, fin) = bornes_du_mois(p.annee, p.mois).ok_or("Mois invalide.")?;
-    let categories = f.lister_categories().map_err(msg)?;
+    let (mut debut, fin) = bornes_du_mois(p.annee, p.mois).ok_or("Mois invalide.")?;
     let cible = CategorieId(categorie);
+    let annuel = f
+        .budgets(devise)
+        .map_err(msg)?
+        .iter()
+        .any(|b| b.categorie == cible && b.periode == PeriodeBudget::Annuel);
+    if annuel {
+        debut = bornes_du_mois(p.annee, 1).ok_or("Mois invalide.")?.0;
+    }
+    let categories = f.lister_categories().map_err(msg)?;
     let concernees: Vec<CategorieId> = categories
         .iter()
         .filter(|c| c.id == cible || c.parent_id == Some(cible))
@@ -289,8 +324,18 @@ pub fn detail(f: &Fichier, p: &ParamBudgets, categorie: i64) -> Resultat<Vec<Ope
     Ok(sortie)
 }
 
-/// Fixe (ou retire, avec un texte vide) le budget mensuel d'une catégorie.
-pub fn definir(f: &mut Fichier, categorie: i64, devise: &str, montant: &str) -> Resultat<()> {
+/// Fixe (ou retire, avec un texte vide) le budget d'une catégorie : `periode` vaut
+/// « mensuel » ou « annuel », `report` ne compte que pour un budget mensuel.
+pub fn definir(
+    f: &mut Fichier,
+    categorie: i64,
+    devise: &str,
+    montant: &str,
+    periode: &str,
+    report: bool,
+) -> Resultat<()> {
+    let periode = PeriodeBudget::depuis_code(periode)
+        .ok_or_else(|| format!("Période de budget inconnue : « {periode} »."))?;
     let devise = Devise::nouvelle(devise).map_err(msg)?;
     let texte = montant.trim();
     let montant = if texte.is_empty() {
@@ -303,8 +348,69 @@ pub fn definir(f: &mut Fichier, categorie: i64, devise: &str, montant: &str) -> 
         }
         Some(m)
     };
-    f.definir_budget(CategorieId(categorie), devise, montant)
+    f.definir_budget_complet(CategorieId(categorie), devise, montant, periode, report)
         .map_err(msg)
+}
+
+/// Un mois du bilan de l'année d'un budget.
+#[derive(Debug, Serialize)]
+pub struct MoisBilanDto {
+    pub mois: String,
+    pub budget: String,
+    pub report: String,
+    pub report_centimes: i64,
+    pub realise: String,
+    pub reste: String,
+    pub reste_centimes: i64,
+    pub pourcent: i64,
+    pub etat: EtatBudget,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BilanDto {
+    pub libelle: String,
+    pub periode: PeriodeBudget,
+    pub annee: i32,
+    pub mois: Vec<MoisBilanDto>,
+}
+
+/// Bilan de l'année (janvier à `p.mois`) du budget d'une catégorie.
+pub fn bilan(f: &Fichier, p: &ParamBudgets, categorie: i64) -> Resultat<BilanDto> {
+    let devise = devise_de(p)?;
+    let cible = CategorieId(categorie);
+    let budget = f
+        .budgets(devise)
+        .map_err(msg)?
+        .into_iter()
+        .find(|b| b.categorie == cible)
+        .ok_or("Cette catégorie n'a pas de budget.")?;
+    let categories = f.lister_categories().map_err(msg)?;
+    let ops = operations(f, devise)?;
+    let fmt = |m: Montant| m.formater_nombre(devise);
+    let mois = bilan_annuel(&budget, &categories, &ops, p.annee, p.mois)
+        .into_iter()
+        .map(|m| MoisBilanDto {
+            mois: MOIS[(m.mois as usize - 1).min(11)].to_owned(),
+            budget: fmt(m.suivi.budget),
+            report: fmt(m.suivi.report),
+            report_centimes: m.suivi.report.en_centimes(),
+            realise: fmt(m.suivi.realise),
+            reste: fmt(m.suivi.reste),
+            reste_centimes: m.suivi.reste.en_centimes(),
+            pourcent: m.suivi.pourcent,
+            etat: m.suivi.etat,
+        })
+        .collect();
+    Ok(BilanDto {
+        libelle: f
+            .libelles_categories()
+            .map_err(msg)?
+            .remove(&categorie)
+            .unwrap_or_default(),
+        periode: budget.periode,
+        annee: p.annee,
+        mois,
+    })
 }
 
 /// Un budget signalé sur l'Accueil (3.3).
@@ -313,6 +419,8 @@ pub struct AlerteBudgetDto {
     pub categorie_id: i64,
     pub libelle: String,
     pub motif: MotifAlerte,
+    /// Budget annuel : le dépensé et l'attendu portent sur l'année.
+    pub annuel: bool,
     pub budget: String,
     pub realise: String,
     pub reste: String,
@@ -329,14 +437,18 @@ pub fn alertes_accueil(f: &Fichier, aujourd_hui: Date) -> Resultat<Vec<AlerteBud
     if budgets.is_empty() {
         return Ok(Vec::new());
     }
-    let (debut, fin) = bornes_du_mois(aujourd_hui.year().into(), aujourd_hui.month() as u32)
-        .ok_or("Mois invalide.")?;
     let ops = operations(f, devise)?;
     let categories = f.lister_categories().map_err(msg)?;
-    let suivis = suivre_budgets(&budgets, &categories, &ops, debut, fin);
+    let suivis = suivre_budgets(
+        &budgets,
+        &categories,
+        &ops,
+        aujourd_hui.year().into(),
+        aujourd_hui.month() as u32,
+    );
     let libelles = f.libelles_categories().map_err(msg)?;
     let fmt = |m: Montant| m.formater(devise);
-    Ok(alertes(&suivis, aujourd_hui.day() as u32, fin.day() as u32)
+    Ok(alertes(&suivis, aujourd_hui)
         .into_iter()
         .map(|a| AlerteBudgetDto {
             categorie_id: a.suivi.categorie.0,
@@ -345,6 +457,7 @@ pub fn alertes_accueil(f: &Fichier, aujourd_hui: Date) -> Resultat<Vec<AlerteBud
                 .cloned()
                 .unwrap_or_else(|| format!("Catégorie {}", a.suivi.categorie)),
             motif: a.motif,
+            annuel: a.suivi.periode == PeriodeBudget::Annuel,
             budget: fmt(a.suivi.budget),
             realise: fmt(a.suivi.realise),
             reste: fmt(a.suivi.reste),
@@ -376,8 +489,28 @@ pub fn definir_budget(
     categorie_id: i64,
     devise: String,
     montant: String,
+    periode: String,
+    report: bool,
 ) -> Resultat<()> {
-    etat.avec(|s| definir(s.fichier_mut()?, categorie_id, &devise, &montant))
+    etat.avec(|s| {
+        definir(
+            s.fichier_mut()?,
+            categorie_id,
+            &devise,
+            &montant,
+            &periode,
+            report,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn bilan_budget(
+    etat: tauri::State<'_, Etat>,
+    param: ParamBudgets,
+    categorie_id: i64,
+) -> Resultat<BilanDto> {
+    etat.avec(|s| bilan(s.fichier()?, &param, categorie_id))
 }
 
 #[cfg(test)]
@@ -426,9 +559,9 @@ mod tests {
         depense(&mut f, c, jour(11, 8), -2_000, "Loisirs");
         depense(&mut f, c, jour(10, 8), -5_050, "Loisirs"); // mois précédent
         let alim = f.categorie_par_nom("Alimentation").unwrap().unwrap();
-        definir(&mut f, alim.0, "EUR", "100").unwrap();
+        definir(&mut f, alim.0, "EUR", "100", "mensuel", false).unwrap();
         let resto = f.categorie_par_nom("Restaurant").unwrap().unwrap();
-        definir(&mut f, resto.0, "EUR", "50,00").unwrap();
+        definir(&mut f, resto.0, "EUR", "50,00", "mensuel", false).unwrap();
 
         let b = construire(&f, &param(), jour(11, 15)).unwrap();
         assert_eq!(b.mois_ecoule, 50);
@@ -458,7 +591,7 @@ mod tests {
         let ops = detail(&f, &param(), alim.0).unwrap();
         assert_eq!(ops.len(), 2);
 
-        definir(&mut f, resto.0, "EUR", "").unwrap();
+        definir(&mut f, resto.0, "EUR", "", "mensuel", false).unwrap();
         let b = construire(&f, &param(), jour(12, 1)).unwrap();
         assert_eq!(b.mois_ecoule, 100);
         assert!(b
@@ -468,8 +601,8 @@ mod tests {
             .unwrap()
             .budget
             .is_none());
-        assert!(definir(&mut f, resto.0, "EUR", "-5").is_err());
-        assert!(definir(&mut f, resto.0, "EUR", "abc").is_err());
+        assert!(definir(&mut f, resto.0, "EUR", "-5", "mensuel", false).is_err());
+        assert!(definir(&mut f, resto.0, "EUR", "abc", "mensuel", false).is_err());
     }
 
     #[test]
@@ -478,7 +611,7 @@ mod tests {
         depense(&mut f, c, jour(11, 3), -12_000, "Supermarché");
         depense(&mut f, c, jour(11, 5), -3_000, "Restaurant");
         let resto = f.categorie_par_nom("Restaurant").unwrap().unwrap();
-        definir(&mut f, resto.0, "EUR", "40").unwrap();
+        definir(&mut f, resto.0, "EUR", "40", "mensuel", false).unwrap();
         let b = construire(&f, &param(), jour(11, 15)).unwrap();
         assert_eq!(b.total_budget, "40,00");
         assert_eq!(b.total_realise, "30,00");
@@ -499,9 +632,9 @@ mod tests {
         depense(&mut f, c, jour(11, 3), -8_500, "Loisirs");
         depense(&mut f, c, jour(11, 4), -1_000, "Restaurant");
         let loisirs = f.categorie_par_nom("Loisirs").unwrap().unwrap();
-        definir(&mut f, loisirs.0, "EUR", "100").unwrap();
+        definir(&mut f, loisirs.0, "EUR", "100", "mensuel", false).unwrap();
         let resto = f.categorie_par_nom("Restaurant").unwrap().unwrap();
-        definir(&mut f, resto.0, "EUR", "100").unwrap();
+        definir(&mut f, resto.0, "EUR", "100", "mensuel", false).unwrap();
         let a = alertes_accueil(&f, jour(11, 10)).unwrap();
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].libelle, "Loisirs");
@@ -509,5 +642,44 @@ mod tests {
         assert_eq!(a[0].pourcent, 85);
         // Le mois suivant repart de zéro.
         assert!(alertes_accueil(&f, jour(12, 10)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn budget_annuel_report_et_bilan() {
+        let (mut f, c) = fichier();
+        depense(&mut f, c, jour(2, 3), -40_000, "Vacances");
+        depense(&mut f, c, jour(11, 3), -20_000, "Vacances");
+        depense(&mut f, c, jour(10, 5), -13_000, "Restaurant");
+        depense(&mut f, c, jour(11, 5), -2_000, "Restaurant");
+        let vacances = f.categorie_par_nom("Vacances").unwrap().unwrap();
+        definir(&mut f, vacances.0, "EUR", "1500", "annuel", false).unwrap();
+        let resto = f.categorie_par_nom("Restaurant").unwrap().unwrap();
+        definir(&mut f, resto.0, "EUR", "100", "mensuel", true).unwrap();
+        assert!(definir(&mut f, resto.0, "EUR", "100", "hebdo", false).is_err());
+
+        let b = construire(&f, &param(), jour(11, 15)).unwrap();
+        let ligne = |nom: &str| b.lignes.iter().find(|l| l.nom == nom).unwrap();
+        let v = ligne("Vacances");
+        assert_eq!(v.periode, Some(PeriodeBudget::Annuel));
+        assert_eq!(v.realise_centimes, 60_000); // février + novembre
+        assert_eq!(v.budget_saisie, "1500,00");
+        let r = ligne("Restaurant");
+        assert!(r.report_actif);
+        // 10 mois × 100 € prévus, 130 € dépensés avant novembre → 870 € reportés.
+        assert_eq!(r.report_centimes, 87_000);
+        assert_eq!(r.budget_saisie, "100,00");
+        // Totaux : seuls les budgets mensuels ; Vacances n'est pas hors budget.
+        assert_eq!(b.total_budget, "970,00");
+        assert_eq!(b.hors_budget, "0,00");
+
+        assert_eq!(detail(&f, &param(), vacances.0).unwrap().len(), 2);
+        let bilan = bilan(&f, &param(), resto.0).unwrap();
+        assert_eq!(bilan.mois.len(), 11);
+        assert_eq!(bilan.mois[10].report_centimes, 87_000);
+        assert_eq!(bilan.mois[9].realise, "130,00");
+        assert!(super::bilan(&f, &param(), 9_999).is_err());
+
+        let a = alertes_accueil(&f, jour(11, 15)).unwrap();
+        assert!(a.iter().all(|x| x.libelle != "Restaurant"));
     }
 }
