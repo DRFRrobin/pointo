@@ -13,6 +13,19 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - **Lecture des tickets sur le PC, sans IA** : un module facultatif, absent de l'installateur. Dans les Paramètres, « Télécharger » (une trentaine de Mo, avec barre de progression ; une coupure se reprend où elle s'est arrêtée, et chaque fichier est vérifié par son empreinte SHA-256), puis un interrupteur pour l'activer. Le montant, la date, le commerçant et le moyen de paiement sont trouvés sur la photo ; la catégorie vient de vos règles, du tiers ou de vos corrections passées. La photo ne quitte jamais l'ordinateur. Comptez 1 à 3 secondes par ticket sur un petit PC. Le module se supprime depuis les Paramètres.
 
+## [0.1.33] - à venir
+
+### Ajouté
+
+- **Règles proposées après un import** : quand vous avez choisi des catégories à l'écran (avec l'IA ou à la main), Pointo propose à la fin de créer les règles correspondantes (« Si le libellé contient CARREF MKT → Alimentation : Courses »). Le texte cherché se corrige, chaque règle se coche ou se décoche, et les prochains relevés se classent tout seuls.
+- **Catégorie à la main à l'import** : chaque ligne à créer sans catégorie trouvée a maintenant son champ tiers et catégorie, même sans IA.
+
+### Modifié
+
+- **Dates au format français** (24/11/2026) dans le registre, l'import, l'accueil, le rapprochement, les échéances et le récapitulatif ; elles ne se coupent plus sur deux lignes.
+- **Écran d'import plus lisible** : la colonne « Groupe » disparaît (les lignes ignorées sont grisées), un résumé « 6 à créer, 0 à fusionner… » et les boutons Retour et Valider restent collés en bas de la fenêtre, et les propositions de l'IA peu sûres (moins de 70 %) sont signalées en orange.
+- Import : pluriels accordés dans les messages (« 6 lignes, dont 6 nouvelles »).
+
 ## [0.1.32] - à venir
 
 ### Modifié
