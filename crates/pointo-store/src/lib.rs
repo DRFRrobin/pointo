@@ -9,6 +9,7 @@
 
 pub mod audit;
 pub mod brouillons;
+pub mod budgets;
 mod conversion;
 pub mod demo;
 pub mod echeances;

@@ -184,11 +184,25 @@ fournis par Damien (§ 11.3), à placer dans `crates/pointo-import/tests/donnees
 
 ## Étape 3 — Budgets, assistant, autres idées d'IA, placements
 
-Selon les retours d'usage des lots 1 et 2 : budgets (F-69 à F-72), assistant de questions
-(F-66 à F-68), détection des abonnements, alertes d'anomalies, suivi titre par titre,
-prévisionnel, tableau d'amortissement.
+**Condition de passage : selon les retours d'usage des lots 1 et 2.** Proposition : tenir un
+budget mensuel réel pendant deux mois avec les écrans Budgets et Accueil, sans tableur à côté.
 
----
+Ordre proposé : d'abord les budgets (calcul local, utile tout de suite), puis les aides qui
+s'appuient sur l'historique (abonnements, anomalies, prévisionnel), puis l'assistant de
+questions, enfin les placements et les prêts. Chaque tâche reste une petite PR.
+
+| # | Tâche | Exigences | Où | Fini quand |
+|---|---|---|---|---|
+| ✅ 3.1 | Budgets mensuels par catégorie de dépense : montant par catégorie et par devise, sous-catégories comptées dans le budget de leur catégorie parente, réalisé du mois (virements exclus, ventilation au prorata, remboursements déduits), reste, pourcentage, état « dans le budget / bientôt atteint (80 %) / dépassé ». Annulable par Ctrl+Z ; suivi d'une fusion de catégories. **Fait (v0.1.44)** : `pointo-core::budget`, table `budget` (migration 0006). | F-69, F-70 | `pointo-core::budget`, `pointo-store::budgets` | Test : 3 courses sous « Alimentation : Supermarché » comptent dans le budget « Alimentation » ; dépassement signalé |
+| ✅ 3.2 | Écran Budgets : choix du mois et de la devise, barre de progression par catégorie (couleur selon l'état), total budgété / dépensé / hors budget, saisie du montant en ligne, proposition d'après la moyenne des 12 derniers mois, clic → opérations du mois. **Fait (v0.1.44).** | F-70, F-71 | `app/src/Budgets.svelte` | Définir 5 budgets et suivre le mois sans quitter l'écran |
+| ⬜ 3.3 | Budgets sur l'Accueil : carte des budgets dépassés ou bientôt atteints, et rythme du mois (dépensé par rapport à la part du mois écoulée). | F-71 | `Accueil.svelte`, `pointo-core::budget` | Un budget à 85 % le 10 du mois apparaît sur l'Accueil |
+| ⬜ 3.4 | Budget annuel et report : budget annuel (vacances, impôts) suivi sur l'année ; option de report du reste (ou du dépassement) d'un mois sur l'autre ; bilan des 12 mois. | F-72 | `pointo-core::budget`, écran Budgets | Test : report de -30 € de janvier sur février |
+| ⬜ 3.5 | Détection des abonnements : paiements au même tiers, de montant proche, à intervalle régulier (mensuel, annuel), sans échéance existante ; proposition de créer l'échéance en un clic ; total annuel des abonnements. | § 8 | `pointo-core` (nouveau `abonnement.rs`) | Test : 4 prélèvements Netflix mensuels → 1 abonnement proposé |
+| ⬜ 3.6 | Alertes d'anomalies : montant inhabituel pour un tiers, frais bancaires nouveaux, prélèvement en double, échéance attendue non venue. Liste sur l'Accueil, chaque alerte écartable. | § 8 | `pointo-core` (nouveau `anomalie.rs`) | Test : un EDF à 3 fois la moyenne est signalé |
+| ⬜ 3.7 | Prévisionnel : solde projeté de chaque compte sur 3, 6 ou 12 mois d'après les échéances et les budgets ; graphique. | § 8 | `pointo-core::solde`, `app/src` | Test : loyer + salaire sur 3 mois → solde prévu juste |
+| ⬜ 3.8 | Assistant de questions : « Combien ai-je dépensé en restaurants cette année ? » posé en français ; le modèle (LM Studio ou Claude) choisit un outil de calcul local (les outils du serveur MCP), Pointo calcule et cite les opérations ; rien n'est modifié sans validation (boîte « À valider »). | F-66 à F-68 | `pointo-ia`, `pointo-mcp`, `app/src` | 10 questions types répondues juste avec les opérations citées |
+| ⬜ 3.9 | Tableau d'amortissement d'un prêt : capital, taux, durée, assurance ; échéancier, capital restant dû, échéances générées sur le compte de prêt. | § 8 | `pointo-core` (nouveau `pret.rs`) | Test : prêt de 100 000 € à 3 % sur 20 ans, mensualité au centime près |
+| ⬜ 3.10 | Placements titre par titre : titres (ISIN, nom), achats, ventes, dividendes, cours saisis à la main ; quantité, prix de revient moyen, valorisation et plus-value latente par titre ; total du compte titres dans le patrimoine. | § 8 | `pointo-core` (nouveau `placement.rs`), `pointo-store` | Test : 2 achats + 1 vente → PRU et plus-value justes |
 
 ## Comment travailler une tâche
 

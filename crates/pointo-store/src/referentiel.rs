@@ -84,7 +84,7 @@ impl Fichier {
     }
 
     /// Fusionne `source` dans `cible` : opérations, lignes de ventilation, règles, tiers et
-    /// sous-catégories basculent, puis `source` disparaît (F-18).
+    /// sous-catégories basculent, ainsi que le budget, puis `source` disparaît (F-18).
     pub fn fusionner_categories(
         &mut self,
         source: CategorieId,
@@ -133,6 +133,12 @@ impl Fichier {
                 [source.0, cible.0],
             )?;
         }
+        // Budgets (étape 3) : la cible garde le sien, sinon reprend celui de la source.
+        tx.execute(
+            "UPDATE OR IGNORE budget SET categorie_id = ?2 WHERE categorie_id = ?1",
+            [source.0, cible.0],
+        )?;
+        tx.execute("DELETE FROM budget WHERE categorie_id = ?1", [source.0])?;
         tx.execute("DELETE FROM categorie WHERE id = ?1", [source.0])?;
         tx.commit()?;
         Ok(())
