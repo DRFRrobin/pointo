@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.35] - à venir
+
+### Ajouté
+
+- **Fenêtre de chargement** : dès qu'une action dure plus d'une demi-seconde (ouverture, création ou fermeture d'un fichier, lecture et import d'un relevé, classement par l'IA, lecture d'un ticket, pièce jointe, clôture d'un rapprochement, exports, restauration d'une sauvegarde, taux de change, test de l'IA, mise à jour), une petite fenêtre affiche ce qui se passe avec une barre de chargement. La barre montre l'avancement réel quand il est connu (téléchargement d'une mise à jour, en Mo et en %), sinon elle est animée avec le temps écoulé. Clavier et souris sont mis en pause pendant ce temps pour éviter une double action ; les actions rapides n'affichent rien, pour éviter les clignotements.
+
 ## [0.1.34] - à venir
 
 ### Ajouté

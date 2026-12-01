@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 /// Vrai quand le plugin de mise à jour a été branché au démarrage.
@@ -189,10 +189,35 @@ pub async fn installer_mise_a_jour(app: AppHandle) -> Result<(), String> {
     let Some(maj) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("Aucune mise à jour à installer.".into());
     };
-    maj.download_and_install(|_, _| {}, || {})
+    maj.download_and_install(suivi(&app), || {})
         .await
         .map_err(|e| e.to_string())?;
     app.restart()
+}
+
+/// Avancement du téléchargement, envoyé à l'interface (événement `maj-progression`) pour la barre
+/// de chargement : au plus une fois par pour cent reçu.
+#[derive(Clone, Serialize)]
+struct Progression {
+    recus: u64,
+    total: Option<u64>,
+}
+
+fn suivi(app: &AppHandle) -> impl FnMut(usize, Option<u64>) {
+    let app = app.clone();
+    let mut recus: u64 = 0;
+    let mut dernier: u64 = u64::MAX;
+    move |morceau, total| {
+        recus += morceau as u64;
+        let palier = match total {
+            Some(t) if t > 0 => recus * 100 / t,
+            _ => recus / 1_000_000,
+        };
+        if palier != dernier {
+            dernier = palier;
+            let _ = app.emit("maj-progression", Progression { recus, total });
+        }
+    }
 }
 
 /// Télécharge la version portable plus récente (signature vérifiée par le plugin avant tout
@@ -203,7 +228,7 @@ async fn installer_portable(app: &AppHandle) -> Result<(), String> {
         return Err("Aucune mise à jour à installer.".into());
     };
     let octets = maj
-        .download(|_, _| {}, || {})
+        .download(suivi(app), || {})
         .await
         .map_err(|e| e.to_string())?;
     remplacer_executable(&exe, &octets)?;

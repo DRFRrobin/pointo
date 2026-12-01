@@ -1,6 +1,9 @@
 // Pont vers les commandes Rust (app/src-tauri/src/main.rs). Hors de la fenêtre Tauri
 // (par exemple `npm run dev` dans un navigateur), on renvoie des données factices.
+import { commencer, avancer } from "./chargement.svelte.js";
+
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export const MESSAGE_MAJ = "Téléchargement de la mise à jour…";
 
 // Erreurs techniques fréquentes (Windows, SQLite, réseau) traduites en phrases utiles ; le détail
 // d'origine reste à la fin, entre parenthèses, pour un éventuel signalement de bug.
@@ -29,7 +32,44 @@ class ErreurPointo extends Error {
   }
 }
 
+// Commandes qui peuvent prendre du temps : une fenêtre avec une barre de chargement s'affiche si
+// elles durent plus d'une demi-seconde (voir Chargement.svelte). Une fonction reçoit les arguments
+// et peut renvoyer null pour rester discrète (actualisation automatique des taux, par exemple).
+const LENTES = {
+  nouveau_fichier: "Création du fichier de comptes…",
+  ouvrir_fichier: "Ouverture du fichier de comptes…",
+  ouvrir_demo: "Ouverture du fichier de démonstration…",
+  fermer_fichier: "Enregistrement et fermeture du fichier…",
+  apercu_fichier: "Lecture du relevé…",
+  analyser_import: "Analyse du relevé…",
+  valider_import: "Import des opérations…",
+  categoriser_import: "Classement des opérations par l'IA…",
+  lire_ticket: "Lecture du ticket…",
+  ajouter_piece: "Ajout de la pièce jointe…",
+  terminer_rapprochement: "Clôture du rapprochement…",
+  exporter_recap_pdf: "Création du PDF…",
+  exporter_operations: "Export des opérations…",
+  exporter_archive: "Création de l'archive…",
+  restaurer_sauvegarde: "Restauration de la sauvegarde…",
+  installer_mise_a_jour: MESSAGE_MAJ,
+  actualiser_taux_bce: (args) => (args?.forcer ? "Mise à jour des taux de change…" : null),
+  tester_ia: "Connexion à l'intelligence artificielle…",
+  fusionner_categories: "Fusion des catégories…",
+  generer_prelevements_carte: "Création des prélèvements de carte…",
+};
+
 async function appeler(commande, args) {
+  const lente = LENTES[commande];
+  const message = typeof lente === "function" ? lente(args) : lente;
+  const fin = message ? commencer(message) : null;
+  try {
+    return await executer(commande, args);
+  } finally {
+    fin?.();
+  }
+}
+
+async function executer(commande, args) {
   if (dansTauri) {
     try {
       return await window.__TAURI__.core.invoke(commande, args);
@@ -129,7 +169,17 @@ export const version = () => appeler("version");
 /** Interface prête : l'écran de démarrage peut céder la place à la fenêtre principale. */
 export const demarragePret = () => (dansTauri ? appeler("demarrage_pret") : Promise.resolve());
 export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
-export const installerMiseAJour = () => appeler("installer_mise_a_jour");
+export async function installerMiseAJour() {
+  // Avancement réel du téléchargement (événement « maj-progression » envoyé par maj.rs).
+  const arret = dansTauri
+    ? window.__TAURI__.event.listen("maj-progression", (e) => avancer(MESSAGE_MAJ, e.payload.recus, e.payload.total))
+    : null;
+  try {
+    return await appeler("installer_mise_a_jour");
+  } finally {
+    arret?.then((f) => f());
+  }
+}
 export const accueil = () => appeler("accueil");
 export const etatFichier = () => appeler("etat_fichier");
 export const fichiersRecents = () => appeler("fichiers_recents");
