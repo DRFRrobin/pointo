@@ -5,9 +5,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 ## [Non publié]
 
-_Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
+_Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.1.44] - à venir
+## [0.1.45] - 2026-12-01
+
+### Ajouté
+
+- **Journal des modifications dans les Paramètres.** Nouvelle section en bas des Paramètres (et bouton « Voir les nouveautés » dans « Mises à jour ») :
+  - l'historique de toutes les versions, en français, avec leur date ; il est intégré à Pointo et se lit sans connexion ;
+  - la version installée est mise en évidence et dépliée ;
+  - les versions arrivées depuis votre dernière visite portent la mention « Nouveau » ;
+  - un champ de recherche filtre les versions (« budget », « OCR », « 0.1.40 »…) ;
+  - les versions plus anciennes sont repliées, un clic les déplie.
+
+### Modifié
+
+- CHANGELOG : chaque version publiée porte sa date de publication (au lieu de « à venir »).
+- CI : `npm test` vérifie que le CHANGELOG a une section datée pour la version de l'application, que les numéros de version de `Cargo.toml`, `package.json` et `tauri.conf.json` concordent et que les versions sont dans l'ordre. Une release ne peut donc plus partir sans ses notes.
+
+## [0.1.44] - 2026-12-01
 
 ### Ajouté
 
@@ -26,7 +42,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - Nouvelle table `budget` (migration 0006). Un fichier ouvert avec cette version ne s'ouvre plus avec une version plus ancienne de Pointo (une sauvegarde est faite avant la migration).
 
-## [0.1.43] - à venir
+## [0.1.43] - 2026-12-01
 
 ### Ajouté
 
@@ -39,7 +55,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - À côté de la photo, les champs lus (tiers, date, montant, catégorie, moyen de paiement) restent modifiables pour comparer et corriger sans fermer la photo. Le texte lu par le module local y est aussi affiché.
 - Disponible à la validation d'un ticket, dans l'essai du module de lecture (Paramètres) et sur les photos jointes à une opération.
 
-## [0.1.42] - à venir
+## [0.1.42] - 2026-12-01
 
 ### Corrigé
 
@@ -49,7 +65,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - Vérification automatique (`npm run verifier`, lancée par la CI) : chaque appel de l'interface est comparé aux paramètres de la commande correspondante, pour que ce genre d'erreur ne puisse plus passer. Les 97 appels actuels sont conformes.
 
-## [0.1.41] - à venir
+## [0.1.41] - 2026-12-01
 
 ### Modifié
 
@@ -59,13 +75,13 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - « Le réseau X vous remercie » et « X vous remercie » donnent le nom du commerçant, même s'il est court (« TCL »).
   - Transports reconnus avec leur catégorie : réseaux urbains (TCL, RATP, Navigo, Tisséo, TBM, RTM, Ilévia…), trains (SNCF, TER, Ouigo, Trainline), cars et covoiturage (FlixBus, BlaBlaCar), péages et parkings (Vinci Autoroutes, APRR, Sanef, Bip&Go, Indigo, Effia…), taxis et VTC (G7, Uber, Heetch). Sans enseigne connue, « 1 VOYAGE ZONE 1 », « TITRE DE TRANSPORT » ou « GARE DE PEAGE » suffisent pour proposer la catégorie.
 
-## [0.1.40] - à venir
+## [0.1.40] - 2026-12-01
 
 ### Ajouté
 
 - **Registre : aller aux dernières opérations** : à l'ouverture d'un compte, la liste se place directement sur les opérations les plus récentes (en bas). Quand on remonte, un bouton « ↓ Dernières opérations » apparaît en bas à droite, et « ↑ Début » pour revenir en haut. Raccourcis : Ctrl+Fin et Ctrl+Début (hors d'un champ de saisie). Avec un tri par date décroissante, les boutons s'adaptent (les plus récentes sont alors en haut).
 
-## [0.1.39] - à venir
+## [0.1.39] - 2026-12-01
 
 ### Corrigé (échéances)
 
@@ -80,7 +96,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - Échéances : la date de la prochaine occurrence s'affiche au format français, et « Supprimer » demande une confirmation (les opérations déjà créées restent).
 
-## [0.1.38] - à venir
+## [0.1.38] - 2026-12-01
 
 ### Ajouté
 
@@ -91,7 +107,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - La nouvelle version est téléchargée à côté de l'ancienne, qui reste en service jusqu'à ce que tout soit vérifié : en cas d'échec ou de coupure, rien ne change.
   - Rien n'est envoyé : la recherche ne fait que lire une page publique. Hors ligne, elle reste silencieuse.
 
-## [0.1.37] - à venir
+## [0.1.37] - 2026-12-01
 
 ### Modifié
 
@@ -101,25 +117,25 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - Le nom est rapproché de vos tiers, même s'il est écrit en pied de ticket ou mal lu d'une lettre.
   - Catégorie proposée dans cet ordre : vos règles (sur le nom ou sur une ligne du ticket), puis la dernière catégorie utilisée chez ce tiers, puis votre dernière correction, puis le genre de commerce (gazole donne Carburant, Doliprane donne Pharmacie, couverts donnent Restaurant, baguette donne Boulangerie).
 
-## [0.1.36] - à venir
+## [0.1.36] - 2026-12-01
 
 ### Ajouté
 
 - **Débit ou crédit** : dans les fenêtres de saisie et de modification d'une opération (y compris ventilée et ses lignes, montant en devise), la validation d'un ticket et le formulaire d'échéance, deux boutons « Débit » / « Crédit » à côté du montant. On tape le montant sans signe ; Débit est choisi par défaut (ou le sens du total pour une ligne de ventilation). Au clavier, la touche « - » choisit Débit et « + » Crédit ; un montant tapé ou collé avec un signe moins est toujours compris. Le montant s'affiche en rouge pour un débit, en vert pour un crédit.
 
-## [0.1.35] - à venir
+## [0.1.35] - 2026-12-01
 
 ### Ajouté
 
 - **Fenêtre de chargement** : dès qu'une action dure plus d'une demi-seconde (ouverture, création ou fermeture d'un fichier, lecture et import d'un relevé, classement par l'IA, lecture d'un ticket, pièce jointe, clôture d'un rapprochement, exports, restauration d'une sauvegarde, taux de change, test de l'IA, mise à jour), une petite fenêtre affiche ce qui se passe avec une barre de chargement. La barre montre l'avancement réel quand il est connu (téléchargement d'une mise à jour, en Mo et en %), sinon elle est animée avec le temps écoulé. Clavier et souris sont mis en pause pendant ce temps pour éviter une double action ; les actions rapides n'affichent rien, pour éviter les clignotements.
 
-## [0.1.34] - à venir
+## [0.1.34] - 2026-12-01
 
 ### Ajouté
 
 - **Lecture des tickets sur le PC, sans IA** : un module facultatif, absent de l'installateur. Dans les Paramètres, « Télécharger » (une trentaine de Mo, avec barre de progression ; une coupure se reprend où elle s'est arrêtée, et chaque fichier est vérifié par son empreinte SHA-256), puis un interrupteur pour l'activer. Le montant, la date, le commerçant et le moyen de paiement sont trouvés sur la photo ; la catégorie vient de vos règles, du tiers ou de vos corrections passées. La photo ne quitte jamais l'ordinateur. Comptez 1 à 3 secondes par ticket sur un petit PC. Le module se supprime depuis les Paramètres.
 
-## [0.1.33] - à venir
+## [0.1.33] - 2026-12-01
 
 ### Ajouté
 
@@ -132,7 +148,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Écran d'import plus lisible** : la colonne « Groupe » disparaît (les lignes ignorées sont grisées), un résumé « 6 à créer, 0 à fusionner… » et les boutons Retour et Valider restent collés en bas de la fenêtre, et les propositions de l'IA peu sûres (moins de 70 %) sont signalées en orange.
 - Import : pluriels accordés dans les messages (« 6 lignes, dont 6 nouvelles »).
 
-## [0.1.32] - à venir
+## [0.1.32] - 2026-12-01
 
 ### Modifié
 
@@ -144,7 +160,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **États vides utiles** : un registre vide propose d'importer un relevé ou de saisir une première opération ; une recherche sans résultat propose d'effacer les filtres. Sans aucun compte, le registre, l'import et le rapprochement proposent un bouton « Créer un compte ».
 - **Confirmation de saisie** : après une opération saisie dans le registre, « ✓ Opération enregistrée (EDF, -89,00) » s'affiche quelques secondes avec un lien « Annuler ».
 
-## [0.1.31] - à venir
+## [0.1.31] - 2026-12-01
 
 ### Modifié
 
@@ -160,13 +176,13 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - Accueil : le message sur les taux de change renvoyait à un onglet « Taux de change » qui s'appelle « Devises » ; c'est maintenant un lien vers cet écran.
 
-## [0.1.30] - à venir
+## [0.1.30] - 2026-12-01
 
 ### Ajouté
 
 - **Fichiers récents** (écran d'accueil) : un bouton ✕ à côté de chaque fichier le retire de la liste, et « Vider la liste… » la vide entièrement après confirmation. Les fichiers eux-mêmes ne sont jamais supprimés, seulement oubliés de la liste ; c'est rappelé à l'écran.
 
-## [0.1.29] - à venir
+## [0.1.29] - 2026-12-01
 
 ### Ajouté
 
@@ -188,7 +204,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - Registre : le bouton « Modifier » n'apparaît que sur la ligne survolée ou active, et la colonne d'état s'appelle « Pointé » au lieu de « É ».
 - Guide (F1) : rubriques « Registre » et « Raccourcis clavier » mises à jour.
 
-## [0.1.28] - à venir
+## [0.1.28] - 2026-12-01
 
 ### Corrigé
 
@@ -197,7 +213,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Montants négatifs** : rouge un peu plus foncé en thème clair et plus clair en thème sombre, pour un contraste suffisant sur les deux fonds.
 - **Import par IA** : le message affichait « 5 proposition(s) sur 0 ligne(s) » ; il donne maintenant le bon nombre de lignes envoyées, avec les pluriels accordés (« 5 propositions pour 6 lignes »).
 
-## [0.1.26] - à venir
+## [0.1.26] - 2026-12-01
 
 ### Ajouté
 
@@ -324,7 +340,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Mise à jour en notification** : à chaque lancement, Pointo cherche une nouvelle version en arrière-plan (silencieux sans réseau ou si tout est à jour). Si elle existe, une carte flottante animée apparaît en bas à droite avec « Installer et redémarrer » et « Plus tard ». Les messages de recherche manuelle s'affichent de la même façon et se referment seuls.
 - Paramètres : nouvelle carte « Mises à jour » (version installée, « Rechercher une mise à jour maintenant ») ; le bouton ⟳ de la barre reste disponible.
 
-## [0.1.15] - à venir
+## [0.1.15] - 2026-11-30
 
 ### Ajouté
 
@@ -334,7 +350,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Visite guidée** : proposée à la première ouverture de la démonstration, puis depuis le guide.
 - **Bancs d'essai** lancés par la CI : 100 000 opérations ouvertes en moins de 2 s, 1 000 lignes importées en moins de 5 s. Les tests de l'application tournent aussi en CI.
 
-## [0.1.14] - à venir
+## [0.1.14] - 2026-11-30
 
 ### Ajouté
 
@@ -354,7 +370,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - Plus de bandes de surlignage étirées sur toute la largeur de la fenêtre dans le menu.
 - Fenêtre très étroite : le nom « Pointo » s'efface pour ne plus être recouvert par le bouton du menu.
 
-## [0.1.13] - à venir
+## [0.1.13] - 2026-11-30
 
 ### Ajouté
 
@@ -374,7 +390,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - Accueil : les montants des comptes sont de nouveau alignés à droite sous leurs en-têtes.
 
-## [0.1.12] - à venir
+## [0.1.12] - 2026-11-30
 
 ### Ajouté
 
@@ -384,13 +400,13 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - **sauvegardes automatiques** à la fermeture d'un fichier modifié (y compris en quittant Pointo), avant chaque import et avant une mise à jour du format ; les 10 plus récentes sont gardées dans `Sauvegardes` à côté du fichier ;
   - **restauration en deux clics** : la sauvegarde est vérifiée avant d'être restaurée, et l'état actuel est sauvegardé d'abord.
 
-## [0.1.11] - à venir
+## [0.1.11] - 2026-11-30
 
 ### Modifié
 
 - **Installateur (setup.exe)** : si Pointo est déjà installé dans la même version, il propose « **Réinstaller ou réparer** » ou « Désinstaller » ; si une version plus ancienne est installée, il propose « **Mettre à jour** » (recommandé) ou d'installer par-dessus. Chaque écran rappelle que les fichiers de comptes (`.pointo`) et leurs sauvegardes sont conservés : ils ne sont jamais dans le dossier du programme. Fautes de frappe des textes français d'origine corrigées.
 
-## [0.1.10] - à venir
+## [0.1.10] - 2026-11-30
 
 ### Ajouté
 
@@ -398,7 +414,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - **Graphique** en barres des dépenses par catégorie ; un clic sur une catégorie affiche les **opérations** qui la composent.
 - **Export PDF** du récapitulatif (tableau et barres), généré par Pointo sans bibliothèque externe.
 
-## [0.1.9] - à venir
+## [0.1.9] - 2026-11-30
 
 ### Ajouté
 
@@ -410,14 +426,14 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - mêmes règles pour la **caisse** (comptage) et les **cartes à débit différé** (relevé de carte) ;
   - une opération ou un virement **rapproché** ne se modifie ni ne se supprime sans confirmation ; chaque modification confirmée est **tracée** (avant / après) dans le journal, consultable depuis l'écran Rapprochement.
 
-## [0.1.8] - à venir
+## [0.1.8] - 2026-11-30
 
 ### Ajouté
 
 - **Mise à jour de la version portable** (tâche 1d.12) : `pointo.exe` seul cherche maintenant une version plus récente et propose « Télécharger et remplacer pointo.exe ». Le fichier est téléchargé, sa **signature est vérifiée** (même clé que les installateurs), puis l'ancien exécutable est renommé en `pointo.exe.ancien`, le nouveau le remplace dans le même dossier et Pointo se relance. Rien n'est modifié sans clic, ni en dehors du dossier de `pointo.exe` ; si ce dossier n'est pas modifiable, l'ancien reste en place et un message l'explique.
 - Le workflow Release signe l'exécutable portable et joint `latest-portable.json` **dès que** les secrets de signature existent ; sans eux, la release se fait comme avant. Les releases antérieures n'ont pas ce fichier : la portable indique alors de télécharger à la main.
 
-## [0.1.7] - à venir
+## [0.1.7] - 2026-11-30
 
 ### Ajouté
 
@@ -428,7 +444,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - **virements récurrents** entre deux comptes de même devise (les deux jambes sont créées et liées à l'échéance).
 - Supprimer une échéance garde les opérations déjà générées. La ventilation d'une échéance n'est pas encore gérée.
 
-## [0.1.6] - à venir
+## [0.1.6] - 2026-11-30
 
 ### Ajouté
 
@@ -442,7 +458,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 
 - La devinette du profil CSV ne reconnaissait pas une colonne Débit entièrement vide (livret où il n'y a que des crédits).
 
-## [0.1.5] - à venir
+## [0.1.5] - 2026-11-30
 
 ### Ajouté
 
@@ -452,20 +468,20 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 - La version portable ne se met pas à jour toute seule (elle l'indique).
 - Non testé en local (plugin et workflow demandent Windows) : à vérifier avec la première release après activation des clés.
 
-## [0.1.4] - à venir
+## [0.1.4] - 2026-11-30
 
 ### Corrigé
 
 - **Version portable** : l'exécutable `pointo.exe` n'était pas joint à la release (l'option `uploadPlainBinary` de tauri-action ne le fait pas). Le workflow Release l'ajoute maintenant lui-même sous le nom `Pointo_<version>_x64_portable.exe`, et la Compilation le garde comme artefact `pointo-portable-windows-x64`.
 - **Publication directe** : la release automatique est publiée (en pré-version) une fois tous les fichiers joints, au lieu de rester en brouillon. Au lancement manuel du workflow, l'option « publier » décochée la laisse en brouillon.
 
-## [0.1.3] - à venir
+## [0.1.3] - 2026-11-30
 
 ### Ajouté
 
 - **Version portable** : `pointo.exe` seul, sans installation, joint à chaque release en plus des installateurs MSI et NSIS (workflow Release) et gardé comme artefact de la compilation automatique. Non signé ; demande WebView2 (présent sur Windows 10 et 11 à jour). La release est aussi créée automatiquement quand la version de `Cargo.toml` change dans `main`, avec pour description la section du CHANGELOG correspondant à la version. Workflows non testés en local : à vérifier au prochain tag.
 
-## [0.1.2] - à venir
+## [0.1.2] - 2026-11-30
 
 ### Ajouté
 
@@ -486,7 +502,7 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
   - catégorisation par règles puis par historique du tiers, option « pointer les opérations importées » ;
   - import en un seul lot annulable, avec sauvegarde préalable du fichier.
 
-## [0.1.1] - à venir
+## [0.1.1] - 2026-11-29
 
 ### Ajouté
 

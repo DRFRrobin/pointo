@@ -3,6 +3,7 @@
   import ReglagesIa from "./ReglagesIa.svelte";
   import ReglagesOcr from "./ReglagesOcr.svelte";
   import ReglagesMcp from "./ReglagesMcp.svelte";
+  import Journal from "./Journal.svelte";
 
   let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
 
@@ -107,8 +108,15 @@
     Version installée : v{version}. Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ;
     si elle existe, une notification propose de l'installer.
   </p>
-  <button onclick={onchercher}>Rechercher une mise à jour maintenant</button>
+  <div class="ligne">
+    <button onclick={onchercher}>Rechercher une mise à jour maintenant</button>
+    <button class="mini" onclick={() => document.getElementById("journal")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+      Voir les nouveautés
+    </button>
+  </div>
 </section>
+
+<Journal {version} />
 
 <style>
   .entete { display: flex; align-items: baseline; justify-content: space-between; }
