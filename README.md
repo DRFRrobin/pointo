@@ -7,7 +7,7 @@ Rust, qui reprend la logique de Microsoft Money (comptes, opérations, pointage,
 dans un outil moderne, rapide et **entièrement local**. Une IA optionnelle pourra lire les
 tickets de caisse photographiés ; le logiciel reste complet sans elle.
 
-> 🚧 **État : étapes 1a, 1b et 1c codées, 1d presque terminée, étape 2 commencée (v0.1.36).** On peut créer un fichier de comptes, saisir au
+> 🚧 **État : étapes 1a, 1b et 1c codées, 1d presque terminée, étape 2 commencée (v0.1.39).** On peut créer un fichier de comptes, saisir au
 > clavier un registre (catégories, ventilation, virements, devises, pièces jointes), annuler avec
 > Ctrl+Z et importer des relevés OFX, QIF, CSV ou XLSX sans doublon. Ces fonctions sont testées
 > automatiquement, **mais pas encore sur de vrais relevés ni lancées sur un Windows réel** : la

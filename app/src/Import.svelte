@@ -164,7 +164,7 @@
 
   function choisirProfil(nom) {
     const p = apercu.profils_memorises.find((x) => x.nom === nom);
-    if (p) profil = structuredClone(p);
+    if (p) profil = $state.snapshot(p); // structuredClone échoue sur une donnée réactive
   }
 
   async function valider() {

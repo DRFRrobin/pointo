@@ -235,3 +235,64 @@ fn echeance_a_nombre_d_occurrences_se_termine() {
     assert_eq!(f.generer_echeances(d(2027, 6, 1)).unwrap().creees, 2);
     assert_eq!(f.obtenir_echeance(id).unwrap().prochaine, None);
 }
+
+#[test]
+fn avancer_la_date_de_debut_avant_tout_traitement_ne_saute_aucune_occurrence() {
+    // Bug : une échéance créée pour le 5 décembre, ramenée au 5 novembre avant d'avoir servi,
+    // repartait du 5 décembre (l'ancien pointeur) et le loyer de novembre n'était jamais proposé.
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, "Courant");
+    let id = f
+        .creer_echeance(&loyer(c, d(2026, 12, 5), ModeEcheance::Rappel))
+        .unwrap();
+    let mut e = f.obtenir_echeance(id).unwrap().echeance;
+    e.date_debut = d(2026, 11, 5);
+    f.modifier_echeance(&e).unwrap();
+    assert_eq!(
+        f.obtenir_echeance(id).unwrap().prochaine,
+        Some(d(2026, 11, 5))
+    );
+    let dues = f.generer_echeances(d(2026, 11, 10)).unwrap().a_valider;
+    assert_eq!(dues.len(), 1);
+    assert_eq!(dues[0].date, d(2026, 11, 5));
+}
+
+#[test]
+fn modifier_apres_un_traitement_garde_les_occurrences_deja_traitees() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, "Courant");
+    let id = f
+        .creer_echeance(&loyer(c, d(2026, 9, 5), ModeEcheance::Rappel))
+        .unwrap();
+    f.valider_occurrence(id, d(2026, 9, 5), None).unwrap();
+    // Changer seulement le montant : la prochaine reste octobre, septembre n'est pas reproposé.
+    let mut e = f.obtenir_echeance(id).unwrap().echeance;
+    e.montant = Montant::centimes(-80_000);
+    f.modifier_echeance(&e).unwrap();
+    assert_eq!(
+        f.obtenir_echeance(id).unwrap().prochaine,
+        Some(d(2026, 10, 5))
+    );
+}
+
+#[test]
+fn prolonger_une_echeance_terminee_ne_repropose_pas_une_occurrence_ignoree() {
+    // Bug : en prolongeant une échéance terminée, Pointo repartait de la dernière opération
+    // créée ; une dernière occurrence ignorée était donc proposée une seconde fois.
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, "Courant");
+    let mut e = loyer(c, d(2026, 9, 5), ModeEcheance::Rappel);
+    e.duree = Duree::Occurrences(2);
+    let id = f.creer_echeance(&e).unwrap();
+    f.valider_occurrence(id, d(2026, 9, 5), None).unwrap();
+    f.ignorer_occurrence(id, d(2026, 10, 5)).unwrap();
+    assert_eq!(f.obtenir_echeance(id).unwrap().prochaine, None);
+
+    let mut e = f.obtenir_echeance(id).unwrap().echeance;
+    e.duree = Duree::Occurrences(4);
+    f.modifier_echeance(&e).unwrap();
+    assert_eq!(
+        f.obtenir_echeance(id).unwrap().prochaine,
+        Some(d(2026, 11, 5))
+    );
+}
