@@ -332,4 +332,39 @@ mod tests {
         assert_eq!(dto_venir.libelle, "Propriétaire");
         assert_eq!(dto_venir.date, "2026-11-05");
     }
+
+    /// Le formulaire « Modifier l'échéance » envoie ce JSON (Echeances.svelte, `versDto`) :
+    /// il doit se lire et s'enregistrer de bout en bout, montant en débit compris.
+    #[test]
+    fn modification_depuis_le_json_du_formulaire() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let courant = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::ZERO,
+                d(2026, 1, 1),
+            ))
+            .unwrap();
+        let json = |id: i64, montant: &str| {
+            format!(
+                r#"{{"id":{id},"compte_id":{},"compte_destination":null,"tiers":"Apple Inc",
+                "categorie_id":null,"montant":"{montant}","memo":"",
+                "frequence":{{"periode":"mois","intervalle":1}},"jour":{{"fixe":3}},
+                "date_debut":"2026-11-03","duree":"sans_fin","mode":"rappel",
+                "report_jour_ouvre":false}}"#,
+                courant.0
+            )
+        };
+        let dto: EcheanceDto = serde_json::from_str(&json(0, "-19,99")).unwrap();
+        let id = enregistrer_dans(&mut f, &dto).unwrap();
+        let dto: EcheanceDto = serde_json::from_str(&json(id, "-21,99")).unwrap();
+        assert_eq!(enregistrer_dans(&mut f, &dto).unwrap(), id);
+        let relue = echeance_en_dto(&f, &f.obtenir_echeance(EcheanceId(id)).unwrap()).unwrap();
+        assert_eq!(relue.montant, "-21,99");
+        assert_eq!(relue.tiers, "Apple Inc");
+        assert_eq!(f.lister_echeances().unwrap().len(), 1);
+    }
 }
