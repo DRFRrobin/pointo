@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.40] - à venir
+
+### Ajouté
+
+- **Registre : aller aux dernières opérations** : à l'ouverture d'un compte, la liste se place directement sur les opérations les plus récentes (en bas). Quand on remonte, un bouton « ↓ Dernières opérations » apparaît en bas à droite, et « ↑ Début » pour revenir en haut. Raccourcis : Ctrl+Fin et Ctrl+Début (hors d'un champ de saisie). Avec un tri par date décroissante, les boutons s'adaptent (les plus récentes sont alors en haut).
+
 ## [0.1.39] - à venir
 
 ### Corrigé (échéances)
