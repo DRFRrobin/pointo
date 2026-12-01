@@ -1,4 +1,5 @@
 <script>
+  import { dateFr } from "./lib/format.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
@@ -121,7 +122,7 @@
       <tbody>
         {#each aValider as o}
           <tr>
-            <td>{o.date}</td>
+            <td>{dateFr(o.date)}</td>
             <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
             <td class="montant"><input size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant ajusté" /></td>
             <td>

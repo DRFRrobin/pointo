@@ -1,4 +1,5 @@
 <script>
+  import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import { onMount } from "svelte";
   import {
@@ -133,7 +134,7 @@
       <button class="primaire" onclick={() => (pause = false)}>Reprendre</button>
     {:else}
       {@const r = vue.en_cours}
-      <h2>Rapprochement au {r.date_releve}</h2>
+      <h2>Rapprochement au {dateFr(r.date_releve)}</h2>
       <div class="bandeau" class:nul={r.ecart_centimes === 0}>
         <span>Solde de début<br /><strong>{r.solde_debut}</strong></span>
         <span>{vue.libelle_releve}<br /><strong>{r.solde_fin}</strong></span>
@@ -195,7 +196,7 @@
                       <button class="etat" disabled={lectureSeule} onclick={() => pointer(o)}
                         aria-label={o.pointee ? "Pointée" : "Non pointée"}>{o.pointee ? "C" : "○"}</button>
                     </td>
-                    <td>{o.date}</td>
+                    <td>{dateFr(o.date)}</td>
                     <td>{o.tiers || o.memo}{#if o.suspecte} <span title="Montant lié à l'écart">⚠</span>{/if}{#if o.doublon} <span title="Doublon probable">⧉</span>{/if}</td>
                     <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
                   </tr>
@@ -220,7 +221,7 @@
         <tbody>
           {#each vue.historique as h (h.id)}
             <tr>
-              <td>{h.date_releve}</td><td>{h.date_cloture}</td>
+              <td>{dateFr(h.date_releve)}</td><td>{dateFr(h.date_cloture)}</td>
               <td class="montant">{h.solde_debut}</td><td class="montant">{h.solde_fin}</td>
               <td class="montant">{h.ajustement ?? "—"}</td>
             </tr>

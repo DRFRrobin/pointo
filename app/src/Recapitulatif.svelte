@@ -1,4 +1,5 @@
 <script>
+  import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
     listeComptes, recapitulatif, operationsRecap, exporterRecapPdf,
@@ -160,7 +161,7 @@
       <thead><tr><th>Date</th><th>Compte</th><th>Tiers</th><th>Mémo</th><th class="montant">Montant</th></tr></thead>
       <tbody>
         {#each detail.operations as o (o.id)}
-          <tr><td>{o.date}</td><td>{o.compte}</td><td>{o.tiers}</td><td>{o.memo}</td>
+          <tr><td>{dateFr(o.date)}</td><td>{o.compte}</td><td>{o.tiers}</td><td>{o.memo}</td>
             <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td></tr>
         {/each}
       </tbody>

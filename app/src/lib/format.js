@@ -1,0 +1,21 @@
+// Mise en forme pour l'affichage (les données restent en ISO « AAAA-MM-JJ »).
+
+/** « 2026-11-24 » → « 24/11/2026 » ; toute autre valeur est rendue telle quelle. */
+export function dateFr(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso ?? "");
+}
+
+/**
+ * Motif de règle tiré d'un libellé de relevé : on retire les préfixes bancaires (CB, PRLV SEPA,
+ * VIR…), les nombres et dates, et on garde les deux premiers mots significatifs.
+ * « CB CARREF MKT 2411 LYON 3 » → « CARREF MKT ».
+ */
+export function motifLibelle(libelle) {
+  const PREFIXES = /^(CB|CARTE|PRLV|PRELEVEMENT|SEPA|VIR|VIREMENT|INST|RECU|EMIS|DE|EN|FAVEUR|PAIEMENT|PAR|RETRAIT|DAB|ECH|ECHEANCE|X\d+)$/i;
+  const mots = (libelle ?? "")
+    .toUpperCase()
+    .split(/[\s*/]+/)
+    .filter((m) => m && !/\d/.test(m) && !PREFIXES.test(m));
+  return mots.slice(0, 2).join(" ") || (libelle ?? "").trim();
+}

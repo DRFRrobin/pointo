@@ -1,11 +1,12 @@
 <script>
+  import { dateFr, motifLibelle } from "./lib/format.js";
   import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import { onMount } from "svelte";
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
     enregistrerProfilImport, supprimerProfilImport, annuler,
-    reglagesIa, categoriserImport, listeCategories,
+    reglagesIa, categoriserImport, listeCategories, enregistrerRegle,
   } from "./lib/api.js";
 
   let { lectureSeule = false, onmodifie = () => {}, onaller = () => {} } = $props();
@@ -36,6 +37,7 @@
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
     compteId = choisirCompte(comptes);
     charge = true;
+    categories = await listeCategories().catch(() => []);
     iaActive = await reglagesIa()
       .then((v) => v.reglages.fournisseur !== "desactivee")
       .catch(() => false);
@@ -169,6 +171,17 @@
     erreur = "";
     occupe = true;
     try {
+      // Catégories choisies à l'écran (IA ou à la main) : proposées ensuite comme règles.
+      const vues = new Set();
+      const suggestions = [];
+      analyse.lignes.forEach((l, i) => {
+        const d = decisions[i];
+        if (d.action !== "creer" || !d.categorie_id || l.origine_categorie) return;
+        const motif = motifLibelle(l.libelle);
+        if (!motif || vues.has(motif)) return;
+        vues.add(motif);
+        suggestions.push({ motif, categorie_id: d.categorie_id, tiers: d.tiers?.trim() || l.tiers || "", garder: true });
+      });
       resultat = await validerImport(
         compteId, chemin, options,
         decisions.map((d, index) => ({
@@ -179,6 +192,8 @@
         })),
         pointer,
       );
+      reglesProposees = suggestions;
+      reglesMessage = "";
       analyse = null;
       apercu = null;
       onmodifie();
@@ -188,13 +203,34 @@
     occupe = false;
   }
 
+  let reglesProposees = $state([]);
+  let reglesMessage = $state("");
+  const libelleCategorie = (id) => categories.find((c) => c.id === id)?.libelle ?? "";
+  async function creerRegles() {
+    const a_creer = reglesProposees.filter((r) => r.garder && r.motif.trim());
+    let n = 0;
+    try {
+      for (const r of a_creer) {
+        await enregistrerRegle({
+          id: 0, champ: "libelle", operateur: "contient", valeur: r.motif.trim(),
+          categorie_id: r.categorie_id, tiers: r.tiers, priorite: 100,
+        });
+        n += 1;
+      }
+      reglesMessage = `${pluriel(n, "règle")} ${n > 1 ? "créées" : "créée"} : les prochains relevés seront classés tout seuls. Elles se modifient dans Gérer › Règles.`;
+      reglesProposees = [];
+      onmodifie();
+    } catch (e) {
+      reglesMessage = `${n ? `${pluriel(n, "règle")} ${n > 1 ? "créées" : "créée"}, puis ` : ""}erreur : ${e}`;
+    }
+  }
+
   async function annulerImport() {
     await annuler();
     resultat = null;
     onmodifie();
   }
 
-  const groupe = (d) => (d.action === "creer" ? "Nouvelles" : d.action === "fusionner" ? "Déjà saisies" : "Ignorées");
   const decompte = $derived({
     creer: decisions.filter((d) => d.action === "creer").length,
     fusionner: decisions.filter((d) => d.action === "fusionner").length,
@@ -216,11 +252,37 @@
 
   {#if resultat}
     <div class="carte">
-      <p><strong>Import terminé.</strong> {resultat.creees} opération(s) créée(s), {resultat.fusionnees} fusionnée(s), {resultat.ignorees} ignorée(s).</p>
+      <p><strong>Import terminé.</strong> {pluriel(resultat.creees, "opération")} {resultat.creees > 1 ? "créées" : "créée"}, {resultat.fusionnees} {resultat.fusionnees > 1 ? "fusionnées" : "fusionnée"}, {resultat.ignorees} {resultat.ignorees > 1 ? "ignorées" : "ignorée"}.</p>
       <p><small>Une copie du fichier a été faite dans le dossier « Sauvegardes ». L'import entier s'annule d'un coup (Ctrl+Z).</small></p>
       <button onclick={annulerImport}>Annuler cet import</button>
       <button class="primaire" onclick={() => (resultat = null)}>Importer un autre relevé</button>
     </div>
+    {#if reglesProposees.length}
+      <div class="carte">
+        <h3>Classer tout seuls les prochains relevés ?</h3>
+        <p><small>Vous avez choisi ces catégories à l'écran. Une règle les appliquera d'office aux prochains libellés qui contiennent le texte indiqué (modifiable).</small></p>
+        <table>
+          <thead><tr><th></th><th>Si le libellé contient</th><th>Catégorie</th><th>Tiers</th></tr></thead>
+          <tbody>
+            {#each reglesProposees as r}
+              <tr>
+                <td><input type="checkbox" bind:checked={r.garder} aria-label="Créer cette règle" /></td>
+                <td><input bind:value={r.motif} aria-label="Texte à chercher dans le libellé" size="18" /></td>
+                <td>{libelleCategorie(r.categorie_id)}</td>
+                <td>{r.tiers}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <div class="barre" style="margin-top: 0.5rem">
+          <button class="primaire" onclick={creerRegles} disabled={!reglesProposees.some((r) => r.garder)}>
+            Créer {pluriel(reglesProposees.filter((r) => r.garder).length, "règle")}
+          </button>
+          <button onclick={() => (reglesProposees = [])}>Non merci</button>
+        </div>
+      </div>
+    {/if}
+    {#if reglesMessage}<p class="succes" role="status">{reglesMessage}</p>{/if}
   {:else if !analyse && charge && !comptes.length}
     <p>Un relevé s'importe dans un compte. Commencez par créer votre premier compte.</p>
     <button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>
@@ -309,8 +371,9 @@
       </div>
     {/if}
   {:else}
-    <p><strong>{analyse.nom}</strong> ({analyse.format}) : {analyse.lignes.length} ligne(s) —
-      {decompte.creer} nouvelle(s), {decompte.fusionner} déjà saisie(s), {decompte.ignorer} ignorée(s).</p>
+    <p><strong>{analyse.nom}</strong> ({analyse.format}) : {pluriel(analyse.lignes.length, "ligne")}, dont
+      {decompte.creer} {decompte.creer > 1 ? "nouvelles" : "nouvelle"}, {decompte.fusionner} déjà {decompte.fusionner > 1 ? "saisies" : "saisie"}
+      et {decompte.ignorer} {decompte.ignorer > 1 ? "ignorées" : "ignorée"}.</p>
     {#if iaActive && aClasser.length}
       <div class="barre">
         <button onclick={proposerIa} disabled={iaEnCours || occupe}>
@@ -324,12 +387,11 @@
       <p class="erreur" role="alert">⚠ {analyse.avertissement_reimport} Les lignes déjà importées sont ignorées.</p>
     {/if}
     <table>
-      <thead><tr><th>Groupe</th><th>Date</th><th>Libellé du relevé</th><th class="montant">Montant</th><th>Décision</th><th>Détail</th></tr></thead>
+      <thead><tr><th>Date</th><th>Libellé du relevé</th><th class="montant">Montant</th><th>Décision</th><th>Détail</th></tr></thead>
       <tbody>
         {#each analyse.lignes as l, i}
-          <tr>
-            <td>{groupe(decisions[i])}</td>
-            <td>{l.date}</td>
+          <tr class:ignoree={decisions[i].action === "ignorer"} class:fusion={decisions[i].action === "fusionner"}>
+            <td>{dateFr(l.date)}</td>
             <td>{l.libelle}</td>
             <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
             <td>
@@ -342,19 +404,23 @@
             <td>
               {#if decisions[i].action === "fusionner"}
                 <select bind:value={decisions[i].operation}>
-                  {#each analyse.non_liees as o}<option value={o.id}>{o.date} {o.libelle} {o.montant}</option>{/each}
+                  {#each analyse.non_liees as o}<option value={o.id}>{dateFr(o.date)} {o.libelle} {o.montant}</option>{/each}
                 </select>
                 {#if l.confiance && decisions[i].operation === l.existante?.id}<small>confiance {l.confiance} %</small>{/if}
               {:else if decisions[i].action === "creer" && l.origine_categorie}
                 <small>catégorie proposée ({l.origine_categorie}){l.tiers ? ` · tiers ${l.tiers}` : ""}</small>
-              {:else if decisions[i].action === "creer" && propositions.has(i)}
-                <div class="proposition-ia">
-                  <span class="badge-ia" title="Proposé par l'IA, confiance {propositions.get(i).confiance} %">✨ {propositions.get(i).confiance} %</span>
+              {:else if decisions[i].action === "creer"}
+                <div class="proposition-ia" class:douteuse={propositions.get(i)?.confiance < 70}>
+                  {#if propositions.has(i)}
+                    <span class="badge-ia" title={propositions.get(i).confiance < 70 ? `Proposé par l'IA, peu sûre (${propositions.get(i).confiance} %) : vérifiez` : `Proposé par l'IA, confiance ${propositions.get(i).confiance} %`}>✨ {propositions.get(i).confiance} %</span>
+                  {/if}
                   {#if !l.tiers}
                     <input aria-label="Tiers" placeholder="Tiers" bind:value={decisions[i].tiers} />
                   {/if}
                   <ChoixCategorie {categories} bind:value={decisions[i].categorie_id} vide="— sans catégorie —" />
-                  <button class="mini" onclick={() => oublierProposition(i)} title="Ignorer la proposition">✕</button>
+                  {#if propositions.has(i)}
+                    <button class="mini" onclick={() => oublierProposition(i)} title="Ignorer la proposition">✕</button>
+                  {/if}
                 </div>
               {/if}
               {#if decisions[i].action === "creer" && l.echeance}
@@ -365,7 +431,8 @@
         {/each}
       </tbody>
     </table>
-    <div class="barre">
+    <div class="barre valider-import">
+      <strong>{decompte.creer} à créer, {decompte.fusionner} à fusionner, {decompte.ignorer} {decompte.ignorer > 1 ? "ignorées" : "ignorée"}</strong>
       {#if analyse.solde_initial}
         <label><input type="checkbox" bind:checked={soldeInitial} />
           Reprendre le solde initial du fichier ({analyse.solde_initial.montant} au {analyse.solde_initial.date})</label>
@@ -381,8 +448,17 @@
   .proposition-ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
   .proposition-ia input { width: 10rem; }
   .proposition-ia select { max-width: 14rem; }
+  tr.ignoree td { opacity: 0.55; }
+  tr.fusion td:first-child { box-shadow: inset 3px 0 0 var(--bordure); }
+  .douteuse .badge-ia { background: color-mix(in srgb, #f59e0b 22%, transparent); color: inherit; }
+  .douteuse :global(.choix-categorie input) { border-color: #f59e0b; }
+  /* Résumé et boutons de validation toujours visibles au bas de la fenêtre. */
+  .valider-import {
+    position: sticky; bottom: 0; z-index: 3; margin: 0; padding: 0.5rem 0.75rem;
+    background: var(--surface); border-top: 1px solid var(--bordure); box-shadow: 0 -6px 14px -10px rgba(0, 0, 0, 0.35);
+  }
   .badge-ia {
     font-size: 0.75rem; padding: 0.05rem 0.35rem; border-radius: 999px;
-    background: color-mix(in srgb, var(--encre) 14%, transparent); color: var(--encre); white-space: nowrap;
+    background: color-mix(in srgb, var(--encre) 14%, transparent); color: var(--encre-texte); white-space: nowrap;
   }
 </style>

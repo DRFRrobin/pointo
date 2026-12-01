@@ -1,4 +1,5 @@
 <script>
+  import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import { onMount } from "svelte";
   import {
@@ -504,7 +505,7 @@
               aria-pressed={l.etat !== "non_pointe"}
             >{l.etat === "rapproche" ? "🔒" : l.etat === "pointe" ? "✓" : ""}</button>
           </td>
-          <td>{l.date}</td>
+          <td>{dateFr(l.date)}</td>
           <td>
             {l.tiers}{#if l.virement} <small>(virement)</small>{/if}
             {#if l.moyen_paiement === "cheque" && l.numero} <small>n° {l.numero}</small>{/if}
