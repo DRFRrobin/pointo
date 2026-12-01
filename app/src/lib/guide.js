@@ -88,6 +88,7 @@ export const RUBRIQUES = [
     texte: [
       "Une échéance est une opération qui revient : loyer, salaire, abonnement. Choisissez la fréquence, le jour et la durée.",
       "En mode automatique, l'opération est créée à l'ouverture du fichier quand elle est due. En mode rappel, Pointo vous la propose : validez-la (en ajustant le montant si besoin) ou ignorez-la.",
+      "Abonnements détectés : Pointo repère les paiements réguliers au même tiers (au moins 3 par mois ou par trimestre, ou 2 par an, de montant proche) qui n'ont pas encore d'échéance, et affiche leur coût sur un an. « Créer l'échéance » l'ajoute en mode rappel ; « Écarter » ne la propose plus.",
     ],
   },
   {

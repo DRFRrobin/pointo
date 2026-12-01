@@ -6,6 +6,7 @@
   import {
     listeEcheances, enregistrerEcheance, supprimerEcheance, traiterEcheances,
     validerOccurrence, ignorerOccurrence, listeComptes, listeCategories, aujourdHui,
+    abonnementsDetectes, creerEcheanceAbonnement, ecarterAbonnement, retablirAbonnements,
   } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -17,6 +18,7 @@
   let erreur = $state("");
   let formulaire = $state(null);
   let montantsAjustes = $state({}); // "id|date" -> montant saisi
+  let abonnements = $state(null); // abonnements détectés (3.5)
 
   const JOURS_SEMAINE = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
   const PERIODES = { jours: "jour(s)", semaines: "semaine(s)", mois: "mois" };
@@ -25,6 +27,7 @@
     try {
       echeances = await listeEcheances();
       aValider = (await traiterEcheances()).a_valider;
+      abonnements = await abonnementsDetectes().catch(() => null);
     } catch (e) {
       erreur = String(e);
     }
@@ -259,3 +262,49 @@
     {/each}
   </tbody>
 </table>
+
+{#if abonnements && (abonnements.abonnements.length || abonnements.nombre_ecartes)}
+  <div class="tete-abonnements">
+    <h3>Abonnements détectés</h3>
+    {#if abonnements.abonnements.length}
+      <span>Coût sur un an : <strong>{abonnements.total_annuel}</strong></span>
+    {/if}
+  </div>
+  <p><small>
+    Paiements réguliers au même tiers (chaque mois, trimestre ou année) qui n'ont pas encore d'échéance.
+    « Créer l'échéance » l'ajoute en mode rappel à partir du prochain paiement attendu ; vous pourrez la modifier.
+  </small></p>
+  {#if abonnements.abonnements.length}
+    <table>
+      <thead><tr><th>Tiers</th><th>Rythme</th><th class="montant">Montant</th><th>Paiements</th><th>Prochain attendu</th><th class="montant">Sur un an</th><th></th></tr></thead>
+      <tbody>
+        {#each abonnements.abonnements as a (a.cle)}
+          <tr>
+            <td>{a.tiers} <small>{a.compte}{a.categorie ? ` · ${a.categorie}` : ""}</small></td>
+            <td>{a.rythme_libelle}</td>
+            <td class="montant negatif">{a.montant}</td>
+            <td>{a.nombre_paiements} <small>depuis le {dateFr(a.premier_paiement)}</small></td>
+            <td>{dateFr(a.prochain_paiement)}</td>
+            <td class="montant">{a.cout_annuel}</td>
+            <td class="actions">
+              {#if !lectureSeule}
+                <button class="mini primaire" onclick={() => agir(() => creerEcheanceAbonnement(a.cle))}>Créer l'échéance</button>
+                <button class="mini" onclick={() => agir(() => ecarterAbonnement(a.cle))} title="Ne plus proposer cet abonnement">Écarter</button>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+  {#if abonnements.nombre_ecartes && !lectureSeule}
+    <p><button class="lien" onclick={() => agir(retablirAbonnements)}>
+      Proposer de nouveau {abonnements.nombre_ecartes === 1 ? "l'abonnement écarté" : `les ${abonnements.nombre_ecartes} abonnements écartés`}
+    </button></p>
+  {/if}
+{/if}
+
+<style>
+  .tete-abonnements { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
+  .actions { white-space: nowrap; }
+</style>

@@ -7,6 +7,7 @@
 // Pas de console noire derrière la fenêtre sous Windows, en version publiée.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod abonnements;
 mod bce;
 mod brouillons;
 mod budgets;
@@ -514,6 +515,10 @@ fn main() {
             budgets::operations_budget,
             budgets::definir_budget,
             budgets::bilan_budget,
+            abonnements::abonnements_detectes,
+            abonnements::creer_echeance_abonnement,
+            abonnements::ecarter_abonnement,
+            abonnements::retablir_abonnements,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,
