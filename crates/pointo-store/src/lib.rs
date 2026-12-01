@@ -7,6 +7,7 @@
 //! À venir (voir `docs/PLAN_DE_DEVELOPPEMENT.md`) : verrou multi-PC (F-03), chiffrement
 //! SQLCipher, sauvegardes horodatées, annuler / rétablir (F-02), journal (F-39).
 
+pub mod abonnements;
 pub mod audit;
 pub mod brouillons;
 pub mod budgets;

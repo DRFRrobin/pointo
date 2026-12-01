@@ -158,6 +158,13 @@ const factice = {
       { categorie_id: 10, parent_id: null, nom: "Transports", libelle: "Transports", budget: null, budget_saisie: "", periode: null, report_actif: false, report: null, report_centimes: 0, realise: "56,40", realise_centimes: 5640, reste: null, reste_centimes: null, pourcent: null, etat: null, proposition: "70,00" },
     ] },
   operations_budget: [],
+  abonnements_detectes: { total_annuel: "347,88 €", devise_reference: "EUR", nombre_ecartes: 1, abonnements: [
+    { cle: "1:20", compte: "Compte courant (factice)", tiers: "Assurance auto", categorie: "Transports : Assurance", rythme: "annuel", rythme_libelle: "par an", montant: "-180,00 €", nombre_paiements: 2, premier_paiement: "2025-03-14", dernier_paiement: "2026-03-14", prochain_paiement: "2027-03-14", cout_annuel: "180,00 €", cout_annuel_centimes: 18000, devise: "EUR" },
+    { cle: "1:21", compte: "Compte courant (factice)", tiers: "Netflix", categorie: "Loisirs : Abonnements", rythme: "mensuel", rythme_libelle: "par mois", montant: "-13,99 €", nombre_paiements: 4, premier_paiement: "2026-08-05", dernier_paiement: "2026-11-05", prochain_paiement: "2026-12-05", cout_annuel: "167,88 €", cout_annuel_centimes: 16788, devise: "EUR" },
+  ] },
+  creer_echeance_abonnement: 0,
+  ecarter_abonnement: null,
+  retablir_abonnements: null,
   bilan_budget: { libelle: "Alimentation : Restaurant", periode: "mensuel", annee: 2026, mois: [
     { mois: "janvier", budget: "50,00", report: "0,00", report_centimes: 0, realise: "40,00", reste: "10,00", reste_centimes: 1000, pourcent: 80, etat: "bientot_atteint" },
     { mois: "février", budget: "60,00", report: "10,00", report_centimes: 1000, realise: "52,00", reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint" },
@@ -343,6 +350,12 @@ export const definirBudget = (categorie_id, devise, montant, periode = "mensuel"
   appeler("definir_budget", { categorieId: categorie_id, devise, montant, periode, report });
 export const bilanBudget = (param, categorie_id) =>
   appeler("bilan_budget", { param, categorieId: categorie_id });
+
+// --- Abonnements détectés (étape 3) ---
+export const abonnementsDetectes = () => appeler("abonnements_detectes");
+export const creerEcheanceAbonnement = (cle) => appeler("creer_echeance_abonnement", { cle });
+export const ecarterAbonnement = (cle) => appeler("ecarter_abonnement", { cle });
+export const retablirAbonnements = () => appeler("retablir_abonnements");
 
 /** Boîte « Enregistrer sous » pour un PDF ; renvoie le chemin choisi ou null. */
 export async function choisirEnregistrementPdf(nomParDefaut) {

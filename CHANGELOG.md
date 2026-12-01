@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.47] - 2026-12-01
+
+### Ajouté
+
+- **Abonnements détectés** (écran Échéances). Pointo repère les paiements réguliers au même tiers qui n'ont pas encore d'échéance : chaque mois, trimestre ou année, de montant proche (une hausse de prix de quelques centimes ne gêne pas), et toujours en cours. Pour chacun : rythme, montant, nombre de paiements, prochain paiement attendu et coût sur un an ; en tête, le coût annuel de tous les abonnements détectés.
+  - « Créer l'échéance » l'ajoute en mode rappel à partir du prochain paiement attendu (Ctrl+Z l'annule) ;
+  - « Écarter » ne le propose plus ; un lien permet de proposer de nouveau les abonnements écartés.
+- Les courses au même magasin, les virements et les paiements arrêtés ne sont pas proposés.
+
 ## [0.1.46] - 2026-12-01
 
 ### Ajouté
