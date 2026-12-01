@@ -29,12 +29,31 @@ fn etiquette(format: Format) -> &'static str {
 
 fn lire(chemin: &str) -> Resultat<(String, Vec<u8>)> {
     let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    if let Some(message) = message_money(&octets) {
+        return Err(message);
+    }
     let nom = Path::new(chemin)
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("releve")
         .to_owned();
     Ok((nom, octets))
+}
+
+/// Fichier Money (.mny) choisi comme relevé : il ne s'importe pas dans un compte, il se reprend
+/// en entier (2.7, voir `money.rs`). On le reconnaît et on renvoie vers la reprise.
+fn message_money(octets: &[u8]) -> Option<String> {
+    let entete = octets.get(..octets.len().min(4096))?;
+    let d = pointo_money::diagnostiquer(entete, u64::try_from(octets.len()).ok()?).ok()?;
+    Some(if d.est_money() {
+        format!(
+            "C'est un fichier Microsoft Money ({d}) : il se reprend en entier (comptes, \
+             catégories, tiers, opérations) avec « Reprendre un fichier Money », en haut de cet \
+             écran."
+        )
+    } else {
+        format!("C'est une base Access ({d}), pas un relevé bancaire.")
+    })
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -586,6 +605,24 @@ mod tests {
         ];
         let erreur = valider_dans(&mut f2, c2, chemin, &options, &mauvaises, false).unwrap_err();
         assert!(erreur.contains("Catégorie introuvable"), "{erreur}");
+    }
+
+    #[test]
+    fn fichier_money_reconnu_avec_un_message_clair() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Mes comptes.mny");
+        let mut octets = vec![0u8; 4096 * 3];
+        octets[..4].copy_from_slice(&[0, 1, 0, 0]);
+        octets[4..20].copy_from_slice(b"MSISAM Database\0");
+        octets[0x14] = 1;
+        std::fs::write(&chemin, &octets).unwrap();
+        let (f, _) = fichier_avec_compte();
+        let erreur = apercu_dans(&f, chemin.to_str().unwrap(), None).unwrap_err();
+        assert!(erreur.contains("Microsoft Money"), "{erreur}");
+        assert!(
+            erreur.contains("3 pages") && erreur.contains("Reprendre un fichier Money"),
+            "{erreur}"
+        );
     }
 
     #[test]

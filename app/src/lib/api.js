@@ -43,6 +43,8 @@ const LENTES = {
   apercu_fichier: "Lecture du relevé…",
   analyser_import: "Analyse du relevé…",
   valider_import: "Import des opérations…",
+  lire_money: "Lecture du fichier Money…",
+  reprendre_money: "Reprise du fichier Money…",
   categoriser_import: "Classement des opérations par l'IA…",
   lire_ticket: "Lecture du ticket…",
   ajouter_piece: "Ajout de la pièce jointe…",
@@ -292,6 +294,10 @@ export const validerImport = (compte_id, chemin, options, decisions, pointer) =>
   appeler("valider_import", { compteId: compte_id, chemin, options, decisions, pointer });
 export const enregistrerProfilImport = (profil) => appeler("enregistrer_profil_import", { profil });
 export const supprimerProfilImport = (nom) => appeler("supprimer_profil_import", { nom });
+// 2.7 : reprise d'un fichier Microsoft Money. Le mot de passe n'est jamais enregistré.
+export const lireMoney = (chemin, mot_de_passe) => appeler("lire_money", { chemin, motDePasse: mot_de_passe });
+export const reprendreMoney = (chemin, mot_de_passe, comptes) =>
+  appeler("reprendre_money", { chemin, motDePasse: mot_de_passe, comptes });
 
 /** Boîte « Ouvrir » pour un relevé ou une pièce jointe ; renvoie le chemin ou null. */
 export async function choisirFichier(titre, extensions) {
