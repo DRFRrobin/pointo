@@ -47,6 +47,8 @@ jobs:
         run: pip install "paddlepaddle==3.0.0" "paddle2onnx==2.0.1" pyyaml pillow
 
       - name: Construire les fichiers du module
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p paquet travail/rec essai
@@ -64,9 +66,10 @@ jobs:
             --opset_version 14 --enable_onnx_checker True
           python outils/module-ocr/extraire_dictionnaire.py travail/rec/inference.yml paquet/dictionnaire.txt
 
-          GHO=https://github.com/microsoft/onnxruntime/releases/download/v$ORT
-          curl -fsSL -o travail/ort-win.zip "$GHO/onnxruntime-win-x64-$ORT.zip"
-          unzip -q travail/ort-win.zip -d travail
+          gh release view "v$ORT" -R microsoft/onnxruntime --json assets --jq '.assets[].name' | grep -E "x64" || true
+          gh release download "v$ORT" -R microsoft/onnxruntime -D travail \
+            -p "onnxruntime-win-x64-$ORT.zip" -p "onnxruntime-linux-x64-$ORT.tgz"
+          unzip -q "travail/onnxruntime-win-x64-$ORT.zip" -d travail
           cp "travail/onnxruntime-win-x64-$ORT/lib/onnxruntime.dll" paquet/
           {
             cat outils/module-ocr/LICENCES-entete.txt
@@ -78,8 +81,7 @@ jobs:
           } > paquet/LICENCES.txt
 
           # ONNX Runtime pour Linux, seulement pour l'essai ci-dessous.
-          curl -fsSL -o travail/ort-linux.tgz "$GHO/onnxruntime-linux-x64-$ORT.tgz"
-          tar -xzf travail/ort-linux.tgz -C travail
+          tar -xzf "travail/onnxruntime-linux-x64-$ORT.tgz" -C travail
           ls -l paquet
 
       - uses: dtolnay/rust-toolchain@stable
