@@ -1,5 +1,6 @@
 //! Module de lecture locale des tickets (facultatif) : téléchargement depuis les Paramètres,
-//! avec reprise et vérification d'empreinte, activation par un interrupteur, suppression.
+//! avec reprise et vérification d'empreinte, activation par un interrupteur, suppression, et
+//! recherche de mise à jour (au plus une fois par jour, au lancement).
 //! Une fois activé, il lit les tickets sur le PC : la photo ne quitte jamais l'ordinateur.
 
 use std::io::Write;
@@ -9,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pointo_ocr::commerce::Genre;
-use pointo_ocr::module::{self, EtatModule, FichierModule, ReglagesOcr};
+use pointo_ocr::module::{self, EtatModule, FichierModule, Manifeste, ReglagesOcr};
 use pointo_ocr::moteur::Moteur;
 use pointo_ocr::ErreurOcr;
 use pointo_store::Fichier;
@@ -23,31 +24,53 @@ const ESSAIS: u32 = 4;
 const PREMIERE_ATTENTE: Duration = Duration::from_secs(2);
 /// Intervalle minimal entre deux avancements envoyés à l'écran.
 const PAS_PROGRESSION: u64 = 256 * 1024;
+/// Délai de la recherche de mise à jour : hors ligne, on abandonne vite et sans rien dire.
+const DELAI_RECHERCHE: Duration = Duration::from_secs(15);
 
 pub struct EtatOcr {
     donnees: Option<PathBuf>,
-    moteur: Mutex<Option<Arc<Moteur>>>,
+    /// Clé publique de la mise à jour de Pointo (base64), qui signe aussi le manifeste du
+    /// module. Absente dans une version de développement : seule la version 1 est proposée.
+    cle_publique: Option<String>,
+    moteur: Mutex<Option<(u32, Arc<Moteur>)>>,
+    /// Mise à jour trouvée par la dernière recherche.
+    maj: Mutex<Option<Manifeste>>,
     en_cours: AtomicBool,
     annuler: AtomicBool,
 }
 
+/// Lit la clé publique de la mise à jour dans la configuration de l'application.
+pub fn cle_publique(app: &tauri::App) -> Option<String> {
+    app.config()
+        .plugins
+        .0
+        .get("updater")?
+        .get("pubkey")?
+        .as_str()
+        .map(str::to_owned)
+        .filter(|c| !c.trim().is_empty())
+}
+
 impl EtatOcr {
-    pub fn nouveau(donnees: Option<PathBuf>) -> Self {
-        if let Some(d) = &donnees {
-            module::nettoyer(&module::dossier(d));
-        }
-        EtatOcr {
+    pub fn nouveau(donnees: Option<PathBuf>, cle_publique: Option<String>) -> Self {
+        let etat = EtatOcr {
             donnees,
+            cle_publique,
             moteur: Mutex::new(None),
+            maj: Mutex::new(None),
             en_cours: AtomicBool::new(false),
             annuler: AtomicBool::new(false),
+        };
+        if let Some(d) = &etat.donnees {
+            // Anciennes versions remplacées par une mise à jour, suppressions en attente.
+            module::nettoyer(d, etat.reglages().version);
         }
+        etat
     }
 
-    fn dossier(&self) -> Resultat<PathBuf> {
+    fn donnees(&self) -> Resultat<&Path> {
         self.donnees
             .as_deref()
-            .map(module::dossier)
             .ok_or_else(|| "dossier de données introuvable".into())
     }
 
@@ -61,9 +84,24 @@ impl EtatOcr {
             .unwrap_or_default()
     }
 
+    fn ecrire(&self, r: &ReglagesOcr) -> Resultat<()> {
+        let c = self
+            .reglages_chemin()
+            .ok_or("dossier de données introuvable")?;
+        module::ecrire_reglages(&c, r).map_err(|e| e.to_string())
+    }
+
+    /// Version en service, son dossier et son manifeste.
+    fn courant(&self) -> Option<(u32, PathBuf, Manifeste)> {
+        let v = self.reglages().version;
+        let dossier = module::dossier(self.donnees.as_deref()?, v);
+        let m = module::manifeste_installe(&dossier, v)?;
+        Some((v, dossier, m))
+    }
+
     fn etat_module(&self) -> EtatModule {
-        self.dossier()
-            .map(|d| module::etat(&d))
+        self.courant()
+            .map(|(_, d, m)| module::etat(&d, &m))
             .unwrap_or(EtatModule::Absent)
     }
 
@@ -73,26 +111,47 @@ impl EtatOcr {
     }
 
     fn vue(&self) -> VueOcr {
+        let r = self.reglages();
+        let taille = self
+            .courant()
+            .map(|(_, _, m)| m.taille_totale())
+            .unwrap_or_else(|| Manifeste::integre().taille_totale());
+        let charge = self
+            .moteur
+            .lock()
+            .ok()
+            .and_then(|m| m.as_ref().map(|(v, _)| *v));
         VueOcr {
             module: self.etat_module(),
             actif: self.actif(),
-            taille: module::taille_totale(),
+            taille,
             en_cours: self.en_cours.load(Ordering::SeqCst),
+            version: r.version,
+            redemarrage: charge.is_some_and(|v| v != r.version),
+            maj: self
+                .maj
+                .lock()
+                .ok()
+                .and_then(|m| m.as_ref().map(VueMaj::de)),
         }
     }
 
     /// Moteur chargé une fois pour toutes (environ une demi-seconde), après vérification.
+    /// Après une mise à jour, l'ancien moteur sert jusqu'au prochain lancement de Pointo
+    /// (ONNX Runtime ne peut être chargé qu'une fois).
     fn moteur(&self) -> Resultat<Arc<Moteur>> {
         let mut garde = self.moteur.lock().map_err(|_| "moteur bloqué".to_owned())?;
-        if let Some(m) = garde.as_ref() {
+        if let Some((_, m)) = garde.as_ref() {
             return Ok(Arc::clone(m));
         }
-        let dossier = self.dossier()?;
-        module::verifier(&dossier).map_err(texte)?;
+        let (v, dossier, manifeste) = self
+            .courant()
+            .ok_or_else(|| texte(ErreurOcr::NonInstalle))?;
+        module::verifier(&dossier, &manifeste).map_err(texte)?;
         let m = Arc::new(
             Moteur::charger(&dossier, &dossier.join(module::BIBLIOTHEQUE)).map_err(texte)?,
         );
-        *garde = Some(Arc::clone(&m));
+        *garde = Some((v, Arc::clone(&m)));
         Ok(m)
     }
 }
@@ -105,6 +164,23 @@ fn texte(e: ErreurOcr) -> String {
         .unwrap_or(t)
 }
 
+/// Mise à jour disponible, pour l'écran.
+#[derive(Clone, Serialize)]
+pub struct VueMaj {
+    version: u32,
+    /// Taille à télécharger, en octets.
+    taille: u64,
+}
+
+impl VueMaj {
+    fn de(m: &Manifeste) -> Self {
+        VueMaj {
+            version: m.version,
+            taille: m.taille_totale(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct VueOcr {
     module: EtatModule,
@@ -112,6 +188,11 @@ pub struct VueOcr {
     /// Taille à télécharger, en octets.
     taille: u64,
     en_cours: bool,
+    /// Version installée (ou visée par le premier téléchargement).
+    version: u32,
+    /// Une mise à jour est installée, mais l'ancienne version sert jusqu'au prochain lancement.
+    redemarrage: bool,
+    maj: Option<VueMaj>,
 }
 
 #[derive(Clone, Serialize)]
@@ -135,6 +216,38 @@ fn client() -> Resultat<reqwest::Client> {
         .map_err(|e| e.to_string())
 }
 
+/// Dernière version publiée : manifeste signé lu sur GitHub. `Ok(None)` sans clé publique
+/// (version de développement). Rien d'autre n'est envoyé qu'une simple requête de lecture.
+async fn derniere_version(cle: Option<&str>) -> Resultat<Option<Manifeste>> {
+    let Some(cle) = cle else { return Ok(None) };
+    let client = reqwest::Client::builder()
+        .timeout(DELAI_RECHERCHE)
+        .user_agent(concat!("Pointo/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let lire = |adresse: String| {
+        let client = client.clone();
+        async move {
+            let r = client
+                .get(&adresse)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !r.status().is_success() {
+                return Err(format!("réponse {}", r.status().as_u16()));
+            }
+            r.bytes().await.map_err(|e| e.to_string())
+        }
+    };
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let json = lire(module::ADRESSE_MANIFESTE.to_owned()).await?;
+    let sig = lire(format!("{}.sig", module::ADRESSE_MANIFESTE)).await?;
+    let sig = String::from_utf8_lossy(&sig).into_owned();
+    module::manifeste_signe(&json, &sig, cle)
+        .map(Some)
+        .map_err(texte)
+}
+
 /// Ce qui peut arrêter le téléchargement d'un fichier.
 enum Echec {
     /// Coupure ou serveur indisponible : on réessaie en reprenant où l'on en était.
@@ -149,12 +262,13 @@ enum Echec {
 /// le met à sa place. `avance` reçoit le nombre d'octets ajoutés.
 async fn telecharger_fichier(
     client: &reqwest::Client,
+    adresse: &str,
     f: &FichierModule,
     dossier: &Path,
     annuler: &AtomicBool,
     avance: &mut impl FnMut(i64),
 ) -> Result<(), Echec> {
-    let final_ = dossier.join(f.nom);
+    let final_ = dossier.join(&f.nom);
     let partiel = dossier.join(format!("{}{}", f.nom, module::SUFFIXE_PARTIEL));
     let mut deja = std::fs::metadata(&partiel).map(|m| m.len()).unwrap_or(0);
     if deja > f.taille {
@@ -162,7 +276,7 @@ async fn telecharger_fichier(
         deja = 0;
     }
     if deja < f.taille {
-        let mut requete = client.get(f.adresse());
+        let mut requete = client.get(adresse);
         if deja > 0 {
             requete = requete.header(reqwest::header::RANGE, format!("bytes={deja}-"));
         }
@@ -214,7 +328,7 @@ async fn telecharger_fichier(
         }
     }
     let chemin = partiel.clone();
-    let attendu = *f;
+    let attendu = f.clone();
     let verification =
         tauri::async_runtime::spawn_blocking(move || module::verifier_fichier(&chemin, &attendu))
             .await
@@ -226,26 +340,35 @@ async fn telecharger_fichier(
     std::fs::rename(&partiel, &final_).map_err(|e| Echec::Arret(e.to_string()))
 }
 
-async fn telecharger_tout(app: &AppHandle, etat: &EtatOcr) -> Resultat<()> {
-    let dossier = etat.dossier()?;
-    // Une suppression restée en attente : on repart d'un dossier propre.
-    module::nettoyer(&dossier);
-    std::fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
+/// Télécharge et vérifie tous les fichiers d'une version dans son propre dossier.
+async fn telecharger_version(
+    app: &AppHandle,
+    etat: &EtatOcr,
+    m: &Manifeste,
+    dossier: &Path,
+) -> Resultat<()> {
+    std::fs::create_dir_all(dossier).map_err(|e| e.to_string())?;
+    // Le manifeste d'abord : un téléchargement interrompu sait ce qu'il doit reprendre.
+    module::ecrire_manifeste(dossier, m).map_err(|e| e.to_string())?;
     let client = client()?;
-    let total = module::taille_totale();
-    let mut recus: u64 = module::FICHIERS
-        .iter()
-        .map(|f| module::octets_presents(&dossier, f))
-        .sum();
+    let total = m.taille_totale();
+    let presents = |d: &Path| -> u64 {
+        m.fichiers
+            .iter()
+            .map(|f| module::octets_presents(d, f))
+            .sum()
+    };
+    let mut recus = presents(dossier);
     let mut dernier_envoi = 0u64;
     let _ = app.emit("module-ocr-progression", Progression { recus, total });
-    for f in module::FICHIERS {
+    for f in &m.fichiers {
         // Déjà là et intact : rien à faire.
-        let complet = dossier.join(f.nom);
+        let complet = dossier.join(&f.nom);
         if complet.is_file() && module::verifier_fichier(&complet, f).is_ok() {
             continue;
         }
         let _ = std::fs::remove_file(&complet);
+        let adresse = m.adresse(f);
         let mut attente = PREMIERE_ATTENTE;
         let mut deja_abime = false;
         let mut essai = 1;
@@ -257,7 +380,9 @@ async fn telecharger_tout(app: &AppHandle, etat: &EtatOcr) -> Resultat<()> {
                     let _ = app.emit("module-ocr-progression", Progression { recus, total });
                 }
             };
-            match telecharger_fichier(&client, f, &dossier, &etat.annuler, &mut avance).await {
+            match telecharger_fichier(&client, &adresse, f, dossier, &etat.annuler, &mut avance)
+                .await
+            {
                 Ok(()) => break,
                 Err(Echec::Arret(e)) => return Err(e),
                 Err(Echec::Abime(e)) if deja_abime => {
@@ -267,16 +392,13 @@ async fn telecharger_tout(app: &AppHandle, etat: &EtatOcr) -> Resultat<()> {
                 }
                 Err(Echec::Abime(_)) => {
                     deja_abime = true;
-                    recus = module::FICHIERS
-                        .iter()
-                        .map(|f| module::octets_presents(&dossier, f))
-                        .sum();
+                    recus = presents(dossier);
                 }
                 Err(Echec::Reseau(e)) if essai >= ESSAIS => {
                     return Err(format!(
-                        "Le téléchargement n'a pas abouti ({e}). Vérifiez la connexion à Internet ; \
-                         en cliquant de nouveau sur « Télécharger », il reprendra où il s'est arrêté."
-                    ))
+                    "Le téléchargement n'a pas abouti ({e}). Vérifiez la connexion à Internet ; \
+                         en recommençant, il reprendra où il s'est arrêté."
+                ))
                 }
                 Err(Echec::Reseau(_)) => {
                     tokio_sleep(attente).await;
@@ -296,12 +418,61 @@ async fn telecharger_tout(app: &AppHandle, etat: &EtatOcr) -> Resultat<()> {
     Ok(())
 }
 
+/// Premier téléchargement, ou mise à jour : vise la dernière version publiée (la version 1
+/// écrite dans le programme si elle ne peut pas être lue). Une mise à jour se télécharge à
+/// côté de la version en service, qui n'est remplacée qu'une fois tout vérifié : en cas
+/// d'échec, rien ne change.
+async fn telecharger_tout(app: &AppHandle, etat: &EtatOcr) -> Resultat<()> {
+    let donnees = etat.donnees()?.to_path_buf();
+    let mut reglages = etat.reglages();
+    let installe = etat.etat_module() == EtatModule::Installe;
+    let cible = match etat.maj.lock().ok().and_then(|m| m.clone()) {
+        Some(m) => m,
+        None => derniere_version(etat.cle_publique.as_deref())
+            .await
+            .ok()
+            .flatten()
+            .filter(|m| !installe || m.version > reglages.version)
+            .unwrap_or_else(|| {
+                if installe {
+                    // Déjà installé et rien de plus récent : on ne fait que revérifier.
+                    module::manifeste_installe(
+                        &module::dossier(&donnees, reglages.version),
+                        reglages.version,
+                    )
+                    .unwrap_or_else(Manifeste::integre)
+                } else {
+                    Manifeste::integre()
+                }
+            }),
+    };
+    if !installe && cible.version != reglages.version {
+        // Rien en service : on vise directement cette version.
+        reglages.version = cible.version;
+        etat.ecrire(&reglages)?;
+    }
+    let dossier = module::dossier(&donnees, cible.version);
+    telecharger_version(app, etat, &cible, &dossier).await?;
+    if cible.version != reglages.version {
+        // Mise à jour réussie : la nouvelle version prend le relais, l'ancienne est effacée
+        // (au prochain lancement si son moteur est en service).
+        let ancienne = module::dossier(&donnees, reglages.version);
+        reglages.version = cible.version;
+        etat.ecrire(&reglages)?;
+        let _ = module::supprimer(&ancienne);
+    }
+    if let Ok(mut m) = etat.maj.lock() {
+        *m = None;
+    }
+    Ok(())
+}
+
 async fn tokio_sleep(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
 
-/// Télécharge le module (bouton « Télécharger » des Paramètres). L'avancement arrive par
-/// l'évènement `module-ocr-progression`.
+/// Télécharge le module (bouton « Télécharger » des Paramètres) ou installe la mise à jour
+/// trouvée. L'avancement arrive par l'évènement `module-ocr-progression`.
 #[tauri::command]
 pub async fn telecharger_module_ocr(
     app: AppHandle,
@@ -321,13 +492,42 @@ pub fn annuler_module_ocr(etat: tauri::State<'_, EtatOcr>) {
     etat.annuler.store(true, Ordering::SeqCst);
 }
 
+/// Recherche une mise à jour du module. Sans `forcer` (au lancement), au plus une fois par
+/// jour, et toute erreur (hors ligne…) est passée sous silence. Ne transmet rien d'autre
+/// qu'une requête de lecture du manifeste public.
+#[tauri::command]
+pub async fn rechercher_maj_module_ocr(
+    etat: tauri::State<'_, EtatOcr>,
+    forcer: bool,
+) -> Resultat<VueOcr> {
+    if etat.etat_module() != EtatModule::Installe || etat.en_cours.load(Ordering::SeqCst) {
+        return Ok(etat.vue());
+    }
+    let mut reglages = etat.reglages();
+    let aujourd_hui = pointo_core::date::aujourd_hui().to_string();
+    if !forcer && reglages.derniere_recherche.as_deref() == Some(aujourd_hui.as_str()) {
+        return Ok(etat.vue());
+    }
+    if forcer && etat.cle_publique.is_none() {
+        return Err("La recherche de mise à jour n'est pas disponible dans cette version.".into());
+    }
+    let trouve = match derniere_version(etat.cle_publique.as_deref()).await {
+        Ok(m) => m,
+        Err(e) if forcer => return Err(format!("Recherche impossible : {e}")),
+        Err(_) => return Ok(etat.vue()),
+    };
+    reglages.derniere_recherche = Some(aujourd_hui);
+    let _ = etat.ecrire(&reglages);
+    if let Ok(mut m) = etat.maj.lock() {
+        *m = trouve.filter(|m| m.version > reglages.version);
+    }
+    Ok(etat.vue())
+}
+
 /// Interrupteur « Lire les tickets avec le module local ». À l'activation, le module est
 /// vérifié et le moteur démarré, pour signaler tout de suite un problème.
 #[tauri::command]
 pub async fn activer_module_ocr(etat: tauri::State<'_, EtatOcr>, actif: bool) -> Resultat<VueOcr> {
-    let chemin = etat
-        .reglages_chemin()
-        .ok_or("dossier de données introuvable")?;
     if actif {
         if etat.etat_module() != EtatModule::Installe {
             return Err("Téléchargez d'abord le module.".into());
@@ -335,24 +535,27 @@ pub async fn activer_module_ocr(etat: tauri::State<'_, EtatOcr>, actif: bool) ->
         // Vérifie les fichiers et démarre le moteur (moins d'une seconde), hors de la fenêtre.
         etat.moteur()?;
     }
-    module::ecrire_reglages(&chemin, ReglagesOcr { actif }).map_err(|e| e.to_string())?;
+    let mut r = etat.reglages();
+    r.actif = actif;
+    etat.ecrire(&r)?;
     Ok(etat.vue())
 }
 
-/// Supprime le module du PC. Si le moteur a servi depuis le lancement, Windows garde sa
-/// bibliothèque ouverte : elle est effacée au prochain démarrage.
+/// Supprime le module du PC (toutes ses versions). Si le moteur a servi depuis le lancement,
+/// Windows garde sa bibliothèque ouverte : elle est effacée au prochain démarrage.
 #[tauri::command]
 pub fn supprimer_module_ocr(etat: tauri::State<'_, EtatOcr>) -> Resultat<VueOcr> {
     if etat.en_cours.load(Ordering::SeqCst) {
         return Err("Attendez la fin du téléchargement, ou interrompez-le.".into());
     }
-    if let Some(c) = etat.reglages_chemin() {
-        module::ecrire_reglages(&c, ReglagesOcr { actif: false }).map_err(|e| e.to_string())?;
-    }
+    etat.ecrire(&ReglagesOcr::default())?;
     if let Ok(mut m) = etat.moteur.lock() {
         *m = None;
     }
-    module::supprimer(&etat.dossier()?).map_err(|e| e.to_string())?;
+    if let Ok(mut m) = etat.maj.lock() {
+        *m = None;
+    }
+    module::supprimer_tout(etat.donnees()?).map_err(|e| e.to_string())?;
     Ok(etat.vue())
 }
 
@@ -572,8 +775,12 @@ mod tests {
     #[test]
     fn module_absent_donc_inactif() {
         let d = tempfile::tempdir().unwrap();
-        let etat = EtatOcr::nouveau(Some(d.path().to_path_buf()));
-        module::ecrire_reglages(&d.path().join("ocr.json"), ReglagesOcr { actif: true }).unwrap();
+        let etat = EtatOcr::nouveau(Some(d.path().to_path_buf()), None);
+        let r = ReglagesOcr {
+            actif: true,
+            ..ReglagesOcr::default()
+        };
+        module::ecrire_reglages(&d.path().join("ocr.json"), &r).unwrap();
         // Activé dans les réglages, mais fichiers absents : les tickets passent par l'IA.
         assert!(!etat.actif());
         assert_eq!(etat.vue().module, EtatModule::Absent);

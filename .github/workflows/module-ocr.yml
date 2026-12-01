@@ -5,6 +5,12 @@
 # automatique de Pointo (releases/latest) n'est pas touchée. Une fois publiés, les fichiers ne
 # sont plus jamais remplacés : leur empreinte SHA-256 est écrite dans le programme
 # (crates/pointo-ocr/src/module.rs). Pour changer de modèles, il faut une version 2 du module.
+#
+# Mise à jour du module : la release fixe `module-ocr` porte `module-ocr.json` (version,
+# adresse et empreintes des fichiers de la version courante) et sa signature, faite avec la clé
+# de la mise à jour de Pointo. Pointo la consulte au plus une fois par jour et propose la mise à
+# jour si la version annoncée est plus récente que celle installée. Pour publier une version 2 :
+# changer TAG en module-ocr-v2 (et les modèles), puis lancer ce workflow.
 name: Module OCR
 
 on:
@@ -122,3 +128,46 @@ jobs:
             --prerelease --latest=false \
             --title "Module de lecture locale des tickets (v1)" \
             --notes "Module facultatif de Pointo, téléchargé depuis les Paramètres. Il lit les tickets de caisse sur le PC, sans IA ni réseau. Ne pas installer à la main. Licences : voir LICENCES.txt."
+
+      - name: Annoncer cette version (manifeste signé)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "Pas de clé de signature : manifeste non publié." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Les empreintes annoncées sont celles des fichiers réellement publiés.
+          mkdir -p publie
+          gh release download "$TAG" --dir publie --clobber
+          VERSION="${TAG#module-ocr-v}"
+          python3 - "$VERSION" publie > module-ocr.json <<'PY'
+          import hashlib, json, os, sys
+          version, dossier = int(sys.argv[1]), sys.argv[2]
+          noms = ["onnxruntime.dll", "detection.onnx", "reconnaissance.onnx", "dictionnaire.txt", "LICENCES.txt"]
+          def sha(chemin):
+              h = hashlib.sha256()
+              with open(chemin, "rb") as f:
+                  for bloc in iter(lambda: f.read(1 << 20), b""):
+                      h.update(bloc)
+              return h.hexdigest()
+          print(json.dumps({
+              "version": version,
+              "adresse": f"https://github.com/DRFRrobin/pointo/releases/download/module-ocr-v{version}/",
+              "fichiers": [
+                  {"nom": n, "taille": os.path.getsize(os.path.join(dossier, n)), "sha256": sha(os.path.join(dossier, n))}
+                  for n in noms
+              ],
+          }, indent=2))
+          PY
+          cat module-ocr.json
+          npx --yes @tauri-apps/cli@2 signer sign module-ocr.json
+          if ! gh release view module-ocr > /dev/null 2>&1; then
+            gh release create module-ocr --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Module de lecture : version courante" \
+              --notes "Annonce signée de la version courante du module de lecture des tickets. Lue par Pointo pour proposer les mises à jour."
+          fi
+          gh release upload module-ocr module-ocr.json module-ocr.json.sig --clobber

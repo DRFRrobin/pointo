@@ -99,7 +99,8 @@ const factice = {
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
   erreur_lancement: null,
-  etat_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false },
+  etat_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
+  rechercher_maj_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
   ouverture_en_cours: null,
   reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
   enregistrer_reglages_ia: null,
@@ -352,6 +353,21 @@ export const telechargerModuleOcr = () => appeler("telecharger_module_ocr");
 export const annulerModuleOcr = () => appeler("annuler_module_ocr");
 export const activerModuleOcr = (actif) => appeler("activer_module_ocr", { actif });
 export const supprimerModuleOcr = () => appeler("supprimer_module_ocr");
+// Mise à jour du module : `forcer` vaut false au lancement (au plus une fois par jour, en
+// silence si hors ligne), true pour le bouton « Rechercher une mise à jour ».
+export const rechercherMajModuleOcr = (forcer) => appeler("rechercher_maj_module_ocr", { forcer });
+export const MESSAGE_MAJ_OCR = "Mise à jour du module de lecture…";
+/** Installe la mise à jour trouvée, avec la fenêtre de chargement et son avancement. */
+export async function mettreAJourModuleOcr() {
+  const fin = commencer(MESSAGE_MAJ_OCR);
+  const arret = ecouterModuleOcr((p) => avancer(MESSAGE_MAJ_OCR, p.recus, p.total));
+  try {
+    return await executer("telecharger_module_ocr");
+  } finally {
+    arret();
+    fin();
+  }
+}
 export function ecouterModuleOcr(rappel) {
   if (!dansTauri) return () => {};
   const arret = window.__TAURI__.event.listen("module-ocr-progression", (e) => rappel(e.payload));

@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
+  import { actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
@@ -149,6 +149,31 @@
     }
   }
 
+  // Module de lecture des tickets : recherche discrète au lancement (au plus une fois par jour,
+  // silencieuse hors ligne), puis proposition de mise à jour.
+  let majOcr = $state(null); // { version, taille } ou null
+  let majOcrEnCours = $state(false);
+  async function chercherMajOcr() {
+    try {
+      majOcr = (await rechercherMajModuleOcr(false)).maj ?? null;
+    } catch {
+      // Rien à signaler : la recherche recommencera au prochain lancement.
+    }
+  }
+  async function installerMajOcr() {
+    majOcrEnCours = true;
+    majMessage = "";
+    try {
+      const vue = await mettreAJourModuleOcr();
+      majOcr = null;
+      majMessage = `Module de lecture mis à jour (version ${vue.version}).` +
+        (vue.redemarrage ? " Il servira au prochain lancement de Pointo." : "");
+    } catch (e) {
+      majMessage = `Mise à jour du module impossible : ${e}. La version actuelle reste en service.`;
+    }
+    majOcrEnCours = false;
+  }
+
   // Boîte « À valider » : opérations proposées par un assistant (serveur MCP).
   let brouillons = $state(0);
   let boiteOuverte = $state(false);
@@ -235,6 +260,7 @@
         requestAnimationFrame(() => requestAnimationFrame(() => demarragePret().catch(() => {})));
       }
       chercherMiseAJour();
+      chercherMajOcr();
     })();
     return () => {
       fini = true;
@@ -443,6 +469,23 @@
         <button class="primaire" onclick={installerMaj} disabled={majEnCours}>
           {majEnCours ? (maj.portable ? "Remplacement…" : "Installation…") : maj.portable ? "Remplacer pointo.exe" : "Installer et redémarrer"}
         </button>
+      </div>
+    </div>
+  {/if}
+  {#if majOcr}
+    <div class="notif" role="dialog" aria-labelledby="notif-maj-ocr" in:fly={{ x: 40, y: 10, duration: duree(320) }} out:fly={{ x: 40, duration: duree(200) }}>
+      <div class="notif-tete">
+        <span class="notif-icone" aria-hidden="true">⬆</span>
+        <div>
+          <strong id="notif-maj-ocr">Mise à jour du module de lecture disponible</strong>
+          <span class="notif-sous">Version {majOcr.version} · {Math.max(1, Math.round(majOcr.taille / 1_000_000))} Mo à télécharger</span>
+        </div>
+        <button class="notif-fermer" onclick={() => (majOcr = null)} disabled={majOcrEnCours} aria-label="Fermer">✕</button>
+      </div>
+      <p>La version actuelle reste en service jusqu'à ce que la nouvelle soit téléchargée et vérifiée.</p>
+      <div class="notif-actions">
+        <button onclick={() => (majOcr = null)} disabled={majOcrEnCours}>Plus tard</button>
+        <button class="primaire" onclick={installerMajOcr} disabled={majOcrEnCours}>{majOcrEnCours ? "Mise à jour…" : "Mettre à jour"}</button>
       </div>
     </div>
   {/if}
