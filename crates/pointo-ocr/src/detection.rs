@@ -1,8 +1,9 @@
 //! Détection des zones de texte (réseau PaddleOCR « DB ») : préparation de l'image en entrée,
 //! puis lecture de la carte de probabilité en sortie pour en tirer des rectangles.
 //!
-//! Les tickets sont photographiés à peu près droits (la photo est déjà remise à l'endroit) :
-//! des rectangles alignés sur les bords suffisent.
+//! Les tickets sont photographiés à peu près droits (la photo est déjà remise à l'endroit), mais
+//! une ligne peut pencher un peu (ticket courbé, photo de biais) : chaque zone garde sa pente,
+//! pour que la lecture suive la ligne au lieu de mordre sur ses voisines.
 
 // Les réseaux travaillent en nombres à virgule ; aucun montant ne passe par ici.
 #![allow(clippy::float_arithmetic)]
@@ -21,6 +22,8 @@ const SEUIL_PIXEL: f32 = 0.3;
 const SEUIL_ZONE: f32 = 0.6;
 /// Agrandissement des zones (le réseau les rétrécit à l'apprentissage), comme PaddleOCR.
 const AGRANDISSEMENT: f32 = 1.5;
+/// Pente la plus forte suivie (environ 15 degrés).
+const PENTE_MAX: f32 = 0.27;
 /// Plus petit côté d'une zone gardée, en pixels de la carte.
 const COTE_MIN: u32 = 3;
 
@@ -46,6 +49,8 @@ pub struct Zone {
     pub x1: u32,
     pub y1: u32,
     pub score: f32,
+    /// Pente de la ligne (décalage vertical par pixel horizontal, 0 pour une ligne droite).
+    pub pente: f32,
 }
 
 impl Zone {
@@ -121,6 +126,8 @@ pub fn zones(
         // Composante connexe (4 voisins) : un mot ou une ligne.
         let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
         let (mut somme, mut nombre) = (0f32, 0u32);
+        // Sommes pour la droite des moindres carrés y = a·x + b (pente de la ligne).
+        let (mut sx, mut sy, mut sxx, mut sxy) = (0f64, 0f64, 0f64, 0f64);
         vu[depart] = true;
         pile.push(depart);
         while let Some(i) = pile.pop() {
@@ -131,6 +138,11 @@ pub fn zones(
             y1 = y1.max(y);
             somme += carte[i];
             nombre += 1;
+            let (fx, fy) = (x as f64, y as f64);
+            sx += fx;
+            sy += fy;
+            sxx += fx * fx;
+            sxy += fx * fy;
             let mut voisin = |j: usize| {
                 if !vu[j] && carte[j] > SEUIL_PIXEL {
                     vu[j] = true;
@@ -158,6 +170,15 @@ pub fn zones(
         if score < SEUIL_ZONE {
             continue;
         }
+        let n = f64::from(nombre);
+        let variance = n * sxx - sx * sx;
+        // Une pente n'a de sens que sur une zone nettement plus large que haute.
+        let pente = if zl > 3.0 * zh && variance > 0.0 {
+            let a = ((n * sxy - sx * sy) / variance) as f32;
+            (a * echelle.1 / echelle.0).clamp(-PENTE_MAX, PENTE_MAX)
+        } else {
+            0.0
+        };
         // Agrandissement d'une distance d = aire × r / périmètre, sur chaque bord.
         let d = zl * zh * AGRANDISSEMENT / (2.0 * (zl + zh));
         let borne = |v: f32, max: u32| v.round().clamp(0.0, max as f32) as u32;
@@ -167,6 +188,7 @@ pub fn zones(
             x1: borne((x1 as f32 + 1.0 + d) * echelle.0, limites.0),
             y1: borne((y1 as f32 + 1.0 + d) * echelle.1, limites.1),
             score,
+            pente,
         };
         if zone.largeur() > 0 && zone.hauteur() > 0 {
             trouvees.push(zone);

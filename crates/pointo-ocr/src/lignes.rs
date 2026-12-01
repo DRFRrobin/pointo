@@ -67,6 +67,7 @@ mod tests {
                 x1,
                 y1,
                 score: 1.0,
+                pente: 0.0,
             },
             texte: texte.into(),
         }
