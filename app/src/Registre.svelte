@@ -1,7 +1,7 @@
 <script>
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
     genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
@@ -135,11 +135,52 @@
     }
   }
 
+  // Défilement : boutons « ↑ Début » / « ↓ Dernières opérations » (Ctrl+Début / Ctrl+Fin), et à
+  // l'ouverture d'un compte, la liste se place sur les opérations les plus récentes.
+  let tableau = $state();
+  let enHaut = $state(true);
+  let enBas = $state(true);
+  let dernierCompteAffiche = null;
+
+  /** Élément qui fait défiler le registre (la page, ou un parent avec un ascenseur). */
+  function defileur() {
+    for (let el = tableau?.parentElement; el; el = el.parentElement) {
+      const o = getComputedStyle(el).overflowY;
+      if ((o === "auto" || o === "scroll") && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement ?? document.documentElement;
+  }
+  function majPosition() {
+    const d = defileur();
+    enHaut = d.scrollTop < 40;
+    enBas = d.scrollHeight - d.clientHeight - d.scrollTop < 40;
+  }
+  function defiler(versLeBas, doux = true) {
+    const d = defileur();
+    d.scrollTo({ top: versLeBas ? d.scrollHeight : 0, behavior: doux ? "smooth" : "auto" });
+  }
+  // Les opérations les plus récentes : en bas si la liste est triée par date croissante.
+  const recentesEnBas = $derived(!(tri === "date" && decroissant));
+  $effect(() => {
+    window.addEventListener("scroll", majPosition, true);
+    window.addEventListener("resize", majPosition);
+    return () => {
+      window.removeEventListener("scroll", majPosition, true);
+      window.removeEventListener("resize", majPosition);
+    };
+  });
+
   async function recharger() {
     if (compteId === null) return (lignes = []);
     try {
       lignes = await registre(compteId, filtre, tri, decroissant);
       erreur = "";
+      await tick();
+      if (dernierCompteAffiche !== compteId) {
+        dernierCompteAffiche = compteId;
+        if (tri === "date") defiler(recentesEnBas, false);
+      }
+      majPosition();
     } catch (e) {
       erreur = String(e);
     }
@@ -342,6 +383,11 @@
   function raccourcis(e) {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || edition !== null || virement || lot) return;
     const k = e.key.toLowerCase();
+    if ((e.key === "End" || e.key === "Home") && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) {
+      e.preventDefault();
+      defiler(e.key === "End");
+      return;
+    }
     if (k === "n" && !lectureSeule) {
       e.preventDefault();
       champDate?.focus();
@@ -449,7 +495,7 @@
       <button class="mini" onclick={() => (selection = new Set())}>Désélectionner</button>
     </div>
   {/if}
-  <table class="registre">
+  <table class="registre" bind:this={tableau}>
     <thead>
       <tr>
         <th class="col-pointage">
@@ -564,6 +610,12 @@
       </tfoot>
     {/if}
   </table>
+  {#if lignes.length && !(enHaut && enBas)}
+    <div class="aller" role="group" aria-label="Aller dans la liste">
+      {#if !enHaut}<button onclick={() => defiler(false)} title="Haut de la liste (Ctrl+Début)">↑ {recentesEnBas ? "Début" : "Dernières opérations"}</button>{/if}
+      {#if !enBas}<button onclick={() => defiler(true)} title="Bas de la liste (Ctrl+Fin)">↓ {recentesEnBas ? "Dernières opérations" : "Fin"}</button>{/if}
+    </div>
+  {/if}
 {/if}
 
 {#if edition !== null}
@@ -654,4 +706,14 @@
   td button.mini { white-space: nowrap; }
   table { table-layout: auto; }
   td, th { overflow-wrap: anywhere; }
+  .aller {
+    position: fixed; right: clamp(0.75rem, 2vw, 1.5rem); bottom: 6.5rem; z-index: 40;
+    display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-end;
+  }
+  .aller button {
+    border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.85rem;
+    background: var(--surface); color: var(--encre-texte); border: 1px solid var(--bordure);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); opacity: 0.92;
+  }
+  .aller button:hover { opacity: 1; }
 </style>
