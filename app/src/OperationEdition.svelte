@@ -1,10 +1,11 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import MontantSens from "./MontantSens.svelte";
+  import Visionneuse from "./Visionneuse.svelte";
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
-    listePieces, ajouterPiece, supprimerPiece, choisirFichier,
+    listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece,
   } from "./lib/api.js";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
@@ -12,6 +13,7 @@
   let op = $state(null);
   let erreur = $state("");
   let pieces = $state([]);
+  let pieceVue = $state(null); // photo jointe affichée en grand
   let confirmeRapproche = $state(false);
   let suggestions = $state([]);
   let devise = $state(false);
@@ -170,7 +172,11 @@
       <div class="barre">
         {#each pieces as p}
           <figure>
-            {#if p.miniature}<img src={p.miniature} alt={p.nom} />{:else}<span>📄</span>{/if}
+            {#if p.miniature}
+              <button class="vignette" onclick={() => (pieceVue = p)} title="Voir la photo en grand">
+                <img src={p.miniature} alt="{p.nom} (cliquer pour l'agrandir)" />
+              </button>
+            {:else}<span>📄</span>{/if}
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
               {#if !lectureSeule}<button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>{/if}
             </figcaption>
@@ -192,10 +198,16 @@
   {/if}
 </dialog>
 
+{#if pieceVue}
+  <Visionneuse src={pieceVue.miniature} charger={() => imagePiece(pieceVue.id)} titre={pieceVue.nom} onfermer={() => (pieceVue = null)} />
+{/if}
+
 <style>
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
   figure { margin: 0; max-width: 9rem; font-size: 0.75rem; }
-  figure img { max-width: 100%; border-radius: 4px; }
+  figure img { max-width: 100%; border-radius: 4px; display: block; }
+  .vignette { padding: 0; border: none; background: none; cursor: zoom-in; }
+  .vignette:focus-visible { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
 </style>

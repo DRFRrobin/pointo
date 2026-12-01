@@ -2,9 +2,10 @@
   // Module de lecture locale des tickets (facultatif) : on le télécharge, puis on l'active.
   // Tout se passe sur ce PC : la photo ne quitte jamais l'ordinateur.
   import { onMount } from "svelte";
+  import Visionneuse from "./Visionneuse.svelte";
   import {
     etatModuleOcr, telechargerModuleOcr, annulerModuleOcr, activerModuleOcr, supprimerModuleOcr,
-    ecouterModuleOcr, rechercherMajModuleOcr, lireTicket, choisirFichier,
+    ecouterModuleOcr, rechercherMajModuleOcr, lireTicket, choisirFichier, apercuTicket, imageTicket,
   } from "./lib/api.js";
 
   // { module: { etat, presents?, total? }, actif, taille, en_cours, version, redemarrage, maj: { version, taille } | null }
@@ -15,6 +16,8 @@
   let occupe = $state(false);
   let confirmerSuppression = $state(false);
   let lecture = $state(null);
+  let photo = $state(null); // { chemin, apercu }
+  let pleinEcran = $state(false);
   let lectureEnCours = $state(false);
 
   const installe = $derived(vue?.module.etat === "installe");
@@ -93,6 +96,7 @@
     confirmerSuppression = false;
     message = null;
     lecture = null;
+    photo = null;
     try {
       vue = await supprimerModuleOcr();
       message = { ok: true, texte: "Module supprimé de ce PC." };
@@ -108,6 +112,8 @@
     lectureEnCours = true;
     message = null;
     lecture = null;
+    photo = { chemin, apercu: null };
+    apercuTicket(chemin).then((a) => photo?.chemin === chemin && (photo.apercu = a)).catch(() => {});
     try {
       lecture = await lireTicket(chemin);
     } catch (e) {
@@ -193,14 +199,28 @@
     </div>
   {/if}
 
+  {#snippet champsLus()}
+    <dl>
+      <dt>Commerçant</dt><dd>{lecture.commercant ?? "—"}</dd>
+      <dt>Date</dt><dd>{lecture.date ?? "—"}</dd>
+      <dt>Total</dt><dd><strong>{lecture.total}</strong></dd>
+      {#if lecture.moyen_paiement}<dt>Paiement</dt><dd>{lecture.moyen_paiement}</dd>{/if}
+    </dl>
+  {/snippet}
+
   {#if lecture}
     <div class="lecture">
-      <dl>
-        <dt>Commerçant</dt><dd>{lecture.commercant ?? "—"}</dd>
-        <dt>Date</dt><dd>{lecture.date ?? "—"}</dd>
-        <dt>Total</dt><dd><strong>{lecture.total}</strong></dd>
-        {#if lecture.moyen_paiement}<dt>Paiement</dt><dd>{lecture.moyen_paiement}</dd>{/if}
-      </dl>
+      <div class="lecture-tete">
+        {#if photo?.apercu}
+          <button class="vignette" onclick={() => (pleinEcran = true)} title="Voir la photo en grand">
+            <img src={photo.apercu} alt="Ticket essayé (cliquer pour l'agrandir)" />
+          </button>
+        {/if}
+        <div>
+          {@render champsLus()}
+          {#if photo}<button class="mini" onclick={() => (pleinEcran = true)}>⛶ Voir la photo en grand</button>{/if}
+        </div>
+      </div>
       {#each lecture.alertes as a}<p class="alerte">⚠ {a}</p>{/each}
       {#if lecture.texte?.length}
         <details>
@@ -210,6 +230,18 @@
       {/if}
       <p class="aide">Lu en {(lecture.duree_ms / 1000).toFixed(1)} s, sur ce PC. Essai seulement : rien n'est enregistré.</p>
     </div>
+    {#if pleinEcran && photo}
+      <Visionneuse src={photo.apercu} charger={() => imageTicket(photo.chemin)} titre="Photo essayée" onfermer={() => (pleinEcran = false)}>
+        <h3>Ce qui a été lu</h3>
+        <div class="lecture-panneau">{@render champsLus()}</div>
+        {#if lecture.texte?.length}
+          <details open>
+            <summary>Texte lu ({lecture.texte.length} lignes)</summary>
+            <pre class="texte">{lecture.texte.join("\n")}</pre>
+          </details>
+        {/if}
+      </Visionneuse>
+    {/if}
   {/if}
   {#if message}
     <p class={message.ok ? "succes" : "negatif"} role="status">{message.texte}</p>
@@ -242,6 +274,13 @@
   .interrupteur input:focus-visible + .piste { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
   .interrupteur input:disabled + .piste { opacity: 0.6; }
   .lecture { border: 1px solid var(--bordure); border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; }
+  .lecture-tete { display: flex; gap: 0.8rem; align-items: flex-start; }
+  .vignette { flex: none; padding: 0; border: 1px solid var(--bordure); border-radius: 6px; overflow: hidden; background: var(--brume); cursor: zoom-in; }
+  .vignette img { display: block; width: 6rem; max-height: 9rem; object-fit: cover; object-position: top; }
+  .lecture-panneau dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.5rem; }
+  .lecture-panneau dt { color: var(--texte-doux); }
+  .lecture-panneau dd { margin: 0; }
+  .texte { white-space: pre-wrap; font-size: 0.85rem; background: var(--brume); padding: 0.5rem; border-radius: 6px; }
   .lecture dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.5rem; }
   .lecture dt { color: var(--texte-doux); }
   .lecture dd { margin: 0; }

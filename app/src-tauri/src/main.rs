@@ -462,6 +462,8 @@ fn main() {
             brouillons::valider_brouillon,
             brouillons::rejeter_brouillon,
             ticket::apercu_ticket,
+            ticket::image_ticket,
+            ticket::image_piece,
             ticket::candidats_ticket,
             ticket::valider_ticket,
             fermer_fichier,

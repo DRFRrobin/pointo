@@ -29,10 +29,40 @@ const CANDIDATS_MAX: usize = 5;
 pub fn apercu_ticket(chemin: String) -> Resultat<String> {
     let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
     let jpeg = pointo_ia::photo::apercu(&octets).map_err(msg)?;
-    Ok(format!(
-        "data:image/jpeg;base64,{}",
-        pointo_ia::client::base64(&jpeg)
-    ))
+    Ok(url_jpeg(&jpeg))
+}
+
+fn url_jpeg(jpeg: &[u8]) -> String {
+    format!("data:image/jpeg;base64,{}", pointo_ia::client::base64(jpeg))
+}
+
+/// Photo de ticket en grand, pour la visionneuse (zoom, plein écran).
+#[tauri::command]
+pub async fn image_ticket(chemin: String) -> Resultat<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+        pointo_ia::photo::image_grande(&octets)
+            .map(|j| url_jpeg(&j))
+            .map_err(msg)
+    })
+    .await
+    .map_err(msg)?
+}
+
+/// Photo jointe à une opération, en grand, pour la visionneuse.
+#[tauri::command]
+pub async fn image_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<String> {
+    let (mime, contenu) = etat.avec(|s| s.fichier()?.contenu_piece(id).map_err(msg))?;
+    if !mime.starts_with("image/") {
+        return Err("Cette pièce jointe n'est pas une photo.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        pointo_ia::photo::image_grande(&contenu)
+            .map(|j| url_jpeg(&j))
+            .map_err(msg)
+    })
+    .await
+    .map_err(msg)?
 }
 
 /// Opération existante à laquelle la photo pourrait être rattachée.
