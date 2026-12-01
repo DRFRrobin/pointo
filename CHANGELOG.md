@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.33] - à venir
+
+### Ajouté
+
+- **Règles proposées après un import** : quand vous avez choisi des catégories à l'écran (avec l'IA ou à la main), Pointo propose à la fin de créer les règles correspondantes (« Si le libellé contient CARREF MKT → Alimentation : Courses »). Le texte cherché se corrige, chaque règle se coche ou se décoche, et les prochains relevés se classent tout seuls.
+- **Catégorie à la main à l'import** : chaque ligne à créer sans catégorie trouvée a maintenant son champ tiers et catégorie, même sans IA.
+
+### Modifié
+
+- **Dates au format français** (24/11/2026) dans le registre, l'import, l'accueil, le rapprochement, les échéances et le récapitulatif ; elles ne se coupent plus sur deux lignes.
+- **Écran d'import plus lisible** : la colonne « Groupe » disparaît (les lignes ignorées sont grisées), un résumé « 6 à créer, 0 à fusionner… » et les boutons Retour et Valider restent collés en bas de la fenêtre, et les propositions de l'IA peu sûres (moins de 70 %) sont signalées en orange.
+- Import : pluriels accordés dans les messages (« 6 lignes, dont 6 nouvelles »).
+
 ## [0.1.32] - à venir
 
 ### Modifié

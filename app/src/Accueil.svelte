@@ -1,4 +1,5 @@
 <script>
+  import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
   import { accueil } from "./lib/api.js";
 
@@ -84,7 +85,7 @@
       <tbody>
         {#each donnees.a_venir as o}
           <tr class="compte" onclick={() => onaller("echeances")} title="Ouvrir les échéances">
-            <td>{o.date}</td>
+            <td>{dateFr(o.date)}</td>
             <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
             <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
           </tr>
