@@ -7,6 +7,7 @@ members = [
     "crates/pointo-export",
     "crates/pointo-ia",
     "crates/pointo-mcp",
+    "crates/pointo-ocr",
     "app/src-tauri",
 ]
 # `cargo build` / `cargo test` sans `-p` ne compilent que les bibliothèques :
@@ -18,6 +19,7 @@ default-members = [
     "crates/pointo-export",
     "crates/pointo-ia",
     "crates/pointo-mcp",
+    "crates/pointo-ocr",
 ]
 
 [workspace.package]
@@ -36,6 +38,7 @@ pointo-import = { path = "crates/pointo-import" }
 pointo-export = { path = "crates/pointo-export" }
 pointo-ia = { path = "crates/pointo-ia" }
 pointo-mcp = { path = "crates/pointo-mcp" }
+pointo-ocr = { path = "crates/pointo-ocr" }
 
 jiff = { version = "1", default-features = false, features = ["std", "serde", "tz-system"] }
 serde = { version = "1", features = ["derive"] }

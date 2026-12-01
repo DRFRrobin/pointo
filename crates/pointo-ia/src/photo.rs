@@ -112,8 +112,9 @@ fn etirer_contraste(image: &mut GrayImage) {
     }
 }
 
-/// Prépare une photo de ticket : redressée, en niveaux de gris contrastés, réduite, en JPEG.
-pub fn preparer(octets: &[u8]) -> Result<PhotoPreparee, ErreurIa> {
+/// Photo redressée, en niveaux de gris contrastés et réduite, sans l'encoder : c'est ce que lit
+/// le module OCR local (pointo-ocr).
+pub fn preparer_gris(octets: &[u8]) -> Result<GrayImage, ErreurIa> {
     let image = decoder_a_l_endroit(octets)?;
     let (largeur, hauteur) = dimensions_cibles(image.width(), image.height());
     let image = if (largeur, hauteur) == (image.width(), image.height()) {
@@ -123,6 +124,13 @@ pub fn preparer(octets: &[u8]) -> Result<PhotoPreparee, ErreurIa> {
     };
     let mut gris = image.to_luma8();
     etirer_contraste(&mut gris);
+    Ok(gris)
+}
+
+/// Prépare une photo de ticket : redressée, en niveaux de gris contrastés, réduite, en JPEG.
+pub fn preparer(octets: &[u8]) -> Result<PhotoPreparee, ErreurIa> {
+    let gris = preparer_gris(octets)?;
+    let (largeur, hauteur) = gris.dimensions();
     let mut jpeg = Vec::new();
     JpegEncoder::new_with_quality(&mut jpeg, QUALITE_JPEG)
         .encode_image(&gris)
