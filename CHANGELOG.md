@@ -7,6 +7,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.31] - à venir
+
+### Modifié
+
+- **Barre du haut resserrée** : six écrans de tous les jours restent visibles (Accueil, Registre, Importer, Rapprochement, Échéances, Récapitulatif). Comptes, Catégories, Règles, Devises et Exports sont rangés sous « Gérer ▾ ». La barre tient sur un écran plus étroit avant de se replier en menu ; c'est le nom du fichier qui se raccourcit d'abord.
+- **Ctrl+1 à Ctrl+6** ouvrent les six écrans principaux.
+- **Compte actif partagé** : le compte choisi dans le registre, l'import ou le rapprochement reste le même en passant d'un écran à l'autre.
+
+### Ajouté
+
+- **Accueil** : un clic sur un compte ouvre son registre ; « Voir toutes les échéances » et un clic sur une échéance ouvrent l'écran des échéances.
+
+### Corrigé
+
+- Accueil : le message sur les taux de change renvoyait à un onglet « Taux de change » qui s'appelle « Devises » ; c'est maintenant un lien vers cet écran.
+
 ## [0.1.30] - à venir
 
 ### Ajouté

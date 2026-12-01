@@ -1,4 +1,5 @@
 <script>
+  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import { onMount } from "svelte";
   import {
     listeComptes, vueRapprochement, demarrerRapprochement, modifierRapprochement,
@@ -33,7 +34,7 @@
 
   onMount(async () => {
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
-    compteId = comptes[0]?.id ?? null;
+    compteId = choisirCompte(comptes);
     charger();
   });
   $effect(() => {
@@ -104,7 +105,7 @@
 {:else}
   <div class="barre">
     <label>Compte
-      <select bind:value={compteId} onchange={() => { vue = null; pause = false; erreur = ""; info = ""; charger(); }}>
+      <select bind:value={compteId} onchange={() => { compteActif.id = compteId; vue = null; pause = false; erreur = ""; info = ""; charger(); }}>
         {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
       </select>
     </label>

@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { accueil } from "./lib/api.js";
 
-  let { rafraichir = 0 } = $props();
+  // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran.
+  let { rafraichir = 0, onouvrir = () => {}, onaller = () => {} } = $props();
   let donnees = $state(null);
   let erreur = $state("");
 
@@ -41,8 +42,8 @@
       <tbody>
         <tr class="groupe"><th colspan="5">{groupe.titre}</th></tr>
         {#each groupe.comptes as compte}
-          <tr>
-            <td>{compte.nom} <small>{compte.type_compte}</small></td>
+          <tr class="compte" onclick={() => onouvrir(compte.id)} title="Ouvrir le registre de {compte.nom}">
+            <td><button class="lien nom" onclick={(e) => { e.stopPropagation(); onouvrir(compte.id); }}>{compte.nom}</button> <small>{compte.type_compte}</small></td>
             <td class="montant" class:negatif={compte.actuel_centimes < 0}>{compte.solde_actuel}</td>
             <td class="montant">{compte.solde_pointe}</td>
             <td class="montant">{compte.solde_a_venir}</td>
@@ -74,12 +75,15 @@
       {/if}
     </tfoot>
   </table>
-  <h3>Échéances des 30 prochains jours</h3>
+  <div class="tete">
+    <h3>Échéances des 30 prochains jours</h3>
+    <button class="lien" onclick={() => onaller("echeances")}>Voir toutes les échéances</button>
+  </div>
   {#if donnees.a_venir.length}
     <table>
       <tbody>
         {#each donnees.a_venir as o}
-          <tr>
+          <tr class="compte" onclick={() => onaller("echeances")} title="Ouvrir les échéances">
             <td>{o.date}</td>
             <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
             <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
@@ -93,7 +97,7 @@
   {#if donnees.devises_sans_taux.length}
     <p class="note">
       Patrimoine converti indisponible : saisissez un taux de change pour {donnees.devises_sans_taux.join(", ")}
-      (onglet « Taux de change »).
+      (onglet <button class="lien" onclick={() => onaller("taux")}>Devises</button>).
     </p>
   {/if}
 {/if}
@@ -128,6 +132,10 @@
     opacity: 0.6;
     margin-left: 0.5rem;
   }
+  tr.compte { cursor: pointer; }
+  button.nom { padding: 0; font: inherit; color: inherit; text-align: left; }
+  tr.compte:hover button.nom { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
+  .tete { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
   .note {
     opacity: 0.7;
     font-size: 0.85rem;

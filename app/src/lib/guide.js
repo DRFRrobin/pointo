@@ -165,6 +165,7 @@ export const RUBRIQUES = [
     titre: "Raccourcis clavier",
     onglets: [],
     texte: [
+      "Ctrl+1 à Ctrl+6 : Accueil, Registre, Importer, Rapprochement, Échéances, Récapitulatif.",
       "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide. Entrée : valider la saisie d'une opération.",
       "Dans le registre : Ctrl+N place le curseur sur la ligne de saisie, Ctrl+F sur la recherche. Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer, Échap pour désélectionner.",
     ],

@@ -17,7 +17,7 @@
     {
       cibles: ["#navigation:not(:empty)", "button.menu"],
       titre: "Les écrans",
-      texte: "Accueil, registre des opérations, récapitulatif, rapprochement, échéances, import… Quand la fenêtre est étroite, ils se rangent dans ce menu.",
+      texte: "Les écrans de tous les jours : accueil, registre, import, rapprochement, échéances, récapitulatif (Ctrl+1 à Ctrl+6). Comptes, catégories, règles, devises et exports sont rangés sous « Gérer ». Quand la fenêtre est étroite, tout se range dans ce menu.",
     },
     {
       cibles: ["main table", "main"],
