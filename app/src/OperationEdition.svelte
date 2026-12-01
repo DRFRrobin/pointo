@@ -1,5 +1,6 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import MontantSens from "./MontantSens.svelte";
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
@@ -45,6 +46,8 @@
   const reste = $derived(
     op && op.ventilation.length ? parseCentimes(op.montant) - op.ventilation.reduce((s, l) => s + parseCentimes(l.montant), 0) : 0,
   );
+  // Sens proposé pour une nouvelle ligne de ventilation : celui du montant total.
+  const sensPrincipal = $derived(String(op?.montant ?? "").trim().startsWith("-") || !op?.montant ? "debit" : "credit");
   const formater = (c) => (c / 100).toFixed(2).replace(".", ",");
 
   function ventiler() {
@@ -118,7 +121,7 @@
         <input list="tiers-edition" bind:value={op.tiers} oninput={chercherTiers} />
         <datalist id="tiers-edition">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
       </label>
-      <label>Montant <input class="montant" bind:value={op.montant} disabled={!!op.virement_id} placeholder="-12,50" /></label>
+      <div class="champ">Montant <MontantSens bind:value={op.montant} disabled={!!op.virement_id} /></div>
       <label>Moyen de paiement
         <select bind:value={op.moyen_paiement}>
           <option value={null}>—</option>
@@ -138,7 +141,7 @@
     {#if devise}
       <div class="grille">
         <label>Devise <input bind:value={op.origine_devise} size="4" placeholder="USD" /></label>
-        <label>Montant d'origine <input class="montant" bind:value={op.origine_montant} placeholder="-100,00" /></label>
+        <div class="champ">Montant d'origine <MontantSens bind:value={op.origine_montant} label="Montant d'origine" placeholder="100,00" /></div>
         <label>Taux (vide = dernier taux saisi) <input bind:value={op.origine_taux} placeholder="0,92" /></label>
       </div>
       <small>Laissez le montant en euros vide pour qu'il soit calculé (arrondi au centime pair le plus proche en cas d'égalité).</small>
@@ -149,7 +152,7 @@
       {#each op.ventilation as l, i}
         <div class="barre">
           <ChoixCategorie {categories} bind:value={l.categorie_id} />
-          <input class="montant" bind:value={l.montant} size="9" />
+          <MontantSens bind:value={l.montant} size="9" label="Montant de la ligne" defaut={sensPrincipal} />
           <input bind:value={l.memo} placeholder="Article / mémo" />
           <button class="mini danger" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
         </div>
@@ -191,7 +194,7 @@
 
 <style>
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
-  label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
   figure { margin: 0; max-width: 9rem; font-size: 0.75rem; }
   figure img { max-width: 100%; border-radius: 4px; }
