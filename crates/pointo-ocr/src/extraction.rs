@@ -10,10 +10,12 @@ use pointo_core::{Devise, Montant};
 use pointo_ia::{ArticleExtrait, TicketExtrait};
 use regex::Regex;
 
+use crate::commerce::{self, Genre};
+
 /// Plus gros total accepté (centimes) : au-delà, c'est une erreur de lecture.
 const TOTAL_MAX: i64 = 10_000_000;
 /// Nombre de lignes du haut où chercher le nom du commerçant.
-const LIGNES_ENTETE: usize = 6;
+const LIGNES_ENTETE: usize = 8;
 
 fn re(motif: &str) -> Regex {
     // Motifs écrits ici, vérifiés par les tests : ne peuvent pas échouer.
@@ -259,23 +261,96 @@ fn nom_lisible(texte: &str) -> String {
         .collect()
 }
 
-/// Nom du commerçant : première ligne du haut qui ressemble à un nom (pas une adresse, un
-/// téléphone ou un message d'accueil).
-fn commercant(lignes: &[String], normalisees: &[String]) -> Option<String> {
-    lignes
-        .iter()
-        .zip(normalisees)
-        .take(LIGNES_ENTETE)
-        .find(|(_, n)| {
-            let lettres = n.chars().filter(|c| c.is_alphabetic()).count();
-            let visibles = n.chars().filter(|c| !c.is_whitespace()).count();
-            lettres >= 3
-                && lettres * 2 >= visibles
-                && !PAS_UN_NOM.is_match(n)
-                && montants(n).is_empty()
-                && dates(n).is_empty()
+/// Formes juridiques et mots vides retirés d'un nom de commerce.
+static FORME_JURIDIQUE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)\b(SAS|SASU|SARL|SNC|EURL|SA|SCI|ETS|STE)\b\.?"));
+/// « Bienvenue chez X », « Merci de votre visite chez X ».
+static CHEZ: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"\b(?:BIENVENUE|MERCI(?: DE VOTRE (?:VISITE|ACHAT))?|A BIENTOT)\s+(?:CHEZ|A|AU|DANS VOTRE MAGASIN)\s+(.{3,})$",
+    )
+});
+
+/// La ligne ressemble-t-elle à un nom (assez de lettres, peu de bruit de lecture) ?
+fn ressemble_a_un_nom(n: &str) -> bool {
+    let lettres = n.chars().filter(|c| c.is_alphabetic()).count();
+    let visibles = n.chars().filter(|c| !c.is_whitespace()).count();
+    let mot_long = n
+        .split(|c: char| !c.is_alphabetic())
+        .any(|m| m.chars().count() >= 3);
+    let voyelle = n.chars().any(|c| "AEIOUY".contains(c));
+    lettres >= 3
+        && lettres * 10 >= visibles * 7
+        && mot_long
+        && voyelle
+        && !PAS_UN_NOM.is_match(n)
+        && montants(n).is_empty()
+        && dates(n).is_empty()
+}
+
+/// Nom nettoyé : sans forme juridique ni bruit en début ou fin.
+fn nettoyer_nom(texte: &str) -> String {
+    let sans_forme = FORME_JURIDIQUE.replace_all(texte, " ");
+    let net = sans_forme.trim_matches(|c: char| !c.is_alphanumeric());
+    nom_lisible(net)
+}
+
+/// Commerçant trouvé, avec sa confiance et le genre de commerce qu'il indique.
+struct Commercant {
+    nom: String,
+    confiance: u8,
+    genre: Option<Genre>,
+}
+
+/// Nom du commerçant, par ordre de sûreté :
+/// 1. une enseigne connue écrite n'importe où (site web, SIRET, pied de ticket) ;
+/// 2. « Bienvenue chez X » ou « Merci de votre visite chez X » ;
+/// 3. une ligne d'en-tête qui porte un métier (« PHARMACIE DU CENTRE ») ;
+/// 4. la première ligne d'en-tête qui ressemble à un nom (ni adresse, ni téléphone, ni bruit).
+fn commercant(lignes: &[String], normalisees: &[String]) -> Option<Commercant> {
+    if let Some((nom, genre)) = commerce::enseigne(normalisees) {
+        return Some(Commercant {
+            nom: nom.to_owned(),
+            confiance: 85,
+            genre: Some(genre),
+        });
+    }
+    for (l, n) in lignes.iter().zip(normalisees) {
+        if let Some(c) = CHEZ.captures(n) {
+            // Même portion du texte d'origine (la normalisation garde le nombre de caractères).
+            let debut = n[..c.get(1).map_or(0, |m| m.start())].chars().count();
+            let nom: String = l.chars().skip(debut).collect();
+            let nom = nettoyer_nom(&nom);
+            if ressemble_a_un_nom(&normaliser(&nom)) {
+                return Some(Commercant {
+                    genre: commerce::metier(&normaliser(&nom)),
+                    nom,
+                    confiance: 75,
+                });
+            }
+        }
+    }
+    let entete = || lignes.iter().zip(normalisees).take(LIGNES_ENTETE);
+    if let Some((l, n, g)) = entete().find_map(|(l, n)| {
+        commerce::metier(n)
+            .filter(|_| ressemble_a_un_nom(n))
+            .map(|g| (l, n, g))
+    }) {
+        let _ = n;
+        return Some(Commercant {
+            nom: nettoyer_nom(l),
+            confiance: 70,
+            genre: Some(g),
+        });
+    }
+    entete()
+        .find(|(_, n)| ressemble_a_un_nom(n))
+        .map(|(l, _)| Commercant {
+            nom: nettoyer_nom(l),
+            confiance: 50,
+            genre: None,
         })
-        .map(|(l, _)| nom_lisible(l))
+        .filter(|c| c.nom.chars().filter(|x| x.is_alphabetic()).count() >= 3)
 }
 
 fn moyen_paiement(normalisees: &[String]) -> Option<String> {
@@ -323,8 +398,21 @@ fn articles(lignes: &[String], normalisees: &[String], ligne_total: usize) -> Ve
     trouves
 }
 
+/// Ce que l'on tire des lignes lues : le ticket proposé et le genre de commerce (qui sert à
+/// proposer une catégorie chez un commerçant inconnu).
+#[derive(Debug, Clone)]
+pub struct Analyse {
+    pub ticket: TicketExtrait,
+    pub genre: Option<Genre>,
+}
+
 /// Ticket proposé à partir des lignes lues, de haut en bas.
 pub fn extraire(lignes: &[String], aujourd_hui: Date) -> TicketExtrait {
+    analyser(lignes, aujourd_hui).ticket
+}
+
+/// Ticket proposé et genre de commerce, à partir des lignes lues de haut en bas.
+pub fn analyser(lignes: &[String], aujourd_hui: Date) -> Analyse {
     let normalisees: Vec<String> = lignes.iter().map(|l| normaliser(l)).collect();
     let (total_centimes, confiance_total, ligne_total) = match total(&normalisees) {
         Some(t) => t,
@@ -345,18 +433,23 @@ pub fn extraire(lignes: &[String], aujourd_hui: Date) -> TicketExtrait {
     if let Some((_, c)) = date {
         confiance.push(("date".into(), c));
     }
-    if commercant.is_some() {
-        confiance.push(("commercant".into(), 55));
+    if let Some(c) = &commercant {
+        confiance.push(("commercant".into(), c.confiance));
     }
-    TicketExtrait {
-        commercant,
+    let genre = commercant
+        .as_ref()
+        .and_then(|c| c.genre)
+        .or_else(|| commerce::genre_par_produits(&normalisees));
+    let ticket = TicketExtrait {
+        commercant: commercant.map(|c| c.nom),
         date: date.map(|(d, _)| d),
         total_ttc: Montant::centimes(total_centimes),
         devise: Devise::EUR,
         moyen_paiement: moyen_paiement(&normalisees),
         articles,
         confiance,
-    }
+    };
+    Analyse { ticket, genre }
 }
 
 /// Clé de comparaison d'un nom : lettres et chiffres seulement, sans accents.
@@ -368,37 +461,76 @@ fn cle(nom: &str) -> String {
 }
 
 /// Rapproche le commerçant lu d'un nom déjà connu de Pointo (tiers existants, tickets déjà
-/// corrigés) : « CARREFOUR MKT » lu devient « Carrefour Market » s'il est connu ainsi. Cherche
-/// aussi un nom connu dans les premières lignes, quand le nom lu n'a rien donné.
+/// corrigés) : « CARREFOUR MKT » lu devient « Carrefour Market » s'il est connu ainsi. À défaut,
+/// cherche un nom connu sur tout le ticket (en-tête, site web, pied de page), y compris avec
+/// une ou deux lettres mal lues dans l'en-tête.
 pub fn nom_connu(commercant: Option<&str>, lignes: &[String], connus: &[String]) -> Option<String> {
     const SIMILITUDE_MIN: f64 = 0.92;
-    const LONGUEUR_MIN: usize = 4;
+    /// Longueur minimale d'un nom connu cherché dans le texte (« ED » ou « U » sont partout).
+    const LONGUEUR_ENTETE: usize = 4;
+    const LONGUEUR_PARTOUT: usize = 5;
     let connus: Vec<(&String, String)> = connus
         .iter()
         .map(|n| (n, cle(n)))
         .filter(|(_, c)| c.len() >= 3)
         .collect();
-    if let Some(lu) = commercant.map(cle).filter(|c| !c.is_empty()) {
-        let exact = connus.iter().find(|(_, c)| *c == lu);
-        let proche = || {
-            connus
-                .iter()
-                .map(|(n, c)| (n, strsim::jaro_winkler(c, &lu)))
-                .filter(|(_, s)| *s >= SIMILITUDE_MIN)
-                .max_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(n, _)| *n)
-        };
-        if let Some(n) = exact.map(|(n, _)| *n).or_else(proche) {
-            return Some(n.clone());
+    let plus_long = |v: Vec<&(&String, String)>| {
+        v.into_iter()
+            .max_by_key(|(_, c)| c.len())
+            .map(|(n, _)| (*n).clone())
+    };
+    if let Some(lu) = commercant.map(cle).filter(|c| c.len() >= 3) {
+        if let Some((n, _)) = connus.iter().find(|(_, c)| *c == lu) {
+            return Some((*n).clone());
+        }
+        let proche = connus
+            .iter()
+            .map(|(n, c)| (n, strsim::jaro_winkler(c, &lu)))
+            .filter(|(_, s)| *s >= SIMILITUDE_MIN)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(n, _)| (*n).clone());
+        if proche.is_some() {
+            return proche;
+        }
+        // « Leclerc » connu, « E.Leclerc » lu (ou l'inverse).
+        let inclus: Vec<_> = connus
+            .iter()
+            .filter(|(_, c)| {
+                c.len() >= LONGUEUR_ENTETE && (lu.contains(c.as_str()) || c.contains(&lu))
+            })
+            .collect();
+        if let Some(n) = plus_long(inclus) {
+            return Some(n);
         }
     }
-    // Un nom connu (assez long pour ne pas tomber par hasard) écrit en haut du ticket.
-    let haut: Vec<String> = lignes.iter().take(LIGNES_ENTETE).map(|l| cle(l)).collect();
-    connus
+    let cles: Vec<String> = lignes.iter().map(|l| cle(l)).collect();
+    let present = |c: &str, i: usize, l: &String| {
+        let longueur = if i < LIGNES_ENTETE {
+            LONGUEUR_ENTETE
+        } else {
+            LONGUEUR_PARTOUT
+        };
+        c.len() >= longueur && l.contains(c)
+    };
+    let trouves: Vec<_> = connus
         .iter()
-        .filter(|(_, c)| c.len() >= LONGUEUR_MIN)
-        .filter(|(_, c)| haut.iter().any(|l| l.contains(c.as_str())))
-        .max_by_key(|(_, c)| c.len())
+        .filter(|(_, c)| cles.iter().enumerate().any(|(i, l)| present(c, i, l)))
+        .collect();
+    if let Some(n) = plus_long(trouves) {
+        return Some(n);
+    }
+    // Une ligne d'en-tête presque identique à un nom connu (lettres mal lues).
+    cles.iter()
+        .take(LIGNES_ENTETE)
+        .filter(|l| l.len() >= LONGUEUR_ENTETE)
+        .flat_map(|l| {
+            connus
+                .iter()
+                .filter(|(_, c)| c.len() >= LONGUEUR_ENTETE)
+                .map(move |(n, c)| (n, strsim::jaro_winkler(c, l)))
+        })
+        .filter(|(_, s)| *s >= SIMILITUDE_MIN)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(n, _)| (*n).clone())
 }
 
@@ -539,6 +671,105 @@ mod tests {
         // Trop court pour être cherché dans le texte (« ED » est partout).
         let l = lignes("MERCI DE VOTRE VISITE");
         assert_eq!(nom_connu(None, &l, &connus), None);
+    }
+
+    /// Cas réalistes : logo illisible en tête, nom ailleurs sur le ticket.
+    fn analyse(texte: &str) -> Analyse {
+        analyser(&lignes(texte), jour(2026, 12, 1))
+    }
+
+    #[test]
+    fn supermarche_logo_illisible_nom_dans_le_siret() {
+        let a = analyse(
+            "@#&%
+             Bienvenue
+             ZA DES PRES 38200 VIENNE
+             Tel 04 74 00 00 00
+             LAIT 1L 1,05
+             BANANES 1,98
+             TOTAL 3,03
+             CB 3,03
+             SAS DISTRILECLERC SIRET 123 456 789 00012",
+        );
+        assert_eq!(a.ticket.commercant.as_deref(), Some("E.Leclerc"));
+        assert_eq!(a.genre, Some(Genre::Supermarche));
+        assert_eq!(confiance(&a.ticket, "commercant"), Some(85));
+    }
+
+    #[test]
+    fn site_web_en_pied_de_ticket() {
+        let a = analyse("ii1l\nPOMMES 2,10\nA PAYER 2,10\nMerci et a bientot\nwww.lidl.fr");
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Lidl"));
+    }
+
+    #[test]
+    fn station_service_inconnue_par_les_produits() {
+        let a = analyse(
+            "STATION DU PONT
+             RN7 26000 VALENCE
+             POMPE 4 GAZOLE
+             38,20 L x 1,749
+             TOTAL TTC 66,81
+             CB 66,81",
+        );
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Station Du Pont"));
+        assert_eq!(a.genre, Some(Genre::Carburant));
+        assert_eq!(a.ticket.total_ttc, Montant::centimes(6_681));
+    }
+
+    #[test]
+    fn pharmacie_par_son_metier() {
+        let a = analyse(
+            "Ticket N 4512
+             PHARMACIE DU MARCHE SARL
+             3 PLACE DU MARCHE
+             DOLIPRANE 1000MG 2,18
+             PART MUTUELLE 1,50
+             NET A PAYER 0,68",
+        );
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Pharmacie Du Marche"));
+        assert_eq!(a.genre, Some(Genre::Pharmacie));
+    }
+
+    #[test]
+    fn restaurant_bienvenue_chez() {
+        let a = analyse(
+            "Bienvenue chez LE PETIT ZINC
+             Table 7 Couverts 2
+             PLAT DU JOUR 2 x 14,50 29,00
+             CAFE 2,00
+             TOTAL 31,00",
+        );
+        assert_eq!(a.ticket.commercant.as_deref(), Some("Le Petit Zinc"));
+        assert_eq!(a.genre, Some(Genre::Restaurant));
+    }
+
+    #[test]
+    fn boulangerie_sans_nom_lisible() {
+        let a = analyse("~~ ** ~~\nBAGUETTE TRADITION 1,30\n2 CROISSANTS 2,40\nTOTAL 3,70");
+        assert_eq!(a.genre, Some(Genre::Boulangerie));
+    }
+
+    #[test]
+    fn nom_connu_dans_le_pied_ou_mal_lu() {
+        let connus = vec!["Primeur Martin".to_owned(), "Leclerc".into()];
+        // Nom connu écrit en pied de ticket.
+        let l = lignes("xx\nTOTAL 3,00\nPRIMEUR MARTIN VOUS REMERCIE");
+        assert_eq!(
+            nom_connu(None, &l, &connus).as_deref(),
+            Some("Primeur Martin")
+        );
+        // Enseigne reconnue « E.Leclerc », tiers « Leclerc ».
+        assert_eq!(
+            nom_connu(Some("E.Leclerc"), &[], &connus).as_deref(),
+            Some("Leclerc")
+        );
+        // En-tête mal lu d'une lettre.
+        let l = lignes("PRIMEUR MART1N\nTOTAL 3,00");
+        assert_eq!(
+            nom_connu(Some("zz"), &l, &connus).as_deref(),
+            Some("Primeur Martin")
+        );
     }
 
     #[test]

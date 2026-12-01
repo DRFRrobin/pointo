@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.37] - à venir
+
+### Modifié
+
+- **Lecture locale des tickets : commerçant et catégorie bien mieux trouvés.**
+  - Le nom de l'enseigne est cherché sur tout le ticket, pas seulement en haut : le logo est souvent une image illisible, alors que le nom revient dans le site web, la ligne SIRET ou le pied de ticket. Environ 80 enseignes françaises sont reconnues (supermarchés, stations-service, restauration rapide, bricolage, etc.).
+  - Sinon, Pointo cherche « Bienvenue chez… », puis une ligne de métier (« PHARMACIE DU MARCHÉ », « BOULANGERIE… »), et ignore les adresses, téléphones, SIRET, formes juridiques et lignes illisibles.
+  - Le nom est rapproché de vos tiers, même s'il est écrit en pied de ticket ou mal lu d'une lettre.
+  - Catégorie proposée dans cet ordre : vos règles (sur le nom ou sur une ligne du ticket), puis la dernière catégorie utilisée chez ce tiers, puis votre dernière correction, puis le genre de commerce (gazole donne Carburant, Doliprane donne Pharmacie, couverts donnent Restaurant, baguette donne Boulangerie).
+
 ## [0.1.35] - à venir
 
 ### Ajouté

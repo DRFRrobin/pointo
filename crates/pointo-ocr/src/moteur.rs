@@ -38,6 +38,8 @@ pub struct Lecture {
     pub ticket: TicketExtrait,
     /// Texte lu, ligne par ligne (affiché pour information).
     pub lignes: Vec<String>,
+    /// Genre de commerce deviné (enseigne, métier ou produits).
+    pub genre: Option<crate::commerce::Genre>,
 }
 
 fn panique(e: Box<dyn std::any::Any + Send>) -> String {
@@ -160,8 +162,10 @@ impl Moteur {
         let image =
             pointo_ia::photo::preparer_gris(photo).map_err(|e| ErreurOcr::Photo(e.to_string()))?;
         let lignes = self.lire_texte(&image)?;
+        let analyse = extraction::analyser(&lignes, aujourd_hui);
         Ok(Lecture {
-            ticket: extraction::extraire(&lignes, aujourd_hui),
+            ticket: analyse.ticket,
+            genre: analyse.genre,
             lignes,
         })
     }

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pointo_ocr::commerce::Genre;
 use pointo_ocr::module::{self, EtatModule, FichierModule, ReglagesOcr};
 use pointo_ocr::moteur::Moteur;
 use pointo_ocr::ErreurOcr;
@@ -373,26 +374,10 @@ fn noms_connus(f: &Fichier) -> Vec<String> {
     noms
 }
 
-/// Catégorie proposée pour le commerçant, sans IA : d'abord les règles (« si le tiers contient
-/// X »), puis la catégorie par défaut du tiers, puis celle choisie la dernière fois qu'un ticket
-/// de ce commerçant a été corrigé.
-pub fn categorie_dans(f: &Fichier, commercant: &str) -> Option<i64> {
-    if let Ok(Some(a)) = f.appliquer_regles(commercant, "") {
-        if let Some(c) = a.categorie {
-            return Some(c.0);
-        }
-    }
+/// Catégorie choisie la dernière fois qu'un ticket de ce commerçant a été corrigé (celle des
+/// articles qui pèsent le plus).
+fn categorie_des_corrections(f: &Fichier, commercant: &str) -> Option<i64> {
     let cle = |s: &str| s.trim().to_lowercase();
-    if let Some(t) = f
-        .lister_tiers()
-        .ok()?
-        .into_iter()
-        .find(|t| cle(&t.nom) == cle(commercant))
-    {
-        if let Some(c) = t.categorie_par_defaut {
-            return Some(c.0);
-        }
-    }
     let exemple = crate::ticket::exemples_dans(f, 50)
         .into_iter()
         .find(|t| t.commercant.as_deref().map(cle) == Some(cle(commercant)))?;
@@ -410,6 +395,63 @@ pub fn categorie_dans(f: &Fichier, commercant: &str) -> Option<i64> {
         .iter()
         .find_map(|(n, _)| f.categorie_par_chemin(n).ok().flatten())
         .map(|c| c.0)
+}
+
+/// Catégorie du fichier qui correspond au genre de commerce : la sous-catégorie (ou catégorie)
+/// dont le nom est le premier de la liste du genre (« Carburant », sinon « Essence »…).
+pub fn categorie_du_genre(f: &Fichier, genre: Genre) -> Option<i64> {
+    let cle = |s: &str| pointo_ocr::extraction::normaliser(s.trim());
+    let categories = f.lister_categories().ok()?;
+    genre.categories().iter().find_map(|nom| {
+        let nom = cle(nom);
+        // Une sous-catégorie d'abord (« Alimentation : Supermarché »), puis une catégorie.
+        categories
+            .iter()
+            .filter(|c| cle(&c.nom) == nom)
+            .min_by_key(|c| c.parent_id.is_none())
+            .map(|c| c.id.0)
+    })
+}
+
+/// Catégorie proposée sans IA, du plus sûr au plus large :
+/// 1. vos règles (« si le libellé contient X »), sur le nom du commerçant puis sur chaque ligne ;
+/// 2. la catégorie de la dernière opération chez ce tiers (ou sa catégorie par défaut) ;
+/// 3. celle de votre dernière correction d'un ticket de ce commerçant ;
+/// 4. le genre de commerce (enseigne, métier ou produits lus) : carburant, pharmacie…
+pub fn categorie_dans(
+    f: &Fichier,
+    commercant: Option<&str>,
+    lignes: &[String],
+    genre: Option<Genre>,
+) -> Option<i64> {
+    let regle = |texte: &str| {
+        f.appliquer_regles(texte, "")
+            .ok()
+            .flatten()
+            .and_then(|a| a.categorie)
+            .map(|c| c.0)
+    };
+    if let Some(c) = commercant.and_then(regle) {
+        return Some(c);
+    }
+    if let Some(c) = lignes.iter().find_map(|l| regle(l)) {
+        return Some(c);
+    }
+    if let Some(nom) = commercant {
+        let cle = |s: &str| s.trim().to_lowercase();
+        let suggestion = f
+            .suggerer_tiers(nom)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|s| cle(&s.tiers.nom) == cle(nom));
+        if let Some(c) = suggestion.and_then(|s| s.derniere_categorie) {
+            return Some(c.0);
+        }
+        if let Some(c) = categorie_des_corrections(f, nom) {
+            return Some(c);
+        }
+    }
+    genre.and_then(|g| categorie_du_genre(f, g))
 }
 
 /// Lecture par le module local, si l'utilisateur l'a activé. `None` : module inactif.
@@ -447,10 +489,12 @@ pub async fn lire_si_actif(
                     }
                 }
             }
-            Ok(ticket
-                .commercant
-                .as_deref()
-                .and_then(|c| categorie_dans(f, c)))
+            Ok(categorie_dans(
+                f,
+                ticket.commercant.as_deref(),
+                &lecture.lignes,
+                lecture.genre,
+            ))
         })
         .unwrap_or(None);
     let mut dto = crate::ia::vers_dto(&ticket, aujourd_hui);
@@ -467,27 +511,62 @@ mod tests {
     use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
     use pointo_core::{CategorieId, RegleId};
 
+    fn categorie(f: &Fichier, chemin: &str) -> i64 {
+        f.categorie_par_chemin(chemin).unwrap().unwrap().0
+    }
+
     #[test]
-    fn categorie_par_regle_puis_par_tiers() {
+    fn categorie_par_regle_puis_par_tiers_puis_par_genre() {
         let mut f = Fichier::en_memoire().unwrap();
-        let cats = f.lister_categories().unwrap();
-        let (a, b) = (cats[0].id, cats[1].id);
+        let courses = categorie(&f, "Alimentation:Supermarché");
+        let boulangerie = categorie(&f, "Alimentation:Boulangerie");
+        let carburant = categorie(&f, "Transport:Carburant");
         f.creer_regle(&Regle {
             id: RegleId(0),
             champ: ChampRegle::Libelle,
             operateur: OperateurRegle::Contient,
             valeur: "lidl".into(),
-            categorie: Some(a),
+            categorie: Some(CategorieId(courses)),
             tiers: None,
             priorite: 10,
         })
         .unwrap();
-        assert_eq!(categorie_dans(&f, "Lidl"), Some(a.0));
+        // Règle sur le nom, ou sur une ligne du ticket (site web en pied).
+        assert_eq!(categorie_dans(&f, Some("Lidl"), &[], None), Some(courses));
+        let lignes = vec!["TOTAL 3,00".to_owned(), "www.lidl.fr".into()];
+        assert_eq!(
+            categorie_dans(&f, Some("Inconnu"), &lignes, None),
+            Some(courses)
+        );
+        // Catégorie du tiers.
         let t = f.tiers_ou_creer("Boulangerie Ange").unwrap();
-        f.definir_categorie_du_tiers(t, Some(CategorieId(b.0)))
+        f.definir_categorie_du_tiers(t, Some(CategorieId(boulangerie)))
             .unwrap();
-        assert_eq!(categorie_dans(&f, "boulangerie ange"), Some(b.0));
-        assert_eq!(categorie_dans(&f, "Inconnu"), None);
+        assert_eq!(
+            categorie_dans(&f, Some("boulangerie ange"), &[], None),
+            Some(boulangerie)
+        );
+        // Commerçant inconnu : le genre de commerce décide.
+        assert_eq!(
+            categorie_dans(&f, Some("Station du Pont"), &[], Some(Genre::Carburant)),
+            Some(carburant)
+        );
+        assert_eq!(categorie_dans(&f, Some("Inconnu"), &[], None), None);
+    }
+
+    #[test]
+    fn genre_vers_categorie_du_fichier() {
+        let f = Fichier::en_memoire().unwrap();
+        assert_eq!(
+            categorie_du_genre(&f, Genre::Pharmacie),
+            Some(categorie(&f, "Santé:Pharmacie"))
+        );
+        assert_eq!(
+            categorie_du_genre(&f, Genre::Restaurant),
+            Some(categorie(&f, "Alimentation:Restaurant"))
+        );
+        // Pas de « Vêtements » dans les catégories par défaut.
+        assert_eq!(categorie_du_genre(&f, Genre::Habillement), None);
     }
 
     #[test]
