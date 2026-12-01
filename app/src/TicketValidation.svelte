@@ -1,13 +1,14 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import MontantSens from "./MontantSens.svelte";
+  import Visionneuse from "./Visionneuse.svelte";
   // Écran de validation d'un ticket photographié (2.3, F-60, F-63) : la photo à gauche, ce que
   // l'IA a lu à droite, corrigeable. On crée une opération ou on rattache la photo à une
   // opération existante (par exemple déjà importée du relevé). Sans IA, ou si la lecture
   // échoue, le formulaire s'ouvre vide avec la photo.
   import { onMount } from "svelte";
   import {
-    apercuTicket, lireTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
+    apercuTicket, imageTicket, lireTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
   } from "./lib/api.js";
   import { normaliser } from "./lib/guide.js";
 
@@ -17,6 +18,7 @@
 
   let dialogue;
   let apercu = $state(null);
+  let pleinEcran = $state(false);
   let lecture = $state(null);
   let lectureLocale = $state(false);
   let etatLecture = $state("attente"); // attente | en_cours | lu | sans_ia | echec
@@ -170,7 +172,12 @@
   <h2>Ticket de caisse{#if position}<small class="position"> · {position}</small>{/if}</h2>
   <div class="colonnes">
     <figure class="photo">
-      {#if apercu}<img src={apercu} alt="Photo du ticket" />{:else}<div class="attente">Chargement de la photo…</div>{/if}
+      {#if apercu}
+        <button class="agrandir-photo" onclick={() => (pleinEcran = true)} title="Voir la photo en grand">
+          <img src={apercu} alt="Ticket de caisse (cliquer pour l'agrandir)" />
+        </button>
+        <button class="mini plein-ecran" onclick={() => (pleinEcran = true)}>⛶ Plein écran</button>
+      {:else}<div class="attente">Chargement de la photo…</div>{/if}
     </figure>
 
     <div class="saisie">
@@ -247,12 +254,52 @@
   </div>
 </dialog>
 
+{#if pleinEcran}
+  <Visionneuse src={apercu} charger={() => imageTicket(chemin)} titre="Photo du ticket" onfermer={() => (pleinEcran = false)}>
+    <h3 class="panneau-titre">Ce qui a été lu</h3>
+    <p class="statut">Comparez avec la photo et corrigez ici : le formulaire du ticket suit.</p>
+    <div class="grille une-colonne">
+      <label class:douteux={douteux("commercant")}>Tiers
+        <input bind:value={op.tiers} onchange={proposerCategorie} />
+      </label>
+      <label class:douteux={douteux("date")}>Date
+        <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
+      </label>
+      <div class="champ" class:douteux={douteux("total")}>Montant
+        <MontantSens bind:value={op.montant} onchange={chercherCandidats} disabled={rattacher !== null} />
+      </div>
+      <label>Catégorie
+        <ChoixCategorie {categories} bind:value={op.categorie_id} />
+      </label>
+      <label>Moyen de paiement
+        <select bind:value={op.moyen_paiement} disabled={rattacher !== null}>
+          <option value={null}>—</option>
+          {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
+        </select>
+      </label>
+    </div>
+    {#if lecture?.texte?.length}
+      <details>
+        <summary>Texte lu ({lecture.texte.length} lignes)</summary>
+        <pre class="texte-lu">{lecture.texte.join("\n")}</pre>
+      </details>
+    {/if}
+  </Visionneuse>
+{/if}
+
 <style>
   dialog.ticket { width: min(64rem, 94vw); }
   .colonnes { display: grid; grid-template-columns: minmax(12rem, 2fr) 3fr; gap: 1rem; align-items: start; }
   @media (max-width: 760px) { .colonnes { grid-template-columns: 1fr; } }
   .photo { margin: 0; max-height: 72vh; overflow: auto; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--brume); }
+  .photo { position: relative; }
   .photo img { display: block; width: 100%; }
+  .agrandir-photo { display: block; width: 100%; padding: 0; border: none; border-radius: 0; background: none; cursor: zoom-in; }
+  .agrandir-photo:focus-visible { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
+  .plein-ecran { position: absolute; top: 0.5rem; right: 0.5rem; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+  .panneau-titre { margin: 0 0 0.3rem; }
+  .une-colonne { grid-template-columns: 1fr; }
+  .texte-lu { white-space: pre-wrap; font-size: 0.85rem; background: var(--brume); padding: 0.5rem; border-radius: 6px; }
   .attente { padding: 3rem 1rem; text-align: center; color: var(--texte-doux); }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
   .grille label, .grille .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }

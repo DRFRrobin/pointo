@@ -394,6 +394,9 @@ export function ecouterBrouillons(rappel) {
   return () => arret.then((f) => f());
 }
 export const apercuTicket = (chemin) => appeler("apercu_ticket", { chemin });
+// Photo en grand pour la visionneuse (zoom, plein écran).
+export const imageTicket = (chemin) => appeler("image_ticket", { chemin });
+export const imagePiece = (id) => appeler("image_piece", { id });
 export const candidatsTicket = (compte_id, centimes, date) =>
   appeler("candidats_ticket", { compteId: compte_id, centimes, date });
 export const validerTicket = (chemin, operation, rattacher, exemple = null) =>

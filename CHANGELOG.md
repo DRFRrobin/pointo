@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
+## [0.1.43] - à venir
+
+### Ajouté
+
+- **Photo de ticket en grand.** Un clic sur la photo, ou le bouton « Plein écran », l'ouvre dans une visionneuse plein écran :
+  - zoom à la molette (vers l'endroit pointé), aux boutons + et −, ou au double-clic ;
+  - déplacement en glissant ou avec les flèches ;
+  - rotation d'un quart de tour, « Ajuster à la fenêtre » et « 100 % » ;
+  - fermeture par Échap ou par « Fermer ».
+- La photo est affichée plus nette (jusqu'à 2 400 pixels) pour lire les petits caractères.
+- À côté de la photo, les champs lus (tiers, date, montant, catégorie, moyen de paiement) restent modifiables pour comparer et corriger sans fermer la photo. Le texte lu par le module local y est aussi affiché.
+- Disponible à la validation d'un ticket, dans l'essai du module de lecture (Paramètres) et sur les photos jointes à une opération.
+
 ## [0.1.42] - à venir
 
 ### Corrigé

@@ -144,14 +144,25 @@ pub fn preparer(octets: &[u8]) -> Result<PhotoPreparee, ErreurIa> {
 
 /// Aperçu en couleurs, à l'endroit, pour l'écran de validation (côté long de 1 200 px).
 pub fn apercu(octets: &[u8]) -> Result<Vec<u8>, ErreurIa> {
+    apercu_cote(octets, 1_200, 80)
+}
+
+/// Image pour la visionneuse (plein écran, zoom) : côté long de 2 400 px au plus, pour lire les
+/// petits caractères d'un ticket.
+pub fn image_grande(octets: &[u8]) -> Result<Vec<u8>, ErreurIa> {
+    apercu_cote(octets, 2_400, 85)
+}
+
+/// Image en couleurs, à l'endroit, réduite à `cote` pixels de côté long au plus.
+pub fn apercu_cote(octets: &[u8], cote: u32, qualite: u8) -> Result<Vec<u8>, ErreurIa> {
     let image = decoder_a_l_endroit(octets)?;
-    let image = if image.width().max(image.height()) > 1_200 {
-        image.resize(1_200, 1_200, FilterType::Triangle)
+    let image = if image.width().max(image.height()) > cote {
+        image.resize(cote, cote, FilterType::Triangle)
     } else {
         image
     };
     let mut jpeg = Vec::new();
-    JpegEncoder::new_with_quality(&mut jpeg, 80)
+    JpegEncoder::new_with_quality(&mut jpeg, qualite)
         .encode_image(&image.to_rgb8())
         .map_err(illisible)?;
     Ok(jpeg)
@@ -254,6 +265,9 @@ mod tests {
         let a = apercu(&jpeg(&ticket(3000, 2000), Some(exif_orientation(6)))).unwrap();
         let i = image::load_from_memory(&a).unwrap();
         assert_eq!((i.width(), i.height()), (800, 1200));
+        let g = image_grande(&jpeg(&ticket(3000, 2000), Some(exif_orientation(6)))).unwrap();
+        let g = image::load_from_memory(&g).unwrap();
+        assert_eq!((g.width(), g.height()), (1600, 2400));
     }
 
     #[test]
