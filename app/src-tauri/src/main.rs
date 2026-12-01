@@ -79,6 +79,8 @@ struct Accueil {
     devises_sans_taux: Vec<String>,
     /// Échéances des 30 prochains jours (F-25).
     a_venir: Vec<echeances::OccurrenceDto>,
+    /// Budgets du mois dépassés, bientôt atteints ou en avance sur le rythme (3.3).
+    budgets: Vec<budgets::AlerteBudgetDto>,
 }
 
 #[derive(Serialize)]
@@ -383,6 +385,7 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
             .iter()
             .map(|o| echeances::occurrence_en_dto(fichier, o))
             .collect::<Result<Vec<_>, String>>()?,
+        budgets: budgets::alertes_accueil(fichier, aujourd_hui)?,
     })
 }
 
@@ -510,6 +513,7 @@ fn main() {
             budgets::budgets,
             budgets::operations_budget,
             budgets::definir_budget,
+            budgets::bilan_budget,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,

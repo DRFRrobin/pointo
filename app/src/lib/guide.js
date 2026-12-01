@@ -77,6 +77,8 @@ export const RUBRIQUES = [
       "Fixez un montant à ne pas dépasser chaque mois pour une catégorie de dépense : tapez-le dans la colonne « Budget mensuel » puis Entrée. Videz le champ pour retirer le budget. « Proposer » reprend votre dépense moyenne des 12 derniers mois, arrondie à l'euro.",
       "Un budget sur une catégorie compte aussi ses sous-catégories : le budget « Alimentation » suit le supermarché, la boulangerie et le restaurant. Les virements entre vos comptes ne comptent pas ; un remboursement diminue le dépensé.",
       "La jauge passe à l'orange à 80 % du budget et au rouge au-delà. Le trait vertical montre la part du mois déjà écoulée. Cliquez sur un montant dépensé pour voir les opérations du mois.",
+      "« par an » : un budget annuel (vacances, impôts, cadeaux) se suit sur l'année civile, de janvier à la fin du mois affiché. « reporter » (budget mensuel) : ce qui reste d'un mois s'ajoute au suivant et un dépassement s'en retire ; le report repart de zéro en janvier. « Bilan » montre l'année mois par mois.",
+      "L'Accueil rappelle les budgets du mois à surveiller : dépassés, bientôt atteints, ou dépensés plus vite que le mois ne s'écoule (15 points d'avance ou plus, par exemple 50 % du budget le 10 du mois).",
     ],
   },
   {

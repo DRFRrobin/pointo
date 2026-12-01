@@ -76,6 +76,28 @@
       {/if}
     </tfoot>
   </table>
+  {#if donnees.budgets?.length}
+    <div class="tete">
+      <h3>Budgets à surveiller ce mois-ci</h3>
+      <button class="lien" onclick={() => onaller("budgets")}>Voir tous les budgets</button>
+    </div>
+    <ul class="budgets">
+      {#each donnees.budgets as b (b.categorie_id)}
+        <li>
+          <button class="alerte-budget {b.motif}" onclick={() => onaller("budgets")} title="Ouvrir les budgets">
+            <span class="nom-budget">{b.libelle}{#if b.annuel} <small>(budget annuel)</small>{/if}</span>
+            <span class="jauge" aria-hidden="true"><span style="width: {Math.min(100, b.pourcent)}%"></span></span>
+            <span class="detail">
+              {b.realise} sur {b.budget} ({b.pourcent} %) ·
+              {#if b.motif === "depasse"}<strong>dépassé de {b.reste.replace("-", "")}</strong>
+              {:else if b.motif === "bientot_atteint"}<strong>reste {b.reste}</strong>
+              {:else}<strong>en avance sur {b.annuel ? "l'année" : "le mois"}</strong> (attendu à ce jour : {b.attendu_a_ce_jour}){/if}
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="tete">
     <h3>Échéances des 30 prochains jours</h3>
     <button class="lien" onclick={() => onaller("echeances")}>Voir toutes les échéances</button>
@@ -137,6 +159,18 @@
   button.nom { padding: 0; font: inherit; color: inherit; text-align: left; }
   tr.compte:hover button.nom { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
   .tete { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .budgets { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
+  .alerte-budget { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(4rem, 1fr) minmax(16rem, 30rem); gap: 0.75rem; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid #e08a00; border-radius: var(--rayon); padding: 0.45rem 0.75rem; cursor: pointer; }
+  .alerte-budget.depasse { border-left-color: var(--crayon); }
+  .alerte-budget.en_avance { border-left-color: var(--encre); }
+  .alerte-budget:hover .nom-budget { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
+  .jauge { height: 0.5rem; border-radius: 999px; background: var(--brume); overflow: hidden; }
+  .jauge span { display: block; height: 100%; background: #e08a00; }
+  .depasse .jauge span { background: var(--crayon); }
+  .en_avance .jauge span { background: var(--encre); }
+  .detail { text-align: right; font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+  .depasse .detail strong { color: var(--crayon); }
+  @media (max-width: 700px) { .alerte-budget { grid-template-columns: 1fr; gap: 0.3rem; } .detail { text-align: left; } }
   .note {
     opacity: 0.7;
     font-size: 0.85rem;
