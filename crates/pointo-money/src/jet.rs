@@ -309,9 +309,8 @@ impl Base {
             // Carte par renvoi : une liste de pages, chacune portant un bloc de bits.
             Some(1) => {
                 let par_page = (TAILLE_PAGE - 4) * 8;
-                for (i, morceau) in carte[1..].chunks_exact(4).enumerate() {
-                    let page_bits =
-                        u32::from_le_bytes([morceau[0], morceau[1], morceau[2], morceau[3]]);
+                for (i, morceau) in carte[1..].as_chunks::<4>().0.iter().enumerate() {
+                    let page_bits = u32::from_le_bytes(*morceau);
                     if page_bits == 0 {
                         continue;
                     }
@@ -483,8 +482,10 @@ impl Base {
 
 fn utf16(o: &[u8]) -> String {
     let unites: Vec<u16> = o
-        .chunks_exact(2)
-        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes(*b))
         .collect();
     String::from_utf16_lossy(&unites)
 }
