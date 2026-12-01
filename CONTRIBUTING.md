@@ -27,7 +27,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 ```
 
-Mettez à jour le [CHANGELOG](CHANGELOG.md).
+Mettez à jour le [CHANGELOG](CHANGELOG.md) : une section `## [x.y.z] - AAAA-MM-JJ` pour la nouvelle version, en français et pour l'utilisateur. Elle devient la description de la release et s'affiche dans Paramètres › Journal des modifications ; `npm test` (dossier `app`) vérifie qu'elle existe.
 
 ## Données
 

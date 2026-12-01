@@ -58,7 +58,9 @@ jobs:
           cache-dependency-path: app/package-lock.json
       # « npm run verifier » : chaque appel de l'interface passe les paramètres attendus par la
       # commande Tauri (noms en camelCase), sinon l'erreur n'apparaîtrait qu'au clic.
-      - run: npm ci && npm run verifier && npm run build
+      # « npm test » : journal des modifications (Paramètres) et CHANGELOG, qui doit avoir une section
+      # datée pour la version construite (elle sert aussi de description à la release).
+      - run: npm ci && npm run verifier && npm test && npm run build
         working-directory: app
       - run: cargo clippy -p pointo-app --all-targets
       - run: cargo test -p pointo-app
