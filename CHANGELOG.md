@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request), avant de passer à 0.2.0 avec le lot 1 complet._
 
-## [0.1.38] - à venir
+## [0.1.39] - à venir
 
 ### Corrigé (échéances)
 
@@ -21,6 +21,17 @@ _Prochaines versions : v0.1.3, etc. (incrément de patch à chaque pull request)
 ### Modifié
 
 - Échéances : la date de la prochaine occurrence s'affiche au format français, et « Supprimer » demande une confirmation (les opérations déjà créées restent).
+
+## [0.1.38] - à venir
+
+### Ajouté
+
+- **Mise à jour automatique du module de lecture des tickets.**
+  - Au lancement, au plus une fois par jour et sans ralentir l'ouverture, Pointo regarde si une nouvelle version du module est publiée. Si oui, une notification discrète propose « Mettre à jour » ou « Plus tard ».
+  - Dans Paramètres, la carte du module affiche la version installée et un bouton « Rechercher une mise à jour ».
+  - L'annonce de la nouvelle version est signée avec la même clé que les mises à jour de Pointo, et chaque fichier est vérifié (SHA-256) avant d'être utilisé.
+  - La nouvelle version est téléchargée à côté de l'ancienne, qui reste en service jusqu'à ce que tout soit vérifié : en cas d'échec ou de coupure, rien ne change.
+  - Rien n'est envoyé : la recherche ne fait que lire une page publique. Hors ligne, elle reste silencieuse.
 
 ## [0.1.37] - à venir
 

@@ -4,10 +4,12 @@
   import { onMount } from "svelte";
   import {
     etatModuleOcr, telechargerModuleOcr, annulerModuleOcr, activerModuleOcr, supprimerModuleOcr,
-    ecouterModuleOcr, lireTicket, choisirFichier,
+    ecouterModuleOcr, rechercherMajModuleOcr, lireTicket, choisirFichier,
   } from "./lib/api.js";
 
-  let vue = $state(null); // { module: { etat, presents?, total? }, actif, taille, en_cours }
+  // { module: { etat, presents?, total? }, actif, taille, en_cours, version, redemarrage, maj: { version, taille } | null }
+  let vue = $state(null);
+  let recherche = $state(false);
   let progression = $state(null); // { recus, total }
   let message = $state(null); // { ok, texte }
   let occupe = $state(false);
@@ -35,6 +37,38 @@
       message = { ok: true, texte: "Module téléchargé et vérifié. Activez-le pour lire vos tickets sur ce PC." };
     } catch (e) {
       message = { ok: false, texte: String(e) };
+      vue = await etatModuleOcr().catch(() => vue);
+    }
+    progression = null;
+    occupe = false;
+  }
+
+  // Bouton « Rechercher une mise à jour » ; la recherche automatique se fait au lancement.
+  async function rechercher() {
+    message = null;
+    recherche = true;
+    try {
+      vue = await rechercherMajModuleOcr(true);
+      if (!vue.maj) message = { ok: true, texte: `Le module est à jour (version ${vue.version}).` };
+    } catch (e) {
+      message = { ok: false, texte: String(e) };
+    }
+    recherche = false;
+  }
+
+  async function mettreAJour() {
+    message = null;
+    occupe = true;
+    progression = { recus: 0, total: vue?.maj?.taille ?? 0 };
+    try {
+      vue = await telechargerModuleOcr();
+      message = {
+        ok: true,
+        texte: `Module mis à jour (version ${vue.version}).` +
+          (vue.redemarrage ? " Il servira au prochain lancement de Pointo." : ""),
+      };
+    } catch (e) {
+      message = { ok: false, texte: `${e} La version actuelle reste en service.` };
       vue = await etatModuleOcr().catch(() => vue);
     }
     progression = null;
@@ -125,6 +159,26 @@
         <small>{vue.actif ? "Activé : il remplace l'IA pour la lecture des tickets." : "Désactivé."}</small>
       </span>
     </label>
+    {#if telechargement}
+      <div class="progression">
+        <progress max="100" value={pourcent} aria-label="Mise à jour du module">{pourcent} %</progress>
+        <span aria-live="polite">{pourcent} %{#if progression} · {mo(progression.recus)} sur {mo(progression.total)}{/if}</span>
+      </div>
+      <div class="ligne">
+        <button class="mini" onclick={annulerModuleOcr}>Interrompre</button>
+      </div>
+    {:else if vue.maj}
+      <div class="ligne maj">
+        <span><strong>Mise à jour disponible :</strong> version {vue.maj.version} ({mo(vue.maj.taille)}).</span>
+        <button class="primaire" onclick={mettreAJour} disabled={occupe}>Mettre à jour</button>
+      </div>
+    {/if}
+    <div class="ligne">
+      <span class="aide-ligne">Version {vue.version} installée{vue.redemarrage ? " (en service au prochain lancement)" : ""}.</span>
+      <button class="mini" onclick={rechercher} disabled={recherche || occupe || telechargement}>
+        {recherche ? "Recherche…" : "Rechercher une mise à jour"}
+      </button>
+    </div>
     <div class="ligne">
       {#if vue.actif}
         <button onclick={essayer} disabled={lectureEnCours}>{lectureEnCours ? "Lecture du ticket…" : "Essayer sur une photo de ticket"}</button>
@@ -168,6 +222,7 @@
   .aide-ligne { color: var(--texte-doux); font-size: 0.9rem; }
   .ligne { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0; }
   .succes { color: var(--succes); }
+  .maj { border: 1px solid var(--bordure); border-radius: 10px; padding: 0.5rem 0.75rem; }
   .progression { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 0.4rem 0; }
   .progression progress { flex: 1 1 14rem; height: 0.6rem; accent-color: var(--encre); }
   .progression span { font-variant-numeric: tabular-nums; color: var(--texte-doux); font-size: 0.9rem; }
