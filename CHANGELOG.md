@@ -7,6 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.57] - 2026-12-02
+
+Envoi de photos de tickets depuis le téléphone, même en 4G, et site de Pointo.
+
+### Ajouté
+
+- **Tickets depuis le téléphone** (registre d'un compte, bouton « 📱 Depuis le téléphone… ») : Pointo affiche un QR code et un code à taper. Scannez-le avec l'appareil photo du téléphone, ou ouvrez drfrrobin.github.io/pointo/envoi et tapez le code, puis photographiez vos tickets ou choisissez-les dans la galerie. Le téléphone peut être en 4G ou sur un autre Wi-Fi que le PC.
+- Les photos reçues attendent dans « Tickets reçus (N) », dans l'en-tête du registre, et passent par l'écran de validation habituel (lecture par l'IA ou le module local, création de l'opération ou rattachement). Une photo validée quitte la liste ; « Supprimer la photo » écarte une photo ratée.
+- **Sécurité** : chaque photo est réduite puis chiffrée sur le téléphone (AES-256) avec une clé tirée du code ; seul votre PC peut la lire. Elle transite par une boîte aux lettres (ntfy.sh par défaut, ou votre propre serveur ntfy) qui ne voit que des octets illisibles et les efface au bout de quelques heures. Aucun port du PC n'est ouvert. Session de 30 minutes, 50 photos au plus, bouton Arrêter ; Pointo refuse tout ce qui n'est pas une photo JPEG ou PNG lisible.
+- **Site de Pointo** (GitHub Pages) : présentation du logiciel et page « Envoyer des tickets » pour le téléphone.
+
 ## [0.1.55] - 2026-12-02
 
 Chiffrement du fichier, assistant de nouveau fichier et filtres du registre mémorisés.

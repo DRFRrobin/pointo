@@ -25,6 +25,7 @@ pointo-ia.workspace = true
 pointo-mcp.workspace = true
 pointo-ocr.workspace = true
 pointo-money.workspace = true
+pointo-telephone.workspace = true
 jiff.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
@@ -38,6 +39,8 @@ serde_json.workspace = true
 # Chiffrement (1d.6) : empreinte du fichier-clé et octets aléatoires pour en créer un.
 sha2.workspace = true
 getrandom = "0.3"
+# Envoi depuis le téléphone : attente du flux de la boîte aux lettres (déjà fourni par Tauri).
+tokio = { version = "1", features = ["time"] }
 
 # Clé d'API Claude (2.1) : gestionnaire d'identifiants de Windows.
 [target.'cfg(windows)'.dependencies]

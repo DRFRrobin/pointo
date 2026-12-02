@@ -14,7 +14,7 @@
 
   // En lot (F-62) : `position` (« 3 sur 12 »), `lectureEnCours` (lecture déjà lancée par le lot)
   // et `onpasser` (ticket suivant sans rien enregistrer).
-  let { chemin, compteId, categories, onferme, onmodifie, position = null, lectureEnCours = null, onpasser = null } = $props();
+  let { chemin, compteId, categories, onferme, onmodifie, position = null, lectureEnCours = null, onpasser = null, onecarter = null } = $props();
 
   let dialogue;
   let apercu = $state(null);
@@ -248,6 +248,7 @@
           {rattacher === null ? "Créer l'opération" : "Joindre la photo"}
         </button>
         {#if onpasser}<button onclick={onpasser} disabled={occupe}>Passer ce ticket</button>{/if}
+        {#if onecarter}<button onclick={onecarter} disabled={occupe} title="Photo floue ou envoyée par erreur : elle quitte la liste des tickets reçus">Supprimer la photo</button>{/if}
         <button onclick={() => dialogue.close()}>{onpasser ? "Arrêter le lot" : "Annuler"}</button>
       </div>
     </div>

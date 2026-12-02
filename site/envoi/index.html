@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <title>Envoyer des tickets à Pointo</title>
+  <link rel="icon" href="../logo.svg">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="envoi">
+  <header>
+    <a href="../"><img src="../logo.svg" alt="" width="40" height="40"></a>
+    <h1>Envoyer des tickets à Pointo</h1>
+  </header>
+
+  <main>
+    <section id="saisie" hidden>
+      <p>Dans Pointo, ouvrez un compte puis <strong>📱 Depuis le téléphone…</strong> : scannez le QR code, ou tapez ici le code affiché.</p>
+      <form id="form-code">
+        <label for="code">Code</label>
+        <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="K7QM-2XPA-9FDT-H4NC" maxlength="24">
+        <button id="connexion" type="submit">Se connecter</button>
+        <p id="erreur-code" class="erreur" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="envoi" hidden>
+      <p class="connecte">✓ Connecté à votre PC. <span id="reste"></span></p>
+      <label class="bouton principal">📷 Prendre une photo
+        <input id="photo" type="file" accept="image/*" capture="environment">
+      </label>
+      <label class="bouton">🖼️ Choisir des photos
+        <input id="galerie" type="file" accept="image/*" multiple>
+      </label>
+      <p id="statut" role="status"></p>
+      <ul id="liste"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>🔒 Les photos sont chiffrées sur ce téléphone avec le code : seul votre PC peut les lire. Elles transitent par une boîte aux lettres (ntfy) qui les efface au bout de quelques heures.</p>
+  </footer>
+  <script type="module" src="envoi.js"></script>
+</body>
+</html>

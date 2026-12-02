@@ -3138,7 +3138,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-app"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "getrandom 0.3.4",
  "image",
@@ -3152,6 +3152,7 @@ dependencies = [
  "pointo-money",
  "pointo-ocr",
  "pointo-store",
+ "pointo-telephone",
  "reqwest",
  "rustls",
  "serde",
@@ -3163,12 +3164,13 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
+ "tokio",
  "winreg",
 ]
 
 [[package]]
 name = "pointo-core"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "jiff 1.0.3",
  "serde",
@@ -3178,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "pointo-core",
  "pointo-import",
@@ -3187,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-ia"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "image",
  "jiff 1.0.3",
@@ -3199,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "calamine",
  "csv",
@@ -3214,7 +3216,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-mcp"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "pointo-core",
  "pointo-store",
@@ -3223,7 +3225,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-money"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "md-5",
  "pointo-core",
@@ -3233,7 +3235,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-ocr"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3252,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-store"
-version = "0.1.55"
+version = "0.1.57"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3267,6 +3269,20 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pointo-telephone"
+version = "0.1.57"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "jiff 1.0.3",
+ "qrcode",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -3386,6 +3402,12 @@ name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
+
+[[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quick-xml"
