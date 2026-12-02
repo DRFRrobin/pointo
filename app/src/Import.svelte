@@ -2,6 +2,7 @@
   import { dateFr, motifLibelle } from "./lib/format.js";
   import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import RepriseMoney from "./RepriseMoney.svelte";
   import { onMount } from "svelte";
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
@@ -25,6 +26,9 @@
   let resultat = $state(null);
   let erreur = $state("");
   let occupe = $state(false);
+  // 2.7 : reprise d'un fichier Money (.mny), indépendante du compte choisi.
+  let repriseMoney = $state(false);
+  let cheminMoney = $state("");
 
   // 2.6 : l'IA propose un tiers lisible et une catégorie ; on garde ou corrige avant de valider.
   let iaActive = $state(false);
@@ -101,8 +105,14 @@
     erreur = "";
     resultat = null;
     analyse = null;
-    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx"]);
+    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx", "mny"]);
     if (!c) return;
+    // Un fichier Money ne s'importe pas dans un compte : il se reprend en entier.
+    if (/\.mny$/i.test(c)) {
+      cheminMoney = c;
+      repriseMoney = true;
+      return;
+    }
     chemin = c;
     await ouvrirApercu();
   }
@@ -250,7 +260,15 @@
 {:else}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 
-  {#if resultat}
+  {#if repriseMoney}
+    <RepriseMoney bind:chemin={cheminMoney} onmodifie={async () => { onmodifie(); comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme); compteId ??= choisirCompte(comptes); }} onfermer={() => { repriseMoney = false; cheminMoney = ""; }} />
+  {:else if !analyse && !resultat}
+    <p class="lien-money"><button class="lien" onclick={() => (repriseMoney = true)}>Reprendre un fichier Microsoft Money (.mny)…</button></p>
+  {/if}
+
+  {#if repriseMoney}
+    <!-- reprise Money en cours -->
+  {:else if resultat}
     <div class="carte">
       <p><strong>Import terminé.</strong> {pluriel(resultat.creees, "opération")} {resultat.creees > 1 ? "créées" : "créée"}, {resultat.fusionnees} {resultat.fusionnees > 1 ? "fusionnées" : "fusionnée"}, {resultat.ignorees} {resultat.ignorees > 1 ? "ignorées" : "ignorée"}.</p>
       <p><small>Une copie du fichier a été faite dans le dossier « Sauvegardes ». L'import entier s'annule d'un coup (Ctrl+Z).</small></p>

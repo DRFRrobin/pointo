@@ -25,6 +25,7 @@ pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
 pub mod releves;
+pub mod reprise_money;
 pub mod sauvegarde;
 pub mod taux;
 pub mod verrou;

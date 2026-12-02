@@ -24,6 +24,7 @@ pointo-export.workspace = true
 pointo-ia.workspace = true
 pointo-mcp.workspace = true
 pointo-ocr.workspace = true
+pointo-money.workspace = true
 jiff.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
