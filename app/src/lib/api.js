@@ -63,10 +63,15 @@ const LENTES = {
   generer_prelevements_carte: "Création des prélèvements de carte…",
 };
 
+// Commandes lentes qu'on peut arrêter depuis la fenêtre de chargement (bouton « Annuler », Échap).
+const ANNULABLES = {
+  lire_ticket: (args) => () => executer("arreter_lecture_ticket", { chemin: args.chemin }).catch(() => {}),
+};
+
 async function appeler(commande, args) {
   const lente = LENTES[commande];
   const message = typeof lente === "function" ? lente(args) : lente;
-  const fin = message ? commencer(message) : null;
+  const fin = message ? commencer(message, ANNULABLES[commande]?.(args) ?? null) : null;
   try {
     return await executer(commande, args);
   } finally {
@@ -84,7 +89,7 @@ async function executer(commande, args) {
   }
   if (commande in factice) {
     // Aperçu navigateur : les réponses de l'assistant prennent un peu de temps, comme en vrai.
-    if (DELAIS_FACTICES[commande]) await attendreFactice(DELAIS_FACTICES[commande]);
+    if (DELAIS_FACTICES[commande]) await attendreFactice(DELAIS_FACTICES[commande], commande === "lire_ticket" ? "Lecture annulée." : undefined);
     const v = factice[commande];
     return typeof v === "function" ? v(args) : structuredClone(v);
   }
@@ -142,12 +147,12 @@ function pdfFactice() {
   return Uint8Array.from(sortie, (c) => c.charCodeAt(0)).buffer;
 }
 
-const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500 };
+const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500, lire_ticket: 8000 };
 let arretFactice = null;
-function attendreFactice(ms) {
+function attendreFactice(ms, arret = "Réponse arrêtée.") {
   return new Promise((ok, ko) => {
     const t = setTimeout(ok, ms);
-    arretFactice = () => { clearTimeout(t); ko(new ErreurPointo("Réponse arrêtée.")); };
+    arretFactice = () => { clearTimeout(t); ko(new ErreurPointo(arret)); };
   });
 }
 
@@ -295,6 +300,9 @@ const factice = {
   detail_operation: { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
     categorie_id: 4, ventilation: [], etat: "non_pointe", virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "" },
   contenu_piece: () => pdfFactice(),
+  contenu_pdf: () => pdfFactice(),
+  lire_ticket: { date: "2026-11-25", commercant: "EDF", total_centimes: 8900, moyen_paiement: "prelevement", articles: [], confiance: [], alertes: [], texte: [], source: "local", duree_ms: 1800, image: [1600, 2263] },
+  arreter_lecture_ticket: () => { arretFactice?.(); return null; },
   ouvrir_piece: null,
   liste_pieces: [{ id: 7, nom: "Facture EDF novembre 2026.pdf", type_mime: "application/pdf", taille: 2214, miniature: null }],
   detail_virement: { id: 1, date: "2026-11-15", compte_source: 1, compte_destination: 2, montant_debite: "200,00", montant_credite: "200,00", memo: "Épargne" },
@@ -719,6 +727,8 @@ export async function lireTicket(chemin) {
   }
   return appeler("lire_ticket", { chemin, image });
 }
+/** Arrête la lecture du ticket `chemin` (Échap, « Annuler »), ou toutes si `null`. */
+export const arreterLectureTicket = (chemin = null) => appeler("arreter_lecture_ticket", { chemin });
 // Module de lecture locale des tickets (facultatif, téléchargé depuis les Paramètres).
 export const etatModuleOcr = () => appeler("etat_module_ocr");
 export const telechargerModuleOcr = () => appeler("telecharger_module_ocr");

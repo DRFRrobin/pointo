@@ -5,9 +5,10 @@ let suivant = 0;
 export const chargement = $state({ taches: [] });
 
 /** Déclare une action longue ; renvoie la fonction qui la termine. */
-export function commencer(message) {
+/** `annuler` (facultatif) : arrête l'action ; la fenêtre affiche alors « Annuler » et Échap. */
+export function commencer(message, annuler = null) {
   const id = ++suivant;
-  chargement.taches.push({ id, message, recus: null, total: null, debut: Date.now() });
+  chargement.taches.push({ id, message, recus: null, total: null, debut: Date.now(), annuler, annulee: false });
   return () => {
     const i = chargement.taches.findIndex((t) => t.id === id);
     if (i >= 0) chargement.taches.splice(i, 1);

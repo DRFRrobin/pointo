@@ -17,6 +17,7 @@ Les factures et tickets en PDF s'affichent maintenant dans Pointo, sans ouvrir u
 - **Aperçu de la première page** dans le détail de l'opération (au lieu d'une simple icône), avec « Afficher le PDF ».
 - **Trombone dans le registre** sur les opérations qui ont une pièce jointe : un clic ouvre directement le PDF joint.
 - **Tickets et factures en PDF** : « 📷 Tickets… » accepte aussi les PDF. La première page est affichée et lue (module de lecture locale ou IA) comme une photo, et le PDF est joint tel quel à l'opération.
+- **Arrêter la lecture d'un ticket** : pendant la lecture (module local ou IA), **Échap** ou le bouton **« Annuler »** l'arrête. La demande au modèle est coupée, rien n'est rempli ni enregistré, et l'écran affiche « Lecture annulée » pour saisir l'opération à la main. En lot, arrêter le lot abandonne aussi les lectures faites d'avance.
 
 ## [0.1.67] - 2026-12-02
 

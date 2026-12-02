@@ -22,7 +22,7 @@
   import { surChangement } from "./lib/telephone.svelte.js";
   import OperationEdition from "./OperationEdition.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
-  import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces } from "./lib/api.js";
+  import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket } from "./lib/api.js";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
@@ -163,6 +163,8 @@
   }
 
   function terminerLot() {
+    // Lot arrêté : les lectures faites d'avance pour les tickets suivants sont abandonnées.
+    if (lot && lot.lectures.size) arreterLectureTicket(null).catch(() => {});
     if (lot && lot.chemins.length > 1) {
       info = `${lot.valides} ticket${lot.valides > 1 ? "s" : ""} enregistré${lot.valides > 1 ? "s" : ""} sur ${lot.chemins.length}.`;
     }

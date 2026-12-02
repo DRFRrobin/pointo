@@ -8,9 +8,9 @@
   // l'IA a lu à droite, corrigeable. On crée une opération ou on rattache la photo à une
   // opération existante (par exemple déjà importée du relevé). Sans IA, ou si la lecture
   // échoue, le formulaire s'ouvre vide avec la photo.
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import {
-    apercuTicket, imageTicket, lireTicket, contenuPdf, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
+    apercuTicket, imageTicket, lireTicket, contenuPdf, arreterLectureTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
   } from "./lib/api.js";
   import { normaliser } from "./lib/guide.js";
 
@@ -25,7 +25,25 @@
   let pleinEcran = $state(false);
   let lecture = $state(null);
   let lectureLocale = $state(false);
-  let etatLecture = $state("attente"); // attente | en_cours | lu | sans_ia | echec
+  let etatLecture = $state("attente"); // attente | en_cours | lu | sans_ia | echec | annulee
+
+  // Échap ou « Annuler » pendant la lecture : la demande (module local ou IA) est arrêtée, rien
+  // n'est rempli ni enregistré ; le formulaire reste vide pour une saisie à la main.
+  function annulerLecture() {
+    if (etatLecture !== "en_cours") return;
+    etatLecture = "annulee";
+    arreterLectureTicket(chemin).catch(() => {});
+  }
+  // Échap ferme d'abord la lecture, pas la fenêtre.
+  function echap(e) {
+    if (etatLecture === "en_cours") {
+      e.preventDefault();
+      annulerLecture();
+    }
+  }
+  onDestroy(() => {
+    if (etatLecture === "en_cours") arreterLectureTicket(chemin).catch(() => {});
+  });
   let messageLecture = $state("");
   let erreur = $state("");
   let occupe = $state(false);
@@ -117,7 +135,9 @@
     } else {
       etatLecture = "en_cours";
       try {
-        lecture = await (lectureEnCours ?? lireTicket(chemin));
+        const lue = await (lectureEnCours ?? lireTicket(chemin));
+        if (etatLecture !== "en_cours") return; // annulée entre-temps : résultat ignoré
+        lecture = lue;
         etatLecture = "lu";
         if (lecture.date) op.date = lecture.date;
         op.tiers = lecture.commercant ?? "";
@@ -126,6 +146,12 @@
         await proposerCategorie();
         proposition = { tiers: op.tiers, date: op.date, montant: op.montant, categorie_id: op.categorie_id };
       } catch (e) {
+        if (etatLecture !== "en_cours") return;
+        // Arrêtée depuis la fenêtre de chargement (Échap, « Annuler »).
+        if (String(e).startsWith("Lecture annulée")) {
+          etatLecture = "annulee";
+          return;
+        }
         etatLecture = "echec";
         messageLecture = String(e);
       }
@@ -179,7 +205,7 @@
   const jours = (n) => (n === 0 ? "même jour" : `${n > 0 ? "+" : ""}${n} j`);
 </script>
 
-<dialog bind:this={dialogue} onclose={onferme} class="ticket">
+<dialog bind:this={dialogue} onclose={onferme} oncancel={echap} class="ticket">
   <h2>Ticket de caisse{#if position}<small class="position"> · {position}</small>{/if}</h2>
   <div class="colonnes">
     <figure class="photo">
@@ -194,7 +220,11 @@
 
     <div class="saisie">
       {#if etatLecture === "en_cours"}
-        <p class="statut"><span class="roue" aria-hidden="true"></span> Lecture du ticket {lectureLocale ? "sur ce PC" : "par l'IA"}…</p>
+        <p class="statut"><span class="roue" aria-hidden="true"></span> Lecture du ticket {lectureLocale ? "sur ce PC" : "par l'IA"}…
+          <button class="mini" onclick={annulerLecture} title="Arrêter la lecture (Échap) : vous saisirez l'opération vous-même">Annuler</button>
+          <small>(Échap)</small></p>
+      {:else if etatLecture === "annulee"}
+        <p class="statut">Lecture annulée. Saisissez l'opération, {pdf ? "le PDF y sera joint" : "la photo y sera jointe"}.</p>
       {:else if etatLecture === "sans_ia"}
         <p class="statut">Aucune lecture automatique (IA ou module local, voir les Paramètres) : saisissez l'opération, {pdf ? "le PDF y sera joint" : "la photo y sera jointe"}.</p>
       {:else if etatLecture === "echec"}
@@ -228,7 +258,7 @@
 
       <fieldset>
         <legend>Que faire de ce ticket ?</legend>
-        <label class="choix"><input type="radio" bind:group={rattacher} value={null} /> Créer une nouvelle opération avec la photo</label>
+        <label class="choix"><input type="radio" bind:group={rattacher} value={null} /> Créer une nouvelle opération avec {pdf ? "le PDF" : "la photo"}</label>
         {#each candidats as c}
           <label class="choix">
             <input type="radio" bind:group={rattacher} value={c.id} />
@@ -260,7 +290,7 @@
           {rattacher === null ? "Créer l'opération" : "Joindre la photo"}
         </button>
         {#if onpasser}<button onclick={onpasser} disabled={occupe}>Passer ce ticket</button>{/if}
-        {#if onecarter}<button onclick={onecarter} disabled={occupe} title="Photo floue ou envoyée par erreur : elle quitte la liste des tickets reçus">Supprimer la photo</button>{/if}
+        {#if onecarter}<button onclick={onecarter} disabled={occupe} title="Photo floue ou envoyée par erreur : elle quitte la liste des tickets reçus">{pdf ? "Supprimer le PDF" : "Supprimer la photo"}</button>{/if}
         <button onclick={() => dialogue.close()}>{onpasser ? "Arrêter le lot" : "Annuler"}</button>
       </div>
     </div>

@@ -18,10 +18,62 @@ use serde::Serialize;
 
 use crate::session::Resultat;
 
-/// Emplacement des réglages (`ia.json` dans le dossier de données de l'application).
+/// Emplacement des réglages (`ia.json` dans le dossier de données de l'application), et
+/// lectures de tickets en cours (Échap ou « Annuler » les arrête).
+#[derive(Default)]
 pub struct EtatIa {
     pub chemin: Option<PathBuf>,
+    lectures: std::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Arc<crate::assistant::Arret>>,
+    >,
 }
+
+impl EtatIa {
+    pub fn nouveau(chemin: Option<PathBuf>) -> Self {
+        Self {
+            chemin,
+            ..Self::default()
+        }
+    }
+
+    /// Signal d'arrêt de la lecture du ticket `chemin` (remplace une lecture précédente).
+    fn nouvelle_lecture(&self, chemin: &str) -> std::sync::Arc<crate::assistant::Arret> {
+        let a = std::sync::Arc::new(crate::assistant::Arret::default());
+        if let Ok(mut l) = self.lectures.lock() {
+            if let Some(ancienne) = l.insert(chemin.to_owned(), a.clone()) {
+                ancienne.demander();
+            }
+        }
+        a
+    }
+
+    fn fin_de_lecture(&self, chemin: &str, arret: &std::sync::Arc<crate::assistant::Arret>) {
+        if let Ok(mut l) = self.lectures.lock() {
+            if l.get(chemin)
+                .is_some_and(|a| std::sync::Arc::ptr_eq(a, arret))
+            {
+                l.remove(chemin);
+            }
+        }
+    }
+
+    /// Arrête la lecture de `chemin`, ou toutes (lot de tickets) si `None`.
+    pub fn arreter_lectures(&self, chemin: Option<&str>) {
+        if let Ok(mut l) = self.lectures.lock() {
+            match chemin {
+                Some(c) => {
+                    if let Some(a) = l.remove(c) {
+                        a.demander();
+                    }
+                }
+                None => l.drain().for_each(|(_, a)| a.demander()),
+            }
+        }
+    }
+}
+
+/// Lecture d'un ticket arrêtée par Échap ou « Annuler ».
+pub const LECTURE_ANNULEE: &str = "Lecture annulée.";
 
 #[derive(Serialize)]
 pub struct VueIa {
@@ -298,7 +350,27 @@ pub async fn lire_ticket(
     image: Option<String>,
 ) -> Resultat<LectureTicketDto> {
     let octets = octets_du_ticket(&chemin, image.as_deref())?;
-    lire_ticket_octets(&etat, &ocr, &comptes, octets).await
+    let arret = etat.nouvelle_lecture(&chemin);
+    // Arrêtée, la lecture est abandonnée : la requête vers le modèle est coupée (la connexion
+    // se ferme) ; le module local, lui, finit sa page en arrière-plan et son résultat est jeté.
+    let resultat = arret
+        .ou_arret(lire_ticket_octets(&etat, &ocr, &comptes, octets))
+        .await
+        .map_err(|e| {
+            if e == crate::assistant::REPONSE_ARRETEE {
+                LECTURE_ANNULEE.to_owned()
+            } else {
+                e
+            }
+        });
+    etat.fin_de_lecture(&chemin, &arret);
+    resultat
+}
+
+/// Échap ou « Annuler » pendant la lecture d'un ticket : rien n'est enregistré.
+#[tauri::command]
+pub fn arreter_lecture_ticket(etat: tauri::State<'_, EtatIa>, chemin: Option<String>) {
+    etat.arreter_lectures(chemin.as_deref());
 }
 
 /// Image à lire pour un ticket. Pour un PDF, l'interface dessine la première page (pdf.js, sur
@@ -471,6 +543,32 @@ pub async fn categoriser_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annuler_arrete_la_lecture_en_cours() {
+        let etat = EtatIa::default();
+        let a = etat.nouvelle_lecture("a.jpg");
+        let b = etat.nouvelle_lecture("b.jpg");
+        etat.arreter_lectures(Some("a.jpg"));
+        let attente: Resultat<i32> =
+            tauri::async_runtime::block_on(a.ou_arret(std::future::pending()));
+        assert_eq!(attente.unwrap_err(), crate::assistant::REPONSE_ARRETEE);
+        // L'autre ticket du lot n'est pas touché, jusqu'à l'arrêt de tout le lot.
+        assert_eq!(
+            tauri::async_runtime::block_on(b.ou_arret(async { Ok(2) })).unwrap(),
+            2
+        );
+        etat.arreter_lectures(None);
+        let attente: Resultat<i32> =
+            tauri::async_runtime::block_on(b.ou_arret(std::future::pending()));
+        assert!(attente.is_err());
+        // Relancer la lecture d'un ticket arrête l'ancienne.
+        let c1 = etat.nouvelle_lecture("c.jpg");
+        let _c2 = etat.nouvelle_lecture("c.jpg");
+        let attente: Resultat<i32> =
+            tauri::async_runtime::block_on(c1.ou_arret(std::future::pending()));
+        assert!(attente.is_err());
+    }
 
     #[test]
     fn ticket_pdf_lu_depuis_la_page_dessinee() {

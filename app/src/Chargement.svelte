@@ -52,6 +52,14 @@
     if (!visible) return;
     e.preventDefault();
     e.stopPropagation();
+    // Action annulable (lecture d'un ticket) : Échap l'arrête.
+    if (e.key === "Escape" && tache?.annuler) annuler();
+  }
+
+  function annuler() {
+    if (!tache?.annuler || tache.annulee) return;
+    tache.annulee = true;
+    tache.annuler();
   }
 
   const mo = (o) => (o / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
@@ -76,6 +84,12 @@
       {#if secondes >= 3}<p class="detail">{secondes} s{#if secondes >= 15} · merci de patienter, cela peut prendre une minute{/if}</p>{/if}
     {/if}
     {#if chargement.taches.length > 1}<p class="detail">{chargement.taches.length} actions en cours</p>{/if}
+    {#if tache.annuler}
+      <div class="actions">
+        <button onclick={annuler} disabled={tache.annulee}>{tache.annulee ? "Arrêt en cours…" : "Annuler"}</button>
+        <span class="detail">ou Échap</span>
+      </div>
+    {/if}
   {/if}
 </dialog>
 
@@ -88,6 +102,8 @@
   dialog.chargement[open] { animation: apparait 0.15s ease-out; }
   dialog.chargement::backdrop { background: rgba(0, 0, 0, 0.28); cursor: progress; }
   p { margin: 0 0 0.75rem; font-weight: 600; }
+  .actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; margin-top: 0.8rem; cursor: default; }
+  .actions .detail { font-size: 0.85rem; color: var(--texte-doux); }
   p.detail { margin: 0.5rem 0 0; font-weight: 400; font-size: 0.85rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   progress { display: block; width: 100%; height: 0.55rem; accent-color: var(--encre); }
   .barre {
