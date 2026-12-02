@@ -34,6 +34,7 @@
       <label class="bouton">🖼️ Choisir des photos
         <input id="galerie" type="file" accept="image/*" multiple>
       </label>
+      <label class="option"><input id="original" type="checkbox"> Envoyer les photos d'origine, sans les réduire (plus lent ; 25 Mo au plus)</label>
       <p id="statut" role="status"></p>
       <ul id="liste"></ul>
     </section>
@@ -41,6 +42,7 @@
 
   <footer>
     <p>🔒 Les photos vont directement de ce téléphone à votre PC (liaison WebRTC), chiffrées avec le code : seul votre PC peut les lire, et rien n'est stocké en chemin. Le service PeerJS ne sert qu'à mettre les deux appareils en relation.</p>
+    <p>Une photo reste sur ce téléphone tant que Pointo ne l'a pas reçue : si la connexion coupe, l'envoi reprend tout seul là où il s'était arrêté, même après une mise en veille.</p>
   </footer>
   <script src="peerjs.min.js"></script>
   <script type="module" src="envoi.js"></script>
