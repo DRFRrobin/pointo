@@ -40,6 +40,7 @@ Une IA gratuite au choix : sur le PC ou en ligne, en plus de LM Studio et Claude
 - **Une clé d'API par service**, toujours dans le gestionnaire d'identifiants de Windows, jamais dans le fichier de comptes ni dans les réglages. La clé Claude déjà enregistrée est conservée.
 - Si un service refuse la réponse au format JSON strict, la demande est refaite automatiquement avec le format décrit dans la consigne.
 - La carte Claude précise que l'API est payante à l'usage et non comprise dans un abonnement Claude.
+
 ## [0.1.61] - 2026-12-02
 
 Envoi des tickets depuis le téléphone : fiable même quand la connexion coupe, et photos plus grandes.
