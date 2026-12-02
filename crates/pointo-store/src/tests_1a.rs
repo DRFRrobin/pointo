@@ -604,6 +604,15 @@ fn photo_reduite_a_environ_300_ko() {
         .unwrap();
     assert_eq!(f.contenu_piece(pdf).unwrap().1, b"%PDF-1.4 test");
     assert!(f.miniature(pdf).unwrap().is_none());
+    assert_eq!(
+        f.fichier_piece(pdf).unwrap(),
+        ("facture.pdf".to_owned(), b"%PDF-1.4 test".to_vec())
+    );
+    // Registre : deux pièces, et le PDF à ouvrir directement.
+    let resume = f.resume_pieces().unwrap();
+    assert_eq!(resume.len(), 1);
+    assert_eq!(resume[&id].nombre, 2);
+    assert_eq!(resume[&id].premier_pdf, Some(pdf));
     f.supprimer_piece_jointe(piece).unwrap();
     assert_eq!(f.pieces_jointes(id).unwrap().len(), 1);
     assert!(f

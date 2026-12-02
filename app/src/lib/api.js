@@ -1,6 +1,7 @@
 // Pont vers les commandes Rust (app/src-tauri/src/main.rs). Hors de la fenêtre Tauri
 // (par exemple `npm run dev` dans un navigateur), on renvoie des données factices.
 import { commencer, avancer } from "./chargement.svelte.js";
+import { premierePage } from "./pdf.js";
 
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 export const MESSAGE_MAJ = "Téléchargement de la mise à jour…";
@@ -101,6 +102,46 @@ const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: f
       actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
         preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] };
 
+/** Petite facture PDF de deux pages (aperçu navigateur de la visionneuse). */
+function pdfFactice() {
+  const latin = (t) => t.replace(/[\\()]/g, (c) => `\\${c}`).replace(/[^\x20-\x7e]/g, (c) => `\\${c.charCodeAt(0).toString(8)}`);
+  const texte = (lignes) => lignes.map(([x, y, taille, t, gras]) => `BT /${gras ? "F2" : "F1"} ${taille} Tf ${x} ${y} Td (${latin(t)}) Tj ET`).join("\n");
+  const page1 = [
+    "0.13 0.27 0.75 rg 50 760 495 40 re f 1 1 1 rg",
+    texte([[62, 773, 20, "EDF - Facture d'électricité", true]]),
+    "0 0 0 rg",
+    texte([
+      [50, 720, 11, "Facture n° 2026-11-4521 du 25/11/2026"], [50, 702, 11, "Client : M. Exemple - 12 rue des Lilas, 75011 Paris"],
+      [50, 660, 13, "Détail de la consommation", true], [50, 636, 11, "Abonnement (1 mois)"], [440, 636, 11, "15,80 EUR"],
+      [50, 618, 11, "Consommation : 312 kWh x 0,2016"], [440, 618, 11, "62,90 EUR"], [50, 600, 11, "Taxes et contributions"], [440, 600, 11, "10,30 EUR"],
+      [50, 566, 13, "Total TTC prélevé le 25/11/2026", true], [430, 566, 13, "89,00 EUR", true],
+      [50, 120, 9, "Document d'exemple affiché par l'aperçu navigateur de Pointo."],
+    ]),
+    "0.6 0.6 0.6 RG 50 585 m 545 585 l S",
+  ].join("\n");
+  const page2 = texte([[50, 760, 13, "Conditions générales (page 2)", true], [50, 736, 11, "Paiement par prélèvement automatique à l'échéance."]]);
+  const objets = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 8 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    `<< /Length ${page1.length} >>\nstream\n${page1}\nendstream`,
+    `<< /Length ${page2.length} >>\nstream\n${page2}\nendstream`,
+  ];
+  let sortie = "%PDF-1.4\n";
+  const positions = objets.map((o, i) => {
+    const p = sortie.length;
+    sortie += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return p;
+  });
+  const xref = sortie.length;
+  sortie += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${positions.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
+  sortie += `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Uint8Array.from(sortie, (c) => c.charCodeAt(0)).buffer;
+}
+
 const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500 };
 let arretFactice = null;
 function attendreFactice(ms) {
@@ -199,7 +240,7 @@ const factice = {
   ],
   registre: [
     { id: 1, date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10", centimes: -4210, solde: "1 457,90", solde_centimes: 145790, etat: "pointe", symbole: "C", moyen_paiement: "carte" },
-    { id: 2, date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00", centimes: -8900, solde: "1 368,90", solde_centimes: 136890, etat: "non_pointe", symbole: "", moyen_paiement: "prelevement" },
+    { id: 2, date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00", centimes: -8900, solde: "1 368,90", solde_centimes: 136890, etat: "non_pointe", symbole: "", moyen_paiement: "prelevement", pieces: 1, pdf: 7 },
     { id: 3, date: "2026-11-26", tiers: "SNCF", categorie: "Transports : Train", memo: "", montant: "-56,40", centimes: -5640, solde: "1 312,50", solde_centimes: 131250, etat: "non_pointe", symbole: "", moyen_paiement: "carte" },
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
   ],
@@ -253,6 +294,9 @@ const factice = {
   ] },
   detail_operation: { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
     categorie_id: 4, ventilation: [], etat: "non_pointe", virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "" },
+  contenu_piece: () => pdfFactice(),
+  ouvrir_piece: null,
+  liste_pieces: [{ id: 7, nom: "Facture EDF novembre 2026.pdf", type_mime: "application/pdf", taille: 2214, miniature: null }],
   detail_virement: { id: 1, date: "2026-11-15", compte_source: 1, compte_destination: 2, montant_debite: "200,00", montant_credite: "200,00", memo: "Épargne" },
   operations_rapport: [
     { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
@@ -530,6 +574,21 @@ export const refaire = () => appeler("refaire");
 export const listePieces = (operation_id) => appeler("liste_pieces", { operationId: operation_id });
 export const ajouterPiece = (operation_id, chemin) => appeler("ajouter_piece", { operationId: operation_id, chemin });
 export const supprimerPiece = (id) => appeler("supprimer_piece", { id });
+/** Octets d'une pièce jointe (ArrayBuffer), pour la visionneuse PDF. */
+export const contenuPiece = (id) => appeler("contenu_piece", { id });
+/** Octets d'un PDF choisi sur le disque (ticket ou facture à lire). */
+export const contenuPdf = (chemin) => appeler("contenu_pdf", { chemin });
+export const enregistrerPiece = (id, chemin) => appeler("enregistrer_piece", { id, chemin });
+/** Ouvre la pièce jointe avec le lecteur habituel de Windows (copie temporaire). */
+export const ouvrirPiece = (id) => appeler("ouvrir_piece", { id });
+/** « Enregistrer sous… » d'une pièce jointe ; renvoie le chemin choisi ou null. */
+export async function enregistrerPieceSous(piece) {
+  const pdf = /\.pdf$/i.test(piece.nom);
+  const extension = pdf ? "pdf" : (piece.nom.split(".").pop() || "jpg");
+  const chemin = await choisirEnregistrement("Enregistrer une copie", piece.nom, pdf ? "Document PDF" : "Image", extension);
+  if (chemin) await enregistrerPiece(piece.id, chemin);
+  return chemin;
+}
 
 // --- Étape 1b : import ---------------------------------------------------------------------
 export const apercuFichier = (chemin, separateur = null) => appeler("apercu_fichier", { chemin, separateur });
@@ -649,7 +708,17 @@ export const reglagesIa = () => appeler("reglages_ia");
 export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages_ia", { reglages });
 export const enregistrerCleIa = (reglages, cle) => appeler("enregistrer_cle_ia", { reglages, cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
-export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
+/**
+ * Lit un ticket (photo ou PDF). Pour un PDF, la première page est dessinée ici (pdf.js, sur le
+ * PC) et c'est cette image qui est lue ; le PDF sera joint tel quel à l'opération.
+ */
+export async function lireTicket(chemin) {
+  let image = null;
+  if (/\.pdf$/i.test(chemin)) {
+    image = await premierePage(await contenuPdf(chemin), 1600);
+  }
+  return appeler("lire_ticket", { chemin, image });
+}
 // Module de lecture locale des tickets (facultatif, téléchargé depuis les Paramètres).
 export const etatModuleOcr = () => appeler("etat_module_ocr");
 export const telechargerModuleOcr = () => appeler("telecharger_module_ocr");
@@ -730,7 +799,7 @@ export const retirerPhotoTelephone = (chemin) => appeler("retirer_photo_telephon
 export async function choisirPhotos(titre) {
   if (!dansTauri) return [];
   const r = await window.__TAURI__.dialog.open({
-    title: titre, multiple: true, filters: [{ name: titre, extensions: ["jpg", "jpeg", "png"] }],
+    title: titre, multiple: true, filters: [{ name: titre, extensions: ["jpg", "jpeg", "png", "pdf"] }],
   });
   return r ? (Array.isArray(r) ? r : [r]) : [];
 }

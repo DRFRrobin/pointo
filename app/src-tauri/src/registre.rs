@@ -59,6 +59,10 @@ pub struct LigneRegistreDto {
     pub virement: bool,
     pub ventilee: bool,
     pub devise_origine: Option<String>,
+    /// Nombre de pièces jointes (trombone dans le registre).
+    pub pieces: i64,
+    /// Premier PDF joint : le trombone l'ouvre directement dans la visionneuse.
+    pub pdf: Option<i64>,
 }
 
 /// Filtres du registre tels que saisis (tous facultatifs).
@@ -108,6 +112,7 @@ pub fn construire_registre(
     let devise = infos.devise;
     let filtre = filtre.vers_filtre(devise)?;
     let lignes = f.registre(compte, &filtre, tri, decroissant).map_err(msg)?;
+    let pieces = f.resume_pieces().map_err(msg)?;
     Ok(lignes
         .into_iter()
         .map(|l| {
@@ -134,6 +139,8 @@ pub fn construire_registre(
                 virement: o.est_virement(),
                 ventilee: !o.ventilation.is_empty(),
                 devise_origine: o.origine.map(|x| x.devise.code().to_owned()),
+                pieces: pieces.get(&o.id).map_or(0, |p| p.nombre),
+                pdf: pieces.get(&o.id).and_then(|p| p.premier_pdf),
             }
         })
         .collect())
@@ -843,6 +850,80 @@ pub fn ajouter_piece(
     })
 }
 
+/// Contenu brut d'une pièce jointe (octets), pour la visionneuse PDF de l'interface. Rien ne
+/// quitte l'ordinateur : le PDF est dessiné dans la fenêtre de Pointo.
+#[tauri::command]
+pub fn contenu_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<tauri::ipc::Response> {
+    let (_, contenu) = etat.avec(|s| s.fichier()?.contenu_piece(id).map_err(msg))?;
+    Ok(tauri::ipc::Response::new(contenu))
+}
+
+/// Lit un PDF choisi sur le disque (ticket ou facture à lire), pour l'afficher et le préparer à
+/// la lecture. Refuse tout autre fichier.
+pub fn lire_pdf(chemin: &str) -> Resultat<Vec<u8>> {
+    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    if !octets.starts_with(b"%PDF") {
+        return Err("Ce fichier n'est pas un PDF.".into());
+    }
+    Ok(octets)
+}
+
+#[tauri::command]
+pub fn contenu_pdf(chemin: String) -> Resultat<tauri::ipc::Response> {
+    lire_pdf(&chemin).map(tauri::ipc::Response::new)
+}
+
+/// Enregistre une copie de la pièce jointe à l'endroit choisi (« Enregistrer sous… »).
+#[tauri::command]
+pub fn enregistrer_piece(etat: tauri::State<'_, Etat>, id: i64, chemin: String) -> Resultat<()> {
+    let (_, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
+    std::fs::write(&chemin, contenu).map_err(|e| format!("Enregistrement impossible : {e}"))
+}
+
+/// Nom de fichier sans caractère interdit par Windows, pour la copie temporaire.
+pub fn nom_de_fichier_sur(nom: &str) -> String {
+    let propre: String = nom
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let propre = propre.trim().trim_end_matches('.').trim();
+    if propre.is_empty() {
+        "piece.pdf".to_owned()
+    } else {
+        propre.to_owned()
+    }
+}
+
+/// Ouvre la pièce jointe avec le programme habituel de Windows (lecteur PDF, visionneuse de
+/// photos) : une copie est écrite dans le dossier temporaire, le fichier de comptes n'est pas
+/// touché.
+#[tauri::command]
+pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    let (nom, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
+    let dossier = std::env::temp_dir()
+        .join("Pointo")
+        .join("pieces")
+        .join(id.to_string());
+    std::fs::create_dir_all(&dossier).map_err(|e| format!("Copie impossible : {e}"))?;
+    let chemin = dossier.join(nom_de_fichier_sur(&nom));
+    std::fs::write(&chemin, contenu).map_err(|e| format!("Copie impossible : {e}"))?;
+    #[cfg(windows)]
+    let mut commande = std::process::Command::new("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let mut commande = std::process::Command::new("open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut commande = std::process::Command::new("xdg-open");
+    commande
+        .arg(&chemin)
+        .spawn()
+        .map_err(|e| format!("Aucun programme n'a pu ouvrir le fichier : {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn supprimer_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_piece_jointe(id).map_err(msg))
@@ -966,6 +1047,42 @@ mod tests {
         assert!(f.annuler().unwrap());
         assert!(f.lister_tiers().unwrap().is_empty());
         assert!(f.operations_du_compte(c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn registre_signale_les_pieces_et_le_pdf_a_ouvrir() {
+        let (mut f, c) = fichier();
+        let sans = enregistrer_operation_dans(&mut f, &form(c, "-5,00"), false).unwrap();
+        let avec = enregistrer_operation_dans(&mut f, &form(c, "-89,00"), false).unwrap();
+        let pdf = f
+            .ajouter_piece_jointe(OperationId(avec), "Facture EDF.pdf", b"%PDF-1.7 facture")
+            .unwrap();
+        let lignes =
+            construire_registre(&f, c, &FiltreForm::default(), ColonneTri::Date, false).unwrap();
+        let ligne = |id| lignes.iter().find(|l| l.id == id).unwrap();
+        assert_eq!((ligne(sans).pieces, ligne(sans).pdf), (0, None));
+        assert_eq!((ligne(avec).pieces, ligne(avec).pdf), (1, Some(pdf)));
+    }
+
+    #[test]
+    fn seul_un_pdf_est_lu_pour_la_visionneuse() {
+        let d = tempfile::tempdir().unwrap();
+        let pdf = d.path().join("ticket.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4 ticket").unwrap();
+        assert_eq!(lire_pdf(pdf.to_str().unwrap()).unwrap(), b"%PDF-1.4 ticket");
+        let autre = d.path().join("notes.pdf");
+        std::fs::write(&autre, b"secret").unwrap();
+        assert_eq!(
+            lire_pdf(autre.to_str().unwrap()).unwrap_err(),
+            "Ce fichier n'est pas un PDF."
+        );
+    }
+
+    #[test]
+    fn nom_de_copie_accepte_par_windows() {
+        assert_eq!(nom_de_fichier_sur("Facture EDF.pdf"), "Facture EDF.pdf");
+        assert_eq!(nom_de_fichier_sur("a/b\\c:d?.pdf"), "a_b_c_d_.pdf");
+        assert_eq!(nom_de_fichier_sur(" .. "), "piece.pdf");
     }
 
     #[test]

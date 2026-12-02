@@ -295,9 +295,28 @@ pub async fn lire_ticket(
     ocr: tauri::State<'_, crate::ocr::EtatOcr>,
     comptes: tauri::State<'_, crate::session::Etat>,
     chemin: String,
+    image: Option<String>,
 ) -> Resultat<LectureTicketDto> {
-    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = octets_du_ticket(&chemin, image.as_deref())?;
     lire_ticket_octets(&etat, &ocr, &comptes, octets).await
+}
+
+/// Image à lire pour un ticket. Pour un PDF, l'interface dessine la première page (pdf.js, sur
+/// le PC) et la passe en PNG encodé en base64 : c'est elle qui est lue, le PDF reste joint tel
+/// quel à l'opération.
+pub fn octets_du_ticket(chemin: &str, image: Option<&str>) -> Resultat<Vec<u8>> {
+    if let Some(image) = image {
+        use base64::Engine;
+        let brut = image.rsplit_once(',').map_or(image, |(_, b)| b);
+        return base64::engine::general_purpose::STANDARD
+            .decode(brut.trim())
+            .map_err(|e| format!("Page du PDF illisible : {e}"));
+    }
+    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    if octets.starts_with(b"%PDF") {
+        return Err("Ce PDF doit d'abord être affiché pour être lu.".into());
+    }
+    Ok(octets)
 }
 
 /// Lecture d'un ticket (module local s'il est activé, sinon l'IA réglée) : écran de validation
@@ -452,6 +471,26 @@ pub async fn categoriser_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ticket_pdf_lu_depuis_la_page_dessinee() {
+        let d = tempfile::tempdir().unwrap();
+        let pdf = d.path().join("facture.pdf");
+        std::fs::write(&pdf, b"%PDF-1.7").unwrap();
+        let chemin = pdf.to_str().unwrap();
+        // Sans page dessinée, un PDF ne part pas tel quel vers l'OCR ou l'IA.
+        assert!(octets_du_ticket(chemin, None).is_err());
+        assert_eq!(
+            octets_du_ticket(chemin, Some("data:image/png;base64,iVBORw==")).unwrap(),
+            vec![0x89, b'P', b'N', b'G']
+        );
+        let photo = d.path().join("ticket.jpg");
+        std::fs::write(&photo, [0xFF, 0xD8]).unwrap();
+        assert_eq!(
+            octets_du_ticket(photo.to_str().unwrap(), None).unwrap(),
+            vec![0xFF, 0xD8]
+        );
+    }
 
     #[test]
     fn contexte_avec_categories_et_classements_passes() {

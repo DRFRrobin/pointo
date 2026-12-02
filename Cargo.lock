@@ -3138,8 +3138,9 @@ dependencies = [
 
 [[package]]
 name = "pointo-app"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.3.4",
  "image",
  "jiff 1.0.3",
@@ -3169,7 +3170,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-core"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "jiff 1.0.3",
  "serde",
@@ -3179,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "pointo-core",
  "pointo-import",
@@ -3188,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-ia"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "image",
  "jiff 1.0.3",
@@ -3200,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "calamine",
  "csv",
@@ -3215,7 +3216,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-mcp"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "image",
  "pointo-core",
@@ -3226,7 +3227,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-money"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "md-5",
  "pointo-core",
@@ -3236,7 +3237,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-ocr"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3255,7 +3256,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-store"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -3274,7 +3275,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-telephone"
-version = "0.1.67"
+version = "0.1.68"
 dependencies = [
  "image",
  "jiff 1.0.3",

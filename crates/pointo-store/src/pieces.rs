@@ -29,6 +29,14 @@ pub struct PieceJointe {
     pub taille: i64,
 }
 
+/// Pièces jointes d'une opération, en bref (registre).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ResumePieces {
+    pub nombre: i64,
+    /// Identifiant du premier PDF joint, s'il y en a un.
+    pub premier_pdf: Option<i64>,
+}
+
 /// Empreinte SHA-256 en hexadécimal.
 pub fn empreinte(octets: &[u8]) -> String {
     Sha256::digest(octets)
@@ -140,6 +148,40 @@ impl Fichier {
             "data:image/jpeg;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(jpeg)
         )))
+    }
+
+    /// Pièces jointes de chaque opération qui en a : leur nombre et le premier PDF (pour l'ouvrir
+    /// directement depuis le registre). Une seule requête, sans lire les contenus.
+    pub fn resume_pieces(
+        &self,
+    ) -> ResultatStockage<std::collections::HashMap<OperationId, ResumePieces>> {
+        let mut req = self.connexion.prepare(
+            "SELECT operation_id, COUNT(*),
+                    MIN(CASE WHEN type_mime = 'application/pdf' THEN id END)
+             FROM piece_jointe GROUP BY operation_id",
+        )?;
+        let lignes = req.query_map([], |r| {
+            Ok((
+                OperationId(r.get(0)?),
+                ResumePieces {
+                    nombre: r.get(1)?,
+                    premier_pdf: r.get(2)?,
+                },
+            ))
+        })?;
+        Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
+    /// Nom et contenu d'une pièce jointe (enregistrer sous, ouvrir avec le lecteur du système).
+    pub fn fichier_piece(&self, id: i64) -> ResultatStockage<(String, Vec<u8>)> {
+        self.connexion
+            .query_row(
+                "SELECT nom, contenu FROM piece_jointe WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ErreurStockage::Introuvable(format!("pièce jointe {id}")))
     }
 
     pub fn supprimer_piece_jointe(&mut self, id: i64) -> ResultatStockage<()> {
