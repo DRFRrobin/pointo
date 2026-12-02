@@ -136,6 +136,7 @@ const factice = {
   fichiers_recents: [],
   erreur_lancement: null,
   etat_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
+  etat_envoi_telephone: { en_marche: false, code: null, url: null, qr: null, pair: null, restant_s: 0, recues: 0, refusees: 0, photos_max: 50, en_attente: [] },
   rechercher_maj_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
   ouverture_en_cours: null,
   reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
@@ -643,6 +644,14 @@ export const candidatsTicket = (compte_id, centimes, date) =>
   appeler("candidats_ticket", { compteId: compte_id, centimes, date });
 export const validerTicket = (chemin, operation, rattacher, exemple = null) =>
   appeler("valider_ticket", { chemin, operation, rattacher, exemple });
+// Envoi de photos de tickets depuis le téléphone (QR code ou code, liaison directe, voir
+// lib/telephone.svelte.js).
+export const demarrerEnvoiTelephone = () => appeler("demarrer_envoi_telephone");
+export const etatEnvoiTelephone = () => appeler("etat_envoi_telephone");
+export const arreterEnvoiTelephone = () => appeler("arreter_envoi_telephone");
+/** Photo chiffrée reçue (Uint8Array), passée telle quelle à Rust (corps brut de l'appel). */
+export const recevoirPhotoTelephone = (octets) => appeler("recevoir_photo_telephone", octets);
+export const retirerPhotoTelephone = (chemin) => appeler("retirer_photo_telephone", { chemin });
 export async function choisirPhotos(titre) {
   if (!dansTauri) return [];
   const r = await window.__TAURI__.dialog.open({

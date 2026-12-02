@@ -37,6 +37,7 @@ mod rapprochement;
 mod recapitulatif;
 mod registre;
 mod session;
+mod telephone;
 mod ticket;
 
 use std::collections::BTreeMap;
@@ -467,6 +468,7 @@ fn main() {
                 donnees.clone(),
                 ocr::cle_publique(app),
             ));
+            app.manage(telephone::EtatTelephone::nouveau(donnees.as_deref()));
             app.manage(ia::EtatIa {
                 chemin: donnees.as_ref().map(|d| d.join("ia.json")),
             });
@@ -511,6 +513,11 @@ fn main() {
             ticket::image_piece,
             ticket::candidats_ticket,
             ticket::valider_ticket,
+            telephone::demarrer_envoi_telephone,
+            telephone::etat_envoi_telephone,
+            telephone::arreter_envoi_telephone,
+            telephone::retirer_photo_telephone,
+            telephone::recevoir_photo_telephone,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

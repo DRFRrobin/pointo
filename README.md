@@ -36,10 +36,13 @@ pointo/
 │   ├── pointo-export   CSV, XLSX, QIF, OFX, JSON, archive ZIP, PDF du récapitulatif
 │   ├── pointo-ia       Lecture de tickets via LM Studio (local) ou Claude (lot 2)
 │   ├── pointo-mcp      Serveur MCP : outils en lecture + brouillons (lot 2)
-│   └── pointo-ocr      Lecture locale des tickets, sans IA (module téléchargeable)
+│   ├── pointo-ocr      Lecture locale des tickets, sans IA (module téléchargeable)
+│   └── pointo-telephone  Tickets envoyés depuis le téléphone : code, photos chiffrées,
+│                       vérification, file d'attente, QR code
 ├── app/
 │   ├── src-tauri       Application de bureau Tauri 2 (binaire `pointo`)
 │   └── (racine)        Interface web Svelte 5 + Vite : src/, public/, package.json
+├── site/               Site GitHub Pages : présentation et page « Envoyer des tickets »
 └── docs/               Plan de développement
 ```
 
@@ -52,6 +55,7 @@ pointo/
 | `pointo-ia` | Réglages, requêtes LM Studio et Claude (sans réseau), préparation de la photo (redressement, contraste, réduction), schéma d'un ticket extrait, contrôles de cohérence | 2 |
 | `pointo-mcp` | Protocole MCP (JSON-RPC) et 5 outils : comptes, catégories, recherche, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » | 2 |
 | `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR (détection + lecture latine) exécuté par ONNX Runtime chargé à l'activation, remise en lignes, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » | 2 |
+| `pointo-telephone` | Tickets envoyés depuis le téléphone (4G comprise) : code de 80 bits, clé AES-256-GCM et identifiant de mise en relation PeerJS dérivés par HKDF, déchiffrement et vérification des photos (JPEG/PNG lisibles), file `tickets-recus`, QR code SVG. La liaison WebRTC est ouverte par la fenêtre (`app/src/lib/telephone.svelte.js`) ; la page du téléphone est dans `site/envoi` | 2 |
 | `pointo-app` | Fenêtre Tauri : Accueil, Registre, Importer, Catégories, Règles, Taux de change, Comptes | 1c, 1d |
 
 ## Développer

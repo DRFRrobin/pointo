@@ -17,6 +17,9 @@
   import { suiteCompteActif } from "./lib/navigation.js";
   import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
   import TicketValidation from "./TicketValidation.svelte";
+  import EnvoiTelephone from "./EnvoiTelephone.svelte";
+  import { etatEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
+  import { surChangement } from "./lib/telephone.svelte.js";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
@@ -80,10 +83,31 @@
   let virement = $state(null); // null | { id } pour la boîte de virement
   // Tickets photographiés à valider, un par un (F-62 : jusqu'à 20 à la fois).
   const LOT_MAX = 20;
-  let lot = $state(null); // { chemins, index, lectures: Map chemin → Promise, valides }
+  let lot = $state(null); // { chemins, index, lectures: Map chemin → Promise, valides, telephone }
+
+  // Photos envoyées depuis le téléphone (QR code) : elles attendent dans une file jusqu'à leur
+  // validation ici ; une photo validée quitte la file (elle est jointe à l'opération).
+  let fenetreTelephone = $state(false);
+  let recuesTelephone = $state(0);
+  async function compterRecues() {
+    recuesTelephone = await etatEnvoiTelephone().then((v) => v.en_attente.length).catch(() => recuesTelephone);
+  }
+  $effect(() => {
+    untrack(compterRecues);
+    return surChangement(compterRecues);
+  });
 
   async function photographie() {
-    let chemins = await choisirPhotos("Photos de tickets de caisse");
+    const chemins = await choisirPhotos("Photos de tickets de caisse");
+    lancerLot(chemins, false);
+  }
+
+  async function traiterRecues(chemins = null) {
+    const liste = chemins ?? (await etatEnvoiTelephone().then((v) => v.en_attente).catch(() => []));
+    lancerLot(liste, true);
+  }
+
+  async function lancerLot(chemins, telephone) {
     if (!chemins.length) return;
     info = "";
     if (chemins.length > LOT_MAX) {
@@ -105,12 +129,14 @@
         chaine = p.catch(() => {});
       }
     }
-    lot = { chemins, index: 0, lectures, valides: 0 };
+    lot = { chemins, index: 0, lectures, valides: 0, telephone };
   }
 
-  function suivant(valide) {
+  /** `retirer` : la photo quitte la file du téléphone (validée, donc jointe, ou écartée). */
+  function suivant(valide, retirer = valide) {
     if (!lot) return;
     if (valide) lot.valides += 1;
+    if (retirer && lot.telephone) retirerPhotoTelephone(lot.chemins[lot.index]).catch(() => {}).finally(compterRecues);
     if (lot.index + 1 < lot.chemins.length) lot.index += 1;
     else terminerLot();
   }
@@ -708,6 +734,10 @@
       {#if !lectureSeule}
         <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire">{infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
         <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
+        <button onclick={() => (fenetreTelephone = true)} title="Envoyer des photos de tickets depuis le téléphone, même en 4G : QR code ou code à taper">📱 Depuis le téléphone…</button>
+        {#if recuesTelephone}
+          <button class="primaire" onclick={() => traiterRecues()} title="Photos envoyées depuis le téléphone, en attente de validation">Tickets reçus ({recuesTelephone})</button>
+        {/if}
         <button onclick={() => onaller("import")} title="Importer un relevé OFX, QIF ou CSV">Importer…</button>
         {#if compte?.groupe === "credits"}
           <button onclick={() => onaller("pret", { compte_id: compteId })} title="Mensualité, coût du crédit, capital restant dû et échéancier du prêt">Tableau d'amortissement…</button>
@@ -1019,6 +1049,9 @@
     onvirement={(id) => { edition = null; virement = { id }; }}
   />
 {/if}
+{#if fenetreTelephone}
+  <EnvoiTelephone onferme={() => { fenetreTelephone = false; compterRecues(); }} ontraiter={(chemins) => traiterRecues(chemins)} />
+{/if}
 {#if lot && compteId !== null}
   {#key lot.index}
     <TicketValidation
@@ -1028,6 +1061,7 @@
       position={lot.chemins.length > 1 ? `${lot.index + 1} sur ${lot.chemins.length}` : null}
       lectureEnCours={lot.lectures.get(lot.chemins[lot.index]) ?? null}
       onpasser={lot.chemins.length > 1 ? () => suivant(false) : null}
+      onecarter={lot.telephone ? () => suivant(false, true) : null}
       onferme={terminerLot}
       onmodifie={() => { recharger(); onmodifie(); suivant(true); }}
     />
