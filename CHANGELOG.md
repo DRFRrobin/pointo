@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.59] - 2026-12-02
+
+Pointo plus rapide sur les gros fichiers, sans rien changer à l'écran.
+
+### Modifié
+
+- **Accueil et barre des comptes** : les soldes sont calculés directement dans le fichier, sans relire toutes les opérations (5 à 10 fois plus rapide sur un gros fichier).
+- **Recherche globale (Ctrl+K)** : seules les opérations affichées sont lues (environ 4 fois plus rapide, à chaque lettre tapée).
+- **Import d'un relevé** : la recherche des doublons ne compare plus chaque ligne à tout le compte (analyse de 1 000 lignes : 2 s → 0,25 s) ; la validation écrit tout en une seule fois, et si elle échoue, le fichier reste exactement comme avant l'import.
+- **Fichiers protégés par mot de passe** : aussi rapides que les fichiers en clair une fois ouverts (le registre n'est plus redéchiffré à chaque affichage).
+- **Annuler, supprimer, dernière date d'import, n° du prochain chèque, nombre d'usages des tiers et catégories** : quasi instantanés grâce à de nouveaux index. Le fichier passe au format 12 à sa première ouverture (une sauvegarde est faite avant, aucune donnée ne change).
+- Exécutable plus compact (optimisation de l'ensemble du programme à la compilation).
+
 ## [0.1.58] - 2026-12-02
 
 Registre plus confortable : barre « Aller à » sur le côté, raccourcis et total de la sélection.

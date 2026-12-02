@@ -14,6 +14,13 @@ pub(crate) fn vers_texte<T: Serialize>(valeur: &T) -> ResultatStockage<String> {
 }
 
 pub(crate) fn depuis_texte<T: DeserializeOwned>(texte: &str) -> ResultatStockage<T> {
+    // Chemin rapide sans allocation (énumérations lues à chaque ligne du registre) ; le
+    // chemin serde_json reste la référence en cas de refus.
+    let rapide: Result<T, serde::de::value::Error> =
+        T::deserialize(serde::de::value::StrDeserializer::new(texte));
+    if let Ok(v) = rapide {
+        return Ok(v);
+    }
     serde_json::from_value(serde_json::Value::String(texte.to_owned()))
         .map_err(|_| ErreurStockage::DonneeInvalide(format!("valeur inconnue « {texte} »")))
 }

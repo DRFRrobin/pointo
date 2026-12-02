@@ -55,8 +55,11 @@ impl Fichier {
     /// Date du dernier import de relevé qui a créé ou complété des opérations de ce compte.
     pub fn date_dernier_import(&self, compte: CompteId) -> ResultatStockage<Option<Date>> {
         let texte: Option<String> = self.connexion.query_row(
-            "SELECT MAX(i.date) FROM operation o JOIN import i ON i.id = o.import_id
-             WHERE o.compte_id = ?1",
+            // Les imports sont peu nombreux : pour chacun, l'index `operation_import` dit
+            // s'il a touché ce compte, sans parcourir les opérations du compte.
+            "SELECT MAX(i.date) FROM import i
+             WHERE EXISTS (SELECT 1 FROM operation o
+                           WHERE o.import_id = i.id AND o.compte_id = ?1)",
             [compte.0],
             |r| r.get(0),
         )?;

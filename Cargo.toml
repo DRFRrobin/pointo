@@ -27,7 +27,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.58"
+version = "0.1.59"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-or-later"
@@ -67,6 +67,12 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 float_arithmetic = "warn"
+
+# Binaire de l'application : optimisation sur l'ensemble du programme (LTO) et une seule unité
+# de compilation, pour un exécutable plus petit et un peu plus rapide.
+[profile.release]
+lto = "fat"
+codegen-units = 1
 
 # Les tests de photos sont lents sans optimisation.
 [profile.dev.package.image]

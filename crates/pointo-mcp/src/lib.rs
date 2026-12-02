@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 
 use pointo_core::date::Date;
-use pointo_core::{solde, CategorieId, CompteId, Montant};
+use pointo_core::{CategorieId, CompteId, Montant};
 use pointo_store::brouillons::{Brouillon, PartBrouillon};
 use pointo_store::operations::{ColonneTri, Filtre};
 use pointo_store::Fichier;
@@ -177,7 +177,7 @@ fn montant(m: Montant, devise: pointo_core::Devise) -> Value {
 fn lister_comptes(f: &Fichier, aujourd_hui: Date) -> ResultatOutil {
     let mut comptes = Vec::new();
     for c in f.lister_comptes()?.into_iter().filter(|c| !c.ferme) {
-        let s = solde::calculer(&c, &f.operations_du_compte(c.id)?, aujourd_hui);
+        let s = f.soldes_du_compte(&c, aujourd_hui)?;
         comptes.push(json!({
             "id": c.id.0,
             "nom": c.nom,

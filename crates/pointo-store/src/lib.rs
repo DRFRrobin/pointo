@@ -148,6 +148,32 @@ pub(crate) fn connexion_sur(
     }
 }
 
+/// Cache de pages SQLite, en Kio (valeur négative de `cache_size`). Le cache par défaut
+/// (2 Mio) oblige à relire, et pour un fichier chiffré à redéchiffrer, les pages d'un gros
+/// registre à chaque affichage ; 64 Mio gardent en mémoire un fichier de plusieurs centaines
+/// de milliers d'opérations. La mémoire n'est prise qu'au fur et à mesure des lectures.
+const CACHE_KIO: i64 = 64 * 1024;
+
+/// Réglages de toute connexion : cache de pages, tris temporaires en mémoire.
+fn reglages_lecture(c: &Connection) -> ResultatStockage<()> {
+    c.execute_batch(&format!(
+        "PRAGMA cache_size = -{CACHE_KIO};
+         PRAGMA temp_store = MEMORY;"
+    ))?;
+    Ok(())
+}
+
+/// Réglages d'une connexion en écriture : clés étrangères, journal WAL, écriture sûre
+/// (`synchronous = FULL` : une modification confirmée survit à une coupure de courant).
+fn reglages_ecriture(c: &Connection) -> ResultatStockage<()> {
+    c.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = FULL;",
+    )?;
+    reglages_lecture(c)
+}
+
 /// Vrai si le fichier `chemin` (fermé ou non) demande un mot de passe.
 pub fn fichier_chiffre(chemin: &Path) -> bool {
     matches!(
@@ -250,6 +276,7 @@ impl Fichier {
             cle,
         )?;
         connexion.execute_batch("PRAGMA foreign_keys = ON;")?;
+        reglages_lecture(&connexion)?;
         let version = migrations::version(&connexion)?;
         if version < migrations::VERSION_COURANTE {
             return Err(ErreurStockage::MigrationRequise { trouve: version });
@@ -284,11 +311,7 @@ impl Fichier {
         occupant: Option<Occupant>,
         cle: Option<&str>,
     ) -> ResultatStockage<Self> {
-        connexion.execute_batch(
-            "PRAGMA foreign_keys = ON;
-             PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = FULL;",
-        )?;
+        reglages_ecriture(&connexion)?;
         let mut fichier = Fichier {
             connexion,
             chemin: chemin.map(Path::to_path_buf),
@@ -390,20 +413,12 @@ impl Fichier {
             let _ = std::fs::remove_file(&provisoire);
             let ancienne_cle = self.cle.clone();
             let c = connexion_sur(&chemin, None, ancienne_cle.as_deref())?;
-            c.execute_batch(
-                "PRAGMA foreign_keys = ON;
-                 PRAGMA journal_mode = WAL;
-                 PRAGMA synchronous = FULL;",
-            )?;
+            reglages_ecriture(&c)?;
             self.connexion = c;
             return Err(e.into());
         }
         let c = connexion_sur(&chemin, None, nouveau)?;
-        c.execute_batch(
-            "PRAGMA foreign_keys = ON;
-             PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = FULL;",
-        )?;
+        reglages_ecriture(&c)?;
         self.connexion = c;
         self.cle = nouveau.map(str::to_owned);
         Ok(())
@@ -452,6 +467,28 @@ impl Fichier {
         self.lot_ouvert = true;
         let resultat = f(self);
         self.lot_ouvert = deja_ouvert;
+        resultat
+    }
+
+    /// Exécute `f` dans une seule transaction (un point de sauvegarde SQLite, qui s'emboîte
+    /// dans une transaction déjà ouverte) : tout est écrit d'un coup, ou rien si `f` échoue.
+    /// Une écriture groupée ne fait qu'une synchronisation disque au lieu d'une par ligne.
+    pub(crate) fn en_transaction<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> ResultatStockage<T>,
+    ) -> ResultatStockage<T> {
+        self.connexion.execute_batch("SAVEPOINT pointo_lot")?;
+        let resultat = f(self);
+        match resultat {
+            Ok(_) => self.connexion.execute_batch("RELEASE pointo_lot")?,
+            // L'erreur d'origine compte plus qu'un échec de l'annulation (SQLite a pu déjà
+            // tout annuler lui-même, après un disque plein par exemple).
+            Err(_) => {
+                let _ = self
+                    .connexion
+                    .execute_batch("ROLLBACK TO pointo_lot; RELEASE pointo_lot");
+            }
+        }
         resultat
     }
 
@@ -716,6 +753,10 @@ mod tests_1c;
 mod tests_1c_pointage;
 #[cfg(test)]
 mod tests_1d;
+#[cfg(test)]
+mod tests_bancs;
+#[cfg(test)]
+mod tests_optimisations;
 #[cfg(test)]
 mod tests_perf;
 #[cfg(test)]

@@ -40,6 +40,10 @@ jobs:
       # Bancs d'essai (§ 9) : 100 000 opérations ouvertes en < 2 s, 1 000 lignes importées en < 5 s.
       - name: Performance (release)
         run: cargo test --release -p pointo-store perf -- --ignored --nocapture
+        # LTO réservé au binaire publié : il doublerait le temps de compilation des tests.
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
 
   application:
     name: Application Tauri (Windows)

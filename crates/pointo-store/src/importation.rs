@@ -122,6 +122,12 @@ pub fn completer_identifiants(lignes: &mut [LigneImportee]) {
     }
 }
 
+/// Tiers et règles lus une fois pour classer toutes les lignes d'un relevé.
+struct ContexteClassement {
+    noms_tiers: HashMap<i64, String>,
+    regles: Vec<pointo_core::regle::Regle>,
+}
+
 impl Fichier {
     // --- Profils CSV (1b.5) --------------------------------------------------------------
 
@@ -212,6 +218,7 @@ impl Fichier {
             })
             .collect();
         let decisions = doublons::classer(&lignes, &existantes, Reglages::default());
+        let contexte = self.contexte_classement()?;
         let mut analysees = Vec::new();
         for (ligne, decision) in lignes.into_iter().zip(decisions) {
             let (groupe, operation_existante, confiance) = match decision {
@@ -223,7 +230,7 @@ impl Fichier {
                 Decision::Ignoree => (Groupe::Ignoree, None, 100),
             };
             let (categorie, origine, tiers) = if groupe == Groupe::Nouvelle {
-                self.proposer_classement(&ligne)?
+                self.proposer_classement(&ligne, &contexte)?
             } else {
                 (None, None, None)
             };
@@ -330,32 +337,39 @@ impl Fichier {
     }
 
     /// Catégorie et tiers proposés : catégorie du fichier, puis règles, puis historique du tiers (F-35).
+    /// `contexte` garde les tiers et les règles lus une fois pour tout le relevé.
     fn proposer_classement(
         &self,
         ligne: &LigneImportee,
+        contexte: &ContexteClassement,
     ) -> ResultatStockage<(Option<CategorieId>, Option<&'static str>, Option<String>)> {
-        let noms_tiers: HashMap<i64, String> = self
-            .lister_tiers()?
-            .into_iter()
-            .map(|t| (t.id.0, t.nom))
-            .collect();
-        let regle = self.appliquer_regles(&ligne.libelle, "")?;
+        let regle = pointo_core::regle::premiere_regle(&contexte.regles, &ligne.libelle, "")
+            .map(|r| (r.categorie, r.tiers));
         let tiers_id: Option<TiersId> = self
             .tiers_du_libelle(&ligne.libelle)?
-            .or(regle.and_then(|r| r.tiers))
+            .or(regle.and_then(|r| r.1))
             .or(match ligne.tiers.as_deref() {
                 Some(nom) => self.tiers_par_nom(nom)?,
                 None => None,
             });
-        let tiers = tiers_id
-            .and_then(|t| noms_tiers.get(&t.0).cloned())
-            .or_else(|| ligne.tiers.clone());
+        let tiers = match tiers_id {
+            Some(t) => match contexte.noms_tiers.get(&t.0) {
+                Some(nom) => Some(nom.clone()),
+                // Tiers créé depuis la lecture du contexte (par une ligne précédente).
+                None => self
+                    .connexion
+                    .query_row("SELECT nom FROM tiers WHERE id = ?1", [t.0], |r| r.get(0))
+                    .optional()?,
+            },
+            None => None,
+        }
+        .or_else(|| ligne.tiers.clone());
         if let Some(chemin) = ligne.categorie.as_deref() {
             if let Some(c) = self.categorie_par_chemin(chemin)? {
                 return Ok((Some(c), Some("fichier"), tiers));
             }
         }
-        if let Some(c) = regle.and_then(|r| r.categorie) {
+        if let Some(c) = regle.and_then(|r| r.0) {
             return Ok((Some(c), Some("règle"), tiers));
         }
         if let Some(t) = tiers_id {
@@ -378,6 +392,17 @@ impl Fichier {
             }
         }
         Ok((None, None, tiers))
+    }
+
+    fn contexte_classement(&self) -> ResultatStockage<ContexteClassement> {
+        Ok(ContexteClassement {
+            noms_tiers: self
+                .lister_tiers()?
+                .into_iter()
+                .map(|t| (t.id.0, t.nom))
+                .collect(),
+            regles: self.lister_regles()?,
+        })
     }
 
     fn tiers_par_nom(&self, nom: &str) -> ResultatStockage<Option<TiersId>> {
@@ -528,6 +553,21 @@ impl Fichier {
             self.sauvegarder(&crate::sauvegarde::dossier_sauvegardes(&chemin))?;
         }
         self.ecrire()?;
+        // Tout l'import dans une seule transaction : une seule écriture sur le disque au lieu
+        // d'une par ligne, et en cas d'erreur le fichier reste tel qu'avant l'import.
+        self.en_transaction(|f| {
+            f.valider_import_dans_la_transaction(compte, infos, lignes, pointer, aujourd_hui)
+        })
+    }
+
+    fn valider_import_dans_la_transaction(
+        &mut self,
+        compte: CompteId,
+        infos: &InfosFichier,
+        lignes: Vec<(LigneImportee, DecisionFinale)>,
+        pointer: bool,
+        aujourd_hui: Date,
+    ) -> ResultatStockage<ResumeImport> {
         let mut lignes = lignes;
         let seules: Vec<_> = lignes.iter().map(|(l, _)| l.clone()).collect();
         let mut seules = seules;
@@ -545,6 +585,7 @@ impl Fichier {
             .map(|(l, d)| (*d == DecisionFinale::Creer).then_some(l))
             .collect();
         let mut reconnues = self.echeances_reconnues(compte, &candidates)?.into_iter();
+        let contexte = self.contexte_classement()?;
         let mut passees = Vec::new();
         let (mut creees, mut fusionnees, mut ignorees) = (0u32, 0u32, 0u32);
         for (ligne, decision) in lignes {
@@ -575,7 +616,8 @@ impl Fichier {
                     fusionnees += 1;
                 }
                 DecisionFinale::Creer => {
-                    let mut op = self.operation_depuis_ligne(compte, &ligne, import, pointer)?;
+                    let mut op =
+                        self.operation_depuis_ligne(compte, &ligne, import, pointer, &contexte)?;
                     if let Some(a) = attendue {
                         let e = self.obtenir_echeance(a.echeance_id)?.echeance;
                         if ligne.ventilation.is_empty() && e.categorie_id.is_some() {
@@ -618,8 +660,9 @@ impl Fichier {
         ligne: &LigneImportee,
         import: ImportId,
         pointer: bool,
+        contexte: &ContexteClassement,
     ) -> ResultatStockage<Operation> {
-        let (categorie, _, tiers) = self.proposer_classement(ligne)?;
+        let (categorie, _, tiers) = self.proposer_classement(ligne, contexte)?;
         let nature = if ligne.montant.est_debit() {
             NatureCategorie::Depense
         } else {

@@ -327,7 +327,9 @@ impl Fichier {
         montant: Option<Montant>,
     ) -> ResultatStockage<u32> {
         let suivante = e.premiere_occurrence_apres(date)?;
-        let tx = self.connexion.transaction()?;
+        // Point de sauvegarde plutôt que transaction : s'emboîte dans l'import d'un relevé,
+        // qui tourne déjà dans sa propre transaction (et en fait une à lui seul sinon).
+        let tx = self.connexion.savepoint()?;
         let mut creees = 0;
         if let Some(montant) = montant {
             if let Some(destination) = e.compte_destination {

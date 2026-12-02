@@ -2,11 +2,11 @@
 //! globale (Ctrl+K). Rien n'est calculé ici qui ne le soit déjà ailleurs : soldes de
 //! `pointo_core::solde`, prévision de `crate::prevision`, recherche du registre.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use pointo_core::date::{self, Date};
-use pointo_core::{solde, GroupeCompte, ModeEcheance, Montant};
-use pointo_store::operations::{ColonneTri, Filtre};
+use pointo_core::{Compte, CompteId, GroupeCompte, ModeEcheance, Montant};
+use pointo_store::operations::Filtre;
 use pointo_store::Fichier;
 use serde::Serialize;
 
@@ -65,11 +65,10 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
         if c.ferme {
             continue;
         }
-        let ops = f.operations_du_compte(c.id).map_err(msg)?;
         let s = crate::placements::avec_titres(
             f,
             c.id,
-            solde::calculer(&c, &ops, aujourd_hui),
+            f.soldes_du_compte(&c, aujourd_hui).map_err(msg)?,
             aujourd_hui,
         )?;
         let fin = crate::prevision::solde_fin_de_mois(f, c.id, aujourd_hui)?
@@ -162,34 +161,40 @@ pub fn rechercher(f: &Fichier, texte: &str, limite: usize) -> Resultat<Vec<Opera
         texte: Some(texte.to_owned()),
         ..Filtre::default()
     };
+    let comptes: HashMap<i64, Compte> = f
+        .lister_comptes()
+        .map_err(msg)?
+        .into_iter()
+        .filter(|c| !c.ferme)
+        .map(|c| (c.id.0, c))
+        .collect();
+    let ids: Vec<CompteId> = comptes.values().map(|c| c.id).collect();
+    // Les plus récentes de tous les comptes ouverts, lues directement : seules `limite`
+    // opérations sont chargées, au lieu du registre complet de chaque compte.
     let mut trouvees = Vec::new();
-    for c in f.lister_comptes().map_err(msg)? {
-        if c.ferme {
+    for l in f
+        .rechercher_operations(&filtre, &ids, limite)
+        .map_err(msg)?
+    {
+        let o = &l.operation;
+        let Some(c) = comptes.get(&o.compte_id.0) else {
             continue;
-        }
-        for l in f
-            .registre(c.id, &filtre, ColonneTri::Date, true)
-            .map_err(msg)?
-            .into_iter()
-            .take(limite)
-        {
-            let o = &l.operation;
-            trouvees.push(OperationTrouvee {
-                id: o.id.0,
-                compte_id: c.id.0,
-                compte: c.nom.clone(),
-                date: o.date.to_string(),
-                tiers: l
-                    .tiers
-                    .clone()
-                    .or_else(|| o.libelle_bancaire.clone())
-                    .unwrap_or_default(),
-                categorie: l.categorie.clone().unwrap_or_default(),
-                memo: o.memo.clone(),
-                montant: o.montant.formater(c.devise),
-                centimes: o.montant.en_centimes(),
-            });
-        }
+        };
+        trouvees.push(OperationTrouvee {
+            id: o.id.0,
+            compte_id: c.id.0,
+            compte: c.nom.clone(),
+            date: o.date.to_string(),
+            tiers: l
+                .tiers
+                .clone()
+                .or_else(|| o.libelle_bancaire.clone())
+                .unwrap_or_default(),
+            categorie: l.categorie.clone().unwrap_or_default(),
+            memo: o.memo.clone(),
+            montant: o.montant.formater(c.devise),
+            centimes: o.montant.en_centimes(),
+        });
     }
     trouvees.sort_by(|a, b| (&b.date, b.id).cmp(&(&a.date, a.id)));
     trouvees.truncate(limite);
