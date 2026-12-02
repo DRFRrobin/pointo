@@ -4,6 +4,7 @@
   import ReglagesOcr from "./ReglagesOcr.svelte";
   import ReglagesMcp from "./ReglagesMcp.svelte";
   import Journal from "./Journal.svelte";
+  import { MODES_NOEL } from "./lib/noel.js";
 
   let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
 
@@ -18,6 +19,7 @@
     reglages.memo_seconde_ligne;
     reglages.prevision_registre;
     reglages.barre;
+    reglages.noel;
     appliquer();
   });
 
@@ -66,6 +68,23 @@
       </label>
     {/each}
   </div>
+</section>
+
+<section class="carte">
+  <h3>Thème de Noël</h3>
+  <div class="themes" role="radiogroup" aria-label="Thème de Noël">
+    {#each MODES_NOEL as [code, libelle, aide]}
+      <label class="theme densite" class:choisi={(reglages.noel ?? "auto") === code}>
+        <input type="radio" name="noel" value={code} bind:group={reglages.noel} />
+        <strong>{libelle}</strong>
+        <small>{aide}</small>
+      </label>
+    {/each}
+  </div>
+  <p class="aide">
+    Quelques touches discrètes : un bonnet sur le logo, une fine guirlande sous la barre du haut et des flocons
+    sur l'écran de démarrage. Le registre, les formulaires et la couleur des montants ne changent pas.
+  </p>
 </section>
 
 <section class="carte">

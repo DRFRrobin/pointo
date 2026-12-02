@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.59] - 2026-12-02
+
+Un thème de Noël discret, activé tout seul pendant les fêtes.
+
+### Ajouté
+
+- **Thème de Noël** (Paramètres › Thème de Noël) : Automatique (du 1er décembre au 6 janvier, par défaut), Toujours ou Jamais. Le choix est mémorisé sur ce PC.
+- Seulement quelques touches : un petit bonnet sur le logo et une fine guirlande lumineuse, immobile, sous la barre du haut ; sur l'écran de démarrage, une neige légère et le bonnet sur le logo. La neige reste immobile si les animations sont coupées ou si Windows demande de les réduire.
+- Rien ne change dans le registre, les formulaires ni les montants : les couleurs des débits et crédits, l'accent et les thèmes clair, sombre et nuit restent les mêmes. Pas de décoration à l'impression.
+
 ## [0.1.58] - 2026-12-02
 
 Registre plus confortable : barre « Aller à » sur le côté, raccourcis et total de la sélection.
