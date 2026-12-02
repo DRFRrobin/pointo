@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 
 use pointo_core::categorie::NatureCategorie;
 use pointo_core::placement::{
-    formater_quantite, positions, valorisation_totale, Mouvement, NatureMouvement, Position,
-    Titre,
+    formater_quantite, positions, valorisation_totale, Mouvement, NatureMouvement, Position, Titre,
 };
 use pointo_core::{
     CompteId, Date, GroupeCompte, Montant, MouvementId, Operation, OperationId, TitreId,
@@ -142,13 +141,17 @@ impl Fichier {
 
     fn obtenir_titre(&self, id: TitreId) -> ResultatStockage<Titre> {
         self.connexion
-            .query_row("SELECT id, nom, isin FROM titre WHERE id = ?1", [id.0], |r| {
-                Ok(Titre {
-                    id: TitreId(r.get(0)?),
-                    nom: r.get(1)?,
-                    isin: r.get(2)?,
-                })
-            })
+            .query_row(
+                "SELECT id, nom, isin FROM titre WHERE id = ?1",
+                [id.0],
+                |r| {
+                    Ok(Titre {
+                        id: TitreId(r.get(0)?),
+                        nom: r.get(1)?,
+                        isin: r.get(2)?,
+                    })
+                },
+            )
             .optional()?
             .ok_or_else(|| ErreurStockage::Introuvable(format!("titre {id}")))
     }
@@ -233,12 +236,8 @@ impl Fichier {
         positions(&tous, &BTreeMap::new())
             .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))?;
         self.en_un_lot(|f| {
-            let mut op = Operation::nouvelle(
-                OperationId(0),
-                m.compte_id,
-                m.date,
-                m.montant_operation(),
-            );
+            let mut op =
+                Operation::nouvelle(OperationId(0), m.compte_id, m.date, m.montant_operation());
             op.memo = match m.nature {
                 NatureMouvement::Dividende => format!("Dividende {}", titre.nom),
                 n => format!(
@@ -251,7 +250,9 @@ impl Fichier {
             if m.nature == NatureMouvement::Dividende {
                 op.categorie_id = Some(match f.categorie_par_nom(CATEGORIE_DIVIDENDES)? {
                     Some(c) => c,
-                    None => f.creer_categorie(None, CATEGORIE_DIVIDENDES, NatureCategorie::Revenu)?,
+                    None => {
+                        f.creer_categorie(None, CATEGORIE_DIVIDENDES, NatureCategorie::Revenu)?
+                    }
                 });
             }
             let op_id = f.ajouter_operation(&op)?;
@@ -366,7 +367,14 @@ mod tests {
         pointo_core::date::nouvelle(2026, m, j).unwrap()
     }
 
-    fn mvt(compte: CompteId, titre: TitreId, j: Date, n: NatureMouvement, parts: i64, c: i64) -> Mouvement {
+    fn mvt(
+        compte: CompteId,
+        titre: TitreId,
+        j: Date,
+        n: NatureMouvement,
+        parts: i64,
+        c: i64,
+    ) -> Mouvement {
         Mouvement {
             id: MouvementId(0),
             compte_id: compte,
@@ -402,8 +410,14 @@ mod tests {
                 d(1, 1),
             ))
             .unwrap();
-        let al = f.titre_ou_creer("Air Liquide", Some("fr0000120073")).unwrap();
-        assert_eq!(f.titre_ou_creer("AIR LIQUIDE SA", Some("FR0000120073")).unwrap(), al);
+        let al = f
+            .titre_ou_creer("Air Liquide", Some("fr0000120073"))
+            .unwrap();
+        assert_eq!(
+            f.titre_ou_creer("AIR LIQUIDE SA", Some("FR0000120073"))
+                .unwrap(),
+            al
+        );
         assert!(f.titre_ou_creer("X", Some("123")).is_err());
         assert!(f
             .ajouter_mouvement(&mvt(courant, al, d(1, 10), NatureMouvement::Achat, 1, 100))
@@ -422,17 +436,27 @@ mod tests {
             .unwrap();
         f.ajouter_mouvement(&mvt(cto, al, d(4, 1), NatureMouvement::Dividende, 0, 4_500))
             .unwrap();
-        f.definir_cours(al, d(4, 20), Montant::centimes(12_500)).unwrap();
+        f.definir_cours(al, d(4, 20), Montant::centimes(12_500))
+            .unwrap();
 
         let p = f.positions_du_compte(cto, d(5, 1)).unwrap();
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].titre.nom, "Air Liquide");
         assert_eq!(p[0].position.pru, Montant::centimes(11_600));
-        assert_eq!(p[0].position.plus_value_latente, Some(Montant::centimes(13_500)));
+        assert_eq!(
+            p[0].position.plus_value_latente,
+            Some(Montant::centimes(13_500))
+        );
         assert_eq!(p[0].date_cours, Some(d(4, 20)));
-        assert_eq!(f.valeur_titres(cto, d(5, 1)).unwrap(), Montant::centimes(187_500));
+        assert_eq!(
+            f.valeur_titres(cto, d(5, 1)).unwrap(),
+            Montant::centimes(187_500)
+        );
         // Avant le cours : au prix de revient.
-        assert_eq!(f.valeur_titres(cto, d(3, 15)).unwrap(), Montant::centimes(174_000));
+        assert_eq!(
+            f.valeur_titres(cto, d(3, 15)).unwrap(),
+            Montant::centimes(174_000)
+        );
 
         // L'argent : 5 000 − 1 010 − 1 310 + 700 + 45 = 3 425 €. Achats et ventes ne sont
         // ni dépense ni revenu ; le dividende est un revenu.

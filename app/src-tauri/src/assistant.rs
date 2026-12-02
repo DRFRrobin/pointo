@@ -54,10 +54,18 @@ fn citer(resultat: &Value, cites: &mut Vec<OperationCitee>) {
         if cites.len() >= 30 || cites.iter().any(|c| c.id == id) {
             continue;
         }
-        let t = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let t = |k: &str| {
+            o.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
         cites.push(OperationCitee {
             id,
-            compte_id: o.get("compte_id").and_then(Value::as_i64).unwrap_or_default(),
+            compte_id: o
+                .get("compte_id")
+                .and_then(Value::as_i64)
+                .unwrap_or_default(),
             compte: t("compte"),
             date: t("date"),
             tiers: t("tiers"),

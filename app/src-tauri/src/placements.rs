@@ -84,8 +84,18 @@ fn pourcentage(part: Montant, base: Montant) -> Option<String> {
     // Dixièmes de pour cent, arrondis.
     let n = i128::from(part.en_centimes()) * 1000;
     let d = i128::from(base.en_centimes());
-    let dixiemes = if n >= 0 { (n + d / 2) / d } else { (n - d / 2) / d };
-    let signe = if dixiemes > 0 { "+" } else if dixiemes < 0 { "−" } else { "" };
+    let dixiemes = if n >= 0 {
+        (n + d / 2) / d
+    } else {
+        (n - d / 2) / d
+    };
+    let signe = if dixiemes > 0 {
+        "+"
+    } else if dixiemes < 0 {
+        "−"
+    } else {
+        ""
+    };
     let a = dixiemes.abs();
     Some(format!("{signe}{},{} %", a / 10, a % 10))
 }
@@ -192,21 +202,21 @@ pub struct MouvementForm {
 
 pub fn ajouter(f: &mut Fichier, compte_id: CompteId, m: &MouvementForm) -> Resultat<i64> {
     let devise = f.obtenir_compte(compte_id).map_err(msg)?.devise;
-    let nature = NatureMouvement::depuis_code(&m.nature).ok_or("Choisissez achat, vente ou dividende.")?;
+    let nature =
+        NatureMouvement::depuis_code(&m.nature).ok_or("Choisissez achat, vente ou dividende.")?;
     let date: Date = m.date.parse().map_err(|_| "Date invalide.".to_owned())?;
     let quantite = if nature == NatureMouvement::Dividende {
         0
     } else {
-        analyser_quantite(&m.quantite).map_err(|_| format!("Quantité illisible : « {} ».", m.quantite))?
+        analyser_quantite(&m.quantite)
+            .map_err(|_| format!("Quantité illisible : « {} ».", m.quantite))?
     };
     let montant = Montant::analyser(&m.montant, devise)
         .map_err(|_| format!("Montant invalide : « {} ».", m.montant))?
         .abs();
     let titre = match m.titre_id {
         Some(id) => TitreId(id),
-        None => f
-            .titre_ou_creer(&m.nom, Some(&m.isin))
-            .map_err(msg)?,
+        None => f.titre_ou_creer(&m.nom, Some(&m.isin)).map_err(msg)?,
     };
     let id = f
         .ajouter_mouvement(&Mouvement {
@@ -239,7 +249,11 @@ pub fn ajouter_mouvement(
 
 #[tauri::command]
 pub fn supprimer_mouvement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
-    etat.avec(|s| s.fichier_mut()?.supprimer_mouvement(MouvementId(id)).map_err(msg))
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_mouvement(MouvementId(id))
+            .map_err(msg)
+    })
 }
 
 /// Cours d'un titre à une date (« 125,40 »).
@@ -293,14 +307,18 @@ mod tests {
         ajouter(&mut f, pea, &form("achat", "4,5", "2 025,00")).unwrap();
         assert!(ajouter(&mut f, pea, &form("vente", "5", "10")).is_err());
         let t = f.lister_titres().unwrap()[0].id;
-        f.definir_cours(t, d(3, 1), Montant::centimes(48_000)).unwrap();
+        f.definir_cours(t, d(3, 1), Montant::centimes(48_000))
+            .unwrap();
 
         let p = construire(&f, pea, d(3, 15)).unwrap();
         assert_eq!(p.positions.len(), 1);
         let x = &p.positions[0];
         assert_eq!(x.quantite, "4,5");
         assert_eq!(x.pru, Montant::centimes(45_000).formater(Devise::EUR));
-        assert_eq!(x.valorisation, Montant::centimes(216_000).formater(Devise::EUR));
+        assert_eq!(
+            x.valorisation,
+            Montant::centimes(216_000).formater(Devise::EUR)
+        );
         assert_eq!(x.plus_value_pct.as_deref(), Some("+6,7 %"));
         assert_eq!(p.especes, Montant::centimes(97_500).formater(Devise::EUR));
         assert_eq!(p.total, Montant::centimes(313_500).formater(Devise::EUR));

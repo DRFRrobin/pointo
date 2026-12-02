@@ -66,7 +66,12 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
             continue;
         }
         let ops = f.operations_du_compte(c.id).map_err(msg)?;
-        let s = crate::placements::avec_titres(f, c.id, solde::calculer(&c, &ops, aujourd_hui), aujourd_hui)?;
+        let s = crate::placements::avec_titres(
+            f,
+            c.id,
+            solde::calculer(&c, &ops, aujourd_hui),
+            aujourd_hui,
+        )?;
         let fin = crate::prevision::solde_fin_de_mois(f, c.id, aujourd_hui)?
             + f.valeur_titres(c.id, aujourd_hui).map_err(msg)?;
         patrimoine = match (

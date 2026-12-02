@@ -189,9 +189,17 @@ fn total_operations_hors_virements() {
     let total = tout["total"]["centimes"].as_i64().unwrap();
     assert_eq!(
         total,
-        tout["depenses"]["centimes"].as_i64().unwrap() + tout["recettes"]["centimes"].as_i64().unwrap()
+        tout["depenses"]["centimes"].as_i64().unwrap()
+            + tout["recettes"]["centimes"].as_i64().unwrap()
     );
     assert!(tout["operations"].as_array().unwrap().len() <= 20);
-    assert!(appeler(&mut f, "total_operations", &json!({"du": "hier"}), jour, "test").is_err());
+    assert!(appeler(
+        &mut f,
+        "total_operations",
+        &json!({"du": "hier"}),
+        jour,
+        "test"
+    )
+    .is_err());
     assert_eq!(definitions_outils().len(), OUTILS.len());
 }

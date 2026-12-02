@@ -48,7 +48,9 @@ pub struct ResultatAppel {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Tour {
-    Question { texte: String },
+    Question {
+        texte: String,
+    },
     /// Message du modèle : `brut` est renvoyé tel quel au tour suivant (le format du
     /// fournisseur, avec ses appels d'outils).
     Reponse {
@@ -56,7 +58,9 @@ pub enum Tour {
         appels: Vec<AppelOutil>,
         brut: Value,
     },
-    Resultats { resultats: Vec<ResultatAppel> },
+    Resultats {
+        resultats: Vec<ResultatAppel>,
+    },
 }
 
 fn consigne(aujourd_hui: Date) -> String {
@@ -202,7 +206,11 @@ pub fn lire_reponse_assistant(
                     _ => json!({}),
                 };
                 appels.push(AppelOutil {
-                    id: a.get("id").and_then(Value::as_str).unwrap_or(&nom).to_owned(),
+                    id: a
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&nom)
+                        .to_owned(),
                     nom,
                     arguments,
                 });
@@ -244,8 +252,16 @@ pub fn lire_reponse_assistant(
                 .iter()
                 .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
                 .map(|b| AppelOutil {
-                    id: b.get("id").and_then(Value::as_str).unwrap_or_default().to_owned(),
-                    nom: b.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                    id: b
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    nom: b
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
                     arguments: b.get("input").cloned().unwrap_or(json!({})),
                 })
                 .collect();
@@ -297,7 +313,9 @@ mod tests {
             "tool_calls": [{"id": "c1", "type": "function",
                 "function": {"name": "total_operations", "arguments": "{\"texte\":\"Carrefour\"}"}}]}}]});
         let t = lire_reponse_assistant(&r, 200, &reponse.to_string()).unwrap();
-        let Tour::Reponse { appels, .. } = &t else { panic!() };
+        let Tour::Reponse { appels, .. } = &t else {
+            panic!()
+        };
         assert_eq!(appels[0].nom, "total_operations");
         assert_eq!(appels[0].arguments["texte"], "Carrefour");
         h.push(t);
@@ -318,7 +336,8 @@ mod tests {
         assert_eq!(m[3]["role"], "tool");
         assert_eq!(m[3]["tool_call_id"], "c1");
 
-        let fin = json!({"choices": [{"message": {"role": "assistant", "content": " 2 achats. "}}]});
+        let fin =
+            json!({"choices": [{"message": {"role": "assistant", "content": " 2 achats. "}}]});
         let Tour::Reponse { texte, appels, .. } =
             lire_reponse_assistant(&r, 200, &fin.to_string()).unwrap()
         else {
@@ -340,7 +359,9 @@ mod tests {
         ]});
         let t = lire_reponse_assistant(&r, 200, &reponse.to_string()).unwrap();
         let h = vec![
-            Tour::Question { texte: "EDF ?".into() },
+            Tour::Question {
+                texte: "EDF ?".into(),
+            },
             t,
             Tour::Resultats {
                 resultats: vec![ResultatAppel {

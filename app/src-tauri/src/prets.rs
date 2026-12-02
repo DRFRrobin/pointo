@@ -357,10 +357,7 @@ pub fn definir_pret(
             Some(p) => Some(p.vers_pret(f.obtenir_compte(id).map_err(msg)?.devise)?),
             None => None,
         };
-        let payeur = param
-            .as_ref()
-            .and_then(|p| p.compte_payeur)
-            .map(CompteId);
+        let payeur = param.as_ref().and_then(|p| p.compte_payeur).map(CompteId);
         f.definir_pret(id, pret.as_ref(), payeur, date::aujourd_hui())
             .map_err(msg)
     })
@@ -440,7 +437,8 @@ mod tests {
             Montant::centimes(58_460).formater(Devise::EUR)
         );
         let pret = saisie.vers_pret(Devise::EUR).unwrap();
-        f.definir_pret(id, Some(&pret), None, d(2026, 6, 15)).unwrap();
+        f.definir_pret(id, Some(&pret), None, d(2026, 6, 15))
+            .unwrap();
         let p = construire(&f, id, None, d(2026, 6, 15)).unwrap();
         assert!(p.enregistre);
         assert_eq!(p.parametres.assurance_valeur, "0,36");

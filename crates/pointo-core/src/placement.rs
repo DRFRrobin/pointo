@@ -85,7 +85,9 @@ pub struct Mouvement {
 impl Mouvement {
     pub fn valider(&self) -> Resultat<()> {
         let invalide = |m: &str| Err(Erreur::PlacementInvalide(m.to_owned()));
-        if self.montant.est_debit() || (self.montant.est_nul() && self.nature != NatureMouvement::Vente) {
+        if self.montant.est_debit()
+            || (self.montant.est_nul() && self.nature != NatureMouvement::Vente)
+        {
             return invalide("le montant doit être positif");
         }
         match self.nature {

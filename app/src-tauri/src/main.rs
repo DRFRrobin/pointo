@@ -8,8 +8,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod abonnements;
-mod assistant;
 mod anomalies;
+mod assistant;
 mod bce;
 mod brouillons;
 mod budgets;
