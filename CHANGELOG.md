@@ -22,6 +22,15 @@ Claude Desktop se branche sur Pointo en un clic, et peut maintenant classer vos 
 - Si Pointo est fermé, il s'ouvre à la première question de Claude. Il agit toujours sur le fichier ouvert : c'est Pointo qui le déverrouille, le mot de passe n'est jamais confié à Claude Desktop ni enregistré.
 - L'écran explique que ce que Claude Desktop lit dans Pointo part chez Anthropic avec vos conversations.
 
+## [0.1.65] - 2026-12-02
+
+Correctif : un fichier enregistré par une version précédente s'ouvre de nouveau.
+
+### Corrigé
+
+- **Mise à jour automatique de l'ancien format, même quand le fichier semble déjà ouvert.** Après une mise à jour de Pointo, un fichier (protégé par mot de passe ou non) pouvait refuser de s'ouvrir avec « le fichier est dans un ancien format (version 12) : ouvrez-le d'abord en écriture ». Il est maintenant mis à jour tout seul à l'ouverture, avec une sauvegarde juste avant (dossier « Sauvegardes »).
+- **Verrou laissé par un Pointo fermé brutalement** (mise à jour, plantage) sur ce PC : il est repris sans rien demander, et le fichier s'ouvre normalement en écriture au lieu de la lecture seule. Un fichier réellement ouvert sur un autre PC reste en lecture seule.
+
 ## [0.1.64] - 2026-12-02
 
 Le choix du modèle Gemini, Groq ou OpenRouter ne propose plus de modèles qui ne peuvent pas répondre.
