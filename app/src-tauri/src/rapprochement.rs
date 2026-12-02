@@ -84,6 +84,15 @@ pub struct VueRapprochement {
     pub solde_debut: String,
     pub en_cours: Option<RapprochementDto>,
     pub historique: Vec<HistoriqueDto>,
+    /// Solde du dernier relevé OFX importé, plus récent que le dernier rapprochement :
+    /// pré-remplit le rapprochement lancé depuis le registre.
+    pub releve_propose: Option<ReleveProposeDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReleveProposeDto {
+    pub date: String,
+    pub solde: String,
 }
 
 fn dto_en_cours(f: &Fichier, e: EtatRapprochement, devise: Devise) -> Resultat<RapprochementDto> {
@@ -157,8 +166,23 @@ pub fn construire_vue(f: &Fichier, compte: CompteId) -> Resultat<VueRapprochemen
                 ajustement,
             }
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let dernier = f
+        .historique_rapprochements(compte)
+        .map_err(msg)?
+        .iter()
+        .map(|r| r.date_releve)
+        .max();
+    let releve_propose = f
+        .dernier_solde_releve(compte)
+        .map_err(msg)?
+        .filter(|r| dernier.is_none_or(|d| r.date > d))
+        .map(|r| ReleveProposeDto {
+            date: r.date.to_string(),
+            solde: r.solde.formater_nombre(devise),
+        });
     Ok(VueRapprochement {
+        releve_propose,
         libelle_releve: libelle_releve(infos.type_compte),
         devise: devise.code().to_owned(),
         solde_debut: f

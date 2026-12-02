@@ -258,14 +258,21 @@ pub fn ignorer_occurrence(
     })
 }
 
-/// Échéances des 30 prochains jours (F-25).
+/// Échéances des `jours` prochains jours (30 par défaut, F-25 ; l'Échéancier et son calendrier
+/// regardent plus loin).
 #[tauri::command]
-pub fn echeances_a_venir(etat: tauri::State<'_, Etat>) -> Resultat<Vec<OccurrenceDto>> {
+pub fn echeances_a_venir(
+    etat: tauri::State<'_, Etat>,
+    jours: Option<i64>,
+) -> Resultat<Vec<OccurrenceDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
         let mut res = Vec::new();
         for o in f
-            .echeances_a_venir(pointo_core::date::aujourd_hui(), 30)
+            .echeances_a_venir(
+                pointo_core::date::aujourd_hui(),
+                jours.unwrap_or(30).clamp(1, 400),
+            )
             .map_err(msg)?
         {
             res.push(occurrence_en_dto(f, &o)?);

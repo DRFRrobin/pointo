@@ -28,12 +28,38 @@ export const DENSITES = [
   ["confortable", "Confortable", "Plus d'air entre les éléments."],
 ];
 
-const DEFAUT = { taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte" };
+// Modules de l'Accueil, dans l'ordre d'affichage (on peut les masquer et les réordonner).
+export const MODULES_ACCUEIL = [
+  ["factures", "Factures et dépôts"],
+  ["depenses", "Dépenses du mois"],
+  ["prevision", "Prévision de solde"],
+  ["budgets", "Budgets"],
+  ["verifier", "Points à vérifier"],
+  ["comptes", "Mes comptes"],
+];
+
+export const COLONNES = [
+  ["debit_credit", "Débit et Crédit", "Deux colonnes, comme sur un relevé bancaire."],
+  ["montant", "Montant", "Une seule colonne, signe moins pour les dépenses."],
+];
+
+const DEFAUT = {
+  taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte",
+  // Registre : colonnes Débit / Crédit, mémo en seconde ligne, courbe de prévision dépliée.
+  colonnes: "debit_credit", memo_seconde_ligne: true, prevision_registre: true,
+  // Barre latérale : « complete » (comptes et soldes) ou « icones » (réduite).
+  barre: "complete",
+  accueil: MODULES_ACCUEIL.map(([id]) => ({ id, visible: true })),
+};
 
 function lire() {
   try {
     const brut = JSON.parse(localStorage.getItem(CLE) ?? "{}");
-    return { ...DEFAUT, ...brut };
+    const r = { ...DEFAUT, ...brut };
+    // Modules de l'Accueil : on garde l'ordre choisi et on ajoute ceux apparus depuis.
+    const connus = Array.isArray(r.accueil) ? r.accueil.filter((m) => MODULES_ACCUEIL.some(([id]) => id === m?.id)) : [];
+    r.accueil = [...connus, ...DEFAUT.accueil.filter((m) => !connus.some((c) => c.id === m.id))];
+    return r;
   } catch {
     return { ...DEFAUT };
   }
@@ -69,7 +95,7 @@ export function appliquer() {
 }
 
 export function reinitialiser() {
-  Object.assign(reglages, DEFAUT);
+  Object.assign(reglages, structuredClone(DEFAUT));
   appliquer();
 }
 

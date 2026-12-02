@@ -2,12 +2,18 @@
   import { onMount } from "svelte";
   import { listeComptes, typesDeCompte, enregistrerCompte, fermerCompte, supprimerCompte } from "./lib/api.js";
   import CompteFormulaire from "./CompteFormulaire.svelte";
+  import { prendre, demande } from "./lib/compteActif.svelte.js";
 
   let { lectureSeule = false, onmodifie = () => {} } = $props();
   let comptes = $state([]);
   let types = $state([]);
   let edition = $state(null); // compte en cours d'édition, ou null
   let erreur = $state("");
+  let pret = $state(false);
+  // « Nouveau compte » depuis la barre latérale ou Ctrl+K (même si l'écran est déjà affiché).
+  $effect(() => {
+    if (pret && demande.nom === "nouveau-compte" && prendre("nouveau-compte") != null && !lectureSeule) nouveau();
+  });
 
   async function charger() {
     comptes = await listeComptes();
@@ -16,6 +22,7 @@
   onMount(async () => {
     types = await typesDeCompte();
     await charger();
+    pret = true;
   });
 
   function nouveau() {

@@ -19,3 +19,9 @@ export function motifLibelle(libelle) {
     .filter((m) => m && !/\d/.test(m) && !PREFIXES.test(m));
   return mots.slice(0, 2).join(" ") || (libelle ?? "").trim();
 }
+
+/** Centimes → « 1 234,56 » (séparateur des milliers fin, comme le reste de l'application). */
+export function montantCourt(centimes, decimales = true) {
+  const n = Number(centimes ?? 0) / 100;
+  return n.toLocaleString("fr-FR", { minimumFractionDigits: decimales ? 2 : 0, maximumFractionDigits: decimales ? 2 : 0 }).replace(/\s/g, " ");
+}

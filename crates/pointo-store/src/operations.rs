@@ -476,4 +476,29 @@ impl Fichier {
         });
         Ok(lignes)
     }
+
+    /// Numéro du prochain chèque d'un compte : le plus grand numéro de chèque déjà saisi, plus
+    /// un, avec le même nombre de chiffres (« 0041 » → « 0042 »). `None` sans chèque numéroté.
+    pub fn prochain_numero_cheque(&self, compte: CompteId) -> ResultatStockage<Option<String>> {
+        let mut req = self.connexion.prepare(
+            "SELECT numero FROM operation
+             WHERE compte_id = ?1 AND moyen_paiement = 'cheque' AND numero IS NOT NULL",
+        )?;
+        let numeros = req.query_map([compte.0], |r| r.get::<_, String>(0))?;
+        let mut plus_grand: Option<(u64, usize)> = None;
+        for n in numeros {
+            let n = n?;
+            let chiffres = n.trim();
+            if chiffres.is_empty() || !chiffres.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let Ok(valeur) = chiffres.parse::<u64>() else {
+                continue;
+            };
+            if plus_grand.is_none_or(|(v, _)| valeur > v) {
+                plus_grand = Some((valeur, chiffres.len()));
+            }
+        }
+        Ok(plus_grand.map(|(v, largeur)| format!("{:0largeur$}", v.saturating_add(1))))
+    }
 }

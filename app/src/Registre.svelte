@@ -1,22 +1,32 @@
 <script>
+  // Registre d'un compte, façon Money : en-tête du compte (soldes, Rapprocher…, Tickets), vues
+  // rapides, liste des opérations suivie des échéances à venir (lignes hachurées), courbe de
+  // prévision, et formulaire de saisie ancré en bas. Choisir une ligne la charge dans le
+  // formulaire pour la corriger. Le rapprochement se fait ici même : la liste se limite aux
+  // opérations du relevé, avec un bandeau Relevé / Pointé / Écart.
   import { dateFr } from "./lib/format.js";
-  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
-  import { onMount, tick } from "svelte";
+  import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
+  import { reglages } from "./lib/reglages.svelte.js";
+  import { onMount, tick, untrack } from "svelte";
   import {
-    listeComptes, registre, listeCategories, suggestionsTiers, enregistrerOperation,
+    listeComptes, registre, listeCategories,
     genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
+    resumeComptes, previsionCompte, validerOccurrence, ignorerOccurrence,
+    vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
+  import { decalerJours } from "./lib/saisie.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
-  import ChoixCategorie from "./ChoixCategorie.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
+  import FormulaireSaisie from "./FormulaireSaisie.svelte";
+  import Courbe from "./Courbe.svelte";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
   let comptes = $state([]);
   let categories = $state([]);
   let compteId = $state(null);
-  let lignes = $state([]);
+  let toutes = $state([]); // lignes du registre (filtres appliqués)
   let erreur = $state("");
   let info = $state("");
   let tri = $state("date");
@@ -66,7 +76,6 @@
       erreur = String(e);
     }
   }
-  let suggestions = $state([]);
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
   let virement = $state(null); // null | { id } pour la boîte de virement
   // Tickets photographiés à valider, un par un (F-62 : jusqu'à 20 à la fois).
@@ -113,14 +122,169 @@
     lot = null;
   }
 
-  const vide = () => ({
-    date: aujourdHui(), tiers: "", categorie_id: null, depense: "", recette: "", memo: "",
-    moyen_paiement: null, numero: "",
-  });
-  let saisie = $state(vide());
-  let champDate = $state();
-
   const compte = $derived(comptes.find((c) => c.id === compteId));
+
+  // --- En-tête du compte : soldes (actuel, pointé, prévu en fin de mois) --------------------
+  let resume = $state(null);
+  const infos = $derived(resume?.groupes.flatMap((g) => g.comptes).find((c) => c.id === compteId) ?? null);
+  async function chargerResume() {
+    resume = await resumeComptes().catch(() => resume);
+  }
+
+  // --- Vues rapides ----------------------------------------------------------------------------
+  const VUES = [
+    ["toutes", "Toutes"],
+    ["60j", "60 derniers jours"],
+    ["mois", "Ce mois-ci"],
+    ["non_pointees", "Non pointées"],
+  ];
+  let vueRapide = $state("toutes");
+  function choisirVue(v) {
+    vueRapide = v;
+    const auj = aujourdHui();
+    filtre.du = v === "60j" ? decalerJours(auj, -60) : v === "mois" ? `${auj.slice(0, 8)}01` : "";
+    filtre.au = "";
+    filtre.etat = v === "non_pointees" ? "non_pointe" : null;
+    recharger();
+  }
+
+  // --- Échéances à venir (lignes hachurées) et courbe de prévision ------------------------------
+  let prevision = $state(null);
+  async function chargerPrevision() {
+    if (compteId === null) return (prevision = null);
+    prevision = await previsionCompte(compteId, 60).catch(() => null);
+  }
+  /** La première occurrence de chaque échéance peut être saisie (les suivantes, une à une). */
+  const premieres = $derived.by(() => {
+    const vues = new Set();
+    const ok = new Set();
+    for (const l of prevision?.lignes ?? []) {
+      if (!vues.has(l.echeance_id)) {
+        vues.add(l.echeance_id);
+        ok.add(`${l.echeance_id}:${l.date}`);
+      }
+    }
+    return ok;
+  });
+  // Les lignes prévues suivent les opérations quand la liste est dans l'ordre des dates et sans filtre.
+  const afficherPrevues = $derived(!rappro && tri === "date" && !decroissant && !filtresActifs.length && (prevision?.lignes.length ?? 0) > 0);
+  let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
+  async function saisirPrevue(l) {
+    erreur = "";
+    const cle = `${l.echeance_id}:${l.date}`;
+    try {
+      // Montant ajusté tapé sans signe : il garde le sens de l'échéance.
+      const brut = saisieMontant?.cle === cle ? saisieMontant.montant.trim().replace(/^[-−+]\s*/, "") : "";
+      const montant = brut ? (l.centimes < 0 && !l.virement ? `-${brut}` : brut) : null;
+      await validerOccurrence(l.echeance_id, l.date, montant);
+      saisieMontant = null;
+      await recharger();
+      onmodifie();
+      confirmer(`Échéance « ${l.libelle} » du ${dateFr(l.date)} saisie.`);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function ignorerPrevue(l) {
+    erreur = "";
+    try {
+      await ignorerOccurrence(l.echeance_id, l.date);
+      await recharger();
+      onmodifie();
+      confirmer(`Échéance « ${l.libelle} » du ${dateFr(l.date)} ignorée.`);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  const pointBas = $derived(prevision?.point_bas ? prevision.points.findIndex((p) => p.date === prevision.point_bas.date) : null);
+
+  // --- Rapprochement depuis le registre ------------------------------------------------------
+  let rappro = $state(null); // vue du rapprochement en cours, quand le mode est actif
+  let dialogueRappro = $state(null); // { date, solde, propose } : boîte de lancement
+  let boiteRappro = $state();
+  let confirmeAjustement = $state(false);
+  const idsRappro = $derived(new Set((rappro?.en_cours?.operations ?? []).map((o) => o.id)));
+  // En rapprochement, seules les opérations du relevé restent affichées.
+  const lignes = $derived(rappro ? toutes.filter((l) => idsRappro.has(l.id)) : toutes);
+
+  async function rapprocher() {
+    erreur = "";
+    try {
+      const v = await vueRapprochement(compteId);
+      if (v.en_cours) {
+        rappro = v;
+        confirmeAjustement = false;
+        return;
+      }
+      dialogueRappro = {
+        date: v.releve_propose?.date ?? aujourdHui(),
+        solde: v.releve_propose?.solde ?? "",
+        propose: !!v.releve_propose,
+        debut: v.solde_debut,
+        devise: v.devise,
+        libelle: v.libelle_releve,
+      };
+      await tick();
+      boiteRappro?.showModal();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function commencerRappro() {
+    erreur = "";
+    try {
+      await demarrerRapprochement(compteId, dialogueRappro.date, dialogueRappro.solde);
+      boiteRappro?.close();
+      dialogueRappro = null;
+      rappro = await vueRapprochement(compteId);
+      onmodifie();
+    } catch (e) {
+      dialogueRappro.erreur = String(e);
+    }
+  }
+  async function majRappro() {
+    if (!rappro) return;
+    try {
+      const v = await vueRapprochement(compteId);
+      rappro = v.en_cours ? v : null;
+    } catch {
+      rappro = null;
+    }
+  }
+  async function terminerRappro(ajuster) {
+    erreur = "";
+    try {
+      const n = await terminerRapprochement(rappro.en_cours.id, ajuster);
+      rappro = null;
+      confirmeAjustement = false;
+      await recharger();
+      onmodifie();
+      info = `Rapprochement terminé : ${n} opération(s) rapprochée(s).`;
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function abandonnerRappro() {
+    erreur = "";
+    try {
+      await abandonnerRapprochement(rappro.en_cours.id);
+      rappro = null;
+      await recharger();
+      onmodifie();
+      info = "Rapprochement abandonné (les opérations pointées le restent).";
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  function pauseRappro() {
+    rappro = null;
+    info = "Rapprochement en pause : le pointage est gardé. « Rapprocher… » le reprend.";
+  }
+
+  // --- Formulaire de saisie ancré ------------------------------------------------------------
+  let formulaire = $state();
+  let ligneFormulaire = $state(null); // id de l'opération chargée dans le formulaire
+  let demandeMode = $state(null);
 
   async function charger() {
     erreur = "";
@@ -128,8 +292,13 @@
       comptes = (await listeComptes()).filter((c) => !c.ferme);
       categories = await listeCategories();
       // Le compte actif (choisi ailleurs, ou d'un clic à l'accueil) prime sur le compte affiché.
-      if (compteId === null || compteId !== compteActif.id || !comptes.some((c) => c.id === compteId)) compteId = choisirCompte(comptes);
+      if (compteId === null || compteId !== compteActif.id || !comptes.some((c) => c.id === compteId)) {
+        compteId = choisirCompte(comptes);
+        rappro = null;
+        ligneFormulaire = null;
+      }
       await recharger();
+      await prendreDemandes();
     } catch (e) {
       erreur = String(e);
     }
@@ -171,9 +340,12 @@
   });
 
   async function recharger() {
-    if (compteId === null) return (lignes = []);
+    if (compteId === null) return (toutes = []);
+    chargerResume();
+    chargerPrevision();
+    majRappro();
     try {
-      lignes = await registre(compteId, filtre, tri, decroissant);
+      toutes = await registre(compteId, filtre, tri, decroissant);
       erreur = "";
       await tick();
       if (dernierCompteAffiche !== compteId) {
@@ -201,46 +373,43 @@
     recharger();
   }
 
-  async function chercherTiers() {
-    suggestions = saisie.tiers.length >= 1 ? await suggestionsTiers(saisie.tiers, compteId).catch(() => []) : [];
-    // Pré-remplissage dès qu'un nom correspond exactement à une suggestion (dernière catégorie, dernier montant).
-    const exacte = suggestions.find((s) => s.nom.toLowerCase() === saisie.tiers.toLowerCase());
-    if (exacte) {
-      if (saisie.categorie_id === null && exacte.categorie_id) saisie.categorie_id = exacte.categorie_id;
-      if (!saisie.depense && !saisie.recette && exacte.montant) {
-        if (exacte.montant.startsWith("-")) saisie.depense = exacte.montant.slice(1);
-        else saisie.recette = exacte.montant;
+  /** Demandes venues d'ailleurs (Ctrl+K, rapports, Accueil) : ligne à montrer, saisie, rapprochement. */
+  async function prendreDemandes() {
+    const id = prendre("operation");
+    if (id != null) {
+      let i = lignes.findIndex((l) => l.id === id);
+      if (i < 0 && (filtresActifs.length || vueRapide !== "toutes")) {
+        Object.assign(filtre, FILTRE_VIDE);
+        vueRapide = "toutes";
+        await recharger();
+        i = lignes.findIndex((l) => l.id === id);
       }
-      if (!saisie.moyen_paiement && exacte.moyen_paiement) saisie.moyen_paiement = exacte.moyen_paiement;
+      if (i >= 0) {
+        await tick();
+        activer(i);
+      }
     }
+    const s = prendre("saisie");
+    if (s != null && !lectureSeule) {
+      await tick();
+      ligneFormulaire = null;
+      if (s === "virement") demandeMode = { mode: "virement" };
+      formulaire?.focaliser(true);
+    }
+    if (prendre("rapprocher") != null && !lectureSeule) rapprocher();
   }
+  // Une demande arrive alors que le registre est déjà affiché.
+  $effect(() => {
+    if (demande.nom && ["operation", "saisie", "rapprocher"].includes(demande.nom)) untrack(prendreDemandes);
+  });
 
-  async function valider() {
-    erreur = "";
-    const montant = saisie.depense ? `-${saisie.depense.replace(/^-/, "")}` : saisie.recette;
-    try {
-      await enregistrerOperation({
-        id: 0, compte_id: compteId, date: saisie.date, tiers: saisie.tiers, montant,
-        moyen_paiement: saisie.moyen_paiement, numero: saisie.numero, memo: saisie.memo,
-        categorie_id: saisie.categorie_id, ventilation: [],
-      });
-      const resume = [saisie.tiers.trim(), saisie.depense ? `-${saisie.depense.replace(/^-/, "")}` : saisie.recette].filter(Boolean).join(", ");
-      saisie = { ...vide(), date: saisie.date };
-      suggestions = [];
-      await recharger();
-      onmodifie();
-      confirmer(`Opération enregistrée${resume ? ` (${resume})` : ""}.`);
-      champDate?.focus();
-    } catch (e) {
-      erreur = String(e);
-    }
-  }
-
-  function touche(e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      valider();
-    }
+  function enregistre(message) {
+    ligneFormulaire = null;
+    selection = new Set();
+    curseur = -1;
+    recharger();
+    onmodifie();
+    confirmer(message);
   }
 
   // Sélection et déplacement au clavier dans la liste (flèches, Maj pour étendre).
@@ -271,6 +440,7 @@
       selection = new Set([lignes[i].id]);
     }
     curseur = i;
+    ligneFormulaire = selection.size === 1 ? lignes[i].id : null;
     corps?.querySelectorAll("tr")[i]?.scrollIntoView({ block: "nearest" });
   }
 
@@ -282,6 +452,7 @@
       s.has(lignes[i].id) ? s.delete(lignes[i].id) : s.add(lignes[i].id);
       selection = s;
       curseur = ancre = i;
+      ligneFormulaire = s.size === 1 ? [...s][0] : null;
     } else activer(i);
     corps?.focus({ preventScroll: true });
   }
@@ -366,9 +537,9 @@
       case "Home": e.preventDefault(); activer(0, e.shiftKey); break;
       case "End": e.preventDefault(); activer(lignes.length - 1, e.shiftKey); break;
       case " ": e.preventDefault(); if (!lectureSeule) basculerVisees(); break;
-      case "Enter": e.preventDefault(); if (lignes[curseur]) edition = lignes[curseur].id; break;
+      case "Enter": e.preventDefault(); if (lignes[curseur] && !lectureSeule) formulaire?.focaliser(); break;
       case "Delete": e.preventDefault(); if (!lectureSeule) supprimerActive(); break;
-      case "Escape": selection = new Set(); break;
+      case "Escape": selection = new Set(); ligneFormulaire = null; break;
       case "a":
         if (e.ctrlKey || e.metaKey) { e.preventDefault(); selection = new Set(lignes.map((l) => l.id)); }
         break;
@@ -381,7 +552,17 @@
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
   function raccourcis(e) {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || edition !== null || virement || lot) return;
+    if (edition !== null || virement || lot || dialogueRappro) return;
+    // Alt+D / R / V / E : onglet du formulaire (Dépense, Recette, Virement, Ventilée).
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !lectureSeule) {
+      const m = { d: "depense", r: "recette", v: "virement", e: "ventilee" }[e.key.toLowerCase()];
+      if (m && !e.target?.closest?.(".formulaire")) {
+        e.preventDefault();
+        formulaire?.choisirMode(m);
+      }
+      return;
+    }
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if ((e.key === "End" || e.key === "Home") && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) {
       e.preventDefault();
@@ -390,8 +571,10 @@
     }
     if (k === "n" && !lectureSeule) {
       e.preventDefault();
-      champDate?.focus();
-      champDate?.scrollIntoView({ block: "nearest" });
+      selection = new Set();
+      curseur = -1;
+      ligneFormulaire = null;
+      formulaire?.focaliser(true);
     } else if (k === "f") {
       e.preventDefault();
       champRecherche?.focus();
@@ -411,10 +594,9 @@
     }
   }
 
-  const MOYENS = [
-    ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
-    ["cheque", "Chèque"], ["especes", "Espèces"], ["tip", "TIP"],
-  ];
+  const aujourd = aujourdHui();
+  const debitCredit = $derived(reglages.colonnes === "debit_credit");
+  const nbColonnes = $derived(7 + (debitCredit ? 1 : 0) + (reglages.memo_seconde_ligne ? 0 : 1));
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
 </script>
 
@@ -426,32 +608,64 @@
     {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>{/if}
   </div>
 {:else}
-  <div class="barre">
-    <label>Compte
-      <select bind:value={compteId} onchange={() => { compteActif.id = compteId; recharger(); }}>
+  <div class="entete-compte">
+    <div class="titre-compte">
+      <select class="choix-compte" bind:value={compteId} aria-label="Compte" onchange={() => { compteActif.id = compteId; rappro = null; ligneFormulaire = null; selection = new Set(); curseur = -1; recharger(); }}>
         {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
       </select>
-    </label>
-    <input placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher" />
+      {#if infos}
+        <span class="sous">{[infos.libelle_type, infos.banque, infos.numero_masque].filter(Boolean).join(" · ")}{#if infos.dernier_import}{" "}· relevé importé le {dateFr(infos.dernier_import)}{/if}{#if infos.dernier_rapprochement}{" "}· rapproché au {dateFr(infos.dernier_rapprochement)}{/if}</span>
+      {/if}
+    </div>
+    {#if infos}
+      <dl class="soldes">
+        <div title="Toutes les opérations jusqu'à aujourd'hui"><dt>Solde actuel</dt><dd class:negatif={infos.actuel_centimes < 0}>{infos.solde_actuel}</dd></div>
+        <div title="Opérations pointées ou rapprochées : ce que la banque a déjà passé"><dt>Pointé</dt><dd>{infos.solde_pointe}</dd></div>
+        <div title="Solde attendu le dernier jour du mois, échéances comprises"><dt>Prévu fin de mois</dt><dd class:negatif={infos.fin_de_mois_centimes < 0}>{infos.solde_fin_de_mois}</dd></div>
+      </dl>
+    {/if}
+    <div class="actions-compte">
+      {#if !lectureSeule}
+        <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire">{infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
+        <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
+        <button onclick={() => onaller("import")} title="Importer un relevé OFX, QIF ou CSV">Importer…</button>
+        {#if compte?.type_compte === "carte_debit_differe"}
+          <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
+        {/if}
+      {/if}
+      <button class="mini" class:actif={reglages.prevision_registre} aria-pressed={reglages.prevision_registre} onclick={() => (reglages.prevision_registre = !reglages.prevision_registre)} title="Afficher ou masquer la courbe de prévision sur 60 jours">Prévision</button>
+    </div>
+  </div>
+
+  {#if reglages.prevision_registre && prevision && !rappro}
+    <div class="prevision carte">
+      <div class="prevision-tete">
+        <span>Solde prévu sur 60 jours</span>
+        <span>Point le plus bas : <strong class:negatif={prevision.point_bas?.centimes < 0}>{prevision.point_bas_texte}</strong>{#if prevision.point_bas}{" "}le {dateFr(prevision.point_bas.date)}{/if}</span>
+        <span>Dans 60 jours : <strong class:negatif={prevision.solde_fin_centimes < 0}>{prevision.solde_fin}</strong></span>
+      </div>
+      <Courbe points={prevision.points} repere={pointBas >= 0 ? pointBas : null} devise={prevision.devise} hauteur={110} titre="Solde prévu du compte" />
+    </div>
+  {/if}
+
+  <div class="barre">
+    <div class="vues" role="group" aria-label="Vues rapides">
+      {#each VUES as [v, libelle]}
+        <button class:actif={vueRapide === v} aria-pressed={vueRapide === v} onclick={() => choisirVue(v)}>{libelle}</button>
+      {/each}
+    </div>
+    <input class="recherche" placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
     <button
       class:actif={filtresOuverts}
       aria-expanded={filtresOuverts}
       aria-controls="filtres-registre"
       onclick={() => (filtresOuverts = !filtresOuverts)}
     >Filtres{filtresActifs.length - (filtre.texte.trim() ? 1 : 0) > 0 ? ` (${filtresActifs.length - (filtre.texte.trim() ? 1 : 0)})` : ""} {filtresOuverts ? "▴" : "▾"}</button>
-    {#if !lectureSeule}
-      <button onclick={() => (edition = 0)}>Saisie ventilée…</button>
-      <button onclick={() => (virement = { id: 0 })}>Virement…</button>
-      <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
-      {#if compte?.type_compte === "carte_debit_differe"}
-        <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
-      {/if}
-    {/if}
   </div>
   {#if filtresOuverts}
     <div class="barre filtres" id="filtres-registre">
-      <label>Du <input type="date" bind:value={filtre.du} onchange={recharger} /></label>
-      <label>Au <input type="date" bind:value={filtre.au} onchange={recharger} /></label>
+      <label>Du <input type="date" bind:value={filtre.du} onchange={() => { vueRapide = null; recharger(); }} /></label>
+      <label>Au <input type="date" bind:value={filtre.au} onchange={() => { vueRapide = null; recharger(); }} /></label>
       <label>Montant de <input size="7" bind:value={filtre.montant_min} onchange={recharger} placeholder="min" /></label>
       <label>à <input size="7" bind:value={filtre.montant_max} onchange={recharger} placeholder="max" /></label>
       <label>Catégorie
@@ -461,7 +675,7 @@
         </select>
       </label>
       <label>Pointage
-        <select bind:value={filtre.etat} onchange={recharger}>
+        <select bind:value={filtre.etat} onchange={() => { vueRapide = null; recharger(); }}>
           <option value={null}>Toutes</option>
           <option value="non_pointe">Non pointées</option>
           <option value="pointe">Pointées</option>
@@ -474,9 +688,9 @@
     <div class="barre actifs" aria-label="Filtres actifs">
       <span>Filtré :</span>
       {#each filtresActifs as [texte, remise]}
-        <button class="pastille" onclick={() => retirerFiltre(remise)} title="Retirer ce filtre" aria-label="Retirer le filtre {texte}">{texte} <span aria-hidden="true">✕</span></button>
+        <button class="pastille" onclick={() => { retirerFiltre(remise); vueRapide = filtresActifs.length ? vueRapide : "toutes"; }} title="Retirer ce filtre" aria-label="Retirer le filtre {texte}">{texte} <span aria-hidden="true">✕</span></button>
       {/each}
-      <button class="lien" onclick={effacerFiltres}>Tout effacer</button>
+      <button class="lien" onclick={() => { vueRapide = "toutes"; effacerFiltres(); }}>Tout effacer</button>
     </div>
   {/if}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
@@ -487,15 +701,42 @@
       {#if !lectureSeule}<button class="lien" onclick={annulerDerniere}>Annuler (Ctrl+Z)</button>{/if}
     </p>
   {/if}
+
+  {#if rappro?.en_cours}
+    {@const r = rappro.en_cours}
+    <div class="bande-rappro" class:juste={r.ecart_centimes === 0} role="region" aria-label="Rapprochement en cours">
+      <strong class="titre-rappro">Rapprochement au {dateFr(r.date_releve)}</strong>
+      <span>Début<br /><b>{r.solde_debut}</b></span>
+      <span>{rappro.libelle_releve}<br /><b>{r.solde_fin}</b></span>
+      <span>Pointé<br /><b>{r.total_pointe}</b></span>
+      <span class="ecart">Écart<br /><b class:negatif={r.ecart_centimes !== 0}>{r.ecart}</b></span>
+      <span class="boutons-rappro">
+        {#if !lectureSeule}
+          <button class="primaire" disabled={r.ecart_centimes !== 0} onclick={() => terminerRappro(false)} title={r.ecart_centimes !== 0 ? "Pointez les opérations du relevé jusqu'à un écart nul" : "Verrouiller les opérations pointées"}>Terminer</button>
+          <button onclick={pauseRappro}>Pause</button>
+          <button class="danger" onclick={abandonnerRappro}>Abandonner</button>
+        {/if}
+        <button class="lien" onclick={() => onaller("rapprochement")}>Écran détaillé</button>
+      </span>
+      {#if r.ecart_centimes !== 0 && !lectureSeule}
+        <label class="ajuster">
+          <input type="checkbox" bind:checked={confirmeAjustement} />
+          Écart introuvable : créer une opération « Écart de rapprochement » de {r.ecart}
+          <button class="mini" disabled={!confirmeAjustement} onclick={() => terminerRappro(true)}>Ajuster et terminer</button>
+        </label>
+      {/if}
+    </div>
+  {/if}
+
   {#if selection.size > 1 && !lectureSeule}
     <div class="barre selection" role="toolbar" aria-label="Lignes sélectionnées">
       <strong>{selection.size} lignes sélectionnées</strong>
       <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
       <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
-      <button class="mini" onclick={() => (selection = new Set())}>Désélectionner</button>
+      <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
     </div>
   {/if}
-  <table class="registre" bind:this={tableau}>
+  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
     <thead>
       <tr>
         <th class="col-pointage">
@@ -515,10 +756,15 @@
           </span>
         </th>
         <th><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
-        <th><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button></th>
+        <th><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button>{#if reglages.memo_seconde_ligne}{" "}<small class="doux">et mémo</small>{/if}</th>
         <th><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
-        <th>Mémo</th>
-        <th class="montant"><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
+        {#if !reglages.memo_seconde_ligne}<th>Mémo</th>{/if}
+        {#if debitCredit}
+          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Débit{fleche("montant")}</button></th>
+          <th class="montant">Crédit</th>
+        {:else}
+          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
+        {/if}
         <th class="montant">Solde</th>
         <th><span class="visuellement-cache">Actions</span></th>
       </tr>
@@ -526,7 +772,7 @@
     <tbody
       bind:this={corps}
       tabindex="0"
-      aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour modifier, Suppr pour supprimer"
+      aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
       onkeydown={toucheListe}
       onfocus={focusListe}
     >
@@ -534,8 +780,9 @@
         <tr
           class:active={i === curseur}
           class:choisie={selection.has(l.id)}
+          class:futur={l.date > aujourd}
           onclick={(e) => clicLigne(e, i)}
-          ondblclick={() => (edition = l.id)}
+          ondblclick={() => { if (!lectureSeule) formulaire?.focaliser(); }}
           aria-selected={selection.has(l.id)}
         >
           <td class="col-pointage">
@@ -551,29 +798,36 @@
               aria-pressed={l.etat !== "non_pointe"}
             >{l.etat === "rapproche" ? "🔒" : l.etat === "pointe" ? "✓" : ""}</button>
           </td>
-          <td>{dateFr(l.date)}</td>
-          <td>
-            {l.tiers}{#if l.virement} <small>(virement)</small>{/if}
-            {#if l.moyen_paiement === "cheque" && l.numero} <small>n° {l.numero}</small>{/if}
+          <td class="date">{dateFr(l.date)}</td>
+          <td class="tiers">
+            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}</span>
+            {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
           </td>
           <td>{l.categorie}</td>
-          <td>{l.memo}</td>
-          <td class="montant" class:negatif={l.centimes < 0}>
-            {l.montant}{#if l.devise_origine} <small>({l.devise_origine})</small>{/if}
-          </td>
+          {#if !reglages.memo_seconde_ligne}<td>{l.memo}</td>{/if}
+          {#if debitCredit}
+            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+          {:else}
+            <td class="montant" class:negatif={l.centimes < 0}>
+              {l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}
+            </td>
+          {/if}
           <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
-          <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)}>Modifier</button></td>
+          <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)} title="Devise étrangère, pièces jointes, suppression…">Plus…</button></td>
         </tr>
       {:else}
         <tr class="vide">
-          <td colspan="8">
-            {#if filtresActifs.length}
+          <td colspan={nbColonnes}>
+            {#if rappro}
+              Aucune opération à rapprocher jusqu'à la date du relevé.
+            {:else if filtresActifs.length}
               Aucune opération ne correspond aux filtres.
-              <button class="lien" onclick={effacerFiltres}>Effacer les filtres</button>
+              <button class="lien" onclick={() => { vueRapide = "toutes"; effacerFiltres(); }}>Effacer les filtres</button>
             {:else}
               Aucune opération dans ce compte pour l'instant.
               {#if !lectureSeule}
-                Importez un relevé de votre banque, ou saisissez une première opération sur la ligne ci-dessous.
+                Importez un relevé de votre banque, ou saisissez une première opération dans le formulaire ci-dessous.
                 <button onclick={() => onaller("import")}>Importer un relevé…</button>
               {/if}
             {/if}
@@ -581,33 +835,47 @@
         </tr>
       {/each}
     </tbody>
-    {#if !lectureSeule}
-      <tfoot>
-        <tr onkeydown={touche}>
-          <td></td>
-          <td><input type="date" bind:value={saisie.date} bind:this={champDate} aria-label="Date" title="Nouvelle opération (Ctrl+N)" /></td>
-          <td>
-            <input list="tiers-suggestions" placeholder="Tiers" bind:value={saisie.tiers} oninput={chercherTiers} onchange={chercherTiers} aria-label="Tiers" />
-            <datalist id="tiers-suggestions">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
-          </td>
-          <td>
-            <ChoixCategorie {categories} bind:value={saisie.categorie_id} />
-          </td>
-          <td>
-            <select bind:value={saisie.moyen_paiement} aria-label="Moyen de paiement">
-              <option value={null}>Moyen…</option>
-              {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
-            </select>
-            {#if saisie.moyen_paiement === "cheque"}<input placeholder="N° chèque" size="8" bind:value={saisie.numero} />{/if}
-            <input placeholder="Mémo" bind:value={saisie.memo} aria-label="Mémo" />
-          </td>
-          <td class="montant">
-            <input class="montant" placeholder="Dépense" size="8" bind:value={saisie.depense} aria-label="Dépense" />
-            <input class="montant" placeholder="Recette" size="8" bind:value={saisie.recette} aria-label="Recette" />
-          </td>
-          <td><button class="primaire" onclick={valider}>Entrée ↵</button></td>
-        </tr>
-      </tfoot>
+    {#if afficherPrevues}
+      <tbody class="prevues" aria-label="Échéances à venir">
+        <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
+        {#each prevision.lignes as l (`${l.echeance_id}:${l.date}`)}
+          {@const cle = `${l.echeance_id}:${l.date}`}
+          <tr class="prevue" class:retard={l.en_retard}>
+            <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
+            <td class="date">{dateFr(l.date)}</td>
+            <td class="tiers">
+              <span>{l.libelle}{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
+              <small class="memo">{l.en_retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
+            </td>
+            <td>{l.categorie}</td>
+            {#if !reglages.memo_seconde_ligne}<td></td>{/if}
+            {#if saisieMontant?.cle === cle}
+              <td class="montant" colspan={debitCredit ? 2 : 1}>
+                <input class="montant ajuste" bind:value={saisieMontant.montant} aria-label="Montant réel" size="9" onkeydown={(e) => { if (e.key === "Enter") saisirPrevue(l); if (e.key === "Escape") saisieMontant = null; }} />
+              </td>
+            {:else if debitCredit}
+              <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{/if}</td>
+              <td class="montant">{#if l.centimes >= 0}{l.montant}{/if}</td>
+            {:else}
+              <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
+            {/if}
+            <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
+            <td class="col-action prevue-actions">
+              {#if !lectureSeule}
+                {#if premieres.has(cle)}
+                  {#if saisieMontant?.cle === cle}
+                    <button class="mini primaire" onclick={() => saisirPrevue(l)}>OK</button>
+                  {:else}
+                    <button class="mini" onclick={() => saisirPrevue(l)} title="Créer l'opération maintenant, avec ce montant">Saisir</button>
+                    <button class="mini" onclick={() => (saisieMontant = { cle, montant: l.montant.replace(/^-/, "") })} title="Saisir avec un autre montant (facture variable)" aria-label="Saisir avec un autre montant">±</button>
+                  {/if}
+                  <button class="mini" onclick={() => ignorerPrevue(l)} title="Sauter cette occurrence">Ignorer</button>
+                {/if}
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
     {/if}
   </table>
   {#if lignes.length && !(enHaut && enBas)}
@@ -616,6 +884,37 @@
       {#if !enBas}<button onclick={() => defiler(true)} title="Bas de la liste (Ctrl+Fin)">↓ {recentesEnBas ? "Dernières opérations" : "Fin"}</button>{/if}
     </div>
   {/if}
+  {#if !lectureSeule && compteId !== null}
+    <FormulaireSaisie
+      bind:this={formulaire}
+      {compteId}
+      {comptes}
+      {categories}
+      operationId={ligneFormulaire}
+      {demandeMode}
+      onenregistre={enregistre}
+      onnouvelle={() => { ligneFormulaire = null; selection = new Set(); curseur = -1; }}
+      onplus={(id) => (edition = id)}
+    />
+  {/if}
+{/if}
+
+{#if dialogueRappro}
+  <dialog class="boite-rappro" bind:this={boiteRappro} onclose={() => (dialogueRappro = null)} aria-labelledby="titre-boite-rappro">
+    <h3 id="titre-boite-rappro">Rapprocher {compte?.nom}</h3>
+    <p>Recopiez la date et le solde final de votre relevé. Vous pointerez ensuite, dans le registre, les opérations qui y figurent.</p>
+    {#if dialogueRappro.propose}<p class="propose">Pré-rempli d'après le dernier relevé importé : vérifiez qu'il s'agit bien du relevé à rapprocher.</p>{/if}
+    <p class="doux">Solde de début : <strong>{dialogueRappro.debut} {dialogueRappro.devise}</strong> (fin du rapprochement précédent).</p>
+    <div class="champs-rappro">
+      <label>Date du relevé <input type="date" bind:value={dialogueRappro.date} /></label>
+      <label>{dialogueRappro.libelle} : solde final <input bind:value={dialogueRappro.solde} placeholder="0,00" size="12" onkeydown={(e) => e.key === "Enter" && commencerRappro()} /></label>
+    </div>
+    {#if dialogueRappro.erreur}<p class="erreur" role="alert">{dialogueRappro.erreur}</p>{/if}
+    <div class="boutons">
+      <button onclick={() => boiteRappro?.close()}>Annuler</button>
+      <button class="primaire" onclick={commencerRappro}>Commencer</button>
+    </div>
+  </dialog>
 {/if}
 
 {#if edition !== null}
@@ -625,7 +924,7 @@
     {categories}
     {lectureSeule}
     onferme={() => (edition = null)}
-    onmodifie={() => { edition = null; recharger(); onmodifie(); }}
+    onmodifie={() => { edition = null; ligneFormulaire = null; recharger(); onmodifie(); }}
     onvirement={(id) => { edition = null; virement = { id }; }}
   />
 {/if}
@@ -654,18 +953,79 @@
 {/if}
 
 <style>
-  /* Titres de colonnes et ligne de saisie restent visibles pendant le défilement. */
+  /* Titres de colonnes visibles pendant le défilement (sous le bandeau de rapprochement). */
   .registre thead th { position: sticky; top: var(--hauteur-barre); z-index: 2; }
-  .registre tfoot td {
-    position: sticky; bottom: 0; z-index: 2; background: var(--surface);
-    box-shadow: 0 -1px 0 var(--bordure), 0 -6px 12px -8px rgba(0, 0, 0, 0.25);
+  .registre.en-rappro thead th { top: calc(var(--hauteur-barre) + var(--hauteur-rappro, 3.4rem)); }
+  .entete-compte {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.6rem;
   }
+  .actions-compte { grid-column: 1 / -1; }
+  @media (max-width: 700px) { .entete-compte { grid-template-columns: minmax(0, 1fr); } }
+  .titre-compte { display: grid; min-width: 0; overflow: hidden; }
+  .choix-compte {
+    font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.35rem; color: var(--texte);
+    border: 0; background: transparent; padding: 0.1rem 1.6rem 0.1rem 0; box-shadow: none; max-width: 100%; cursor: pointer; justify-self: start; width: auto;
+  }
+  .choix-compte:hover { color: var(--encre-texte); }
+  .sous { color: var(--texte-doux); font-size: 0.85rem; overflow-wrap: anywhere; }
+  .soldes { display: flex; gap: 1.5rem; margin: 0; }
+  .soldes div { display: grid; }
+  .soldes dt { font-size: 0.75rem; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+  .soldes dd { margin: 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .actions-compte { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .prevision { padding: 0.5rem 0.75rem 0.3rem; margin-bottom: 0.6rem; }
+  .prevision-tete { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; font-size: 0.88rem; color: var(--texte-doux); margin-bottom: 0.2rem; }
+  .prevision-tete strong { color: var(--texte); }
+  .vues { display: inline-flex; border: 1px solid var(--bordure); border-radius: 8px; overflow: hidden; }
+  .vues button { border: 0; border-radius: 0; box-shadow: none; transform: none; padding: var(--esp-bouton); font-size: 0.9rem; }
+  .vues button + button { border-left: 1px solid var(--bordure); }
+  .vues button.actif { background: var(--encre); color: var(--sur-encre); }
+  .recherche { flex: 1 1 12rem; max-width: 22rem; }
+  td.tiers { min-width: 10rem; }
+  td.tiers span { display: block; }
+  td.tiers .memo { display: block; color: var(--texte-doux); font-size: 0.82rem; }
+  td.date { white-space: nowrap; }
+  .doux { color: var(--texte-doux); font-weight: 400; }
+  tr.futur td { color: var(--texte-doux); }
+  /* Échéances à venir : hachurées, en gris, comme dans Money. */
+  tbody.prevues tr.prevue td {
+    color: var(--texte-doux);
+    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--texte-doux) 9%, transparent) 0 6px, transparent 6px 12px);
+  }
+  tbody.prevues tr.retard td { color: var(--crayon); }
+  tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
+  .horloge { display: inline-grid; place-items: center; width: 1.35rem; font-weight: 700; }
+  .prevue-actions { white-space: nowrap; }
+  tr.prevue td.col-action button { visibility: visible; }
+  input.ajuste { width: 7rem; text-align: right; }
+  /* Bandeau du rapprochement, collé sous la barre du haut. */
+  .bande-rappro {
+    --hauteur-rappro: 3.4rem;
+    position: sticky; top: var(--hauteur-barre); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.3rem;
+    padding: 0.4rem 0.8rem; margin-bottom: 0.4rem; border-radius: var(--rayon); font-size: 0.9rem;
+    background: color-mix(in srgb, #ffb703 18%, var(--surface)); border: 1px solid color-mix(in srgb, #ffb703 55%, var(--bordure));
+    box-shadow: var(--ombre);
+  }
+  .bande-rappro.juste { background: color-mix(in srgb, var(--succes) 14%, var(--surface)); border-color: var(--succes); }
+  .bande-rappro span { line-height: 1.2; color: var(--texte-doux); }
+  .bande-rappro b { color: var(--texte); font-variant-numeric: tabular-nums; }
+  .titre-rappro { flex-basis: 100%; }
+  .boutons-rappro { margin-left: auto; display: flex; gap: 0.4rem; align-items: center; }
+  .ajuster { flex-basis: 100%; display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; }
+  @media (min-width: 1000px) { .titre-rappro { flex-basis: auto; } }
+  .boite-rappro { max-width: 32rem; border: 1px solid var(--bordure); border-radius: 14px; background: var(--surface); color: var(--texte); padding: 1rem 1.2rem; }
+  .boite-rappro::backdrop { background: rgba(10, 14, 30, 0.35); }
+  .boite-rappro h3 { margin-top: 0; }
+  .champs-rappro { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  .champs-rappro label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
+  .propose { color: var(--encre-texte); font-size: 0.9rem; }
+  .boutons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
   tbody:focus { outline: none; }
   tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
   tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
   tr.choisie { background: color-mix(in srgb, var(--encre-texte) 20%, transparent); }
   tbody tr { cursor: default; user-select: none; }
-  /* « Modifier » n'apparaît que sur la ligne survolée ou active. */
+  /* « Plus… » n'apparaît que sur la ligne survolée ou active. */
   td.col-action button { visibility: hidden; }
   tr:hover td.col-action button, tr.active td.col-action button, tr.choisie td.col-action button { visibility: visible; }
   th.col-pointage, td.col-pointage { width: 1%; white-space: nowrap; text-align: center; }
@@ -700,15 +1060,12 @@
   }
   button.actif { border-color: var(--encre); color: var(--encre-texte); }
   .confirmation { color: var(--succes); margin: 0.3rem 0; }
-  tfoot td { vertical-align: top; }
-  tfoot td input, tfoot td select { width: 100%; box-sizing: border-box; margin-bottom: 2px; }
-  tfoot td.montant input { display: block; min-width: 6.5rem; text-align: right; }
   td button.mini { white-space: nowrap; }
   table { table-layout: auto; }
   td, th { overflow-wrap: anywhere; }
   .aller {
-    position: fixed; right: clamp(0.75rem, 2vw, 1.5rem); bottom: 6.5rem; z-index: 40;
-    display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-end;
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 13.5rem; z-index: 40;
+    display: flex; gap: 0.35rem;
   }
   .aller button {
     border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.85rem;

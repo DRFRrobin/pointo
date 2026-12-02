@@ -19,6 +19,8 @@
   --rayon: 10px;
   --vitesse: 180ms;
   --hauteur-barre: 3.5rem;
+  --largeur-barre: 17rem;
+  --largeur-barre-reduite: 3.6rem;
   /* Densité « confortable » ; la densité « compacte » (par défaut) resserre tout plus bas. */
   --esp-page: clamp(0.75rem, 2.5vw, 1.75rem);
   --esp-cellule: 0.4rem 0.6rem;

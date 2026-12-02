@@ -367,6 +367,7 @@ pub fn valider_dans(
         format: etiquette(releve.format).to_owned(),
         profil: options.profil.as_ref().map(|p| p.nom.clone()),
     };
+    let format = releve.format;
     let r = f
         .valider_import(
             compte,
@@ -376,6 +377,9 @@ pub fn valider_dans(
             pointo_core::date::aujourd_hui(),
         )
         .map_err(msg)?;
+    if format == Format::Ofx {
+        memoriser_solde_ofx(f, compte, &octets, options.compte_ofx.as_deref());
+    }
     Ok(ResumeDto {
         creees: r.creees,
         fusionnees: r.fusionnees,
@@ -400,6 +404,29 @@ pub fn analyser_import(
     options: OptionsImportForm,
 ) -> Resultat<AnalyseDto> {
     etat.avec(|s| analyser_dans(s.fichier()?, CompteId(compte_id), &chemin, &options))
+}
+
+/// Solde final du relevé OFX (`LEDGERBAL`) : gardé pour pré-remplir le prochain
+/// rapprochement de ce compte. Sans incidence sur l'import s'il manque ou ne se lit pas.
+fn memoriser_solde_ofx(f: &mut Fichier, compte: CompteId, octets: &[u8], compte_ofx: Option<&str>) {
+    let Ok(comptes) = lire_comptes(octets) else {
+        return;
+    };
+    let choisi = match compte_ofx {
+        Some(id) => comptes.iter().find(|c| c.id == id),
+        None if comptes.len() == 1 => comptes.first(),
+        None => None,
+    };
+    let Some(c) = choisi else { return };
+    let Ok(infos) = f.obtenir_compte(compte) else {
+        return;
+    };
+    if let (Some(solde), Some(date), true) =
+        (c.solde, c.date_solde.or(c.fin), c.devise == infos.devise)
+    {
+        let _ =
+            f.memoriser_solde_releve(compte, pointo_store::releves::SoldeReleve { date, solde });
+    }
 }
 
 #[tauri::command]
@@ -456,6 +483,36 @@ mod tests {
     const CSV: &str = "Date;Date de valeur;Débit;Crédit;Libellé;Solde\n\
                        27/11/2026;27/11/2026;-19,99;;CB CARREF MKT;0\n\
                        28/11/2026;28/11/2026;;2 500,00;VIR SALAIRE;0\n";
+
+    #[test]
+    fn le_solde_du_releve_ofx_preremplit_le_rapprochement() {
+        let chemin = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/pointo-import/tests/donnees/cm_compte.ofx"
+        );
+        let (mut f, c) = fichier_avec_compte();
+        let options = OptionsImportForm::default();
+        let analyse = analyser_dans(&f, c, chemin, &options).unwrap();
+        let decisions: Vec<DecisionDto> = (0..analyse.lignes.len())
+            .map(|index| DecisionDto {
+                index,
+                action: "creer".into(),
+                operation: None,
+                categorie_id: None,
+                tiers: None,
+            })
+            .collect();
+        valider_dans(&mut f, c, chemin, &options, &decisions, false).unwrap();
+        let r = f.dernier_solde_releve(c).unwrap().unwrap();
+        assert_eq!(r.solde, pointo_core::Montant::centimes(470_009));
+        assert_eq!(r.date.to_string(), "2025-05-28");
+        let vue = crate::rapprochement::construire_vue(&f, c).unwrap();
+        let p = vue.releve_propose.unwrap();
+        assert_eq!(
+            (p.date.as_str(), p.solde.as_str()),
+            ("2025-05-28", "4\u{202f}700,09")
+        );
+    }
 
     #[test]
     fn de_l_apercu_a_la_validation_puis_annulation() {

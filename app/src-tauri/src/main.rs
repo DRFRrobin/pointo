@@ -17,13 +17,17 @@ mod demarrage;
 mod echeances;
 mod exports;
 mod fenetre;
+mod fiches;
 mod ia;
 mod icone_fichiers;
 mod import;
 mod maj;
 mod mcp;
 mod money;
+mod navigation;
 mod ocr;
+mod prevision;
+mod rapports;
 mod rapprochement;
 mod recapitulatif;
 mod registre;
@@ -487,6 +491,24 @@ fn main() {
             registre::enregistrer_operation,
             registre::supprimer_operation,
             registre::suggestions_tiers,
+            registre::prochain_numero_cheque,
+            navigation::resume_comptes,
+            navigation::rechercher_operations,
+            prevision::prevision_compte,
+            rapports::rapport_mensuel,
+            rapports::rapport_tiers,
+            rapports::operations_rapport,
+            rapports::rapport_patrimoine,
+            rapports::rapport_prevision,
+            rapports::rapports_favoris,
+            rapports::enregistrer_rapports_favoris,
+            fiches::liste_tiers,
+            fiches::renommer_tiers,
+            fiches::fusionner_tiers,
+            fiches::supprimer_tiers,
+            fiches::definir_categorie_tiers,
+            fiches::fiche_categorie,
+            fiches::fiche_tiers,
             registre::liste_categories,
             registre::creer_categorie,
             registre::renommer_categorie,
