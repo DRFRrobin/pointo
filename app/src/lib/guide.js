@@ -82,6 +82,7 @@ export const RUBRIQUES = [
       "La page Rapports présente six rapports : Où va mon argent (dépenses par catégorie, exportable en PDF), Évolution mois par mois, Revenus et dépenses, Qui je paie, Évolution du patrimoine et Prévision de trésorerie.",
       "Chaque rapport se règle (compte, devise, période). Survolez un graphique pour lire les valeurs ; cliquez sur un tiers ou une catégorie pour voir les opérations, puis sur une opération pour l'ouvrir dans son registre.",
       "L'étoile garde le rapport et ses réglages en tête de la galerie (favoris enregistrés dans le fichier de comptes). Les virements entre vos comptes ne comptent ni en dépense ni en revenu.",
+      "La Prévision de trésorerie projette le solde des comptes courants sur 30 jours, 3, 6 ou 12 mois : échéances, opérations déjà saisies dans le futur et, si « Compter les budgets » est cochée, ce qui reste à dépenser de chaque budget, réparti jour par jour.",
     ],
   },
   {

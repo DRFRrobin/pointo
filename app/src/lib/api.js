@@ -223,6 +223,9 @@ const factice = {
     }), evenements: [
       { date: "2026-12-05", compte: "Compte courant (factice)", libelle: "Propriétaire", montant: "-750,00 €", centimes: -75000, en_retard: false },
       { date: "2026-12-06", compte: "Compte courant (factice)", libelle: "Entreprise Exemple", montant: "2 450,00 €", centimes: 245000, en_retard: false },
+    ], avec_budgets: true, total_budgets: "540,00 €", budgets: [
+      { categorie: "Alimentation", montant: "400,00 €", centimes: 40000 },
+      { categorie: "Loisirs : Sorties", montant: "140,00 €", centimes: 14000 },
     ] },
   rapports_favoris: [],
   enregistrer_rapports_favoris: null,
