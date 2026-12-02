@@ -94,6 +94,28 @@ export const RUBRIQUES = [
       "Depuis le registre d'un compte de prêt, « Tableau d'amortissement… » ouvre l'échéancier du prêt. Saisissez le capital emprunté, le taux annuel, la durée en mois, l'assurance (aucune, un pourcentage du capital par an, ou un montant par mois) et la date de la première échéance : le tableau se recalcule à chaque saisie, « Enregistrer » le garde dans le fichier.",
       "Vous voyez la mensualité (et l'assurance en plus), le coût total du crédit, le capital restant dû aujourd'hui et la date de la dernière échéance. La courbe suit le capital restant dû ; cliquez sur une année pour voir ses mois.",
       "La mensualité est constante, les intérêts du mois sont calculés sur le capital restant dû et arrondis au centime ; la dernière échéance solde le capital, à quelques centimes près. Si le solde du compte ne correspond pas au capital restant dû, l'écart est indiqué.",
+      "Choisissez « Payé depuis » (votre compte courant) : Pointo inscrit alors chaque mensualité à sa date sur ce compte, comme Money, en une seule ligne ventilée qui correspond à la ligne du relevé : les intérêts (catégorie « Intérêts d'emprunt »), l'assurance (« Assurance emprunteur ») et le capital, versé au compte de prêt dont le solde suit ainsi le tableau. À l'import du relevé, la ligne de la banque est reconnue comme déjà saisie.",
+      "Si des échéances sont déjà passées quand vous enregistrez le prêt, Pointo demande quoi en faire : « Les inscrire » les crée toutes d'un coup (un Ctrl+Z les retire), « Elles sont déjà dans mes comptes » ne crée que les suivantes. Quand le solde du compte de prêt correspond déjà au capital restant dû, il ne demande rien.",
+    ],
+  },
+  {
+    id: "assistant",
+    titre: "Questions sur vos comptes",
+    onglets: ["assistant"],
+    texte: [
+      "L'écran Questions répond en français à des questions comme « Combien ai-je dépensé en restaurants cette année ? » ou « Quelles sont mes plus grosses dépenses du mois dernier ? ». Il utilise le modèle choisi dans les Paramètres, carte « Intelligence artificielle » : LM Studio (rien ne quitte le PC) ou Claude.",
+      "Le modèle ne lit pas vos comptes lui-même : il demande à Pointo des calculs (recherche d'opérations, total, récapitulatif par catégorie, soldes), Pointo les fait sur votre fichier et lui renvoie seulement les résultats. La réponse liste les opérations consultées ; un clic ouvre l'opération dans son registre.",
+      "L'assistant ne modifie rien. S'il vous propose de saisir une opération, elle arrive dans la boîte 📥 « À valider », où vous la validez ou la rejetez. Avec LM Studio, choisissez un modèle qui sait appeler des outils (Qwen, Llama 3.1 ou plus récent…).",
+    ],
+  },
+  {
+    id: "placements",
+    titre: "Placements : titres, PRU et plus-values",
+    onglets: ["placements"],
+    texte: [
+      "Depuis le registre d'un compte de placement (compte-titres, PEA, assurance-vie…), « Titres… » ouvre l'écran Placements. Saisissez chaque achat (quantité et montant payé, frais compris), vente (montant reçu, net de frais) ou dividende : le titre se crée au premier achat, avec son code ISIN si vous l'avez. Les quantités acceptent les fractions de parts (4 décimales).",
+      "Pour chaque titre : la quantité détenue, le prix de revient moyen pondéré (PRU), le dernier cours saisi, la valorisation et la plus-value latente, en euros et en pourcentage. Tapez le cours du jour dans la dernière colonne : il est gardé avec sa date. Un titre sans cours compte pour son prix de revient.",
+      "Chaque mouvement passe par une opération du compte : un achat sort de l'argent du compte, une vente et un dividende en font entrer. Achats et ventes ne sont ni des dépenses ni des revenus ; les dividendes vont dans la catégorie de revenu « Dividendes ». Le compte vaut son argent plus ses titres, et c'est ce total qui compte sur l'Accueil et dans le patrimoine. Supprimer un mouvement supprime son opération (Ctrl+Z pour revenir).",
     ],
   },
   {

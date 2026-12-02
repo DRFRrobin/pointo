@@ -203,6 +203,9 @@ pub struct OperationForm {
     /// seule ; elle se modifie là-bas).
     #[serde(default)]
     pub ventilation_source: Option<String>,
+    /// Achat, vente ou dividende de titres (lecture seule : se gère dans l'écran Placements).
+    #[serde(default)]
+    pub placement: bool,
 }
 
 fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
@@ -259,6 +262,7 @@ fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
             }
             None => None,
         },
+        placement: f.mouvement_de_operation(o.id).map_err(msg)?.is_some(),
     })
 }
 
@@ -887,6 +891,7 @@ mod tests {
             origine_taux: String::new(),
             libelle_bancaire: None,
             ventilation_source: None,
+            placement: false,
         }
     }
 

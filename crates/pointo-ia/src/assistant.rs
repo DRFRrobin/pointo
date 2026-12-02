@@ -1,0 +1,363 @@
+//! Assistant de questions (étape 3, tâche 3.8, F-66 à F-68) : « Combien ai-je dépensé en
+//! restaurants cette année ? » posé en français. Le modèle (LM Studio ou Claude) ne voit pas
+//! les comptes : il choisit un outil de calcul local (les outils du serveur MCP), Pointo le
+//! fait tourner sur le fichier et lui renvoie le résultat, puis le modèle rédige la réponse
+//! en citant les opérations. Aucun outil ne modifie le fichier ; une opération proposée va
+//! dans la boîte « À valider ».
+//!
+//! Comme le reste du crate, sans réseau : ce module construit les requêtes (appel d'outils
+//! au format OpenAI pour LM Studio, `tool_use` pour Claude) et lit les réponses.
+
+use pointo_core::date::Date;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::client::{
+    entetes_anthropic, erreur_http, sans_barre_finale, RequeteHttp, API_ANTHROPIC, BETA_REPLI,
+};
+use crate::{ErreurIa, ReglagesIa};
+
+/// Nombre maximal d'allers-retours d'outils pour une question.
+pub const TOURS_MAX: usize = 8;
+
+/// Un outil proposé au modèle.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefinitionOutil {
+    pub nom: String,
+    pub description: String,
+    pub schema: Value,
+}
+
+/// Un appel d'outil demandé par le modèle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppelOutil {
+    pub id: String,
+    pub nom: String,
+    pub arguments: Value,
+}
+
+/// Résultat d'un appel, renvoyé au modèle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResultatAppel {
+    pub id: String,
+    pub contenu: String,
+    pub erreur: bool,
+}
+
+/// Un tour de la conversation, indépendant du fournisseur.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Tour {
+    Question { texte: String },
+    /// Message du modèle : `brut` est renvoyé tel quel au tour suivant (le format du
+    /// fournisseur, avec ses appels d'outils).
+    Reponse {
+        texte: String,
+        appels: Vec<AppelOutil>,
+        brut: Value,
+    },
+    Resultats { resultats: Vec<ResultatAppel> },
+}
+
+fn consigne(aujourd_hui: Date) -> String {
+    format!(
+        "Tu es l'assistant de Pointo, un logiciel de comptes personnels français. Nous sommes \
+le {aujourd_hui}. Tu réponds en français, brièvement, aux questions de l'utilisateur sur ses \
+comptes. Tu ne connais rien de ses comptes par toi-même : utilise toujours les outils pour \
+obtenir les chiffres, et n'invente jamais un montant, une date ou une opération. Les montants \
+des outils sont en centimes (-1250 = -12,50 €) ; les dépenses sont négatives, mais \
+présente-les en positif (« 45,20 € de dépenses »). Pour une catégorie, cherche d'abord son \
+numéro avec lister_categories ; pour un total, préfère total_operations ou recapitulatif à une \
+addition de tête. Cite les opérations qui justifient ta réponse (date, tiers, montant). Tu ne \
+modifies rien : si l'utilisateur veut saisir une opération, utilise proposer_operation, qui la \
+dépose dans la boîte « À valider ». Si les outils ne permettent pas de répondre, dis-le."
+    )
+}
+
+/// Requête du tour suivant : la conversation jusqu'ici et les outils.
+pub fn requete_assistant(
+    reglages: &ReglagesIa,
+    cle: Option<&str>,
+    historique: &[Tour],
+    outils: &[DefinitionOutil],
+    aujourd_hui: Date,
+) -> Result<RequeteHttp, ErreurIa> {
+    match reglages {
+        ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
+        ReglagesIa::LmStudio { adresse, modele } => {
+            let mut messages = vec![json!({"role": "system", "content": consigne(aujourd_hui)})];
+            for t in historique {
+                match t {
+                    Tour::Question { texte } => {
+                        messages.push(json!({"role": "user", "content": texte}));
+                    }
+                    Tour::Reponse { brut, .. } => messages.push(brut.clone()),
+                    Tour::Resultats { resultats } => {
+                        for r in resultats {
+                            messages.push(json!({
+                                "role": "tool", "tool_call_id": r.id, "content": r.contenu
+                            }));
+                        }
+                    }
+                }
+            }
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{}/v1/chat/completions", sans_barre_finale(adresse)),
+                entetes: vec![("content-type".into(), "application/json".into())],
+                corps: Some(json!({
+                    "model": modele,
+                    "temperature": 0,
+                    "messages": messages,
+                    "tools": outils.iter().map(|o| json!({
+                        "type": "function",
+                        "function": {
+                            "name": o.nom, "description": o.description, "parameters": o.schema
+                        }
+                    })).collect::<Vec<_>>(),
+                })),
+            })
+        }
+        ReglagesIa::Claude { modele } => {
+            let mut messages = Vec::new();
+            for t in historique {
+                match t {
+                    Tour::Question { texte } => {
+                        messages.push(json!({"role": "user", "content": texte}));
+                    }
+                    Tour::Reponse { brut, .. } => messages.push(brut.clone()),
+                    Tour::Resultats { resultats } => messages.push(json!({
+                        "role": "user",
+                        "content": resultats.iter().map(|r| json!({
+                            "type": "tool_result",
+                            "tool_use_id": r.id,
+                            "content": r.contenu,
+                            "is_error": r.erreur,
+                        })).collect::<Vec<_>>()
+                    })),
+                }
+            }
+            let mut entetes = entetes_anthropic(cle)?;
+            entetes.push(("anthropic-beta".into(), BETA_REPLI.into()));
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{API_ANTHROPIC}/v1/messages"),
+                entetes,
+                corps: Some(json!({
+                    "model": modele,
+                    "max_tokens": 16000,
+                    "fallbacks": "default",
+                    "system": consigne(aujourd_hui),
+                    "output_config": {"effort": "medium"},
+                    "tools": outils.iter().map(|o| json!({
+                        "name": o.nom, "description": o.description, "input_schema": o.schema
+                    })).collect::<Vec<_>>(),
+                    "messages": messages,
+                })),
+            })
+        }
+    }
+}
+
+/// Lit la réponse du modèle : son texte et les outils qu'il demande (aucun : c'est la
+/// réponse finale).
+pub fn lire_reponse_assistant(
+    reglages: &ReglagesIa,
+    statut: u16,
+    corps: &str,
+) -> Result<Tour, ErreurIa> {
+    if !(200..300).contains(&statut) {
+        return Err(erreur_http(statut, corps));
+    }
+    let v: Value =
+        serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
+    match reglages {
+        ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
+        ReglagesIa::LmStudio { .. } => {
+            let message = v
+                .pointer("/choices/0/message")
+                .cloned()
+                .ok_or_else(|| ErreurIa::ReponseInvalide("aucun message dans la réponse".into()))?;
+            let texte = message
+                .get("content")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let mut appels = Vec::new();
+            for a in message
+                .get("tool_calls")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let nom = a
+                    .pointer("/function/name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
+                // Les arguments arrivent en texte JSON (parfois déjà en objet).
+                let arguments = match a.pointer("/function/arguments") {
+                    Some(Value::String(t)) => serde_json::from_str(t).unwrap_or(json!({})),
+                    Some(o @ Value::Object(_)) => o.clone(),
+                    _ => json!({}),
+                };
+                appels.push(AppelOutil {
+                    id: a.get("id").and_then(Value::as_str).unwrap_or(&nom).to_owned(),
+                    nom,
+                    arguments,
+                });
+            }
+            let mut brut = json!({"role": "assistant", "content": texte});
+            if let Some(tc) = message.get("tool_calls").filter(|t| !t.is_null()) {
+                brut["tool_calls"] = tc.clone();
+            }
+            Ok(Tour::Reponse {
+                texte: texte.trim().to_owned(),
+                appels,
+                brut,
+            })
+        }
+        ReglagesIa::Claude { .. } => {
+            match v.get("stop_reason").and_then(Value::as_str) {
+                Some("refusal") => {
+                    return Err(ErreurIa::ReponseInvalide(
+                        "le modèle a refusé de répondre".into(),
+                    ))
+                }
+                Some("max_tokens") => {
+                    return Err(ErreurIa::ReponseInvalide("réponse tronquée".into()))
+                }
+                _ => {}
+            }
+            let blocs = v
+                .get("content")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let texte = blocs
+                .iter()
+                .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let appels = blocs
+                .iter()
+                .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
+                .map(|b| AppelOutil {
+                    id: b.get("id").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                    nom: b.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                    arguments: b.get("input").cloned().unwrap_or(json!({})),
+                })
+                .collect();
+            Ok(Tour::Reponse {
+                texte: texte.trim().to_owned(),
+                appels,
+                brut: json!({"role": "assistant", "content": blocs}),
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::ADRESSE_LM_STUDIO;
+
+    fn jour() -> Date {
+        pointo_core::date::nouvelle(2026, 12, 2).unwrap()
+    }
+
+    fn outils() -> Vec<DefinitionOutil> {
+        vec![DefinitionOutil {
+            nom: "total_operations".into(),
+            description: "Total".into(),
+            schema: json!({"type": "object", "properties": {"texte": {"type": "string"}}}),
+        }]
+    }
+
+    #[test]
+    fn lm_studio_appel_puis_reponse() {
+        let r = ReglagesIa::LmStudio {
+            adresse: ADRESSE_LM_STUDIO.into(),
+            modele: "qwen".into(),
+        };
+        let mut h = vec![Tour::Question {
+            texte: "Combien chez Carrefour ?".into(),
+        }];
+        let req = requete_assistant(&r, None, &h, &outils(), jour()).unwrap();
+        let corps = req.corps.unwrap();
+        assert_eq!(req.url, "http://localhost:1234/v1/chat/completions");
+        assert_eq!(corps["tools"][0]["function"]["name"], "total_operations");
+        assert!(corps["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("2026-12-02"));
+
+        let reponse = json!({"choices": [{"message": {"role": "assistant", "content": null,
+            "tool_calls": [{"id": "c1", "type": "function",
+                "function": {"name": "total_operations", "arguments": "{\"texte\":\"Carrefour\"}"}}]}}]});
+        let t = lire_reponse_assistant(&r, 200, &reponse.to_string()).unwrap();
+        let Tour::Reponse { appels, .. } = &t else { panic!() };
+        assert_eq!(appels[0].nom, "total_operations");
+        assert_eq!(appels[0].arguments["texte"], "Carrefour");
+        h.push(t);
+        h.push(Tour::Resultats {
+            resultats: vec![ResultatAppel {
+                id: "c1".into(),
+                contenu: "{\"nombre\":2}".into(),
+                erreur: false,
+            }],
+        });
+        let corps = requete_assistant(&r, None, &h, &outils(), jour())
+            .unwrap()
+            .corps
+            .unwrap();
+        let m = corps["messages"].as_array().unwrap();
+        assert_eq!(m.len(), 4);
+        assert_eq!(m[2]["tool_calls"][0]["id"], "c1");
+        assert_eq!(m[3]["role"], "tool");
+        assert_eq!(m[3]["tool_call_id"], "c1");
+
+        let fin = json!({"choices": [{"message": {"role": "assistant", "content": " 2 achats. "}}]});
+        let Tour::Reponse { texte, appels, .. } =
+            lire_reponse_assistant(&r, 200, &fin.to_string()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!((texte.as_str(), appels.len()), ("2 achats.", 0));
+        assert!(lire_reponse_assistant(&r, 500, "{}").is_err());
+    }
+
+    #[test]
+    fn claude_tool_use_et_tool_result() {
+        let r = ReglagesIa::Claude {
+            modele: "claude-opus-5-5".into(),
+        };
+        assert!(requete_assistant(&r, None, &[], &outils(), jour()).is_err());
+        let reponse = json!({"stop_reason": "tool_use", "content": [
+            {"type": "text", "text": "Je regarde."},
+            {"type": "tool_use", "id": "t1", "name": "total_operations", "input": {"texte": "EDF"}}
+        ]});
+        let t = lire_reponse_assistant(&r, 200, &reponse.to_string()).unwrap();
+        let h = vec![
+            Tour::Question { texte: "EDF ?".into() },
+            t,
+            Tour::Resultats {
+                resultats: vec![ResultatAppel {
+                    id: "t1".into(),
+                    contenu: "oups".into(),
+                    erreur: true,
+                }],
+            },
+        ];
+        let req = requete_assistant(&r, Some("cle"), &h, &outils(), jour()).unwrap();
+        let corps = req.corps.unwrap();
+        assert_eq!(corps["tools"][0]["input_schema"]["type"], "object");
+        let m = corps["messages"].as_array().unwrap();
+        assert_eq!(m[1]["content"][1]["type"], "tool_use");
+        assert_eq!(m[2]["content"][0]["tool_use_id"], "t1");
+        assert_eq!(m[2]["content"][0]["is_error"], true);
+        let refus = json!({"stop_reason": "refusal", "content": []});
+        assert!(lire_reponse_assistant(&r, 200, &refus.to_string()).is_err());
+    }
+}

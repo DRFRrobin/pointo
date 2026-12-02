@@ -178,3 +178,20 @@ fn sans_fichier_ouvert_l_outil_le_dit() {
         .unwrap()
         .contains("aucun fichier"));
 }
+
+#[test]
+fn total_operations_hors_virements() {
+    let mut f = Fichier::demonstration(pointo_core::date::nouvelle(2026, 11, 30).unwrap()).unwrap();
+    let jour = pointo_core::date::nouvelle(2026, 11, 30).unwrap();
+    let tout = appeler(&mut f, "total_operations", &json!({}), jour, "test").unwrap();
+    let n = tout["nombre"].as_u64().unwrap();
+    assert!(n > 0);
+    let total = tout["total"]["centimes"].as_i64().unwrap();
+    assert_eq!(
+        total,
+        tout["depenses"]["centimes"].as_i64().unwrap() + tout["recettes"]["centimes"].as_i64().unwrap()
+    );
+    assert!(tout["operations"].as_array().unwrap().len() <= 20);
+    assert!(appeler(&mut f, "total_operations", &json!({"du": "hier"}), jour, "test").is_err());
+    assert_eq!(definitions_outils().len(), OUTILS.len());
+}

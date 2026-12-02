@@ -401,6 +401,9 @@
     </div>
   {/if}
 
+  {#if f.placement}
+    <p class="confirme">Cette ligne est un mouvement de titres : son montant et sa date se modifient dans l'écran Placements.</p>
+  {/if}
   {#if f.ventilation_source}
     <p class="confirme">Cette ligne vient de la ventilation d'une opération du compte « {f.ventilation_source} » : son montant et sa date se modifient là-bas.</p>
   {/if}

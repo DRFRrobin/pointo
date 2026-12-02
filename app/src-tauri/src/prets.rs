@@ -28,6 +28,8 @@ pub struct ParamPret {
     pub assurance_valeur: String,
     /// AAAA-MM-JJ.
     pub premiere_echeance: String,
+    /// Compte d'où partent les mensualités : Pointo y inscrit chacune à sa date.
+    pub compte_payeur: Option<i64>,
 }
 
 /// Un pourcentage saisi (« 3,5 ») en points de base.
@@ -80,7 +82,7 @@ impl ParamPret {
         Ok(pret)
     }
 
-    fn depuis_pret(p: &Pret, devise: Devise) -> Self {
+    fn depuis_pret(p: &Pret, payeur: Option<CompteId>, devise: Devise) -> Self {
         let pourcent = |pb: u32| Montant::centimes(i64::from(pb)).formater_nombre(Devise::EUR);
         let (mode, valeur) = match p.assurance {
             Assurance::Aucune => ("aucune", String::new()),
@@ -94,6 +96,7 @@ impl ParamPret {
             assurance_mode: mode.to_owned(),
             assurance_valeur: valeur,
             premiere_echeance: p.premiere_echeance.to_string(),
+            compte_payeur: payeur.map(|c| c.0),
         }
     }
 }
@@ -162,6 +165,14 @@ pub struct PretDto {
     pub lignes: Vec<LigneDto>,
     /// Capital restant dû après chaque échéance (avec le capital emprunté en premier point).
     pub points: Vec<PointDto>,
+    /// Pointo inscrit chaque mensualité à sa date sur le compte qui paie.
+    pub inscription_auto: bool,
+    /// Échéances déjà inscrites (ou déjà dans les comptes).
+    pub generees: u32,
+    /// Échéances passées pas encore inscrites (prêt enregistré avec un compte qui paie).
+    pub en_attente: u32,
+    /// Nom du compte qui paie, s'il y en a un d'enregistré.
+    pub payeur: Option<String>,
 }
 
 pub fn construire(
@@ -180,7 +191,7 @@ pub fn construire(
     let enregistre = f.pret(compte_id).map_err(msg)?;
     let parametres = match (&saisie, &enregistre) {
         (Some(s), _) => s.clone(),
-        (None, Some(e)) => ParamPret::depuis_pret(&e.pret, devise),
+        (None, Some(e)) => ParamPret::depuis_pret(&e.pret, e.compte_payeur, devise),
         (None, None) => ParamPret {
             capital: compte.solde_ouverture.abs().formater_nombre(devise),
             taux: compte
@@ -193,6 +204,7 @@ pub fn construire(
             premiere_echeance: date::ajouter_mois(compte.date_ouverture, 1)
                 .unwrap_or(compte.date_ouverture)
                 .to_string(),
+            compte_payeur: compte.compte_lie.map(|c| c.0),
         },
     };
     let mut dto = PretDto {
@@ -206,7 +218,19 @@ pub fn construire(
         annees: Vec::new(),
         lignes: Vec::new(),
         points: Vec::new(),
+        inscription_auto: enregistre.is_some_and(|e| e.inscription_auto),
+        generees: enregistre.map_or(0, |e| e.generees),
+        en_attente: 0,
+        payeur: None,
     };
+    if let Some(e) = &enregistre {
+        if let Some(p) = e.compte_payeur {
+            dto.payeur = Some(f.obtenir_compte(p).map_err(msg)?.nom);
+            if !e.inscription_auto {
+                dto.en_attente = e.en_attente(aujourd_hui).map_err(msg)?;
+            }
+        }
+    }
     // Une saisie incomplète n'est pas une erreur : pas de tableau, simplement.
     let pret = match parametres.vers_pret(devise) {
         Ok(p) => p,
@@ -329,11 +353,37 @@ pub fn definir_pret(
     etat.avec(|s| {
         let f = s.fichier_mut()?;
         let id = CompteId(compte_id);
-        let pret = match param {
+        let pret = match &param {
             Some(p) => Some(p.vers_pret(f.obtenir_compte(id).map_err(msg)?.devise)?),
             None => None,
         };
-        f.definir_pret(id, pret.as_ref()).map_err(msg)
+        let payeur = param
+            .as_ref()
+            .and_then(|p| p.compte_payeur)
+            .map(CompteId);
+        f.definir_pret(id, pret.as_ref(), payeur, date::aujourd_hui())
+            .map_err(msg)
+    })
+}
+
+/// Inscrit sur le compte qui paie les échéances passées pas encore inscrites, puis les
+/// suivantes à leur date. Renvoie le nombre d'opérations créées.
+#[tauri::command]
+pub fn inscrire_echeances_pret(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<u32> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .inscrire_echeances_pret(CompteId(compte_id), date::aujourd_hui())
+            .map_err(msg)
+    })
+}
+
+/// Les échéances passées sont déjà saisies : seules les suivantes seront inscrites.
+#[tauri::command]
+pub fn ignorer_echeances_pret(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .ignorer_echeances_pret(CompteId(compte_id), date::aujourd_hui())
+            .map_err(msg)
     })
 }
 
@@ -390,7 +440,7 @@ mod tests {
             Montant::centimes(58_460).formater(Devise::EUR)
         );
         let pret = saisie.vers_pret(Devise::EUR).unwrap();
-        f.definir_pret(id, Some(&pret)).unwrap();
+        f.definir_pret(id, Some(&pret), None, d(2026, 6, 15)).unwrap();
         let p = construire(&f, id, None, d(2026, 6, 15)).unwrap();
         assert!(p.enregistre);
         assert_eq!(p.parametres.assurance_valeur, "0,36");

@@ -632,6 +632,9 @@
         {#if compte?.groupe === "credits"}
           <button onclick={() => onaller("pret", { compte_id: compteId })} title="Mensualité, coût du crédit, capital restant dû et échéancier du prêt">Tableau d'amortissement…</button>
         {/if}
+        {#if compte?.groupe === "placements"}
+          <button onclick={() => onaller("placements", { compte_id: compteId })} title="Titres du compte : achats, ventes, dividendes, cours, plus-values">Titres…</button>
+        {/if}
         {#if compte?.type_compte === "carte_debit_differe"}
           <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
         {/if}

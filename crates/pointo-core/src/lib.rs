@@ -22,6 +22,7 @@ pub mod erreur;
 pub mod ids;
 pub mod montant;
 pub mod operation;
+pub mod placement;
 pub mod pret;
 pub mod prevision;
 pub mod rapprochement;

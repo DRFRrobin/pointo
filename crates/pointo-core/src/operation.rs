@@ -93,6 +93,11 @@ pub struct Operation {
     /// Opération miroir d'une ligne de ventilation-virement : l'opération ventilée d'origine,
     /// sur l'autre compte. Elle compte comme un virement et se modifie depuis l'origine.
     pub ventilation_source: Option<OperationId>,
+    /// Achat ou vente de titres d'un compte de placement (table `mouvement_titre`) : de
+    /// l'argent changé en titres, ni dépense ni revenu. Lu, jamais écrit : se gère depuis
+    /// l'écran Placements.
+    #[serde(default)]
+    pub placement: bool,
 }
 
 impl Operation {
@@ -119,13 +124,14 @@ impl Operation {
             id_bancaire: None,
             libelle_bancaire: None,
             ventilation_source: None,
+            placement: false,
         }
     }
 
-    /// Virement entre deux comptes, y compris l'opération miroir d'une ventilation-virement :
-    /// ni dépense ni revenu.
+    /// Virement entre deux comptes, y compris l'opération miroir d'une ventilation-virement,
+    /// et achat ou vente de titres : ni dépense ni revenu.
     pub fn est_virement(&self) -> bool {
-        self.virement_id.is_some() || self.ventilation_source.is_some()
+        self.virement_id.is_some() || self.ventilation_source.is_some() || self.placement
     }
 
     pub fn est_ventilee(&self) -> bool {

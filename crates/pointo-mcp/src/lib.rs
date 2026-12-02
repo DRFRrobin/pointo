@@ -59,6 +59,13 @@ pub const OUTILS: &[Outil] = &[
         ecriture: Ecriture::Aucune,
     },
     Outil {
+        nom: "total_operations",
+        description: "Compte et additionne les opérations qui répondent aux mêmes critères \
+                      que chercher_operations (virements entre comptes exclus) : nombre, \
+                      total, dépenses, recettes, et les 20 plus récentes en exemple.",
+        ecriture: Ecriture::Aucune,
+    },
+    Outil {
         nom: "recapitulatif",
         description: "Totaux par catégorie sur une période (virements exclus), tous comptes \
                       ou un seul.",
@@ -76,7 +83,7 @@ pub const OUTILS: &[Outil] = &[
 fn schema(nom: &str) -> Value {
     let date = json!({"type": "string", "description": "AAAA-MM-JJ"});
     match nom {
-        "chercher_operations" => json!({
+        "chercher_operations" | "total_operations" => json!({
             "type": "object",
             "properties": {
                 "compte_id": {"type": "integer", "description": "Un seul compte (sinon tous)"},
@@ -242,6 +249,62 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
     }))
 }
 
+fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
+    let mut sans_limite = args.clone();
+    sans_limite.insert("limite".into(), json!(LIMITE_RECHERCHE));
+    // Toutes les opérations : la recherche est refaite sans plafond d'affichage.
+    let filtre = Filtre {
+        texte: texte(args, "texte"),
+        montant_min: entier(args, "montant_min_centimes")?.map(i64::abs),
+        montant_max: entier(args, "montant_max_centimes")?.map(i64::abs),
+        du: date(args, "du")?,
+        au: date(args, "au")?,
+        categorie: entier(args, "categorie_id")?.map(CategorieId),
+        ..Filtre::default()
+    };
+    let comptes: Vec<_> = match entier(args, "compte_id")? {
+        Some(id) => vec![f.obtenir_compte(CompteId(id))?],
+        None => f.lister_comptes()?,
+    };
+    let devises: std::collections::BTreeSet<_> =
+        comptes.iter().map(|c| c.devise.code().to_owned()).collect();
+    let devise = comptes
+        .first()
+        .map_or(pointo_core::Devise::EUR, |c| c.devise);
+    let (mut nombre, mut depenses, mut recettes) = (0usize, Montant::ZERO, Montant::ZERO);
+    for c in &comptes {
+        for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
+            let o = &l.operation;
+            if o.est_virement() {
+                continue;
+            }
+            nombre += 1;
+            if o.montant.est_debit() {
+                depenses += o.montant;
+            } else {
+                recettes += o.montant;
+            }
+        }
+    }
+    let mut exemples = chercher_operations(f, &sans_limite)?;
+    let ops: Vec<Value> = exemples["operations"]
+        .as_array_mut()
+        .map(std::mem::take)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|o| o["virement"] != json!(true))
+        .take(20)
+        .collect();
+    Ok(json!({
+        "nombre": nombre,
+        "total": montant(depenses + recettes, devise),
+        "depenses": montant(depenses, devise),
+        "recettes": montant(recettes, devise),
+        "devises": devises,
+        "operations": ops,
+    }))
+}
+
 fn recapitulatif(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     let du = date(args, "du")?.ok_or_else(|| ErreurOutil("« du » est obligatoire".into()))?;
     let au = date(args, "au")?.ok_or_else(|| ErreurOutil("« au » est obligatoire".into()))?;
@@ -356,10 +419,34 @@ fn appeler_outil(
         "lister_comptes" => lister_comptes(f, aujourd_hui),
         "lister_categories" => lister_categories(f),
         "chercher_operations" => chercher_operations(f, args),
+        "total_operations" => total_operations(f, args),
         "recapitulatif" => recapitulatif(f, args),
         "proposer_operation" => proposer_operation(f, args, source),
         _ => Err(ErreurOutil(format!("outil inconnu : {nom}"))),
     }
+}
+
+/// Un outil décrit pour un modèle : nom, description, schéma JSON des arguments.
+pub fn definitions_outils() -> Vec<(&'static str, &'static str, Value)> {
+    OUTILS
+        .iter()
+        .map(|o| (o.nom, o.description, schema(o.nom)))
+        .collect()
+}
+
+/// Appelle un outil directement (assistant de questions intégré, 3.8). Même règle qu'en MCP :
+/// lecture seule, plus le dépôt de brouillons à valider. L'erreur est un message à renvoyer
+/// au modèle pour qu'il corrige sa demande.
+pub fn appeler(
+    fichier: &mut Fichier,
+    nom: &str,
+    args: &Value,
+    aujourd_hui: Date,
+    source: &str,
+) -> Result<Value, String> {
+    let vide = Map::new();
+    let args = args.as_object().unwrap_or(&vide);
+    appeler_outil(Some(fichier), nom, args, aujourd_hui, source).map_err(|ErreurOutil(m)| m)
 }
 
 fn erreur(id: &Value, code: i64, message: &str) -> Value {

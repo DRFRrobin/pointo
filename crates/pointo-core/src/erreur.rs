@@ -44,4 +44,7 @@ pub enum Erreur {
 
     #[error("prêt invalide : {0}")]
     PretInvalide(String),
+
+    #[error("placement invalide : {0}")]
+    PlacementInvalide(String),
 }

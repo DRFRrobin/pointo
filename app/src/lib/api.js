@@ -102,6 +102,12 @@ const comptesFactices = [
     date_ouverture: "2024-01-10", taux_interet: "3,00", plafond: "", compte_lie: null,
     jour_prelevement: null, groupe: "credits", couleur: "", notes: "", ferme: false,
   },
+  {
+    id: 4, nom: "PEA (factice)", type_compte: "pea", libelle_type: "PEA",
+    banque: "", numero: "", numero_masque: "", devise: "EUR", solde_ouverture: "8 000,00",
+    date_ouverture: "2026-01-01", taux_interet: "", plafond: "", compte_lie: null,
+    jour_prelevement: null, groupe: "placements", couleur: "", notes: "", ferme: false,
+  },
 ];
 
 const factice = {
@@ -242,13 +248,35 @@ const factice = {
     });
     return {
       compte_id: 3, compte: "Prêt immobilier (factice)", devise: "EUR", solde_compte: "-91 080,70 €", enregistre: true,
-      parametres: { capital: "100 000,00", taux: "3,00", duree_mois: 240, assurance_mode: "taux", assurance_valeur: "0,36", premiere_echeance: "2024-02-10" },
+      parametres: { capital: "100 000,00", taux: "3,00", duree_mois: 240, assurance_mode: "taux", assurance_valeur: "0,36", premiere_echeance: "2024-02-10", compte_payeur: 1 },
+      inscription_auto: true, generees: 34, en_attente: 0, payeur: "Compte courant (factice)",
       resume: { mensualite: "554,60 €", assurance: "30,00 €", total_mensuel: "584,60 €", interets_total: "33 103,91 €", assurance_total: "7 200,00 €", cout_total: "40 303,91 €",
         restant_du: "91 080,70 €", restant_du_centimes: 9108070, echeances_payees: 34, echeances_restantes: 206, derniere_echeance: "2044-01-10", ecart: "0,00 €", ecart_centimes: 0 },
       annees, lignes, points,
     };
   })(),
   definir_pret: null,
+  inscrire_echeances_pret: 0,
+  placements_compte: { compte_id: 4, compte: "PEA (factice)", devise: "EUR", especes: "412,30 €", valeur_titres: "8 940,00 €", total: "9 352,30 €", plus_value: "+1 027,50 €", plus_value_centimes: 102750,
+    positions: [
+      { titre_id: 1, nom: "Fonds Monde (factice)", isin: "LU0000000001", quantite: "18,5", pru: "362,30 €", prix_revient: "6 702,55 €", cours: "410,00 €", date_cours: "2026-11-28", valorisation: "7 585,00 €", plus_value: "+882,45 €", plus_value_centimes: 88245, plus_value_pct: "+13,2 %", realisee: "0,00 €", dividendes: "0,00 €", soldee: false },
+      { titre_id: 2, nom: "Action Exemple", isin: "", quantite: "10", pru: "121,00 €", prix_revient: "1 210,00 €", cours: "135,50 €", date_cours: "2026-11-28", valorisation: "1 355,00 €", plus_value: "+145,00 €", plus_value_centimes: 14500, plus_value_pct: "+12,0 %", realisee: "+38,00 €", dividendes: "24,60 €", soldee: false },
+    ],
+    mouvements: [
+      { id: 3, date: "2026-10-02", nature: "dividende", libelle: "Dividende", titre: "Action Exemple", quantite: "", montant: "24,60 €" },
+      { id: 2, date: "2026-06-12", nature: "achat", libelle: "Achat", titre: "Action Exemple", quantite: "10", montant: "-1 210,00 €" },
+      { id: 1, date: "2026-02-03", nature: "achat", libelle: "Achat", titre: "Fonds Monde (factice)", quantite: "18,5", montant: "-6 702,55 €" },
+    ],
+    titres: [{ id: 2, nom: "Action Exemple", isin: "" }, { id: 1, nom: "Fonds Monde (factice)", isin: "LU0000000001" }] },
+  ajouter_mouvement: 4,
+  poser_question: { historique: [], reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.", outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
+    operations: [
+      { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
+      { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-10-03", tiers: "Le Petit Bistrot", memo: "Déjeuner", montant: "-22,90 €" },
+    ] },
+  supprimer_mouvement: null,
+  definir_cours: null,
+  ignorer_echeances_pret: null,
   rapport_prevision: { devise: "EUR", comptes: ["Compte courant (factice)"], depart: "3 762,50 €", point_bas: { date: "2026-12-05", centimes: 289950 }, point_bas_texte: "2 899,50 €", solde_fin: "7 402,50 €",
     points: Array.from({ length: 61 }, (_, i) => {
       const d = new Date(2026, 10, 30 + i);
@@ -615,6 +643,13 @@ export const rapportPatrimoine = (param) => appeler("rapport_patrimoine", { para
 export const rapportPrevision = (param) => appeler("rapport_prevision", { param });
 export const pretCompte = (compte_id, param = null) => appeler("pret_compte", { compteId: compte_id, param });
 export const definirPret = (compte_id, param) => appeler("definir_pret", { compteId: compte_id, param });
+export const poserQuestion = (historique, question) => appeler("poser_question", { historique, question });
+export const placementsCompte = (compte_id) => appeler("placements_compte", { compteId: compte_id });
+export const ajouterMouvement = (compte_id, mouvement) => appeler("ajouter_mouvement", { compteId: compte_id, mouvement });
+export const supprimerMouvement = (id) => appeler("supprimer_mouvement", { id });
+export const definirCours = (titre_id, date, prix) => appeler("definir_cours", { titreId: titre_id, date, prix });
+export const inscrireEcheancesPret = (compte_id) => appeler("inscrire_echeances_pret", { compteId: compte_id });
+export const ignorerEcheancesPret = (compte_id) => appeler("ignorer_echeances_pret", { compteId: compte_id });
 export const rapportsFavoris = () => appeler("rapports_favoris");
 export const enregistrerRapportsFavoris = (favoris) => appeler("enregistrer_rapports_favoris", { favoris });
 export const listeTiers = () => appeler("liste_tiers");

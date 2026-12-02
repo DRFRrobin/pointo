@@ -112,6 +112,9 @@
 <dialog bind:this={dialogue} onclose={onferme}>
   {#if op}
     <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
+    {#if op.placement}
+      <p>Cette opération est un mouvement de titres : son montant et sa date se modifient dans l'écran Placements.</p>
+    {/if}
     {#if op.ventilation_source}
       <p>Cette opération vient de la ventilation d'une opération du compte « {op.ventilation_source} » : son montant et sa date se modifient là-bas.</p>
     {/if}

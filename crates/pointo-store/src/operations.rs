@@ -18,7 +18,9 @@ use crate::{ErreurStockage, Fichier, ResultatStockage};
 const COLONNES: &str = "id, compte_id, date, date_valeur, tiers_id, montant, devise_origine,
     montant_origine, taux_micro, moyen_paiement, numero, memo, categorie_id, etat,
     rapprochement_id, virement_id, echeance_id, import_id, id_bancaire, libelle_bancaire,
-    ventilation_source";
+    ventilation_source,
+    EXISTS (SELECT 1 FROM mouvement_titre m
+            WHERE m.operation_id = operation.id AND m.nature <> 'dividende')";
 
 fn date_depuis(texte: &str) -> ResultatStockage<Date> {
     texte
@@ -65,6 +67,7 @@ fn operation_depuis(r: &Row<'_>) -> ResultatStockage<Operation> {
     op.id_bancaire = r.get(18)?;
     op.libelle_bancaire = r.get(19)?;
     op.ventilation_source = r.get::<_, Option<i64>>(20)?.map(OperationId);
+    op.placement = r.get(21)?;
     Ok(op)
 }
 
@@ -450,6 +453,14 @@ impl Fichier {
                 ));
             }
         }
+        if (avant.montant != op.montant || avant.date != op.date || avant.compte_id != op.compte_id)
+            && crate::placements::mouvement_de(&self.connexion, op.id)?.is_some()
+        {
+            return Err(ErreurStockage::DonneeInvalide(
+                "cette opération est un mouvement de titres : modifiez-le dans l'écran Placements"
+                    .into(),
+            ));
+        }
         if let Some(v) = avant.virement_id {
             if avant.montant != op.montant
                 || avant.date != op.date
@@ -492,6 +503,11 @@ impl Fichier {
         if op.etat == EtatPointage::Rapproche {
             crate::audit::tracer(&tx, "suppression d'une opération rapprochée", &op, None)?;
         }
+        // Un achat, une vente ou un dividende disparaît avec son opération.
+        tx.execute(
+            "DELETE FROM mouvement_titre WHERE operation_id = ?1",
+            [id.0],
+        )?;
         if let Some(v) = op.virement_id {
             crate::virements::supprimer_virement_tx(&tx, v)?;
         } else {
