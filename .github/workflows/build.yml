@@ -16,13 +16,13 @@ jobs:
     name: Installateur Windows (non signé)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -34,12 +34,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: app
-          uploadWorkflowArtifacts: true
-          workflowArtifactNamePattern: "pointo-[platform]-[arch]-[bundle]"
           uploadPlainBinary: false
 
       - name: Garder la version portable (pointo.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: pointo-portable-windows-x64
           path: target/release/pointo.exe

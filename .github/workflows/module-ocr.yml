@@ -32,7 +32,7 @@ jobs:
     name: Construire, essayer et publier le module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Release déjà publiée ?
         id: existe
@@ -111,7 +111,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Garder les fichiers construits
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: module-ocr
           path: |
