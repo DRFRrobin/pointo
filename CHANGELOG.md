@@ -7,6 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.66] - 2026-12-02
+
+Claude Desktop se branche sur Pointo en un clic, et peut maintenant classer vos opérations ou en ajouter, avec votre accord.
+
+### Ajouté
+
+- **Bouton « Connecter Claude Desktop »** (Paramètres › Claude Desktop et autres assistants) : Pointo écrit lui-même la configuration de Claude Desktop (sans toucher à vos autres connexions, l'ancien fichier est gardé) et active son serveur. Quittez puis rouvrez Claude Desktop : Pointo apparaît dans ses outils. C'est Claude Desktop qui se sert de Pointo, avec votre abonnement Claude, sans clé d'API.
+- **Ce que Claude Desktop peut faire**, au choix :
+  - **Lecture seule** : il consulte vos comptes ; une opération qu'il propose arrive dans « À valider » ;
+  - **À confirmer** (par défaut) : chaque modification s'affiche dans Pointo, avec « Appliquer » et « Refuser » ;
+  - **Automatique** : les modifications vérifiées sont faites tout de suite, un bandeau les annonce avec « Annuler ».
+- Modifications possibles : changer la catégorie d'opérations, ajouter une opération (par exemple depuis la photo d'un ticket donnée à Claude), créer ou renommer une catégorie. Ce sont les mêmes actions vérifiées que l'assistant de l'onglet « Questions » ; rien n'est jamais supprimé. Une sauvegarde du fichier est faite avant la première modification, chacune est notée dans le journal et s'annule.
+- Si Pointo est fermé, il s'ouvre à la première question de Claude. Il agit toujours sur le fichier ouvert : c'est Pointo qui le déverrouille, le mot de passe n'est jamais confié à Claude Desktop ni enregistré.
+- L'écran explique que ce que Claude Desktop lit dans Pointo part chez Anthropic avec vos conversations.
+
 ## [0.1.64] - 2026-12-02
 
 Le choix du modèle Gemini, Groq ou OpenRouter ne propose plus de modèles qui ne peuvent pas répondre.

@@ -14,6 +14,7 @@ mod bce;
 mod brouillons;
 mod budgets;
 mod chiffrement;
+mod claude_desktop;
 mod comptes;
 mod demarrage;
 mod echeances;
@@ -505,6 +506,11 @@ fn main() {
             ocr::rechercher_maj_module_ocr,
             mcp::reglages_mcp,
             mcp::enregistrer_reglages_mcp,
+            mcp::connecter_claude_desktop,
+            mcp::deconnecter_claude_desktop,
+            mcp::confirmations_mcp,
+            mcp::repondre_confirmation_mcp,
+            mcp::annuler_action_mcp,
             brouillons::liste_brouillons,
             brouillons::valider_brouillon,
             brouillons::rejeter_brouillon,

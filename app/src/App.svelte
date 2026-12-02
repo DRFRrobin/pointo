@@ -3,6 +3,7 @@
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
   import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import AValider from "./AValider.svelte";
+  import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
   import Comptes from "./Comptes.svelte";
@@ -600,6 +601,8 @@
     </div>
   {/if}
 </div>
+
+<ActionsMcp onmodifie={modifie} />
 
 {#if echeancesInfo}
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>

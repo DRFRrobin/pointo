@@ -246,9 +246,9 @@ export const RUBRIQUES = [
     titre: "Assistants (Claude Desktop, LM Studio) et boîte « À valider »",
     onglets: ["parametres"],
     texte: [
-      "Facultatif et désactivé par défaut : Paramètres › Assistants (serveur MCP). Une fois activé, un assistant installé sur ce PC peut consulter vos comptes, chercher des opérations et faire un récapitulatif. La configuration à copier dans Claude Desktop ou LM Studio est affichée sous l'option.",
-      "Un assistant ne modifie jamais votre registre : quand il propose une opération, elle arrive dans la boîte « À valider » (icône 📥 dans la barre du haut, avec le nombre en attente). Corrigez-la si besoin, puis validez ou rejetez ; Ctrl+Z annule la décision.",
-      "Seules les applications de ce PC peuvent se connecter, et seulement quand Pointo est ouvert.",
+      "Facultatif et désactivé par défaut : Paramètres › Claude Desktop et autres assistants. Le bouton « Connecter Claude Desktop » écrit sa configuration ; quittez puis rouvrez Claude Desktop. C'est Claude Desktop qui se sert de Pointo, avec votre abonnement Claude : il consulte vos comptes, cherche des opérations, fait des totaux et des récapitulatifs. Ce qu'il lit part chez Anthropic avec vos conversations.",
+      "Trois réglages : « Lecture seule » (une opération proposée arrive dans la boîte « À valider » 📥 de la barre du haut, à corriger puis valider ou rejeter), « À confirmer » (chaque modification s'affiche dans Pointo avec « Appliquer » et « Refuser ») et « Automatique ». Les modifications possibles : changer la catégorie d'opérations, ajouter une opération (par exemple depuis la photo d'un ticket donnée à Claude), créer ou renommer une catégorie. Une sauvegarde est faite avant la première, chacune est notée dans le journal et s'annule (bandeau « Annuler » ou Ctrl+Z).",
+      "Pointo doit être ouvert sur votre fichier : c'est lui qui le déverrouille, le mot de passe n'est jamais confié à l'assistant. Si Pointo est fermé, il s'ouvre à la première question. Seules les applications de ce PC peuvent se connecter.",
     ],
   },
   {

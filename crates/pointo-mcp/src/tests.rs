@@ -203,3 +203,179 @@ fn total_operations_hors_virements() {
     .is_err());
     assert_eq!(definitions_outils().len(), OUTILS.len());
 }
+
+fn noms_outils(mode: ModeEcriture) -> Vec<String> {
+    outils_exposes(mode)
+        .into_iter()
+        .map(|o| o["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn outils_selon_le_mode() {
+    let lecture = noms_outils(ModeEcriture::LectureSeule);
+    assert!(lecture.contains(&"proposer_operation".to_owned()));
+    assert!(lecture.contains(&"fichier_ouvert".to_owned()));
+    assert!(!lecture.iter().any(|n| ACTIONS_MCP.contains(&n.as_str())));
+    for mode in [ModeEcriture::Confirmation, ModeEcriture::Automatique] {
+        let noms = noms_outils(mode);
+        for a in ACTIONS_MCP {
+            assert!(noms.contains(&(*a).to_owned()), "{a} manque");
+        }
+        // Ni brouillon (remplacé par ajouter_operation), ni correction d'une opération.
+        assert!(!noms.contains(&"proposer_operation".to_owned()));
+        assert!(!noms.contains(&"modifier_operation".to_owned()));
+    }
+    // La photo du ticket reste dans Claude Desktop.
+    let ajout = outils_exposes(ModeEcriture::Automatique)
+        .into_iter()
+        .find(|o| o["name"] == "ajouter_operation")
+        .unwrap();
+    assert!(ajout["inputSchema"]["properties"]
+        .get("joindre_ticket")
+        .is_none());
+    assert_eq!(ajout["annotations"]["readOnlyHint"], false);
+}
+
+fn appel_mode(f: Option<&mut Fichier>, mode: ModeEcriture, nom: &str, args: Value) -> Traitement {
+    traiter_avec(
+        f,
+        &json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                "params": {"name": nom, "arguments": args}}),
+        jour(11, 30),
+        "test",
+        mode,
+    )
+}
+
+fn texte_erreur(t: Traitement) -> String {
+    match t {
+        Traitement::Reponse(Some(r), _) => {
+            assert_eq!(r["result"]["isError"], true, "{r}");
+            r["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+        autre => panic!("réponse d'erreur attendue : {autre:?}"),
+    }
+}
+
+#[test]
+fn action_verifiee_puis_rendue_sans_rien_ecrire() {
+    let (mut f, c) = fichier();
+    let ops = f.operations_du_compte(c).unwrap();
+    let cat = f.lister_categories().unwrap()[1].id;
+    let args = json!({"operation_ids": [ops[0].id.0], "categorie_id": cat.0});
+    let t = appel_mode(
+        Some(&mut f),
+        ModeEcriture::Confirmation,
+        "changer_categorie",
+        args.clone(),
+    );
+    let Traitement::Action(d) = t else {
+        panic!("action attendue")
+    };
+    assert_eq!(
+        (d.id.clone(), d.nom.as_str()),
+        (json!(9), "changer_categorie")
+    );
+    assert!(!d.preparee.resume.is_empty());
+    // Rien n'est encore écrit.
+    assert_eq!(f.operations_du_compte(c).unwrap(), ops);
+    // L'application l'applique, puis répond.
+    let a = actions::appliquer(&mut f, &d.preparee.action, None).unwrap();
+    assert_eq!(
+        f.obtenir_operation(ops[0].id).unwrap().categorie_id,
+        Some(cat)
+    );
+    let r = reponse_action(&d.id, Ok(json!({"message": a.message})));
+    assert_eq!(
+        (r["id"].clone(), r["result"]["isError"].clone()),
+        (json!(9), json!(false))
+    );
+
+    // Lecture seule : refusé avec une explication, rien de rendu.
+    let e = texte_erreur(appel_mode(
+        Some(&mut f),
+        ModeEcriture::LectureSeule,
+        "changer_categorie",
+        args.clone(),
+    ));
+    assert!(e.contains("lecture seule"));
+    // Demande invalide : l'erreur revient au modèle.
+    let e = texte_erreur(appel_mode(
+        Some(&mut f),
+        ModeEcriture::Automatique,
+        "changer_categorie",
+        json!({"operation_ids": [ops[0].id.0], "categorie_id": 99999}),
+    ));
+    assert!(e.contains("99999"));
+    // Sans fichier ouvert.
+    let e = texte_erreur(appel_mode(
+        None,
+        ModeEcriture::Automatique,
+        "creer_categorie",
+        json!({"nom": "Vacances"}),
+    ));
+    assert!(e.contains("aucun fichier"));
+    // modifier_operation n'est pas exposé par MCP.
+    match appel_mode(
+        Some(&mut f),
+        ModeEcriture::Automatique,
+        "modifier_operation",
+        json!({"operation_id": ops[0].id.0, "montant_centimes": 1}),
+    ) {
+        Traitement::Reponse(Some(r), _) => assert_eq!(r["error"]["code"], -32602),
+        autre => panic!("{autre:?}"),
+    }
+    // proposer_operation n'est proposé qu'en lecture seule.
+    match appel_mode(
+        Some(&mut f),
+        ModeEcriture::Automatique,
+        "proposer_operation",
+        json!({"compte_id": c.0, "date": "2026-11-29", "montant_centimes": -100}),
+    ) {
+        Traitement::Reponse(Some(r), _) => assert_eq!(r["error"]["code"], -32602),
+        autre => panic!("{autre:?}"),
+    }
+}
+
+#[test]
+fn fichier_ouvert_et_consigne_selon_le_mode() {
+    let (mut f, _) = fichier();
+    let Traitement::Reponse(Some(r), _) = appel_mode(
+        Some(&mut f),
+        ModeEcriture::Confirmation,
+        "fichier_ouvert",
+        json!({}),
+    ) else {
+        panic!()
+    };
+    let v = &r["result"]["structuredContent"];
+    assert_eq!(v["ouvert"], true);
+    assert_eq!(v["lecture_seule"], false);
+    assert!(v["modifications"].as_str().unwrap().contains("confirmer"));
+    let Traitement::Reponse(Some(r), _) = appel_mode(
+        None,
+        ModeEcriture::Confirmation,
+        "fichier_ouvert",
+        json!({}),
+    ) else {
+        panic!()
+    };
+    assert_eq!(r["result"]["structuredContent"]["ouvert"], false);
+
+    let init = |mode| match traiter_avec(
+        None,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+        jour(11, 30),
+        "test",
+        mode,
+    ) {
+        Traitement::Reponse(Some(r), _) => r["result"]["instructions"].as_str().unwrap().to_owned(),
+        autre => panic!("{autre:?}"),
+    };
+    assert!(init(ModeEcriture::LectureSeule).contains("lecture seule"));
+    assert!(init(ModeEcriture::Automatique).contains("annulables"));
+}
