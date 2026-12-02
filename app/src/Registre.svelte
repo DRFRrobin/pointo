@@ -7,7 +7,7 @@
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
-  import { onMount, tick, untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
     genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
@@ -15,6 +15,7 @@
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
   import { decalerJours } from "./lib/saisie.js";
+  import { suiteCompteActif } from "./lib/navigation.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
@@ -151,8 +152,10 @@
   // --- Échéances à venir (lignes hachurées) et courbe de prévision ------------------------------
   let prevision = $state(null);
   async function chargerPrevision() {
-    if (compteId === null) return (prevision = null);
-    prevision = await previsionCompte(compteId, 60).catch(() => null);
+    const id = compteId;
+    if (id === null) return (prevision = null);
+    const p = await previsionCompte(id, 60).catch(() => null);
+    if (id === compteId) prevision = p; // sinon le compte a changé entre-temps
   }
   /** La première occurrence de chaque échéance peut être saisie (les suivantes, une à une). */
   const premieres = $derived.by(() => {
@@ -286,8 +289,10 @@
   let ligneFormulaire = $state(null); // id de l'opération chargée dans le formulaire
   let demandeMode = $state(null);
 
+  let chargement = false; // charger() en cours : il choisit lui-même le compte à afficher
   async function charger() {
     erreur = "";
+    chargement = true;
     try {
       comptes = (await listeComptes()).filter((c) => !c.ferme);
       categories = await listeCategories();
@@ -301,6 +306,8 @@
       await prendreDemandes();
     } catch (e) {
       erreur = String(e);
+    } finally {
+      chargement = false;
     }
   }
 
@@ -339,13 +346,19 @@
     };
   });
 
+  // Numéro de la dernière lecture demandée : une réponse plus ancienne (frappe rapide dans la
+  // recherche, clics rapprochés sur deux comptes) n'écrase pas la plus récente.
+  let derniereLecture = 0;
   async function recharger() {
+    const lecture = ++derniereLecture;
     if (compteId === null) return (toutes = []);
     chargerResume();
     chargerPrevision();
     majRappro();
     try {
-      toutes = await registre(compteId, filtre, tri, decroissant);
+      const resultat = await registre(compteId, filtre, tri, decroissant);
+      if (lecture !== derniereLecture) return;
+      toutes = resultat;
       erreur = "";
       await tick();
       if (dernierCompteAffiche !== compteId) {
@@ -354,14 +367,38 @@
       }
       majPosition();
     } catch (e) {
-      erreur = String(e);
+      if (lecture === derniereLecture) erreur = String(e);
     }
   }
 
-  onMount(charger);
+  // Premier chargement, puis à chaque modification ailleurs (l'effet s'exécute aussi au montage :
+  // un onMount(charger) en plus chargeait tout deux fois).
   $effect(() => {
     rafraichir;
-    charger();
+    untrack(charger);
+  });
+
+  /** Affiche un autre compte : le pointage, la saisie et la sélection en cours ne le suivent pas. */
+  function afficherCompte(id) {
+    compteId = id;
+    compteActif.id = id;
+    rappro = null;
+    ligneFormulaire = null;
+    selection = new Set();
+    curseur = -1;
+    recharger();
+  }
+
+  // Compte choisi ailleurs alors que le registre est déjà ouvert (barre latérale, Accueil, Ctrl+K,
+  // Précédent / Suivant) : sans cet effet, le registre restait sur l'ancien compte.
+  $effect(() => {
+    const id = compteActif.id;
+    untrack(() => {
+      if (chargement) return;
+      const suite = suiteCompteActif(id, compteId, comptes);
+      if (suite === "basculer") afficherCompte(id);
+      else if (suite === "recharger") charger();
+    });
   });
 
   function trier(colonne) {
@@ -610,7 +647,7 @@
 {:else}
   <div class="entete-compte">
     <div class="titre-compte">
-      <select class="choix-compte" bind:value={compteId} aria-label="Compte" onchange={() => { compteActif.id = compteId; rappro = null; ligneFormulaire = null; selection = new Set(); curseur = -1; recharger(); }}>
+      <select class="choix-compte" bind:value={compteId} aria-label="Compte" onchange={() => afficherCompte(compteId)}>
         {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
       </select>
       {#if infos}
@@ -1065,7 +1102,10 @@
   .confirmation { color: var(--succes); margin: 0.3rem 0; }
   td button.mini { white-space: nowrap; }
   table { table-layout: auto; }
-  td, th { overflow-wrap: anywhere; }
+  /* break-word et non anywhere : « anywhere » réduit la largeur minimale d'une colonne à une
+     lettre, et en fenêtre moyenne la catégorie s'affichait une lettre par ligne. */
+  td, th { overflow-wrap: break-word; }
+  thead th { white-space: nowrap; }
   .aller {
     position: fixed; left: 50%; transform: translateX(-50%); bottom: 13.5rem; z-index: 40;
     display: flex; gap: 0.35rem;
