@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.51] - 2026-12-02
+
+Le prévisionnel compte les budgets (étape 3, tâche 3.7).
+
+### Ajouté
+
+- **Prévision de trésorerie** (Rapports) : horizon de 30 jours, 3, 6 ou 12 mois, et case « Compter les budgets ». Ce qui reste à dépenser de chaque budget est réparti jour par jour jusqu'à la fin de sa période, déduction faite de ce qui est déjà dépensé ou prévu par une échéance dans la catégorie ; chaque catégorie pèse sur le compte courant où elle est le plus dépensée. Un tableau donne la dépense budgétée prévue par catégorie, et le total s'affiche à côté du solde final.
+
 ## [0.1.50] - 2026-12-02
 
 Pointo prend l'ergonomie de Microsoft Money, en plus moderne.

@@ -6,8 +6,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use pointo_core::analyse::{par_mois, par_tiers, soldes_fin_de_mois};
+use pointo_core::budget::depenses_cumulees;
 use pointo_core::date::{self, Date};
-use pointo_core::prevision::{courbe, point_bas, Mouvement};
+use pointo_core::prevision::{courbe, depenses_budgetees, point_bas, Mouvement};
 use pointo_core::{CompteId, Devise, GroupeCompte, Montant, Operation, TiersId};
 use pointo_store::Fichier;
 use serde::{Deserialize, Serialize};
@@ -48,6 +49,8 @@ pub struct ParamRapport {
     pub mois: u32,
     /// Nombre de mois (séries) ou de jours (prévision).
     pub nombre: u32,
+    /// Prévision : compter aussi ce qui reste à dépenser des budgets.
+    pub budgets: bool,
 }
 
 struct Perimetre {
@@ -441,6 +444,84 @@ pub struct RapportPrevisionDto {
     pub point_bas_texte: String,
     pub solde_fin: String,
     pub evenements: Vec<EvenementDto>,
+    /// Les budgets sont comptés (demandé, et la devise est celle des budgets).
+    pub avec_budgets: bool,
+    /// Dépenses budgétées prévues sur l'horizon, par catégorie (la plus grosse d'abord).
+    pub budgets: Vec<BudgetPrevuDto>,
+    pub total_budgets: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BudgetPrevuDto {
+    pub categorie: String,
+    /// Dépense prévue, positive.
+    pub montant: String,
+    pub centimes: i64,
+}
+
+/// Ce qui reste à dépenser des budgets d'ici `fin`, imputé aux comptes de `comptes` : chaque
+/// catégorie va au compte courant où elle a été le plus dépensée ces 12 derniers mois, à
+/// défaut au premier. Les échéances à venir comptent comme déjà engagées.
+fn depenses_budgetees_des_comptes(
+    f: &Fichier,
+    comptes: &[pointo_core::Compte],
+    aujourd_hui: Date,
+    jours: i64,
+) -> Resultat<Vec<(Date, CompteId, pointo_core::CategorieId, Montant)>> {
+    let reference = f.devise_reference().map_err(msg)?;
+    let budgets = f.budgets(reference).map_err(msg)?;
+    if budgets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let categories = f.lister_categories().map_err(msg)?;
+    let fin = date::ajouter_jours(aujourd_hui, jours).ok_or("Date hors calendrier.")?;
+    let il_y_a_un_an = date::ajouter_jours(aujourd_hui, -365).unwrap_or(aujourd_hui);
+    // Toutes les opérations des comptes ouverts de la devise : ce qui est déjà engagé.
+    let mut engagees: Vec<Operation> = Vec::new();
+    let mut courants: Vec<CompteId> = Vec::new();
+    let mut imputation: HashMap<pointo_core::CategorieId, (Montant, CompteId)> = HashMap::new();
+    for c in f.lister_comptes().map_err(msg)? {
+        if c.ferme || c.devise != reference {
+            continue;
+        }
+        let ops = f.operations_du_compte(c.id).map_err(msg)?;
+        if c.groupe == GroupeCompte::Courants {
+            courants.push(c.id);
+            for (cat, depense) in depenses_cumulees(&ops, &categories, il_y_a_un_an, aujourd_hui) {
+                let e = imputation.entry(cat).or_insert((Montant::ZERO, c.id));
+                if depense > e.0 {
+                    *e = (depense, c.id);
+                }
+            }
+        }
+        engagees.extend(ops);
+    }
+    let Some(&par_defaut) = courants.first() else {
+        return Ok(Vec::new());
+    };
+    for o in f.echeances_a_venir(aujourd_hui, jours).map_err(msg)? {
+        if o.compte_destination.is_some() {
+            continue;
+        }
+        let e = f.obtenir_echeance(o.echeance_id).map_err(msg)?.echeance;
+        let mut op =
+            Operation::nouvelle(pointo_core::OperationId(0), o.compte_id, o.date, o.montant);
+        op.categorie_id = e.categorie_id;
+        op.ventilation = e.ventilation;
+        engagees.push(op);
+    }
+    let vises: std::collections::HashSet<CompteId> = comptes.iter().map(|c| c.id).collect();
+    Ok(
+        depenses_budgetees(&budgets, &categories, &engagees, aujourd_hui, fin)
+            .into_iter()
+            .filter_map(|(jour, cat, montant)| {
+                let compte = imputation.get(&cat).map_or(par_defaut, |(_, c)| *c);
+                vises
+                    .contains(&compte)
+                    .then_some((jour, compte, cat, montant))
+            })
+            .collect(),
+    )
 }
 
 /// Trésorerie des comptes courants (devise de référence), ou d'un seul compte.
@@ -489,6 +570,34 @@ pub fn prevision(
         }
     }
     evenements.sort_by(|a, b| a.date.cmp(&b.date));
+    let avec_budgets = p.budgets && devise == reference;
+    let mut par_categorie: HashMap<pointo_core::CategorieId, Montant> = HashMap::new();
+    if avec_budgets {
+        for (jour, _, cat, montant) in
+            depenses_budgetees_des_comptes(f, &comptes, aujourd_hui, jours)?
+        {
+            mouvements.push(Mouvement {
+                date: jour,
+                montant,
+            });
+            *par_categorie.entry(cat).or_insert(Montant::ZERO) -= montant;
+        }
+    }
+    let libelles = f.libelles_categories().map_err(msg)?;
+    let total_budgets: Montant = par_categorie.values().copied().sum();
+    let mut budgets: Vec<BudgetPrevuDto> = par_categorie
+        .into_iter()
+        .map(|(cat, m)| BudgetPrevuDto {
+            categorie: libelles.get(&cat.0).cloned().unwrap_or_default(),
+            montant: m.formater(devise),
+            centimes: m.en_centimes(),
+        })
+        .collect();
+    budgets.sort_by(|a, b| {
+        b.centimes
+            .cmp(&a.centimes)
+            .then(a.categorie.cmp(&b.categorie))
+    });
     let points = courbe(depart, aujourd_hui, &mouvements, jours);
     let bas = point_bas(&points);
     let fin = points.last().map_or(depart, |x| x.solde);
@@ -505,6 +614,9 @@ pub fn prevision(
         points: points.into_iter().map(point).collect(),
         solde_fin: fin.formater(devise),
         evenements,
+        avec_budgets,
+        budgets,
+        total_budgets: total_budgets.formater(devise),
     })
 }
 
@@ -603,5 +715,74 @@ mod tests {
             ..ParamRapport::default()
         };
         assert!(tiers(&f, &p, jour()).is_err());
+    }
+
+    #[test]
+    fn prevision_avec_loyer_salaire_et_budget() {
+        use pointo_core::{
+            Compte, Duree, Echeance, EcheanceId, Frequence, JourEcheance, ModeEcheance, TypeCompte,
+        };
+        let d = |m, j| date::nouvelle(2026, m, j).unwrap();
+        let mut f = Fichier::en_memoire().unwrap();
+        let courant = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::centimes(120_000),
+                d(1, 1),
+            ))
+            .unwrap();
+        let alim = f.categorie_par_nom("Alimentation").unwrap().unwrap();
+        let echeance = |montant, debut, categorie_id| Echeance {
+            id: EcheanceId(0),
+            compte_id: courant,
+            compte_destination: None,
+            tiers_id: None,
+            categorie_id,
+            ventilation: vec![],
+            montant: Montant::centimes(montant),
+            memo: String::new(),
+            frequence: Frequence::MENSUELLE,
+            jour: JourEcheance::CommeLaDateDeDebut,
+            date_debut: debut,
+            duree: Duree::SansFin,
+            mode: ModeEcheance::Automatique,
+            report_jour_ouvre: false,
+        };
+        f.creer_echeance(&echeance(-75_000, d(10, 5), None))
+            .unwrap();
+        f.creer_echeance(&echeance(250_000, d(9, 28), None))
+            .unwrap();
+        // Un panier livré chaque mois : déjà engagé dans le budget « Alimentation ».
+        f.creer_echeance(&echeance(-5_000, d(10, 20), Some(alim)))
+            .unwrap();
+        f.definir_budget(alim, Devise::EUR, Some(Montant::centimes(30_000)))
+            .unwrap();
+
+        let aujourd_hui = d(9, 15);
+        let jours = date::jours_entre(aujourd_hui, d(12, 15));
+        let mut p = ParamRapport {
+            nombre: jours as u32,
+            ..ParamRapport::default()
+        };
+        let sans = prevision(&f, &p, aujourd_hui).unwrap();
+        assert_eq!(sans.points.len(), 92);
+        assert!(!sans.avec_budgets);
+        let echeances = 120_000 + 3 * 250_000 - 3 * 75_000 - 2 * 5_000;
+        assert_eq!(sans.points.last().unwrap().centimes, echeances);
+
+        p.budgets = true;
+        let avec = prevision(&f, &p, aujourd_hui).unwrap();
+        assert!(avec.avec_budgets);
+        // Septembre : les 300 € restent à dépenser ; octobre et novembre : 300 − 50 € de
+        // panier ; décembre : 15 jours sur 31 de 300 €, moins rien (le panier du 20 décembre
+        // est hors horizon).
+        let budgets = 30_000 + 2 * 25_000 + 15 * 968;
+        assert_eq!(avec.points.last().unwrap().centimes, echeances - budgets);
+        assert_eq!(avec.budgets.len(), 1);
+        assert_eq!(avec.budgets[0].centimes, budgets);
+        assert_eq!(avec.budgets[0].categorie, "Alimentation");
     }
 }

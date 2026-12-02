@@ -21,7 +21,7 @@
     { id: "revenus", titre: "Revenus et dépenses", texte: "Ce qui rentre, ce qui sort, et ce qu'il reste chaque mois.", famille: "Revenus" },
     { id: "tiers", titre: "Qui je paie", texte: "Les tiers classés par montant sur la période.", famille: "Dépenses" },
     { id: "patrimoine", titre: "Évolution du patrimoine", texte: "Le total de vos comptes à chaque fin de mois.", famille: "Patrimoine" },
-    { id: "prevision", titre: "Prévision de trésorerie", texte: "Le solde attendu des comptes courants avec les échéances à venir.", famille: "Prévision" },
+    { id: "prevision", titre: "Prévision de trésorerie", texte: "Le solde attendu des comptes courants sur 30 jours à 12 mois, avec les échéances à venir et les budgets.", famille: "Prévision" },
   ];
   const parId = Object.fromEntries(RAPPORTS.map((r) => [r.id, r]));
 
@@ -31,7 +31,15 @@
   let compteId = $state(null);
   let devise = $state("");
   let nombre = $state(12);
-  let jours = $state(90);
+  let jours = $state(91);
+  let avecBudgets = $state(true);
+  const HORIZONS = [
+    { jours: 30, libelle: "30 jours" },
+    { jours: 91, libelle: "3 mois" },
+    { jours: 182, libelle: "6 mois" },
+    { jours: 365, libelle: "12 mois" },
+  ];
+  const horizon = $derived(HORIZONS.find((h) => h.jours === Number(jours))?.libelle ?? `${jours} jours`);
   let debut = $state(`${Number(aujourd.slice(0, 4)) - 1}${aujourd.slice(4, 8)}${aujourd.slice(8)}`);
   let fin = $state(aujourd);
   let donnees = $state(null);
@@ -58,7 +66,7 @@
     if (params && "compte_id" in params) compteId = params.compte_id ?? null;
   });
 
-  const param = () => ({ compte_id: compteId, devise: compteId ? "" : devise, nombre: rapport === "prevision" ? Number(jours) : Number(nombre), debut, fin, annee: 0, mois: 0 });
+  const param = () => ({ compte_id: compteId, devise: compteId ? "" : devise, nombre: rapport === "prevision" ? Number(jours) : Number(nombre), debut, fin, annee: 0, mois: 0, budgets: avecBudgets });
 
   async function charger() {
     if (!rapport || rapport === "ou-va") return;
@@ -82,6 +90,7 @@
     devise;
     nombre;
     jours;
+    avecBudgets;
     debut;
     fin;
     donnees = null;
@@ -189,12 +198,10 @@
       {:else if rapport === "prevision"}
         <label>Horizon
           <select bind:value={jours}>
-            <option value={30}>30 jours</option>
-            <option value={60}>60 jours</option>
-            <option value={90}>90 jours</option>
-            <option value={180}>6 mois</option>
+            {#each HORIZONS as h}<option value={h.jours}>{h.libelle}</option>{/each}
           </select>
         </label>
+        <label class="case" title="Ajoute ce qui reste à dépenser de chaque budget, réparti jour par jour"><input type="checkbox" bind:checked={avecBudgets} /> Compter les budgets</label>
       {/if}
     </div>
 
@@ -281,10 +288,11 @@
         <p class="totaux">
           <span>Aujourd'hui : <strong>{donnees.depart}</strong></span>
           <span>Point le plus bas : <strong class:negatif={donnees.point_bas?.centimes < 0}>{donnees.point_bas_texte}</strong>{#if donnees.point_bas}{" "}<small>le {dateFr(donnees.point_bas.date)}</small>{/if}</span>
-          <span>Dans {jours} jours : <strong>{donnees.solde_fin}</strong></span>
+          <span>Dans {horizon} : <strong>{donnees.solde_fin}</strong></span>
+          {#if donnees.avec_budgets && donnees.budgets.length}<span>Dépenses budgétées : <strong>{donnees.total_budgets}</strong></span>{/if}
         </p>
         <Courbe titre="Prévision de trésorerie" devise={donnees.devise} points={donnees.points} repere={pointBas >= 0 ? pointBas : null} hauteur={200} />
-        <p class="doux"><small>{donnees.comptes.join(", ")}. Les échéances (et les rappels en retard) sont ajoutées à leur date ; les opérations déjà saisies dans le futur aussi.</small></p>
+        <p class="doux"><small>{donnees.comptes.join(", ")}. Les échéances (et les rappels en retard) sont ajoutées à leur date ; les opérations déjà saisies dans le futur aussi.{#if donnees.avec_budgets}{" "}Ce qui reste à dépenser de chaque budget est réparti jour par jour, déduction faite de ce qui est déjà dépensé ou prévu dans la catégorie.{/if}</small></p>
       </div>
       <table>
         <thead><tr><th>Date</th><th>Échéance</th><th>Compte</th><th class="montant">Montant</th></tr></thead>
@@ -301,7 +309,20 @@
           {/each}
         </tbody>
       </table>
-      <p><button class="lien" onclick={() => onaller("echeances")}>Gérer les échéances →</button></p>
+      {#if donnees.avec_budgets && donnees.budgets.length}
+        <table>
+          <thead><tr><th>Budget</th><th class="montant">Reste à dépenser sur {horizon}</th></tr></thead>
+          <tbody>
+            {#each donnees.budgets as b}
+              <tr><td>{b.categorie}</td><td class="montant negatif">{b.montant}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+      <p>
+        <button class="lien" onclick={() => onaller("echeances")}>Gérer les échéances →</button>
+        <button class="lien" onclick={() => onaller("budgets")}>Gérer les budgets →</button>
+      </p>
     {/if}
   {/if}
 {/if}
@@ -347,6 +368,7 @@
   .reglages { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
   .reglages label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .ligne-totaux { margin: 0.6rem 0; }
+  .reglages label.case { display: flex; align-items: center; gap: 0.35rem; padding-bottom: 0.4rem; }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0.6rem 0; }
   table { width: 100%; border-collapse: collapse; margin-top: var(--marge-carte); }
   th, td { padding: var(--esp-cellule); border-bottom: 1px solid var(--bordure); text-align: left; }
