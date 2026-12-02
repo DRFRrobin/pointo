@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.1.48] - 2026-12-01
+## [0.1.49] - 2026-12-02
 
 ### Ajouté
 
@@ -23,6 +23,17 @@ _Chaque pull request incrémente la version de patch et ajoute ici sa section da
 
 - Crate `pointo-money` : déchiffrement des bases MSISAM (mot de passe condensé en MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule (catalogue, définitions de tables, cartes de pages, lignes déplacées, mémos longs, texte compressé). Vérifié sur un vrai fichier Money : lecture identique, ligne à ligne, à celle de la bibliothèque de référence Jackcess.
 - Tests sur un faux fichier Money aux données inventées (`crates/pointo-money/tests/donnees/exemple.mny`), fabriqué par un programme fourni avec.
+
+## [0.1.48] - 2026-12-01
+
+### Ajouté
+
+- **Points à vérifier sur l'Accueil.** Pointo signale ce qui mérite un coup d'œil dans les opérations des 30 derniers jours :
+  - un montant inhabituel pour un tiers (au moins trois fois ce que vous lui payez d'habitude, et 20 € de plus) ;
+  - des frais bancaires qui n'avaient pas été prélevés ces 12 derniers mois ;
+  - un prélèvement apparemment en double (même compte, même tiers, même montant d'au moins 20 €, à moins de 3 jours) ;
+  - une échéance en rappel toujours pas validée une semaine après sa date.
+- Un clic ouvre le registre du compte (ou les échéances). « Écarter » ne signale plus ce point ; un lien les affiche de nouveau.
 
 ## [0.1.47] - 2026-12-01
 

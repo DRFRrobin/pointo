@@ -1,10 +1,10 @@
 <script>
   import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
-  import { accueil } from "./lib/api.js";
+  import { accueil, ecarterAnomalie, retablirAnomalies } from "./lib/api.js";
 
   // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran.
-  let { rafraichir = 0, onouvrir = () => {}, onaller = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {} } = $props();
   let donnees = $state(null);
   let erreur = $state("");
 
@@ -15,6 +15,16 @@
       erreur = String(e);
     }
   }
+  async function agir(f) {
+    try {
+      await f();
+      onmodifie();
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
   onMount(charger);
   $effect(() => {
     rafraichir;
@@ -76,6 +86,31 @@
       {/if}
     </tfoot>
   </table>
+  {#if donnees.anomalies?.anomalies.length}
+    <div class="tete">
+      <h3>Points à vérifier</h3>
+    </div>
+    <ul class="anomalies">
+      {#each donnees.anomalies.anomalies as a (a.cle)}
+        <li class="anomalie {a.genre}">
+          <span class="icone-anomalie" aria-hidden="true">{ICONES[a.genre] ?? "!"}</span>
+          <button class="lien titre-anomalie" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}
+            title={a.genre === "echeance_en_retard" ? "Ouvrir les échéances" : "Ouvrir le registre du compte"}>
+            {a.titre}
+          </button>
+          <span class="detail-anomalie">{a.detail} · {a.compte} · {dateFr(a.date)}</span>
+          {#if !lectureSeule}
+            <button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle))} title="Ne plus signaler ce point">Écarter</button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if donnees.anomalies?.nombre_ecartees && !lectureSeule}
+    <p class="note-ecartees"><button class="lien" onclick={() => agir(retablirAnomalies)}>
+      Afficher de nouveau {donnees.anomalies.nombre_ecartees === 1 ? "le point écarté" : `les ${donnees.anomalies.nombre_ecartees} points écartés`}
+    </button></p>
+  {/if}
   {#if donnees.budgets?.length}
     <div class="tete">
       <h3>Budgets à surveiller ce mois-ci</h3>
@@ -171,6 +206,14 @@
   .detail { text-align: right; font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .depasse .detail strong { color: var(--crayon); }
   @media (max-width: 700px) { .alerte-budget { grid-template-columns: 1fr; gap: 0.3rem; } .detail { text-align: left; } }
+  .anomalies { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
+  .anomalie { display: grid; grid-template-columns: 1.6rem minmax(10rem, auto) 1fr auto; gap: 0.6rem; align-items: center; background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid #e08a00; border-radius: var(--rayon); padding: 0.4rem 0.75rem; }
+  .anomalie.double, .anomalie.montant_inhabituel { border-left-color: var(--crayon); }
+  .icone-anomalie { text-align: center; font-weight: 700; color: var(--texte-doux); }
+  .titre-anomalie { text-align: left; font-weight: 600; padding: 0; }
+  .detail-anomalie { font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+  .note-ecartees { margin: -0.5rem 0 1rem; font-size: 0.9rem; }
+  @media (max-width: 700px) { .anomalie { grid-template-columns: 1.6rem 1fr auto; } .detail-anomalie { grid-column: 2 / -1; } .anomalie > .mini { grid-row: 1; grid-column: 3; } }
   .note {
     opacity: 0.7;
     font-size: 0.85rem;
