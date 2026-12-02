@@ -32,7 +32,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       construire: ${{ steps.tag.outputs.construire }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Déterminer le tag et vérifier qu'il n'a pas déjà de release
         id: tag
@@ -63,13 +63,13 @@ jobs:
     env:
       TAG: ${{ needs.preparer.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
