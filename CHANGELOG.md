@@ -7,6 +7,24 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.58] - 2026-12-02
+
+Registre plus confortable : barre « Aller à » sur le côté, raccourcis et total de la sélection.
+
+### Ajouté
+
+- **Barre « Aller à » sur le côté droit de la liste** du registre : quatre boutons ronds qui suivent le défilement, juste sous les titres de colonnes. Tout en haut, aujourd'hui, aller à une date, tout en bas. Un bouton devient pâle quand on est déjà en haut ou en bas.
+- **Aller à une date** (Ctrl+G, ou le bouton calendrier de la barre) : tapez « 15 », « 15/11 » ou « 15/11/2026 » ; la liste se place sur la première opération de ce jour (ou la plus proche) et la sélectionne.
+- **T** dans la liste : aller aux opérations d'aujourd'hui.
+- **Début et Fin** remontent tout en haut ou descendent tout en bas de la liste, aussi quand le clavier n'est pas dans la liste (comme Ctrl+Début et Ctrl+Fin). Dans un champ de saisie, ces touches gardent leur rôle habituel.
+- **Total de la sélection** : avec plusieurs lignes sélectionnées (Maj+clic, Ctrl+clic, Maj+flèches), le bandeau affiche la somme de leurs montants.
+
+### Modifié
+
+- La ligne active se repère mieux : un liseré bleu à gauche, même quand le clavier n'est pas dans la liste.
+- Les boutons « ↑ Début » et « ↓ Dernières opérations », qui flottaient au milieu de l'écran au-dessus du formulaire, sont remplacés par la barre latérale.
+- Guide (F1) : raccourcis du registre mis à jour.
+
 ## [0.1.57] - 2026-12-02
 
 Envoi de photos de tickets depuis le téléphone, même en 4G, et site de Pointo.

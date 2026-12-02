@@ -81,7 +81,8 @@ export const RUBRIQUES = [
       "Sous les opérations, les échéances des 60 prochains jours apparaissent en gris hachuré avec le solde prévu : « Saisir » crée l'opération maintenant (« ± » pour un autre montant), « Ignorer » saute l'occurrence.",
       "Colonnes Débit et Crédit, ou une seule colonne Montant, et mémo en seconde ligne : au choix dans Paramètres › Registre. Cliquez sur un en-tête de colonne pour trier.",
       "La case à gauche pointe ou dépointe une opération (coche = pointée, cadenas = rapprochée). Maj+clic sur une autre case pointe toute la plage ; la case de l'en-tête pointe toutes les lignes affichées. Un seul Ctrl+Z annule un pointage en lot.",
-      "Au clavier : flèches haut et bas pour se déplacer, Maj+flèche pour sélectionner plusieurs lignes, Espace pour pointer, Entrée pour aller dans le formulaire, Suppr pour supprimer (Ctrl+Z la rétablit).",
+      "Au clavier : flèches haut et bas pour se déplacer, Maj+flèche pour sélectionner plusieurs lignes, Espace pour pointer, Entrée pour aller dans le formulaire, Suppr pour supprimer (Ctrl+Z la rétablit), T pour aller à aujourd'hui. Avec plusieurs lignes sélectionnées, le bandeau du haut donne leur total.",
+      "Sur le côté droit de la liste, une petite barre suit le défilement : tout en haut, aujourd'hui, aller à une date (on peut taper « 15 » ou « 15/11 »), tout en bas.",
       "« 📷 Tickets… » part de la photo d'un ticket de caisse : l'IA (si elle est activée) propose date, montant, tiers et catégorie, que vous corrigez ; puis vous créez l'opération, ou joignez la photo à une opération existante de même montant. Jusqu'à 20 photos d'un coup, lues à l'avance et validées à la suite.",
     ],
   },
@@ -263,8 +264,8 @@ export const RUBRIQUES = [
     texte: [
       "Ctrl+1 à Ctrl+7 : Accueil, Registre, Importer, Rapprochements, Échéancier, Rapports, Budgets. Ctrl+K : rechercher et aller à. Alt+← / Alt+→ : écran précédent / suivant.",
       "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide.",
-      "Dans le registre : Ctrl+N nouvelle opération, Alt+D / Alt+R / Alt+V / Alt+E onglet Dépense, Recette, Virement, Ventilée ; dans la date + − T, Page préc. et Page suiv. ; « + » dans le N° pour le chèque suivant ; Entrée enregistre, Échap revient à une nouvelle saisie. Ctrl+F recherche, Ctrl+Fin et Ctrl+Début descendent ou remontent la liste.",
-      "Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer, Échap pour désélectionner.",
+      "Dans le registre : Ctrl+N nouvelle opération, Alt+D / Alt+R / Alt+V / Alt+E onglet Dépense, Recette, Virement, Ventilée ; dans la date + − T, Page préc. et Page suiv. ; « + » dans le N° pour le chèque suivant ; Entrée enregistre, Échap revient à une nouvelle saisie. Ctrl+F recherche, Ctrl+G va à une date, Début et Fin (ou Ctrl+Début et Ctrl+Fin) remontent tout en haut ou descendent tout en bas de la liste.",
+      "Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer, Échap pour désélectionner, T pour aller à aujourd'hui.",
     ],
   },
   {

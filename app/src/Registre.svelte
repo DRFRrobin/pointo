@@ -24,6 +24,10 @@
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
+  import Icone from "./Icone.svelte";
+  import { indexPourDate, totalSelection, dansChamp } from "./lib/registre.js";
+  import { interpreterDate } from "./lib/saisie.js";
+  import { montantCourt } from "./lib/format.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
@@ -531,7 +535,7 @@
     if (curseur >= lignes.length) curseur = lignes.length - 1;
   });
 
-  function activer(i, etendre = false) {
+  function activer(i, etendre = false, centrer = false) {
     if (!lignes.length) return;
     i = Math.max(0, Math.min(lignes.length - 1, i));
     if (etendre && ancre >= 0) {
@@ -543,8 +547,33 @@
     }
     curseur = i;
     ligneFormulaire = selection.size === 1 ? lignes[i].id : null;
-    corps?.querySelectorAll("tr")[i]?.scrollIntoView({ block: "nearest" });
+    corps?.querySelectorAll("tr")[i]?.scrollIntoView({ block: centrer ? "center" : "nearest" });
   }
+
+  // --- Aller à : barre latérale de la liste (haut, aujourd'hui, une date, bas) -----------------
+  /** Place la ligne `i` au milieu de l'écran, active, et rend le clavier à la liste. */
+  function allerLigne(i) {
+    if (i < 0) return;
+    activer(i, false, true);
+    corps?.focus({ preventScroll: true });
+  }
+  function allerAujourdhui() {
+    allerLigne(indexPourDate(lignes, aujourd, tri, decroissant));
+  }
+  let boiteDate = $state(null); // null | { texte, erreur } : petite boîte « Aller à la date »
+  let champAllerDate = $state();
+  async function ouvrirAllerDate() {
+    boiteDate = { texte: "", erreur: "" };
+    await tick();
+    champAllerDate?.focus();
+  }
+  function validerAllerDate() {
+    const d = interpreterDate(boiteDate.texte, aujourd);
+    if (!d) return (boiteDate.erreur = "Date non reconnue (ex. 15, 15/11, 15/11/2026).");
+    boiteDate = null;
+    allerLigne(indexPourDate(lignes, d, tri, decroissant));
+  }
+  const totalChoisi = $derived(totalSelection(lignes, selection));
 
   function clicLigne(e, i) {
     if (e.target.closest("button, input, select, a")) return;
@@ -642,6 +671,10 @@
       case "Enter": e.preventDefault(); if (lignes[curseur] && !lectureSeule) formulaire?.focaliser(); break;
       case "Delete": e.preventDefault(); if (!lectureSeule) supprimerActive(); break;
       case "Escape": selection = new Set(); ligneFormulaire = null; break;
+      case "t":
+      case "T":
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); allerAujourdhui(); }
+        break;
       case "a":
         if (e.ctrlKey || e.metaKey) { e.preventDefault(); selection = new Set(lignes.map((l) => l.id)); }
         break;
@@ -654,7 +687,17 @@
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
   function raccourcis(e) {
-    if (edition !== null || virement || lot || dialogueRappro) return;
+    if (edition !== null || virement || lot || dialogueRappro || fenetreTelephone) return;
+    // Début / Fin sur le registre, hors d'un champ et hors de la liste (qui les gère elle-même) :
+    // tout en haut ou tout en bas, comme les boutons de la barre « Aller à ».
+    if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      const surRegistre = e.target === document.body || !!e.target?.closest?.(".zone-liste, .tete-registre");
+      if (surRegistre && !dansChamp(e.target) && e.target !== corps) {
+        e.preventDefault();
+        defiler(e.key === "End");
+      }
+      return;
+    }
     // Alt+D / R / V / E : onglet du formulaire (Dépense, Recette, Virement, Ventilée).
     if (e.altKey && !e.ctrlKey && !e.metaKey && !lectureSeule) {
       const m = { d: "depense", r: "recette", v: "virement", e: "ventilee" }[e.key.toLowerCase()];
@@ -666,7 +709,7 @@
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if ((e.key === "End" || e.key === "Home") && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) {
+    if ((e.key === "End" || e.key === "Home") && !dansChamp(e.target)) {
       e.preventDefault();
       defiler(e.key === "End");
       return;
@@ -677,6 +720,9 @@
       curseur = -1;
       ligneFormulaire = null;
       formulaire?.focaliser(true);
+    } else if (k === "g" && !e.shiftKey) {
+      e.preventDefault();
+      ouvrirAllerDate();
     } else if (k === "f") {
       e.preventDefault();
       champRecherche?.focus();
@@ -839,6 +885,7 @@
   {#if selection.size > 1 && !lectureSeule}
     <div class="barre selection" role="toolbar" aria-label="Lignes sélectionnées">
       <strong>{selection.size} lignes sélectionnées</strong>
+      <span class="total-choisi" title="Somme des montants des lignes sélectionnées">Total : <b class:negatif={totalChoisi.centimes < 0}>{montantCourt(totalChoisi.centimes)}</b></span>
       <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
       <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
       <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
@@ -857,7 +904,8 @@
     </div>
   {/if}
 
-  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau} style:--hauteur-tete="{hauteurTete}px">
+  <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
+  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
     <thead>
       <tr>
         <th class="col-pointage">
@@ -999,12 +1047,28 @@
       </tbody>
     {/if}
   </table>
-  {#if lignes.length && !(enHaut && enBas)}
-    <div class="aller" role="group" aria-label="Aller dans la liste">
-      {#if !enHaut}<button onclick={() => defiler(false)} title="Haut de la liste (Ctrl+Début)">↑ {recentesEnBas ? "Début" : "Dernières opérations"}</button>{/if}
-      {#if !enBas}<button onclick={() => defiler(true)} title="Bas de la liste (Ctrl+Fin)">↓ {recentesEnBas ? "Dernières opérations" : "Fin"}</button>{/if}
-    </div>
+  {#if lignes.length}
+    <!-- Barre « Aller à » sur le côté de la liste : elle suit le défilement, juste sous les titres
+         de colonnes. Les opérations les plus récentes sont en bas, sauf en tri par date décroissant. -->
+    <nav class="rail" aria-label="Aller dans la liste">
+      <button onclick={() => defiler(false)} disabled={enHaut} title="{recentesEnBas ? 'Tout en haut : premières opérations' : 'Tout en haut : dernières opérations'} (Début, Ctrl+Début)" aria-label="Tout en haut de la liste"><Icone nom="tout-en-haut" /></button>
+      <button onclick={allerAujourdhui} title="Aujourd'hui (T dans la liste)" aria-label="Aller à aujourd'hui"><Icone nom="aujourdhui" /></button>
+      <button onclick={ouvrirAllerDate} class:actif={!!boiteDate} aria-expanded={!!boiteDate} title="Aller à une date… (Ctrl+G)" aria-label="Aller à une date"><Icone nom="aller-date" /></button>
+      <button onclick={() => defiler(true)} disabled={enBas} title="{recentesEnBas ? 'Tout en bas : dernières opérations' : 'Tout en bas : premières opérations'} (Fin, Ctrl+Fin)" aria-label="Tout en bas de la liste"><Icone nom="tout-en-bas" /></button>
+      {#if boiteDate}
+        <form class="boite-date" onsubmit={(e) => { e.preventDefault(); validerAllerDate(); }}>
+          <label>Aller au
+            <input bind:this={champAllerDate} bind:value={boiteDate.texte} placeholder="jj/mm/aaaa" size="10" autocomplete="off"
+              onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); boiteDate = null; corps?.focus({ preventScroll: true }); } }}
+              onblur={(e) => { if (!e.relatedTarget?.closest?.(".boite-date")) boiteDate = null; }} />
+          </label>
+          <button class="mini primaire" type="submit">Aller</button>
+          {#if boiteDate.erreur}<small class="erreur" role="alert">{boiteDate.erreur}</small>{/if}
+        </form>
+      {/if}
+    </nav>
   {/if}
+  </div>
   {#if !lectureSeule && compteId !== null}
     <FormulaireSaisie
       bind:this={formulaire}
@@ -1203,14 +1267,37 @@
      lettre, et en fenêtre moyenne la catégorie s'affichait une lettre par ligne. */
   td, th { overflow-wrap: break-word; }
   thead th { white-space: nowrap; }
-  .aller {
-    position: fixed; left: 50%; transform: translateX(-50%); bottom: 13.5rem; z-index: 40;
-    display: flex; gap: 0.35rem;
+  /* Liste et barre « Aller à » côte à côte. */
+  /* La barre empiète sur la marge droite de la page : la liste ne perd presque pas de largeur. */
+  .zone-liste {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: start;
+    margin-right: calc(0.25rem - var(--esp-page));
   }
-  .aller button {
-    border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.85rem;
+  .rail {
+    position: sticky; top: calc(var(--hauteur-barre) + var(--hauteur-tete, 0px) + 2.8rem); z-index: 3;
+    display: flex; flex-direction: column; gap: 0.3rem; margin-top: 2.8rem;
+  }
+  @media (max-width: 759px), (max-height: 560px) {
+    .rail { top: calc(var(--hauteur-barre) + 2.8rem); }
+  }
+  .rail > button {
+    width: 2.25rem; height: 2.25rem; min-width: 0; padding: 0; border-radius: 999px;
+    display: grid; place-items: center;
     background: var(--surface); color: var(--encre-texte); border: 1px solid var(--bordure);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16); opacity: 0.92;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   }
-  .aller button:hover { opacity: 1; }
+  .rail > button:disabled { opacity: 0.35; box-shadow: none; }
+  .rail > button:focus-visible { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
+  @media (max-width: 559px) { .rail > button { width: 1.9rem; height: 1.9rem; } }
+  .boite-date {
+    position: absolute; right: calc(100% + 0.4rem); top: 2.5rem; z-index: 6;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; width: max-content; max-width: 18rem;
+    padding: 0.5rem 0.6rem; background: var(--surface); border: 1px solid var(--encre); border-radius: var(--rayon); box-shadow: var(--ombre);
+  }
+  .boite-date label { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.88rem; color: var(--texte-doux); }
+  .boite-date small { flex-basis: 100%; }
+  /* Ligne active : liseré à gauche, visible même sans le focus clavier. */
+  tr.active td:first-child { box-shadow: inset 3px 0 0 var(--encre); }
+  .total-choisi { color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+  .total-choisi b { color: var(--texte); }
 </style>
