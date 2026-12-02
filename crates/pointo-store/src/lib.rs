@@ -76,7 +76,7 @@ pub enum ErreurStockage {
     #[error("le fichier est ouvert en lecture seule (il est utilisé ailleurs) : modification impossible")]
     LectureSeule,
 
-    #[error("le fichier est dans un ancien format (version {trouve}) : ouvrez-le d'abord en écriture pour le mettre à jour")]
+    #[error("le fichier est dans un ancien format (version {trouve}) et n'a pas pu être mis à jour : vérifiez qu'il n'est pas en lecture seule sur le disque")]
     MigrationRequise { trouve: i64 },
 
     #[error("ce fichier est protégé par un mot de passe")]
@@ -175,6 +175,20 @@ fn reglages_ecriture(c: &Connection) -> ResultatStockage<()> {
     reglages_lecture(c)
 }
 
+/// Met à jour le format d'un fichier qu'un autre Pointo tient ouvert (verrou présent) : une
+/// sauvegarde d'abord, puis les migrations, sans toucher au reste (journal d'annulation de
+/// l'autre session compris). Sans effet si le fichier est déjà au format courant.
+fn migrer_sans_verrou(chemin: &Path, cle: Option<&str>) -> ResultatStockage<()> {
+    let mut c = connexion_sur(chemin, None, cle)?;
+    reglages_ecriture(&c)?;
+    let version = migrations::version(&c)?;
+    if version == 0 || version >= migrations::VERSION_COURANTE {
+        return Ok(());
+    }
+    sauvegarde::copier(&c, chemin, &sauvegarde::dossier_sauvegardes(chemin))?;
+    migrations::appliquer(&mut c)
+}
+
 /// Vrai si le fichier `chemin` (fermé ou non) demande un mot de passe.
 pub fn fichier_chiffre(chemin: &Path) -> bool {
     matches!(
@@ -230,12 +244,18 @@ impl Fichier {
                 let c = connexion_sur(chemin, None, cle)?;
                 Self::preparer(c, Some(chemin), Some(v), None, cle)
             }
+            // Verrou laissé par un Pointo arrêté sur ce PC (plantage, mise à jour) : repris.
+            Prise::Occupe(Some(occupant)) if verrou::abandonne(&occupant) => {
+                Self::ouvrir_en_forcant_avec_mot_de_passe(chemin, cle)
+            }
             Prise::Occupe(occupant) => {
                 let occupant = occupant.unwrap_or(Occupant {
                     machine: "PC inconnu".into(),
                     processus: 0,
                     depuis: String::new(),
                 });
+                // Ancien format : mis à jour quand même (sauvegarde avant), pour pouvoir le lire.
+                migrer_sans_verrou(chemin, cle)?;
                 Self::ouvrir_lecture_seule(chemin, occupant, cle)
             }
         }
@@ -766,6 +786,8 @@ mod tests_1c_pointage;
 mod tests_1d;
 #[cfg(test)]
 mod tests_bancs;
+#[cfg(test)]
+mod tests_migration_verrou;
 #[cfg(test)]
 mod tests_optimisations;
 #[cfg(test)]

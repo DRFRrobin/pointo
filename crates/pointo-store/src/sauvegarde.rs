@@ -140,32 +140,41 @@ impl Fichier {
                 "un fichier en mémoire ne se sauvegarde pas".into(),
             ));
         };
-        std::fs::create_dir_all(dossier)?;
-        let nom = nom_sauvegarde(chemin, jiff::ZonedDateTime::now().datetime());
-        let cible = dossier.join(&nom);
-        self.connexion
-            .execute("VACUUM INTO ?1", [cible.to_string_lossy().as_ref()])?;
-        let base = chemin
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("comptes")
-            .to_owned();
-        let mut anciennes: Vec<PathBuf> = std::fs::read_dir(dossier)?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().is_some_and(|e| e == crate::EXTENSION)
-                    && p.file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|n| n.starts_with(&format!("{base}_")))
-            })
-            .collect();
-        anciennes.sort();
-        while anciennes.len() > NOMBRE_CONSERVEES {
-            std::fs::remove_file(anciennes.remove(0))?;
-        }
-        Ok(cible)
+        copier(&self.connexion, chemin, dossier)
     }
+}
+
+/// Copie cohérente (`VACUUM INTO`) de la base ouverte sur `connexion` (le fichier `chemin`)
+/// dans `dossier`, puis ne garde que les [`NOMBRE_CONSERVEES`] plus récentes.
+pub(crate) fn copier(
+    connexion: &rusqlite::Connection,
+    chemin: &Path,
+    dossier: &Path,
+) -> ResultatStockage<PathBuf> {
+    std::fs::create_dir_all(dossier)?;
+    let nom = nom_sauvegarde(chemin, jiff::ZonedDateTime::now().datetime());
+    let cible = dossier.join(&nom);
+    connexion.execute("VACUUM INTO ?1", [cible.to_string_lossy().as_ref()])?;
+    let base = chemin
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("comptes")
+        .to_owned();
+    let mut anciennes: Vec<PathBuf> = std::fs::read_dir(dossier)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == crate::EXTENSION)
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(&format!("{base}_")))
+        })
+        .collect();
+    anciennes.sort();
+    while anciennes.len() > NOMBRE_CONSERVEES {
+        std::fs::remove_file(anciennes.remove(0))?;
+    }
+    Ok(cible)
 }
 
 #[cfg(test)]

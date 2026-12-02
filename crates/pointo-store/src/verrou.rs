@@ -39,6 +39,44 @@ fn nom_machine() -> String {
         .unwrap_or_else(|| "PC inconnu".to_owned())
 }
 
+/// Le verrou est-il abandonné ? Posé par ce PC, par un Pointo qui ne tourne plus (fermé
+/// brutalement, ou remplacé par une mise à jour) : il peut être repris sans rien demander.
+/// Dans le doute (autre PC, processus vivant, vérification impossible), il ne l'est pas.
+pub fn abandonne(occupant: &Occupant) -> bool {
+    occupant.machine.eq_ignore_ascii_case(&nom_machine())
+        && occupant.processus != std::process::id()
+        && occupant.processus != 0
+        && processus_vivant(occupant.processus) == Some(false)
+}
+
+/// `Some(true)` si un Pointo tourne sous ce numéro de processus, `None` si on ne sait pas.
+#[cfg(windows)]
+fn processus_vivant(pid: u32) -> Option<bool> {
+    use std::os::windows::process::CommandExt;
+    const SANS_FENETRE: u32 = 0x0800_0000;
+    let sortie = std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .creation_flags(SANS_FENETRE)
+        .output()
+        .ok()?;
+    if !sortie.status.success() {
+        return None;
+    }
+    let texte = String::from_utf8_lossy(&sortie.stdout).to_lowercase();
+    // Un autre programme a pu reprendre le même numéro : seul un Pointo compte.
+    Some(texte.contains(&format!("\"{pid}\"")) && texte.contains("pointo"))
+}
+
+#[cfg(target_os = "linux")]
+fn processus_vivant(pid: u32) -> Option<bool> {
+    Some(Path::new(&format!("/proc/{pid}")).exists())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn processus_vivant(_pid: u32) -> Option<bool> {
+    None
+}
+
 /// Chemin du fichier verrou d'un fichier de comptes.
 pub fn chemin_verrou(fichier: &Path) -> PathBuf {
     let mut nom = fichier.as_os_str().to_owned();
@@ -96,5 +134,32 @@ impl Verrou {
 impl Drop for Verrou {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.chemin);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verrou_d_un_pointo_arrete_abandonne() {
+        let ici = Occupant::actuel();
+        // Ce processus-ci : pas abandonné.
+        assert!(!abandonne(&ici));
+        // Un autre PC : jamais repris sans demander.
+        let ailleurs = Occupant {
+            machine: "AUTRE-PC-INEXISTANT".into(),
+            ..ici.clone()
+        };
+        assert!(!abandonne(&ailleurs));
+        // Ce PC, processus disparu.
+        #[cfg(target_os = "linux")]
+        {
+            let mort = Occupant {
+                processus: u32::MAX - 7,
+                ..ici
+            };
+            assert!(abandonne(&mort));
+        }
     }
 }
