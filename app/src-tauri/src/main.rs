@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod abonnements;
+mod anomalies;
 mod bce;
 mod brouillons;
 mod budgets;
@@ -86,6 +87,8 @@ struct Accueil {
     a_venir: Vec<echeances::OccurrenceDto>,
     /// Budgets du mois dépassés, bientôt atteints ou en avance sur le rythme (3.3).
     budgets: Vec<budgets::AlerteBudgetDto>,
+    /// Points à vérifier dans les opérations récentes (3.6).
+    anomalies: anomalies::AnomaliesDto,
 }
 
 #[derive(Serialize)]
@@ -391,6 +394,7 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
             .map(|o| echeances::occurrence_en_dto(fichier, o))
             .collect::<Result<Vec<_>, String>>()?,
         budgets: budgets::alertes_accueil(fichier, aujourd_hui)?,
+        anomalies: anomalies::lister(fichier, aujourd_hui)?,
     })
 }
 
@@ -541,6 +545,8 @@ fn main() {
             abonnements::creer_echeance_abonnement,
             abonnements::ecarter_abonnement,
             abonnements::retablir_abonnements,
+            anomalies::ecarter_anomalie,
+            anomalies::retablir_anomalies,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,

@@ -9,6 +9,7 @@
 
 pub mod abonnement;
 pub mod analyse;
+pub mod anomalie;
 pub mod bce;
 pub mod budget;
 pub mod carte;

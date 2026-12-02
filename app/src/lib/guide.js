@@ -97,6 +97,15 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "points-a-verifier",
+    titre: "Points à vérifier (Accueil)",
+    onglets: ["accueil"],
+    texte: [
+      "L'Accueil signale ce qui mérite un coup d'œil dans les opérations des 30 derniers jours : un montant inhabituel pour un tiers (au moins trois fois ce que vous lui payez d'habitude), des frais bancaires qui n'étaient pas prélevés ces 12 derniers mois, un prélèvement apparemment en double (même tiers, même montant, à moins de 3 jours), une échéance en rappel toujours pas validée une semaine après sa date.",
+      "Cliquez sur un point pour ouvrir le registre du compte (ou les échéances). « Écarter » ne le signale plus ; un lien permet d'afficher de nouveau les points écartés.",
+    ],
+  },
+  {
     id: "echeances",
     titre: "Échéancier (factures et opérations récurrentes)",
     onglets: ["echeances", "accueil"],

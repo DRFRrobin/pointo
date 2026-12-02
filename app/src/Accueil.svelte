@@ -5,7 +5,7 @@
   import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
-    accueil, traiterEcheances, echeancesAVenir, validerOccurrence, ignorerOccurrence, recapitulatif, rapportPrevision, aujourdHui,
+    accueil, ecarterAnomalie, retablirAnomalies, traiterEcheances, echeancesAVenir, validerOccurrence, ignorerOccurrence, recapitulatif, rapportPrevision, aujourdHui,
   } from "./lib/api.js";
   import { reglages, MODULES_ACCUEIL } from "./lib/reglages.svelte.js";
   import Courbe from "./Courbe.svelte";
@@ -95,6 +95,7 @@
   const depensesMois = $derived((depenses?.lignes ?? []).filter((l) => l.centimes < 0).sort((a, b) => a.centimes - b.centimes));
   const maxDepense = $derived(Math.max(1, ...depensesMois.map((l) => Math.abs(l.centimes))));
   const pointBas = $derived(prevision?.point_bas ? prevision.points.findIndex((p) => p.date === prevision.point_bas.date) : null);
+  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
   const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 </script>
 
@@ -255,21 +256,31 @@
           <div class="tete"><h3 id="module-verifier">Points à vérifier</h3></div>
           {#if donnees.anomalies?.anomalies?.length || enRetard}
             <ul class="liste">
-              {#if enRetard}
+              {#if enRetard && !donnees.anomalies?.anomalies?.some((x) => x.genre === "echeance_en_retard")}
                 <li class="retard">
                   <span class="date">⏰</span>
                   <button class="lien quoi" onclick={() => onaller("echeances")}>{enRetard} échéance{enRetard > 1 ? "s" : ""} en retard à valider</button>
                 </li>
               {/if}
               {#each donnees.anomalies?.anomalies ?? [] as a (a.cle)}
-                <li>
-                  <span class="date">{dateFr(a.date)}</span>
-                  <button class="lien quoi" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}>{a.titre}<small>{a.detail} · {a.compte}</small></button>
+                <li class="anomalie {a.genre}">
+                  <span class="date"><span class="icone-anomalie" aria-hidden="true">{ICONES[a.genre] ?? "!"}</span> {dateFr(a.date)}</span>
+                  <button class="lien quoi" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}
+                    title={a.genre === "echeance_en_retard" ? "Ouvrir l'échéancier" : "Ouvrir le registre du compte"}>{a.titre}<small>{a.detail} · {a.compte}</small></button>
+                  <span></span>
+                  <span class="actions">
+                    {#if !lectureSeule}<button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle))} title="Ne plus signaler ce point">Écarter</button>{/if}
+                  </span>
                 </li>
               {/each}
             </ul>
           {:else}
             <p class="doux">Rien à signaler.</p>
+          {/if}
+          {#if donnees.anomalies?.nombre_ecartees && !lectureSeule}
+            <p class="plus"><button class="lien" onclick={() => agir(retablirAnomalies)}>
+              Afficher de nouveau {donnees.anomalies.nombre_ecartees === 1 ? "le point écarté" : `les ${donnees.anomalies.nombre_ecartees} points écartés`}
+            </button></p>
           {/if}
         {/if}
       </section>
@@ -301,6 +312,8 @@
   .liste { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 1px; }
   .liste li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.3rem 0.2rem; border-bottom: 1px solid var(--bordure); }
   .liste li.retard .date { color: var(--crayon); font-weight: 600; }
+  .icone-anomalie { display: inline-block; width: 1.1rem; text-align: center; font-weight: 700; color: var(--texte-doux); }
+  .anomalie.double .icone-anomalie, .anomalie.montant_inhabituel .icone-anomalie { color: var(--crayon); }
   .quoi { display: grid; min-width: 0; text-align: left; }
   .quoi small { margin: 0; color: var(--texte-doux); opacity: 1; }
   .liste .actions { display: flex; gap: 0.25rem; }
