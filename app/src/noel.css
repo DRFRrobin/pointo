@@ -1,0 +1,44 @@
+/* Thème de Noël, discret (Paramètres › Thème de Noël ; voir lib/noel.js).
+   Seulement deux touches dans la fenêtre principale, toutes deux dans la barre du haut :
+   un petit bonnet sur le logo et une fine guirlande lumineuse sous la barre. Aucune
+   animation, aucune couleur changée : --crayon (débits), --succes et l'accent restent
+   ceux du thème choisi, donc le registre, les formulaires et les montants sont intacts. */
+
+:root[data-noel="oui"] header > .marque > .logo { position: relative; }
+
+/* Bonnet posé de biais sur le coin du logo ; il ne capte ni clic ni survol. */
+:root[data-noel="oui"] header > .marque > .logo::before {
+  content: "";
+  position: absolute;
+  top: -0.42rem;
+  left: 0.55rem;
+  width: 1.3rem;
+  height: 1rem;
+  pointer-events: none;
+  transform: rotate(14deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'%3E%3Cpath d='M3 15 C5 7 11 2 17 3 C21 4 23 8 22 12 L19 10 C18 12 18 14 18 15 Z' fill='%23d32f2f' stroke='%23801515' stroke-width='0.8' stroke-linejoin='round'/%3E%3Crect x='1.5' y='13.5' width='18' height='4.8' rx='2.4' fill='%23ffffff' stroke='%23c9ced9' stroke-width='0.6'/%3E%3Ccircle cx='22' cy='12.5' r='2.8' fill='%23ffffff' stroke='%23c9ced9' stroke-width='0.6'/%3E%3C/svg%3E") no-repeat center / contain;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+/* Guirlande : un fil et de petites ampoules rouges, vertes et dorées, fixes. */
+:root[data-noel="oui"] header:has(> .marque)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  pointer-events: none;
+  opacity: 0.9;
+  background:
+    radial-gradient(circle at 50% 60%, #ff5252 0 1.7px, transparent 2.2px) 0 0 / 54px 5px repeat-x,
+    radial-gradient(circle at 50% 60%, #4caf50 0 1.7px, transparent 2.2px) 18px 0 / 54px 5px repeat-x,
+    radial-gradient(circle at 50% 60%, #ffc940 0 1.7px, transparent 2.2px) 36px 0 / 54px 5px repeat-x,
+    linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28)) 0 1px / 100% 1px repeat-x;
+}
+
+/* Impression : pas de décoration. */
+@media print {
+  :root[data-noel="oui"] header > .marque > .logo::before,
+  :root[data-noel="oui"] header:has(> .marque)::after { display: none; }
+}
