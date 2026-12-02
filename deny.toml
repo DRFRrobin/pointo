@@ -28,6 +28,10 @@ allow = [
     "CDLA-Permissive-2.0",
     "Unlicense",
     "GPL-3.0-or-later",
+    # SQLCipher embarqué (sqlcipher-src) : SQLite est dans le domaine public (« blessing »),
+    # une partie de libtomcrypt est sous WTFPL ; toutes deux compatibles avec la GPL-3.0.
+    "blessing",
+    "WTFPL",
 ]
 
 [bans]
