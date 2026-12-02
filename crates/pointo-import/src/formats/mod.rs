@@ -32,7 +32,11 @@ pub fn detecter(nom_fichier: &str, contenu: &[u8]) -> Option<Format> {
         || debut.contains("OFXHEADER")
     {
         Some(Format::Ofx)
-    } else if nom.ends_with(".qif") || debut.starts_with("!TYPE") {
+    } else if nom.ends_with(".qif")
+        || ["!TYPE", "!ACCOUNT", "!OPTION"]
+            .iter()
+            .any(|d| debut.trim_start_matches('\u{feff}').starts_with(d))
+    {
         Some(Format::Qif)
     } else if nom.ends_with(".xlsx") {
         Some(Format::Xlsx)
@@ -56,6 +60,10 @@ mod tests {
         );
         assert_eq!(
             detecter("money.dat", b"!Type:Bank\nD01/11/2026"),
+            Some(Format::Qif)
+        );
+        assert_eq!(
+            detecter("export.dat", "\u{feff}!Account\nNCourant".as_bytes()),
             Some(Format::Qif)
         );
         assert_eq!(
