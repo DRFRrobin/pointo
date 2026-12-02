@@ -1,5 +1,5 @@
 //! Assistant de questions (étape 3, tâche 3.8, F-66 à F-68) : « Combien ai-je dépensé en
-//! restaurants cette année ? » posé en français. Le modèle (LM Studio ou Claude) ne voit pas
+//! restaurants cette année ? » posé en français. Le modèle (local, compatible OpenAI ou Claude) ne voit pas
 //! les comptes : il choisit un outil de calcul local (les outils du serveur MCP), Pointo le
 //! fait tourner sur le fichier et lui renvoie le résultat, puis le modèle rédige la réponse
 //! en citant les opérations. Aucun outil ne modifie le fichier ; une opération proposée va
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::client::{
-    entetes_anthropic, erreur_http, sans_barre_finale, RequeteHttp, API_ANTHROPIC, BETA_REPLI,
+    cible_openai, entetes_anthropic, erreur_http, RequeteHttp, API_ANTHROPIC, BETA_REPLI,
 };
 use crate::{ErreurIa, ReglagesIa};
 
@@ -88,7 +88,8 @@ pub fn requete_assistant(
 ) -> Result<RequeteHttp, ErreurIa> {
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { adresse, modele } => {
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
             let mut messages = vec![json!({"role": "system", "content": consigne(aujourd_hui)})];
             for t in historique {
                 match t {
@@ -107,10 +108,10 @@ pub fn requete_assistant(
             }
             Ok(RequeteHttp {
                 methode: "POST",
-                url: format!("{}/v1/chat/completions", sans_barre_finale(adresse)),
-                entetes: vec![("content-type".into(), "application/json".into())],
+                url: format!("{}/chat/completions", c.racine),
+                entetes: c.entetes,
                 corps: Some(json!({
-                    "model": modele,
+                    "model": c.modele,
                     "temperature": 0,
                     "messages": messages,
                     "tools": outils.iter().map(|o| json!({
@@ -177,7 +178,7 @@ pub fn lire_reponse_assistant(
         serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { .. } => {
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
             let message = v
                 .pointer("/choices/0/message")
                 .cloned()

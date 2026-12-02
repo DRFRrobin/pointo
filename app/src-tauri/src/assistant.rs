@@ -1,5 +1,5 @@
 //! Assistant de questions (étape 3, tâche 3.8) : la question part vers le modèle choisi dans
-//! les Paramètres (LM Studio sur le PC, ou Claude), qui appelle les outils de calcul locaux
+//! les Paramètres (modèle local, service compatible OpenAI ou Claude), qui appelle les outils de calcul locaux
 //! (`pointo_mcp::appeler`) ; Pointo les fait tourner sur le fichier ouvert et renvoie au
 //! modèle les résultats, jusqu'à sa réponse. Les opérations trouvées par les outils sont
 //! renvoyées à l'écran pour être citées et ouvertes.
@@ -177,12 +177,10 @@ pub async fn poser_question(
 ) -> Resultat<ReponseAssistant> {
     let reglages = lire_reglages(etat_ia.chemin.as_deref());
     if reglages == ReglagesIa::Desactivee {
-        return Err(
-            "L'IA est désactivée : choisissez LM Studio ou Claude dans les Paramètres.".into(),
-        );
+        return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     comptes.avec(|s| s.fichier().map(|_| ()))?;
-    let cle = coffre::lire();
+    let cle = coffre::lire(&reglages);
     let aujourd_hui = date::aujourd_hui();
     let r = dialoguer(
         &reglages,

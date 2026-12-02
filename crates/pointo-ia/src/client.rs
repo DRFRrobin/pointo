@@ -4,6 +4,10 @@
 //!
 //! - **LM Studio** : API compatible OpenAI sur le PC (`/v1/chat/completions`, `/v1/models`).
 //!   Rien ne quitte l'ordinateur.
+//! - **Services compatibles OpenAI** ([`Service`]) : Ollama sur le PC, ou Gemini, Groq,
+//!   OpenRouter… en ligne (`{racine}/chat/completions`, `{racine}/models`), avec une clé
+//!   envoyée en `Authorization: Bearer`. Si le service refuse le schéma JSON strict, la
+//!   requête est rejouée sans lui ([`sans_schema_strict`]).
 //! - **Claude** : API Messages d'Anthropic (`/v1/messages`, `/v1/models/{modele}`). La photo
 //!   est envoyée à Anthropic ; la clé vient du gestionnaire d'identifiants de Windows.
 //!
@@ -15,7 +19,7 @@ use pointo_core::{Devise, Montant};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::{ArticleExtrait, ErreurIa, ReglagesIa, TicketExtrait};
+use crate::{ArticleExtrait, ErreurIa, ReglagesIa, Service, TicketExtrait};
 
 /// Adresse par défaut de LM Studio.
 pub const ADRESSE_LM_STUDIO: &str = "http://localhost:1234";
@@ -124,6 +128,124 @@ pub(crate) fn sans_barre_finale(adresse: &str) -> &str {
     a.strip_suffix("/v1").unwrap_or(a)
 }
 
+/// Racine de l'API compatible OpenAI d'une adresse saisie : sans barre finale, et avec `/v1`
+/// si l'adresse s'arrête au nom de la machine (« http://localhost:8080 »).
+pub(crate) fn racine_api(adresse: &str) -> String {
+    let a = adresse.trim().trim_end_matches('/');
+    let a = a.strip_suffix("/chat/completions").unwrap_or(a);
+    let apres_schema = a.split_once("://").map_or(a, |(_, r)| r);
+    if apres_schema.contains('/') {
+        a.to_owned()
+    } else {
+        format!("{a}/v1")
+    }
+}
+
+/// L'adresse désigne ce PC (`localhost`, `127.x.x.x`, `::1`) : rien ne part sur Internet.
+pub fn adresse_locale(adresse: &str) -> bool {
+    let a = adresse.trim();
+    let a = a.split_once("://").map_or(a, |(_, r)| r);
+    let hote = a.split('/').next().unwrap_or_default();
+    let hote = if let Some(v6) = hote.strip_prefix('[') {
+        v6.split(']').next().unwrap_or_default()
+    } else {
+        hote.split(':').next().unwrap_or_default()
+    };
+    let hote = hote.to_ascii_lowercase();
+    hote == "localhost" || hote == "::1" || hote.starts_with("127.")
+}
+
+/// Où et comment appeler un service compatible OpenAI (LM Studio compris).
+pub(crate) struct CibleOpenAi {
+    /// Racine de l'API, sans barre finale (`http://localhost:1234/v1`).
+    pub racine: String,
+    pub modele: String,
+    pub entetes: Vec<(String, String)>,
+}
+
+pub(crate) fn cible_openai(
+    reglages: &ReglagesIa,
+    cle: Option<&str>,
+) -> Result<CibleOpenAi, ErreurIa> {
+    let json = ("content-type".to_owned(), "application/json".to_owned());
+    match reglages {
+        ReglagesIa::LmStudio { adresse, modele } => Ok(CibleOpenAi {
+            racine: format!("{}/v1", sans_barre_finale(adresse)),
+            modele: modele.clone(),
+            entetes: vec![json],
+        }),
+        ReglagesIa::Compatible {
+            service,
+            adresse,
+            modele,
+        } => {
+            let adresse = Some(adresse.trim())
+                .filter(|a| !a.is_empty())
+                .unwrap_or(service.adresse_par_defaut());
+            if adresse.is_empty() {
+                return Err(ErreurIa::Configuration(
+                    "indiquez l'adresse du service (par exemple http://localhost:8080/v1)".into(),
+                ));
+            }
+            let modele = Some(modele.trim())
+                .filter(|m| !m.is_empty())
+                .unwrap_or(service.modele_par_defaut());
+            let mut entetes = vec![json];
+            match cle.map(str::trim).filter(|c| !c.is_empty()) {
+                Some(c) => entetes.push(("authorization".into(), format!("Bearer {c}"))),
+                None if service.cle_requise() => {
+                    return Err(ErreurIa::Configuration(format!(
+                        "aucune clé d'API {} n'est enregistrée",
+                        service.nom()
+                    )))
+                }
+                None => {}
+            }
+            if *service == Service::OpenRouter {
+                // Nom de l'application dans le tableau de bord OpenRouter.
+                entetes.push(("x-title".into(), "Pointo".into()));
+            }
+            Ok(CibleOpenAi {
+                racine: racine_api(adresse),
+                modele: modele.to_owned(),
+                entetes,
+            })
+        }
+        ReglagesIa::Desactivee | ReglagesIa::Claude { .. } => Err(ErreurIa::Desactivee),
+    }
+}
+
+/// Le service a refusé la réponse au schéma JSON strict (`response_format`) : certains
+/// modèles ou services ne le connaissent pas.
+pub fn format_refuse(statut: u16, corps: &str) -> bool {
+    let c = corps.to_lowercase();
+    matches!(statut, 400 | 422)
+        && (c.contains("response_format")
+            || c.contains("json_schema")
+            || c.contains("structured output"))
+}
+
+/// La même requête sans schéma strict : le schéma passe dans la consigne, et la réponse est
+/// lue avec la même tolérance (l'objet JSON est extrait du texte). `None` si la requête n'en
+/// avait pas.
+pub fn sans_schema_strict(requete: &RequeteHttp) -> Option<RequeteHttp> {
+    let mut corps = requete.corps.clone()?;
+    let schema = corps
+        .pointer("/response_format/json_schema/schema")?
+        .clone();
+    corps.as_object_mut()?.remove("response_format");
+    let consigne = corps.pointer_mut("/messages/0/content")?;
+    let texte = consigne.as_str()?.to_owned();
+    *consigne = Value::String(format!(
+        "{texte}\n\nRéponds uniquement par un objet JSON, sans texte autour, conforme à ce \
+         schéma : {schema}"
+    ));
+    Some(RequeteHttp {
+        corps: Some(corps),
+        ..requete.clone()
+    })
+}
+
 pub(crate) fn entetes_anthropic(cle: Option<&str>) -> Result<Vec<(String, String)>, ErreurIa> {
     let cle = cle.filter(|c| !c.trim().is_empty()).ok_or_else(|| {
         ErreurIa::Configuration("aucune clé d'API Claude n'est enregistrée".into())
@@ -145,27 +267,30 @@ pub fn requete_ticket(
     let image = base64(image_jpeg);
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { adresse, modele } => Ok(RequeteHttp {
-            methode: "POST",
-            url: format!("{}/v1/chat/completions", sans_barre_finale(adresse)),
-            entetes: vec![("content-type".into(), "application/json".into())],
-            corps: Some(json!({
-                "model": modele,
-                "temperature": 0,
-                "messages": [
-                    {"role": "system", "content": consigne(exemples)},
-                    {"role": "user", "content": [
-                        {"type": "text", "text": "Voici le ticket."},
-                        {"type": "image_url",
-                         "image_url": {"url": format!("data:image/jpeg;base64,{image}")}}
-                    ]}
-                ],
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {"name": "ticket", "strict": true, "schema": schema_ticket()}
-                }
-            })),
-        }),
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{}/chat/completions", c.racine),
+                entetes: c.entetes,
+                corps: Some(json!({
+                    "model": c.modele,
+                    "temperature": 0,
+                    "messages": [
+                        {"role": "system", "content": consigne(exemples)},
+                        {"role": "user", "content": [
+                            {"type": "text", "text": "Voici le ticket."},
+                            {"type": "image_url",
+                             "image_url": {"url": format!("data:image/jpeg;base64,{image}")}}
+                        ]}
+                    ],
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {"name": "ticket", "strict": true, "schema": schema_ticket()}
+                    }
+                })),
+            })
+        }
         ReglagesIa::Claude { modele } => {
             let mut entetes = entetes_anthropic(cle)?;
             entetes.push(("anthropic-beta".into(), BETA_REPLI.into()));
@@ -194,7 +319,8 @@ pub fn requete_ticket(
     }
 }
 
-/// Requête « Tester la connexion » : liste des modèles (LM Studio) ou fiche du modèle (Claude).
+/// Requête « Tester la connexion » : liste des modèles (LM Studio et services compatibles) ou
+/// fiche du modèle (Claude).
 ///
 /// Pour LM Studio, l'API native (`/api/v0/models`) dit en plus quels modèles lisent les images
 /// (`type: "vlm"`) et lesquels sont chargés ; si elle manque (ancienne version), l'application
@@ -208,6 +334,19 @@ pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteH
             entetes: Vec::new(),
             corps: None,
         }),
+        ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
+            Ok(RequeteHttp {
+                methode: "GET",
+                url: format!("{}/models", c.racine),
+                entetes: c
+                    .entetes
+                    .into_iter()
+                    .filter(|(n, _)| n != "content-type")
+                    .collect(),
+                corps: None,
+            })
+        }
         ReglagesIa::Claude { modele } => Ok(RequeteHttp {
             methode: "GET",
             url: format!("{API_ANTHROPIC}/v1/models/{modele}"),
@@ -227,7 +366,7 @@ pub fn requete_modeles_openai(adresse: &str) -> RequeteHttp {
     }
 }
 
-/// Un modèle proposé par LM Studio.
+/// Un modèle proposé par LM Studio ou un service compatible.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModeleDisponible {
     pub id: String,
@@ -248,30 +387,128 @@ pub struct ResultatTest {
     pub modele_propose: Option<String>,
 }
 
-fn modeles_lm_studio(v: &Value) -> Vec<ModeleDisponible> {
+/// Le modèle d'OpenRouter est gratuit (suffixe « :free », routeur gratuit ou prix nul).
+fn gratuit_openrouter(m: &Value) -> bool {
+    let id = m.get("id").and_then(Value::as_str).unwrap_or_default();
+    let nul = |champ: &str| {
+        m.pointer(&format!("/pricing/{champ}"))
+            .and_then(Value::as_str)
+            .and_then(|p| p.parse::<f64>().ok())
+            == Some(0.0)
+    };
+    id.ends_with(":free") || id == "openrouter/free" || (nul("prompt") && nul("completion"))
+}
+
+/// Modèles de conversation d'une liste `/models` (LM Studio natif ou API OpenAI), ceux qui
+/// lisent les images d'abord. Pour OpenRouter, seuls les gratuits (et `garder`) restent.
+fn modeles_disponibles(v: &Value, service: Option<Service>, garder: &str) -> Vec<ModeleDisponible> {
     let mut modeles: Vec<ModeleDisponible> = v
         .get("data")
         .and_then(Value::as_array)
         .map(|l| {
             l.iter()
                 .filter(|m| m.get("type").and_then(Value::as_str) != Some("embeddings"))
+                .filter(|m| {
+                    service != Some(Service::OpenRouter)
+                        || gratuit_openrouter(m)
+                        || m.get("id").and_then(Value::as_str) == Some(garder)
+                })
                 .filter_map(|m| {
                     let type_ = m.get("type").and_then(Value::as_str);
+                    // OpenRouter dit ce que le modèle accepte en entrée.
+                    let entrees = m
+                        .pointer("/architecture/input_modalities")
+                        .and_then(Value::as_array);
+                    let vision = match (type_, entrees) {
+                        (Some(t), _) => Some(t == "vlm"),
+                        (None, Some(e)) => Some(e.iter().any(|x| x == "image")),
+                        (None, None) => None,
+                    };
+                    let id = m.get("id")?.as_str()?;
+                    // Gemini préfixe ses identifiants de « models/ ».
+                    let id = id.strip_prefix("models/").unwrap_or(id);
                     Some(ModeleDisponible {
-                        id: m.get("id")?.as_str()?.to_owned(),
-                        vision: type_.map(|t| t == "vlm"),
+                        id: id.to_owned(),
+                        vision,
                         charge: m
                             .get("state")
                             .and_then(Value::as_str)
                             .map(|s| s == "loaded"),
                     })
                 })
+                .filter(|m| !m.id.contains("embedding"))
                 .collect()
         })
         .unwrap_or_default();
-    // Ceux qui lisent les images, puis ceux déjà chargés ; l'ordre de LM Studio sinon.
+    // Ceux qui lisent les images, puis ceux déjà chargés ; l'ordre du service sinon.
     modeles.sort_by_key(|m| (m.vision != Some(true), m.charge != Some(true)));
     modeles
+}
+
+/// « Tester la connexion » d'un service compatible OpenAI (LM Studio : `service` vaut `None`).
+fn resultat_liste(service: Option<Service>, modele: &str, v: &Value) -> ResultatTest {
+    let nom = match service {
+        None => "LM Studio",
+        Some(Service::Autre) => "Le service",
+        Some(s) => s.nom(),
+    };
+    let modele = modele.trim();
+    let modeles = modeles_disponibles(v, service, modele);
+    let connu = modeles.iter().any(|m| m.id == modele);
+    let par_defaut = service.map(Service::modele_par_defaut).unwrap_or_default();
+    let modele_propose = if connu {
+        Some(modele.to_owned())
+    } else if !par_defaut.is_empty() && modeles.iter().any(|m| m.id == par_defaut) {
+        Some(par_defaut.to_owned())
+    } else {
+        modeles.first().map(|m| m.id.clone())
+    };
+    let images = modeles.iter().filter(|m| m.vision == Some(true)).count();
+    let gratuits = if service == Some(Service::OpenRouter) {
+        " gratuit"
+    } else {
+        " disponible"
+    };
+    let mut message = match (modeles.len(), service) {
+        (0, None) => "LM Studio répond, mais aucun modèle n'est installé : téléchargez-en un qui \
+         lit les images (par exemple Qwen2.5-VL)."
+            .to_owned(),
+        (0, Some(Service::Ollama)) => "Ollama répond, mais aucun modèle n'est installé : dans \
+         un terminal, tapez par exemple « ollama pull qwen2.5vl » (il lit les images)."
+            .to_owned(),
+        (0, Some(Service::OpenRouter)) => {
+            "OpenRouter répond, mais ne propose aucun modèle gratuit en ce moment.".to_owned()
+        }
+        (0, _) => format!("{nom} répond, mais ne propose aucun modèle."),
+        (n, _) => format!(
+            "{nom} répond : {n} modèle{}{gratuits}{}",
+            if n > 1 { "s" } else { "" },
+            if n > 1 { "s" } else { "" }
+        ),
+    };
+    if !modeles.is_empty() {
+        if modeles.iter().any(|m| m.vision.is_some()) {
+            message.push_str(&match images {
+                0 => ", mais aucun ne lit les images : il en faut un pour les tickets.".into(),
+                1 => ", dont 1 qui lit les images.".into(),
+                n => format!(", dont {n} qui lisent les images."),
+            });
+        } else {
+            message.push('.');
+        }
+        if !modele.is_empty() && !connu {
+            message.push_str(&format!(
+                " Le modèle « {modele} » n'y est pas : choisissez-en un dans la liste."
+            ));
+        } else if modele.is_empty() {
+            message.push_str(" Choisissez le modèle dans la liste.");
+        }
+    }
+    ResultatTest {
+        message,
+        modeles,
+        modele_propose,
+    }
 }
 
 pub(crate) fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
@@ -292,7 +529,7 @@ pub(crate) fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
 }
 
 /// Lit la réponse de « Tester la connexion » (pour LM Studio : `/api/v0/models` ou
-/// `/v1/models`, les deux formes sont comprises).
+/// `/v1/models`, les deux formes sont comprises ; pour les services compatibles : `/models`).
 pub fn lire_reponse_test(
     reglages: &ReglagesIa,
     statut: u16,
@@ -303,52 +540,14 @@ pub fn lire_reponse_test(
     }
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { modele, .. } => {
+        ReglagesIa::LmStudio { modele, .. } | ReglagesIa::Compatible { modele, .. } => {
             let v: Value = serde_json::from_str(corps)
                 .map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
-            let modeles = modeles_lm_studio(&v);
-            let modele = modele.trim();
-            let connu = modeles.iter().any(|m| m.id == modele);
-            let modele_propose = if connu {
-                Some(modele.to_owned())
-            } else {
-                modeles.first().map(|m| m.id.clone())
+            let service = match reglages {
+                ReglagesIa::Compatible { service, .. } => Some(*service),
+                _ => None,
             };
-            let images = modeles.iter().filter(|m| m.vision == Some(true)).count();
-            let mut message = match modeles.len() {
-                0 => "LM Studio répond, mais aucun modèle n'est installé : téléchargez-en un qui \
-                 lit les images (par exemple Qwen2.5-VL)."
-                    .to_owned(),
-                n => format!(
-                    "LM Studio répond : {n} modèle{} disponible{}",
-                    if n > 1 { "s" } else { "" },
-                    if n > 1 { "s" } else { "" }
-                ),
-            };
-            if !modeles.is_empty() {
-                if modeles.iter().any(|m| m.vision.is_some()) {
-                    message.push_str(&match images {
-                        0 => ", mais aucun ne lit les images : il en faut un pour les tickets."
-                            .into(),
-                        1 => ", dont 1 qui lit les images.".into(),
-                        n => format!(", dont {n} qui lisent les images."),
-                    });
-                } else {
-                    message.push('.');
-                }
-                if !modele.is_empty() && !connu {
-                    message.push_str(&format!(
-                        " Le modèle « {modele} » n'y est pas : choisissez-en un dans la liste."
-                    ));
-                } else if modele.is_empty() {
-                    message.push_str(" Choisissez le modèle dans la liste.");
-                }
-            }
-            Ok(ResultatTest {
-                message,
-                modeles,
-                modele_propose,
-            })
+            Ok(resultat_liste(service, modele, &v))
         }
         ReglagesIa::Claude { modele } => Ok(ResultatTest {
             message: format!("Connexion à Claude réussie ({modele})."),
@@ -448,7 +647,7 @@ pub(crate) fn texte_de_reponse(
         serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
     match reglages {
         ReglagesIa::Desactivee => return Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { .. } => v
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => v
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
             .map(str::to_owned),
@@ -698,5 +897,145 @@ mod tests {
             e.contains("clé d'API refusée") && e.contains("invalid x-api-key"),
             "{e}"
         );
+    }
+
+    fn compatible(service: Service) -> ReglagesIa {
+        ReglagesIa::Compatible {
+            service,
+            adresse: service.adresse_par_defaut().into(),
+            modele: String::new(),
+        }
+    }
+
+    #[test]
+    fn racine_et_adresse_locale() {
+        assert_eq!(
+            racine_api("http://localhost:8080"),
+            "http://localhost:8080/v1"
+        );
+        assert_eq!(
+            racine_api("http://localhost:11434/v1/"),
+            "http://localhost:11434/v1"
+        );
+        assert_eq!(
+            racine_api("https://api.groq.com/openai/v1/chat/completions"),
+            "https://api.groq.com/openai/v1"
+        );
+        assert!(adresse_locale("http://localhost:11434/v1"));
+        assert!(adresse_locale("http://127.0.0.1:8080"));
+        assert!(adresse_locale("http://[::1]:8080/v1"));
+        assert!(!adresse_locale("https://openrouter.ai/api/v1"));
+        assert!(!adresse_locale("http://localhost.exemple.com/v1"));
+    }
+
+    #[test]
+    fn services_en_ligne_avec_cle_bearer() {
+        // Sans clé : refus clair, avant tout envoi.
+        let e = requete_ticket(&compatible(Service::Gemini), None, b"x", &[])
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("clé d'API Google Gemini"), "{e}");
+        let r = requete_ticket(&compatible(Service::Gemini), Some(" AIza "), b"x", &[]).unwrap();
+        assert_eq!(
+            r.url,
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        );
+        assert!(r
+            .entetes
+            .contains(&("authorization".into(), "Bearer AIza".into())));
+        let corps = r.corps.unwrap();
+        assert_eq!(corps["model"], "gemini-flash-latest");
+        assert_eq!(corps["response_format"]["type"], "json_schema");
+
+        let r = requete_test(&compatible(Service::OpenRouter), Some("sk-or")).unwrap();
+        assert_eq!(
+            (r.methode, r.url.as_str()),
+            ("GET", "https://openrouter.ai/api/v1/models")
+        );
+        assert!(r.entetes.contains(&("x-title".into(), "Pointo".into())));
+        assert!(r.entetes.iter().all(|(n, _)| n != "content-type"));
+
+        let r = requete_ticket(&compatible(Service::Groq), Some("gsk"), b"x", &[]).unwrap();
+        assert_eq!(r.url, "https://api.groq.com/openai/v1/chat/completions");
+    }
+
+    #[test]
+    fn ollama_et_autre_sans_cle() {
+        let r = requete_ticket(&compatible(Service::Ollama), None, b"x", &[]).unwrap();
+        assert_eq!(r.url, "http://localhost:11434/v1/chat/completions");
+        assert!(r.entetes.iter().all(|(n, _)| n != "authorization"));
+        let autre = ReglagesIa::Compatible {
+            service: Service::Autre,
+            adresse: "http://192.168.1.20:8080".into(),
+            modele: "mistral".into(),
+        };
+        let r = requete_ticket(&autre, None, b"x", &[]).unwrap();
+        assert_eq!(r.url, "http://192.168.1.20:8080/v1/chat/completions");
+        assert!(!autre.local());
+        let sans_adresse = ReglagesIa::Compatible {
+            service: Service::Autre,
+            adresse: " ".into(),
+            modele: "m".into(),
+        };
+        assert!(matches!(
+            requete_ticket(&sans_adresse, None, b"x", &[]),
+            Err(ErreurIa::Configuration(_))
+        ));
+        // La réponse se lit comme celle de LM Studio.
+        let corps = json!({"choices": [{"message": {"content": TICKET}}]}).to_string();
+        let t = lire_reponse_ticket(&compatible(Service::Ollama), 200, &corps).unwrap();
+        assert_eq!(t.total_ttc, Montant::centimes(1_534));
+    }
+
+    #[test]
+    fn schema_strict_refuse_puis_rejoue_dans_la_consigne() {
+        let refus =
+            r#"{"error":{"message":"response_format json_schema is not supported by this model"}}"#;
+        assert!(format_refuse(400, refus));
+        assert!(!format_refuse(401, refus));
+        assert!(!format_refuse(400, r#"{"error":{"message":"bad image"}}"#));
+        let r = requete_ticket(&compatible(Service::Groq), Some("k"), b"x", &[]).unwrap();
+        let rejouee = sans_schema_strict(&r).unwrap();
+        let corps = rejouee.corps.unwrap();
+        assert!(corps.get("response_format").is_none());
+        let consigne = corps["messages"][0]["content"].as_str().unwrap();
+        assert!(consigne.contains("objet JSON") && consigne.contains("total_centimes"));
+        assert_eq!(rejouee.url, r.url);
+        let test = requete_test(&compatible(Service::Groq), Some("k")).unwrap();
+        assert!(sans_schema_strict(&test).is_none());
+    }
+
+    #[test]
+    fn modeles_gratuits_d_openrouter_et_gemini() {
+        let liste = r#"{"data":[
+            {"id":"anthropic/claude-x","pricing":{"prompt":"0.000003","completion":"0.000015"},
+             "architecture":{"input_modalities":["text","image"]}},
+            {"id":"meta-llama/llama-3.3-70b-instruct:free","pricing":{"prompt":"0","completion":"0"},
+             "architecture":{"input_modalities":["text"]}},
+            {"id":"openrouter/free","pricing":{"prompt":"0","completion":"0"},
+             "architecture":{"input_modalities":["text","image"]}}]}"#;
+        let t = lire_reponse_test(&compatible(Service::OpenRouter), 200, liste).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["openrouter/free", "meta-llama/llama-3.3-70b-instruct:free"]
+        );
+        assert_eq!(t.modele_propose.as_deref(), Some("openrouter/free"));
+        assert!(t.message.contains("2 modèles gratuits"), "{}", t.message);
+
+        let gemini = r#"{"object":"list","data":[{"id":"models/gemini-flash-latest"},
+            {"id":"models/text-embedding-004"},{"id":"models/gemini-pro-latest"}]}"#;
+        let t = lire_reponse_test(&compatible(Service::Gemini), 200, gemini).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["gemini-flash-latest", "gemini-pro-latest"]);
+        assert_eq!(t.modele_propose.as_deref(), Some("gemini-flash-latest"));
+        assert!(
+            t.message.starts_with("Google Gemini répond"),
+            "{}",
+            t.message
+        );
+
+        let vide = lire_reponse_test(&compatible(Service::Ollama), 200, r#"{"data":[]}"#).unwrap();
+        assert!(vide.message.contains("ollama pull"), "{}", vide.message);
     }
 }

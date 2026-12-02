@@ -13,7 +13,7 @@ const TRADUCTIONS = [
   [/os error 5\b|Permission denied|Accès refusé/i, "Windows refuse l'accès à ce fichier ou à ce dossier. Vérifiez qu'il n'est pas en lecture seule, ou choisissez un autre emplacement."],
   [/os error 112\b|No space left|disk full/i, "Le disque est plein : libérez de la place, puis réessayez."],
   [/os error 3\b|os error 2\b|No such file|cannot find the (file|path)/i, "Fichier ou dossier introuvable : il a peut-être été déplacé, renommé ou supprimé."],
-  [/os error 10061\b|Connection refused|error sending request|dns error|timed out|connexion refusée/i, "Impossible de joindre le service. Vérifiez votre connexion, ou que LM Studio est bien démarré (Paramètres › Intelligence artificielle)."],
+  [/os error 10061\b|Connection refused|error sending request|dns error|timed out|connexion refusée/i, "Impossible de joindre le service. Vérifiez votre connexion Internet, ou que LM Studio ou Ollama est bien démarré (Paramètres › Intelligence artificielle)."],
   [/file is not a database|malformed/i, "Ce fichier n'est pas un fichier de comptes Pointo lisible. S'il s'agit d'un de vos fichiers, ouvrez plutôt une sauvegarde récente (dossier « Sauvegardes »)."],
 ];
 
@@ -139,7 +139,7 @@ const factice = {
   etat_envoi_telephone: { en_marche: false, code: null, url: null, qr: null, pair: null, restant_s: 0, recues: 0, refusees: 0, photos_max: 50, en_attente: [] },
   rechercher_maj_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
   ouverture_en_cours: null,
-  reglages_ia: { reglages: { fournisseur: "desactivee" }, cle_enregistree: false, coffre_disponible: true },
+  reglages_ia: { reglages: { fournisseur: "desactivee" }, cles_enregistrees: [], coffre_disponible: true },
   enregistrer_reglages_ia: null,
   tester_ia: {
     message: "LM Studio répond : 3 modèles disponibles, dont 2 qui lisent les images.",
@@ -594,7 +594,7 @@ export const activerTauxBce = (actif) => appeler("activer_taux_bce", { actif });
 // Intelligence artificielle (étape 2) : réglages sur ce PC, clé dans le coffre de Windows.
 export const reglagesIa = () => appeler("reglages_ia");
 export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages_ia", { reglages });
-export const enregistrerCleIa = (cle) => appeler("enregistrer_cle_ia", { cle });
+export const enregistrerCleIa = (reglages, cle) => appeler("enregistrer_cle_ia", { reglages, cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const lireTicket = (chemin) => appeler("lire_ticket", { chemin });
 // Module de lecture locale des tickets (facultatif, téléchargé depuis les Paramètres).

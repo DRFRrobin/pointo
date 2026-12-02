@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::client::{
-    entetes_anthropic, non_vide, objet_json, sans_barre_finale, texte_de_reponse, RequeteHttp,
+    cible_openai, entetes_anthropic, non_vide, objet_json, texte_de_reponse, RequeteHttp,
     API_ANTHROPIC, BETA_REPLI,
 };
 use crate::{ErreurIa, ReglagesIa};
@@ -126,27 +126,30 @@ pub fn requete_categorisation(
     let utilisateur = contenu(lignes);
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
-        ReglagesIa::LmStudio { adresse, modele } => Ok(RequeteHttp {
-            methode: "POST",
-            url: format!("{}/v1/chat/completions", sans_barre_finale(adresse)),
-            entetes: vec![("content-type".into(), "application/json".into())],
-            corps: Some(json!({
-                "model": modele,
-                "temperature": 0,
-                "messages": [
-                    {"role": "system", "content": systeme},
-                    {"role": "user", "content": utilisateur}
-                ],
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "classement",
-                        "strict": true,
-                        "schema": schema_categorisation()
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{}/chat/completions", c.racine),
+                entetes: c.entetes,
+                corps: Some(json!({
+                    "model": c.modele,
+                    "temperature": 0,
+                    "messages": [
+                        {"role": "system", "content": systeme},
+                        {"role": "user", "content": utilisateur}
+                    ],
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "classement",
+                            "strict": true,
+                            "schema": schema_categorisation()
+                        }
                     }
-                }
-            })),
-        }),
+                })),
+            })
+        }
         ReglagesIa::Claude { modele } => {
             let mut entetes = entetes_anthropic(cle)?;
             entetes.push(("anthropic-beta".into(), BETA_REPLI.into()));

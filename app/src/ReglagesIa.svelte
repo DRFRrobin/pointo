@@ -1,42 +1,103 @@
 <script>
-  // Réglages de l'IA (F-57 à F-59) : désactivée par défaut ; LM Studio (tout reste sur le PC)
-  // ou Claude (la photo part chez Anthropic, clé rangée dans le gestionnaire de Windows).
+  // Réglages de l'IA (F-57 à F-59) : désactivée par défaut. Au choix, un modèle sur ce PC
+  // (LM Studio, Ollama : gratuit, rien ne sort), une offre gratuite en ligne (Gemini, Groq,
+  // OpenRouter), un autre service compatible OpenAI, ou Claude (payant à l'usage). Les clés
+  // d'API, une par service, sont rangées dans le gestionnaire d'identifiants de Windows.
   import { onMount } from "svelte";
   import { reglagesIa, enregistrerReglagesIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier } from "./lib/api.js";
 
-  const ADRESSE_LM = "http://localhost:1234";
   const MODELE_CLAUDE = "claude-opus-5-5";
 
-  let fournisseur = $state("desactivee");
-  let adresse = $state(ADRESSE_LM);
-  let modeleLm = $state("");
-  let modeleClaude = $state(MODELE_CLAUDE);
-  let cleEnregistree = $state(false);
+  // Une ligne par fournisseur : ce qui est gratuit, et ce qui part sur Internet.
+  const GROUPES = [
+    {
+      titre: "Sur ce PC : gratuit, rien ne part sur Internet",
+      choix: [
+        { id: "lm_studio", nom: "LM Studio", ligne: "Gratuit. Tout reste sur votre PC. Demande un PC assez puissant et un modèle qui lit les images." },
+        { id: "ollama", nom: "Ollama", ligne: "Gratuit. Tout reste sur votre PC. Installez Ollama, puis un modèle (par exemple « ollama pull qwen2.5vl »)." },
+      ],
+    },
+    {
+      titre: "En ligne, offre gratuite (avec une clé, nombre de demandes limité)",
+      choix: [
+        { id: "gemini", nom: "Google Gemini", ligne: "Gratuit avec une clé Google AI Studio. Envoyé à Google, qui peut utiliser les données de l'offre gratuite pour améliorer ses produits." },
+        { id: "groq", nom: "Groq", ligne: "Gratuit avec une clé, quelques milliers de demandes par jour. Envoyé à Groq (États-Unis)." },
+        { id: "openrouter", nom: "OpenRouter", ligne: "Modèles « :free » gratuits avec une clé. Envoyé à OpenRouter et à l'hébergeur du modèle, qui peut conserver les demandes." },
+      ],
+    },
+    {
+      titre: "En ligne, payant",
+      choix: [
+        { id: "claude", nom: "Claude (Anthropic)", ligne: "Payant à l'usage avec une clé d'API, non compris dans un abonnement Claude. Envoyé à Anthropic, qui n'entraîne pas ses modèles sur ces données." },
+      ],
+    },
+    {
+      titre: "Autres",
+      choix: [
+        { id: "desactivee", nom: "Désactivée", ligne: "Aucune lecture automatique, rien n'est envoyé." },
+        { id: "autre", nom: "Autre service compatible OpenAI", ligne: "Adresse, modèle et clé facultative (Jan, llama.cpp, Mistral…). Sur ce PC ou en ligne selon l'adresse." },
+      ],
+    },
+  ];
+
+  // Valeurs par défaut des services compatibles OpenAI (identiques à pointo-ia, Service).
+  const DEFAUTS = {
+    lm_studio: { adresse: "http://localhost:1234", modele: "" },
+    ollama: { adresse: "http://localhost:11434/v1", modele: "" },
+    gemini: { adresse: "https://generativelanguage.googleapis.com/v1beta/openai", modele: "gemini-flash-latest" },
+    groq: { adresse: "https://api.groq.com/openai/v1", modele: "meta-llama/llama-4-scout-17b-16e-instruct" },
+    openrouter: { adresse: "https://openrouter.ai/api/v1", modele: "openrouter/free" },
+    autre: { adresse: "", modele: "" },
+    claude: { adresse: "", modele: MODELE_CLAUDE },
+  };
+  // Où obtenir la clé ; `requise` : sans elle, rien ne part.
+  const CLES = {
+    gemini: { requise: true, ou: "Clé gratuite sur aistudio.google.com, bouton « Get API key ».", exemple: "AIza…" },
+    groq: { requise: true, ou: "Clé gratuite sur console.groq.com, rubrique « API Keys ».", exemple: "gsk_…" },
+    openrouter: { requise: true, ou: "Clé gratuite sur openrouter.ai, rubrique « Keys ». Le modèle « openrouter/free » choisit tout seul un modèle gratuit.", exemple: "sk-or-…" },
+    claude: { requise: true, ou: "Clé sur console.anthropic.com : l'API se paie à part, avec des crédits achetés à l'avance.", exemple: "sk-ant-…" },
+    autre: { requise: false, ou: "Facultative : laissez vide si le service n'en demande pas.", exemple: "facultative" },
+  };
+  const LOCAUX = ["lm_studio", "ollama"];
+  const GRATUITS_EN_LIGNE = ["gemini", "groq", "openrouter"];
+  const nomDe = (id) => GROUPES.flatMap((g) => g.choix).find((c) => c.id === id)?.nom ?? id;
+
+  let choix = $state("desactivee");
+  let adresses = $state(Object.fromEntries(Object.entries(DEFAUTS).map(([k, v]) => [k, v.adresse])));
+  let modeles = $state(Object.fromEntries(Object.entries(DEFAUTS).map(([k, v]) => [k, v.modele])));
+  let clesEnregistrees = $state([]);
   let coffre = $state(true);
   let cle = $state("");
   let message = $state(null); // { ok, texte }
   let enCours = $state(false);
-  // Modèles trouvés par « Tester la connexion » sur LM Studio ; saisie libre si la liste est vide.
-  let modelesLm = $state([]);
+  // Modèles trouvés par « Tester la connexion », par fournisseur ; saisie libre si la liste est vide.
+  let trouves = $state({});
   let saisieManuelle = $state(false);
   const AUTRE = "__autre__";
   let pret = false;
 
-  const actuels = () =>
-    fournisseur === "lm_studio"
-      ? { fournisseur, adresse: adresse.trim() || ADRESSE_LM, modele: modeleLm.trim() }
-      : fournisseur === "claude"
-        ? { fournisseur, modele: modeleClaude.trim() || MODELE_CLAUDE }
-        : { fournisseur };
+  let modelesListe = $derived(trouves[choix] ?? []);
+  let cleEnregistree = $derived(clesEnregistrees.includes(choix));
+  let adresseLocale = $derived(/^\s*(https?:\/\/)?(localhost|127\.|\[::1\])/i.test(adresses.autre ?? ""));
+  let enLigne = $derived(choix !== "desactivee" && !LOCAUX.includes(choix) && !(choix === "autre" && adresseLocale));
+
+  const actuels = () => {
+    const adresse = (adresses[choix] ?? "").trim() || DEFAUTS[choix]?.adresse || "";
+    const modele = (modeles[choix] ?? "").trim();
+    if (choix === "desactivee") return { fournisseur: choix };
+    if (choix === "lm_studio") return { fournisseur: choix, adresse, modele };
+    if (choix === "claude") return { fournisseur: choix, modele: modele || MODELE_CLAUDE };
+    return { fournisseur: "compatible", service: choix, adresse, modele };
+  };
 
   onMount(async () => {
     try {
       const v = await reglagesIa();
-      fournisseur = v.reglages.fournisseur;
-      if (v.reglages.adresse) adresse = v.reglages.adresse;
-      if (v.reglages.fournisseur === "lm_studio") modeleLm = v.reglages.modele ?? "";
-      if (v.reglages.fournisseur === "claude") modeleClaude = v.reglages.modele;
-      cleEnregistree = v.cle_enregistree;
+      const r = v.reglages;
+      choix = r.fournisseur === "compatible" ? r.service : r.fournisseur;
+      if (r.adresse) adresses[choix] = r.adresse;
+      if (r.modele !== undefined && choix !== "desactivee") modeles[choix] = r.modele;
+      clesEnregistrees = v.cles_enregistrees ?? [];
       coffre = v.coffre_disponible;
     } catch (e) {
       message = { ok: false, texte: String(e) };
@@ -51,13 +112,22 @@
     enregistrerReglagesIa(r).catch((e) => (message = { ok: false, texte: String(e) }));
   });
 
+  // Changer de fournisseur efface le message et la saisie de clé en cours.
+  $effect(() => {
+    choix;
+    message = null;
+    cle = "";
+    saisieManuelle = false;
+  });
+
   async function memoriserCle(valeur) {
     message = null;
     try {
-      await enregistrerCleIa(valeur);
-      cleEnregistree = valeur.trim() !== "";
+      await enregistrerCleIa(actuels(), valeur);
+      const garde = clesEnregistrees.filter((c) => c !== choix);
+      clesEnregistrees = valeur.trim() !== "" ? [...garde, choix] : garde;
       cle = "";
-      message = { ok: true, texte: cleEnregistree ? "Clé enregistrée dans le gestionnaire d'identifiants de Windows." : "Clé effacée." };
+      message = { ok: true, texte: valeur.trim() !== "" ? "Clé enregistrée dans le gestionnaire d'identifiants de Windows." : "Clé effacée." };
     } catch (e) {
       message = { ok: false, texte: String(e) };
     }
@@ -86,7 +156,7 @@
 
   function choisirModele(e) {
     if (e.currentTarget.value === AUTRE) saisieManuelle = true;
-    else modeleLm = e.currentTarget.value;
+    else modeles[choix] = e.currentTarget.value;
   }
 
   const confiance = (champ) => lecture?.confiance.find(([c]) => c === champ)?.[1];
@@ -95,12 +165,13 @@
     enCours = true;
     message = null;
     try {
+      const pour = choix;
       const r = await testerIa(actuels());
       message = { ok: true, texte: r.message };
-      if (fournisseur === "lm_studio") {
-        modelesLm = r.modeles;
+      if (pour !== "claude") {
+        trouves[pour] = r.modeles;
         if (r.modele_propose) {
-          modeleLm = r.modele_propose;
+          modeles[pour] = r.modele_propose;
           saisieManuelle = false;
         }
       }
@@ -114,73 +185,94 @@
 <section class="carte">
   <h3>Intelligence artificielle</h3>
   <p class="aide">
-    Facultative : elle lira vos tickets de caisse photographiés et ne fera que proposer, vous validez
-    toujours. Désactivée par défaut.
+    Facultative : elle lit vos tickets de caisse photographiés, propose des catégories à l'import et répond
+    à vos questions. Elle ne fait que proposer, vous validez toujours. Désactivée par défaut.
   </p>
-  <div class="choix">
-    <label class:choisi={fournisseur === "desactivee"}>
-      <input type="radio" bind:group={fournisseur} value="desactivee" />
-      <strong>Désactivée</strong>
-      <span>Aucune lecture automatique.</span>
-    </label>
-    <label class:choisi={fournisseur === "lm_studio"}>
-      <input type="radio" bind:group={fournisseur} value="lm_studio" />
-      <strong>LM Studio (sur ce PC)</strong>
-      <span>Gratuit ; rien ne quitte votre ordinateur. Il faut un modèle qui lit les images.</span>
-    </label>
-    <label class:choisi={fournisseur === "claude"}>
-      <input type="radio" bind:group={fournisseur} value="claude" />
-      <strong>Claude (Anthropic)</strong>
-      <span>La photo du ticket est envoyée à Anthropic pour être lue. Payant à l'usage, avec votre clé d'API.</span>
-    </label>
-  </div>
+  {#each GROUPES as g (g.titre)}
+    <p class="groupe">{g.titre}</p>
+    <div class="choix">
+      {#each g.choix as c (c.id)}
+        <label class:choisi={choix === c.id}>
+          <input type="radio" bind:group={choix} value={c.id} />
+          <strong>{c.nom}</strong>
+          <span>{c.ligne}</span>
+        </label>
+      {/each}
+    </div>
+  {/each}
 
-  {#if fournisseur === "lm_studio"}
+  {#if enLigne}
+    <p class="avertissement" role="note">
+      ⚠ Avec {nomDe(choix)}, ce qui part sur Internet : la photo du ticket, les libellés et montants des lignes
+      importées à classer, et vos questions avec les chiffres que Pointo calcule pour y répondre. Votre fichier de
+      comptes, lui, n'est jamais envoyé.
+      {#if GRATUITS_EN_LIGNE.includes(choix)}
+        Avec une offre gratuite, ces données peuvent être conservées et relues pour améliorer les modèles :
+        préférez LM Studio ou Ollama si c'est gênant.
+      {/if}
+    </p>
+  {/if}
+
+  {#if choix !== "desactivee"}
     <div class="champs">
-      <label>Adresse du serveur <input bind:value={adresse} placeholder={ADRESSE_LM} /></label>
-      {#if modelesLm.length && !saisieManuelle}
+      {#if choix === "lm_studio" || choix === "ollama" || choix === "autre"}
+        <label>Adresse du serveur
+          <input bind:value={adresses[choix]} placeholder={DEFAUTS[choix].adresse || "http://localhost:8080/v1"} />
+        </label>
+      {/if}
+      {#if modelesListe.length && !saisieManuelle}
         <label>
           Modèle
-          <select value={modelesLm.some((m) => m.id === modeleLm) ? modeleLm : ""} onchange={choisirModele}>
-            {#if !modelesLm.some((m) => m.id === modeleLm)}<option value="" disabled>Choisissez un modèle…</option>{/if}
-            {#each modelesLm as m (m.id)}<option value={m.id}>{libelleModele(m)}</option>{/each}
+          <select value={modelesListe.some((m) => m.id === modeles[choix]) ? modeles[choix] : ""} onchange={choisirModele}>
+            {#if !modelesListe.some((m) => m.id === modeles[choix])}<option value="" disabled>Choisissez un modèle…</option>{/if}
+            {#each modelesListe as m (m.id)}<option value={m.id}>{libelleModele(m)}</option>{/each}
             <option value={AUTRE}>Autre (saisie manuelle)…</option>
           </select>
         </label>
       {:else}
-        <label>Modèle <input bind:value={modeleLm} placeholder="identifiant affiché par LM Studio" /></label>
+        <label>Modèle
+          <input bind:value={modeles[choix]}
+            placeholder={DEFAUTS[choix].modele || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : "identifiant du modèle")} />
+        </label>
       {/if}
-    </div>
-    {#if saisieManuelle && modelesLm.length}
-      <button class="mini" onclick={() => (saisieManuelle = false)}>← Revenir à la liste des modèles</button>
-    {/if}
-    <p class="aide">
-      Dans LM Studio : démarrez le serveur local (onglet Développeur), puis cliquez sur « Tester la connexion »
-      pour choisir le modèle dans la liste. Pour les tickets, prenez un modèle qui lit les images.
-    </p>
-  {:else if fournisseur === "claude"}
-    <div class="champs">
-      <label>Modèle <input bind:value={modeleClaude} placeholder={MODELE_CLAUDE} /></label>
-      {#if coffre}
+      {#if CLES[choix] && coffre}
         <label>
           Clé d'API
           <input type="password" bind:value={cle} autocomplete="off"
-            placeholder={cleEnregistree ? "•••••••• (enregistrée)" : "sk-ant-…"} />
+            placeholder={cleEnregistree ? "•••••••• (enregistrée)" : CLES[choix].exemple} />
         </label>
       {/if}
     </div>
-    {#if coffre}
-      <div class="ligne">
-        <button onclick={() => memoriserCle(cle)} disabled={!cle.trim()}>Enregistrer la clé</button>
-        {#if cleEnregistree}<button class="mini danger" onclick={() => memoriserCle("")}>Effacer la clé</button>{/if}
-      </div>
-      <p class="aide">La clé est rangée dans le gestionnaire d'identifiants de Windows, jamais dans le fichier de comptes.</p>
-    {:else}
-      <p class="aide">La clé ne peut être enregistrée que sous Windows.</p>
+    {#if saisieManuelle && modelesListe.length}
+      <button class="mini" onclick={() => (saisieManuelle = false)}>← Revenir à la liste des modèles</button>
     {/if}
-  {/if}
-
-  {#if fournisseur !== "desactivee"}
+    {#if CLES[choix]}
+      {#if coffre}
+        <div class="ligne">
+          <button onclick={() => memoriserCle(cle)} disabled={!cle.trim()}>Enregistrer la clé</button>
+          {#if cleEnregistree}<button class="mini danger" onclick={() => memoriserCle("")}>Effacer la clé</button>{/if}
+        </div>
+        <p class="aide">
+          {CLES[choix].ou} La clé est rangée dans le gestionnaire d'identifiants de Windows, jamais dans le fichier
+          de comptes ni dans les réglages.
+        </p>
+      {:else}
+        <p class="aide">La clé ne peut être enregistrée que sous Windows.</p>
+      {/if}
+    {/if}
+    {#if choix === "lm_studio"}
+      <p class="aide">
+        Dans LM Studio : démarrez le serveur local (onglet Développeur), puis cliquez sur « Tester la connexion »
+        pour choisir le modèle dans la liste. Pour les tickets, prenez un modèle qui lit les images.
+      </p>
+    {:else if choix === "ollama"}
+      <p class="aide">
+        Ollama tourne en arrière-plan une fois installé. Cliquez sur « Tester la connexion » pour choisir le modèle
+        dans la liste. Pour les tickets, prenez un modèle qui lit les images (qwen2.5vl, gemma3, llava…).
+      </p>
+    {:else if !CLES[choix]?.requise && choix !== "claude"}
+      <p class="aide">« Tester la connexion » récupère la liste des modèles du service.</p>
+    {/if}
     <div class="ligne">
       <button class="primaire" onclick={tester} disabled={enCours}>{enCours ? "Test en cours…" : "Tester la connexion"}</button>
       <button onclick={essayerTicket} disabled={lectureEnCours}>{lectureEnCours ? "Lecture du ticket…" : "Essayer sur une photo de ticket"}</button>
@@ -216,6 +308,8 @@
 <style>
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
   h3 { margin-top: 0; }
+  .groupe { margin: 0.6rem 0 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--texte-doux); }
+  .avertissement { color: #b45309; background: color-mix(in srgb, #d97706 10%, transparent); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
   .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
   .choix label {
     display: grid; gap: 0.2rem; cursor: pointer; padding: 0.6rem 0.75rem;
