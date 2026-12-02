@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
-    listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece,
+    listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece, listeComptes,
   } from "./lib/api.js";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
@@ -17,7 +17,13 @@
   let confirmeRapproche = $state(false);
   let suggestions = $state([]);
   let devise = $state(false);
+  let comptes = $state([]);
   let dialogue;
+  // Comptes vers lesquels une ligne de ventilation peut virer sa part : même devise, ouverts.
+  const autresComptes = $derived.by(() => {
+    const ici = comptes.find((c) => c.id === (op?.compte_id ?? compteId));
+    return comptes.filter((c) => c.id !== ici?.id && !c.ferme && c.devise === ici?.devise);
+  });
 
   const MOYENS = [
     ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
@@ -34,6 +40,7 @@
             virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "",
           };
       devise = !!op.origine_devise;
+      comptes = await listeComptes().catch(() => []);
       if (id) pieces = await listePieces(id);
     } catch (e) {
       erreur = String(e);
@@ -105,6 +112,9 @@
 <dialog bind:this={dialogue} onclose={onferme}>
   {#if op}
     <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
+    {#if op.ventilation_source}
+      <p>Cette opération vient de la ventilation d'une opération du compte « {op.ventilation_source} » : son montant et sa date se modifient là-bas.</p>
+    {/if}
     {#if op.virement_id}
       <p>
         Cette opération fait partie d'un virement : la date et le montant se modifient avec le virement.
@@ -153,7 +163,7 @@
     {#if op.ventilation.length}
       {#each op.ventilation as l, i}
         <div class="barre">
-          <ChoixCategorie {categories} bind:value={l.categorie_id} />
+          <ChoixCategorie {categories} comptes={autresComptes} bind:value={l.categorie_id} bind:compte={l.compte_virement} />
           <MontantSens bind:value={l.montant} size="9" label="Montant de la ligne" defaut={sensPrincipal} />
           <input bind:value={l.memo} placeholder="Article / mémo" />
           <button class="mini danger" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>

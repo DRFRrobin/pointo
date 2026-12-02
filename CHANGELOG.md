@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.53] - 2026-12-02
+
+Ventilation avec virement, comme dans Money.
+
+### Ajouté
+
+- **Une ligne de ventilation peut aller vers un autre compte** : dans la liste des catégories d'une ligne, choisissez « → nom du compte ». Exemple : une mensualité de prêt de 584,60 € ventilée en intérêts (catégorie), assurance (catégorie) et capital « → Prêt immobilier ». Le compte de destination reçoit automatiquement la ligne opposée, affichée « Ventilation de Compte courant ».
+- La ligne reçue suit l'opération d'origine : modifier le montant ou la date, retirer la ligne ou supprimer l'opération met l'autre compte à jour (son pointage est gardé), et Ctrl+Z défait les deux d'un coup. Elle ne se modifie pas de son côté (son mémo et son pointage, si).
+- Cette part ne compte ni en dépense ni en revenu : rapports, budgets et récapitulatif l'ignorent, comme un virement. Les deux comptes doivent avoir la même devise.
+
 ## [0.1.52] - 2026-12-02
 
 Tableau d'amortissement des prêts (étape 3, tâche 3.9).

@@ -185,7 +185,8 @@ impl Fichier {
         let mut req = self.connexion.prepare(
             "SELECT categorie_id, COUNT(*) FROM (
                  SELECT categorie_id FROM operation WHERE categorie_id IS NOT NULL
-                 UNION ALL SELECT categorie_id FROM ligne_ventilation)
+                 UNION ALL SELECT categorie_id FROM ligne_ventilation
+                           WHERE categorie_id IS NOT NULL)
              GROUP BY categorie_id",
         )?;
         let lignes = req.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?;

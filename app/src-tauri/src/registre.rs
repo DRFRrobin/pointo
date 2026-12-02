@@ -154,7 +154,12 @@ pub fn registre(
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LigneVentilationForm {
-    pub categorie_id: i64,
+    /// Catégorie, ou vide pour une ligne de virement.
+    #[serde(default)]
+    pub categorie_id: Option<i64>,
+    /// Compte vers lequel la ligne vire sa part (façon Money), au lieu d'une catégorie.
+    #[serde(default)]
+    pub compte_virement: Option<i64>,
     pub montant: String,
     #[serde(default)]
     pub memo: String,
@@ -194,6 +199,10 @@ pub struct OperationForm {
     pub origine_taux: String,
     #[serde(default)]
     pub libelle_bancaire: Option<String>,
+    /// Ligne miroir d'une ventilation-virement : le compte de l'opération d'origine (lecture
+    /// seule ; elle se modifie là-bas).
+    #[serde(default)]
+    pub ventilation_source: Option<String>,
 }
 
 fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
@@ -222,7 +231,8 @@ fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
             .ventilation
             .iter()
             .map(|l| LigneVentilationForm {
-                categorie_id: l.categorie_id.0,
+                categorie_id: l.categorie_id.map(|c| c.0),
+                compte_virement: l.compte_virement.map(|c| c.0),
                 montant: l.montant.formater_nombre(compte.devise),
                 memo: l.memo.clone(),
             })
@@ -242,6 +252,13 @@ fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
             .map(|x| pointo_core::change::formater_taux(x.taux_micro))
             .unwrap_or_default(),
         libelle_bancaire: o.libelle_bancaire.clone(),
+        ventilation_source: match o.ventilation_source {
+            Some(source) => {
+                let origine = f.obtenir_operation(source).map_err(msg)?;
+                Some(f.obtenir_compte(origine.compte_id).map_err(msg)?.nom)
+            }
+            None => None,
+        },
     })
 }
 
@@ -291,11 +308,20 @@ fn form_vers_operation(
         .ventilation
         .iter()
         .map(|l| {
+            let compte_virement = l.compte_virement.map(CompteId);
+            let categorie_id = if compte_virement.is_some() {
+                None
+            } else {
+                Some(CategorieId(l.categorie_id.ok_or(
+                    "Chaque ligne de ventilation a une catégorie ou un compte de destination.",
+                )?))
+            };
             Ok(LigneVentilation {
-                categorie_id: CategorieId(l.categorie_id),
+                categorie_id,
                 montant: montant_de(&l.montant, compte.devise, "Montant de la ventilation")?,
                 memo: l.memo.clone(),
                 article: None,
+                compte_virement,
             })
         })
         .collect::<Resultat<_>>()?;
@@ -860,7 +886,57 @@ mod tests {
             origine_montant: String::new(),
             origine_taux: String::new(),
             libelle_bancaire: None,
+            ventilation_source: None,
         }
+    }
+
+    #[test]
+    fn ligne_de_ventilation_vers_un_autre_compte() {
+        let (mut f, c) = fichier();
+        let pret = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Prêt",
+                TypeCompte::PretImmobilier,
+                Devise::EUR,
+                Montant::centimes(-10_000_000),
+                jour(1, 1),
+            ))
+            .unwrap();
+        let frais = f.categorie_par_nom("Frais bancaires").unwrap().unwrap();
+        let mut saisie = form(c, "-554,60");
+        saisie.ventilation = vec![
+            LigneVentilationForm {
+                categorie_id: Some(frais.0),
+                compte_virement: None,
+                montant: "-250,00".into(),
+                memo: "Intérêts".into(),
+            },
+            LigneVentilationForm {
+                // Une catégorie restée choisie est ignorée : la ligne vire vers le prêt.
+                categorie_id: Some(frais.0),
+                compte_virement: Some(pret.0),
+                montant: "-304,60".into(),
+                memo: "Capital".into(),
+            },
+        ];
+        let id = enregistrer_operation_dans(&mut f, &saisie, false).unwrap();
+        let relue = operation_en_form(&f, &f.obtenir_operation(OperationId(id)).unwrap()).unwrap();
+        assert_eq!(relue.ventilation[1].compte_virement, Some(pret.0));
+        assert_eq!(relue.ventilation[1].categorie_id, None);
+        let miroir = &f.operations_du_compte(pret).unwrap()[0];
+        assert_eq!(miroir.montant, Montant::centimes(30_460));
+        let vue = operation_en_form(&f, miroir).unwrap();
+        assert_eq!(vue.ventilation_source.as_deref(), Some("Courant"));
+        let lignes =
+            construire_registre(&f, pret, &FiltreForm::default(), ColonneTri::Date, false).unwrap();
+        assert_eq!(lignes[0].categorie, "Ventilation de Courant");
+        assert!(lignes[0].virement);
+
+        // Une ligne sans catégorie ni compte est refusée avec un message clair.
+        saisie.ventilation[0].categorie_id = None;
+        let e = enregistrer_operation_dans(&mut f, &saisie, false).unwrap_err();
+        assert!(e.contains("catégorie ou un compte"), "{e}");
     }
 
     #[test]

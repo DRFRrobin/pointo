@@ -222,16 +222,18 @@ mod tests {
         let mut o = op(1, 11, 2, -6_150);
         o.ventilation = vec![
             LigneVentilation {
-                categorie_id: CategorieId(2),
+                categorie_id: Some(CategorieId(2)),
                 montant: Montant::centimes(-4_210),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
             LigneVentilation {
-                categorie_id: CategorieId(9),
+                categorie_id: Some(CategorieId(9)),
                 montant: Montant::centimes(-1_940),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
         ];
         let mut simple = op(2, 11, 9, -1_000);

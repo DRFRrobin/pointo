@@ -18,8 +18,8 @@ format est dans `PRAGMA user_version`.
 | Table | Contenu |
 |---|---|
 | `compte` | Comptes : type, devise, solde d'ouverture, carte à débit différé (`compte_lie`, `jour_prelevement`). |
-| `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement. |
-| `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). |
+| `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement ; `ventilation_source` désigne, sur l'opération miroir d'une ligne de ventilation-virement, l'opération ventilée d'origine. |
+| `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). Chaque part a soit une catégorie (`categorie_id`), soit un compte de destination (`compte_virement`, virement façon Money) ; dans ce cas `operation_liee` est l'opération miroir créée sur ce compte (montant opposé, même date). |
 | `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. |
 | `echeance` | Échéances ; `jour` est un JSON (`{"fixe":5}`, `"dernier_du_mois"`…). |
 | `rapprochement` | Rapprochements ; `date_cloture` vide = en cours. |

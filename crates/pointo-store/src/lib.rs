@@ -519,6 +519,8 @@ mod tests_1d;
 mod tests_perf;
 #[cfg(test)]
 mod tests_tiers_cheques;
+#[cfg(test)]
+mod tests_ventilation_virement;
 
 #[cfg(test)]
 mod tests {
@@ -620,10 +622,11 @@ mod tests {
             Montant::centimes(-1_000),
         );
         op.ventilation.push(pointo_core::LigneVentilation {
-            categorie_id: cat,
+            categorie_id: Some(cat),
             montant: Montant::centimes(-600),
             memo: String::new(),
             article: None,
+            compte_virement: None,
         });
         assert!(matches!(
             f.ajouter_operation(&op),

@@ -227,7 +227,7 @@
       } else {
         const debit = mode === "depense" || (mode === "ventilee" && f.sens_ventilee !== "recette");
         const ventilation = mode === "ventilee"
-          ? f.ventilation.filter((l) => l.montant.trim()).map((l) => ({ categorie_id: l.categorie_id, montant: signe(l.montant, debit), memo: l.memo ?? "" }))
+          ? f.ventilation.filter((l) => l.montant.trim()).map((l) => ({ categorie_id: l.compte_virement ? null : l.categorie_id, compte_virement: l.compte_virement ?? null, montant: signe(l.montant, debit), memo: l.memo ?? "" }))
           : [];
         if (mode === "ventilee" && reste !== 0) {
           erreur = `Les lignes ne font pas le total : il reste ${formaterCentimes(reste)} à répartir.`;
@@ -388,7 +388,7 @@
     <div class="ventilation">
       {#each f.ventilation as l, i}
         <div class="ligne-ventilation">
-          <ChoixCategorie {categories} bind:value={l.categorie_id} ariaLabel="Catégorie de la ligne {i + 1}" />
+          <ChoixCategorie {categories} comptes={autres.filter((c) => c.devise === compte?.devise)} bind:value={l.categorie_id} bind:compte={l.compte_virement} ariaLabel="Catégorie ou compte de la ligne {i + 1}" />
           <input class="montant" bind:value={l.montant} placeholder="0,00" aria-label="Montant de la ligne {i + 1}" size="9" />
           <input bind:value={l.memo} placeholder="Mémo" aria-label="Mémo de la ligne {i + 1}" />
           <button class="mini" onclick={() => f.ventilation.splice(i, 1)} disabled={f.ventilation.length <= 1} aria-label="Retirer la ligne {i + 1}">✕</button>
@@ -401,6 +401,9 @@
     </div>
   {/if}
 
+  {#if f.ventilation_source}
+    <p class="confirme">Cette ligne vient de la ventilation d'une opération du compte « {f.ventilation_source} » : son montant et sa date se modifient là-bas.</p>
+  {/if}
   {#if rapprochee}
     <label class="confirme"><input type="checkbox" bind:checked={confirme} /> Cette opération est rapprochée : je confirme vouloir la modifier (le rapprochement ne tombera plus juste).</label>
   {/if}

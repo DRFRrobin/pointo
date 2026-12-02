@@ -62,16 +62,18 @@ fn filtres_texte_montant_periode_categorie_etat() {
     a.tiers_id = Some(carrefour);
     a.ventilation = vec![
         LigneVentilation {
-            categorie_id: supermarche,
+            categorie_id: Some(supermarche),
             montant: Montant::centimes(-4_210),
             memo: String::new(),
             article: None,
+            compte_virement: None,
         },
         LigneVentilation {
-            categorie_id: loyer,
+            categorie_id: Some(loyer),
             montant: Montant::centimes(-1_940),
             memo: String::new(),
             article: None,
+            compte_virement: None,
         },
     ];
     f.ajouter_operation(&a).unwrap();
@@ -184,10 +186,11 @@ fn ventilation_incoherente_refusee_et_ticket_accepte() {
     let mut f = Fichier::en_memoire().unwrap();
     let c = compte(&mut f, "Courant", 0, Devise::EUR);
     let ligne = |cat, m| LigneVentilation {
-        categorie_id: cat,
+        categorie_id: Some(cat),
         montant: Montant::centimes(m),
         memo: String::new(),
         article: None,
+        compte_virement: None,
     };
     let mut o = op(c, d(2026, 3, 5), -6_150);
     o.ventilation = vec![
@@ -234,10 +237,11 @@ fn fusion_de_categories_bascule_tout() {
     o1.categorie_id = Some(a);
     let mut o2 = op(c, d(2026, 3, 6), -2_000);
     o2.ventilation = vec![LigneVentilation {
-        categorie_id: a,
+        categorie_id: Some(a),
         montant: Montant::centimes(-2_000),
         memo: String::new(),
         article: None,
+        compte_virement: None,
     }];
     let (i1, i2) = (
         f.ajouter_operation(&o1).unwrap(),
@@ -247,7 +251,7 @@ fn fusion_de_categories_bascule_tout() {
     assert_eq!(f.obtenir_operation(i1).unwrap().categorie_id, Some(b));
     assert_eq!(
         f.obtenir_operation(i2).unwrap().ventilation[0].categorie_id,
-        b
+        Some(b)
     );
     assert!(f.lister_categories().unwrap().iter().all(|x| x.id != a));
     // Deux niveaux seulement, et pas de fusion d'une catégorie dans elle-même.
