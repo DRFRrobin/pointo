@@ -1,13 +1,12 @@
-// Page « Envoyer des tickets » : mêmes calculs que crates/pointo-telephone (vecteurs partagés).
+// Page « Envoyer des tickets » : mêmes calculs que crates/pointo-telephone (vecteurs partagés)
+// et mêmes messages que app/src/lib/telephone.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  normaliserCode, normaliserServeur, lireFragment, deriverOctets, deriver, chiffrer, dechiffrer,
-  lireAnnonce, etatSession, deposer, SERVEUR_DEFAUT,
+  normaliserCode, lireFragment, deriverOctets, deriver, chiffrer, dechiffrer, lireReponse, messageErreur,
 } from "./envoi.js";
 
 const hex = (o) => Array.from(o, (x) => x.toString(16).padStart(2, "0")).join("");
-const b64url = (o) => Buffer.from(o).toString("base64url");
 
 test("code tapé remis en forme", () => {
   assert.equal(normaliserCode("k7qm-2xpa 9fdt-h4nc"), "K7QM2XPA9FDTH4NC");
@@ -16,20 +15,17 @@ test("code tapé remis en forme", () => {
   assert.equal(normaliserCode("K7QM-2XPA-9FDT-H4NU"), null);
 });
 
-test("adresse du QR code", () => {
-  assert.deepEqual(lireFragment("#K7QM2XPA9FDTH4NC"), { code: "K7QM2XPA9FDTH4NC", serveur: SERVEUR_DEFAUT });
-  assert.deepEqual(lireFragment("#K7QM2XPA9FDTH4NC&s=https://ntfy.maison.fr"), { code: "K7QM2XPA9FDTH4NC", serveur: "https://ntfy.maison.fr" });
-  // Un serveur douteux est ignoré : on garde celui par défaut.
-  assert.equal(lireFragment("#K7QM2XPA9FDTH4NC&s=http://pirate.example").serveur, SERVEUR_DEFAUT);
-  assert.equal(lireFragment("#K7QM2XPA9FDTH4NC&s=javascript:alert(1)").serveur, SERVEUR_DEFAUT);
-  assert.equal(lireFragment("").code, null);
-  assert.equal(normaliserServeur("http://127.0.0.1:8080/"), "http://127.0.0.1:8080");
+test("code lu dans l'adresse du QR code", () => {
+  assert.equal(lireFragment("#K7QM2XPA9FDTH4NC"), "K7QM2XPA9FDTH4NC");
+  assert.equal(lireFragment("#K7QM2XPA9FDTH4NC&autre=1"), "K7QM2XPA9FDTH4NC");
+  assert.equal(lireFragment("#%E0%A4%A"), null);
+  assert.equal(lireFragment(""), null);
 });
 
 test("dérivation identique à Pointo (Rust)", async () => {
-  const { cle, sujet } = await deriverOctets("K7QM2XPA9FDTH4NC");
+  const { cle, pair } = await deriverOctets("K7QM2XPA9FDTH4NC");
   assert.equal(hex(cle), "1ea3d589c6d3828f500c439e90397567a8dc449f86a9388fa6a7648db0d329db");
-  assert.equal(sujet, "pointo-a90c4aeb42f107489cc36863eed6b5");
+  assert.equal(pair, "pointo-v1-a90c4aeb42f107489cc36863eed6b5");
 });
 
 test("chiffrement au format de Pointo (Rust)", async () => {
@@ -40,24 +36,6 @@ test("chiffrement au format de Pointo (Rust)", async () => {
   assert.equal(hex(c.slice(12)), "0a74b00c169c24be6e0d3686ae0acb5e9e50a52e199701ede04095560d9b");
 });
 
-test("annonces de session", async () => {
-  const { cle } = await deriver("K7QM2XPA9FDTH4NC");
-  const autre = await deriver("0000000000000000");
-  const annonce = async (k, objet) => b64url(await chiffrer(k, new TextEncoder().encode(JSON.stringify(objet))));
-  const ligne = (message, extra = {}) => JSON.stringify({ event: "message", message, ...extra });
-  const ouverte = await annonce(cle, { type: "session", expire: 2000 });
-  assert.deepEqual(await lireAnnonce(cle, ouverte), { type: "session", expire: 2000 });
-  assert.equal(await lireAnnonce(autre.cle, ouverte), null);
-  assert.equal(await lireAnnonce(cle, "<script>"), null);
-
-  const flux = [JSON.stringify({ event: "open" }), ligne(ouverte), ligne("x", { attachment: { url: "u" } }), "pas du json"].join("\n");
-  assert.deepEqual(await etatSession(cle, flux, 1000), { etat: "ouverte", expire: 2000 });
-  assert.deepEqual(await etatSession(cle, flux, 3000), { etat: "terminee" });
-  assert.deepEqual(await etatSession(autre.cle, flux, 1000), { etat: "inconnue" });
-  const fin = await annonce(cle, { type: "fin", expire: 2000 });
-  assert.deepEqual(await etatSession(cle, flux + "\n" + ligne(fin), 1000), { etat: "terminee" });
-});
-
 test("aller-retour et refus d'une autre clé", async () => {
   const a = await deriver("K7QM2XPA9FDTH4NC");
   const b = await deriver("0000000000000000");
@@ -66,13 +44,20 @@ test("aller-retour et refus d'une autre clé", async () => {
   assert.equal(await dechiffrer(b.cle, c), null);
 });
 
-test("dépôt dans la boîte aux lettres", async () => {
-  let appel;
-  const ok = async (url, init) => ((appel = { url, init }), { ok: true, status: 200 });
-  assert.equal(await deposer("https://ntfy.sh", "pointo-ab", new Uint8Array([9]), ok), null);
-  assert.equal(appel.url, "https://ntfy.sh/pointo-ab?filename=ticket.bin&firebase=no&message=ticket");
-  assert.equal(appel.init.method, "PUT");
-  assert.equal(appel.init.headers, undefined);
-  assert.match(await deposer("s", "t", new Uint8Array(), async () => ({ ok: false, status: 429 })), /patientez/);
-  assert.match(await deposer("s", "t", new Uint8Array(), async () => { throw new Error(); }), /connexion/);
+test("réponses de Pointo vérifiées", () => {
+  assert.deepEqual(lireReponse({ t: "bienvenue", restant_s: 1700, restantes: 50, x: 1 }), { t: "bienvenue", restant_s: 1700, restantes: 50 });
+  assert.deepEqual(lireReponse({ t: "ok", n: 3 }), { t: "ok", n: 3 });
+  assert.equal(lireReponse({ t: "refus", n: 4, raison: "x".repeat(500) }).raison.length, 200);
+  assert.deepEqual(lireReponse({ t: "fin" }), { t: "fin" });
+  assert.equal(lireReponse({ t: "ok", n: -1 }), null);
+  assert.equal(lireReponse({ t: "bienvenue", restant_s: "1" }), null);
+  assert.equal(lireReponse({ t: "<script>" }), null);
+  assert.equal(lireReponse("ok"), null);
+  assert.equal(lireReponse(null), null);
+});
+
+test("erreurs lisibles", () => {
+  assert.match(messageErreur("peer-unavailable"), /Code inconnu/);
+  assert.match(messageErreur("network"), /connexion/);
+  assert.match(messageErreur("inattendu"), /Réessayez/);
 });

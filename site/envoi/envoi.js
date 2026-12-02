@@ -1,18 +1,22 @@
-// Page « Envoyer des tickets » : le téléphone chiffre chaque photo avec la clé dérivée du code
-// affiché par Pointo, puis la dépose dans une boîte aux lettres ntfy. Seul le PC qui a affiché
-// le code peut la déchiffrer. Rien n'est envoyé au site lui-même (GitHub Pages ne fait que
-// servir cette page) : le code reste dans la partie « # » de l'adresse.
+// Page « Envoyer des tickets » : le téléphone retrouve la fenêtre de Pointo grâce au service
+// public de mise en relation PeerJS (identifiant dérivé du code), ouvre une liaison directe
+// WebRTC et y envoie chaque photo, chiffrée avec la clé dérivée du code. Rien n'est envoyé au
+// site lui-même (GitHub Pages ne fait que servir cette page) : le code reste dans la partie
+// « # » de l'adresse, et ni le code ni la clé ne quittent le téléphone.
 //
 // Les fonctions exportées sont testées avec Node (envoi.test.js) et doivent rester identiques
-// à crates/pointo-telephone (dérivation HKDF, AES-256-GCM, format des messages).
+// à crates/pointo-telephone (dérivation HKDF, AES-256-GCM) et à app/src/lib/telephone.js
+// (messages échangés).
 
 export const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const LONGUEUR_CODE = 16;
-export const SERVEUR_DEFAUT = "https://ntfy.sh";
 export const SEL = "pointo-ticket-v1";
 /** Côté long des photos envoyées (un ticket reste lisible) et poids visé. */
 export const COTE_MAX = 2000;
 export const POIDS_VISE = 1_500_000;
+/** Délais : mise en relation, puis réponse de Pointo à une photo. */
+export const DELAI_CONNEXION_MS = 20_000;
+export const DELAI_PHOTO_MS = 90_000;
 
 const enc = new TextEncoder();
 
@@ -26,42 +30,31 @@ export function normaliserCode(saisi) {
   return code.length === LONGUEUR_CODE && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
 }
 
-/** Adresse de boîte aux lettres acceptée : https://, ou http:// vers ce téléphone (essais). */
-export function normaliserServeur(adresse) {
-  const a = String(adresse ?? "").trim().replace(/\/+$/, "");
-  const m = /^(https?):\/\/([A-Za-z0-9.-]+)(:\d+)?(\/[A-Za-z0-9._~\/-]*)?$/.exec(a);
-  if (!m) return null;
-  if (m[1] === "http" && !["localhost", "127.0.0.1"].includes(m[2])) return null;
-  return a;
-}
-
-/** Lit `#CODE` ou `#CODE&s=https://serveur` (adresse du QR code). */
+/** Lit le code de l'adresse du QR code (`#K7QM2XPA9FDTH4NC`). */
 export function lireFragment(fragment) {
-  const [brut, ...options] = String(fragment ?? "").replace(/^#/, "").split("&");
-  const code = normaliserCode(decodeURIComponent(brut));
-  let serveur = SERVEUR_DEFAUT;
-  for (const o of options) {
-    if (o.startsWith("s=")) serveur = normaliserServeur(decodeURIComponent(o.slice(2))) ?? serveur;
-  }
-  return { code, serveur };
+  let brut = String(fragment ?? "").replace(/^#/, "").split("&")[0];
+  try {
+    brut = decodeURIComponent(brut);
+  } catch {}
+  return normaliserCode(brut);
 }
 
 const hex = (octets) => Array.from(octets, (o) => o.toString(16).padStart(2, "0")).join("");
 
-/** Clé AES-256 (octets) et nom de la boîte aux lettres, dérivés du code par HKDF-SHA256. */
+/** Clé AES-256 (octets) et identifiant de mise en relation, dérivés du code par HKDF-SHA256. */
 export async function deriverOctets(code) {
   const base = await crypto.subtle.importKey("raw", enc.encode(code), "HKDF", false, ["deriveBits"]);
   const bits = async (info, n) =>
     new Uint8Array(
       await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: enc.encode(SEL), info: enc.encode(info) }, base, n * 8),
     );
-  return { cle: await bits("cle", 32), sujet: `pointo-${hex(await bits("sujet", 15))}` };
+  return { cle: await bits("cle", 32), pair: `pointo-v1-${hex(await bits("sujet", 15))}` };
 }
 
 export async function deriver(code) {
-  const { cle, sujet } = await deriverOctets(code);
+  const { cle, pair } = await deriverOctets(code);
   const cleAes = await crypto.subtle.importKey("raw", cle, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return { cle: cleAes, sujet };
+  return { cle: cleAes, pair };
 }
 
 /** AES-256-GCM : nonce de 12 octets, puis texte chiffré et étiquette (format de Pointo). */
@@ -84,60 +77,41 @@ export async function dechiffrer(cle, octets) {
   }
 }
 
-function base64urlEnOctets(texte) {
-  const b = atob(texte.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((texte.length + 3) % 4));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
-}
-
-/** Annonce publiée par Pointo dans la boîte : `{ type: "session" | "fin", expire }` chiffré. */
-export async function lireAnnonce(cle, message) {
-  if (typeof message !== "string" || !/^[A-Za-z0-9_-]{20,4000}$/.test(message)) return null;
-  const clair = await dechiffrer(cle, base64urlEnOctets(message));
-  if (!clair) return null;
-  try {
-    const a = JSON.parse(new TextDecoder().decode(clair));
-    return a && (a.type === "session" || a.type === "fin") ? a : null;
-  } catch {
-    return null;
+/** Message de Pointo, vérifié : `{ t: "bienvenue", restant_s, restantes }`, `ok`, `refus`, `fin`. */
+export function lireReponse(m) {
+  if (!m || typeof m !== "object") return null;
+  const entier = (x) => Number.isInteger(x) && x >= 0 && x < 1e9;
+  switch (m.t) {
+    case "bienvenue":
+      return entier(m.restant_s) && entier(m.restantes) ? { t: m.t, restant_s: m.restant_s, restantes: m.restantes } : null;
+    case "ok":
+      return entier(m.n) ? { t: m.t, n: m.n } : null;
+    case "refus":
+      return entier(m.n) ? { t: m.t, n: m.n, raison: String(m.raison ?? "Photo refusée.").slice(0, 200) } : null;
+    case "fin":
+      return { t: m.t };
+    default:
+      return null;
   }
 }
 
-/**
- * État de la session d'après les messages de la boîte (`GET …/json?poll=1&since=all`, une ligne
- * JSON par message) : la dernière annonce de Pointo l'emporte.
- */
-export async function etatSession(cle, texteFlux, maintenant = Date.now() / 1000) {
-  let annonce = null;
-  for (const ligne of String(texteFlux).split("\n")) {
-    let m;
-    try {
-      m = JSON.parse(ligne);
-    } catch {
-      continue;
-    }
-    if (m?.event !== "message" || m.attachment) continue;
-    const a = await lireAnnonce(cle, m.message);
-    if (a) annonce = a;
+/** Erreur de PeerJS en phrase lisible. */
+export function messageErreur(type) {
+  switch (type) {
+    case "peer-unavailable":
+      return "Code inconnu ou réception arrêtée. Vérifiez le code affiché par Pointo, ou cliquez sur « Nouveau code » dans Pointo.";
+    case "network":
+    case "server-error":
+    case "socket-error":
+    case "socket-closed":
+      return "Impossible de joindre le service de mise en relation. Vérifiez la connexion du téléphone, puis réessayez.";
+    case "browser-incompatible":
+      return "Ce navigateur ne sait pas ouvrir de liaison directe. Essayez Chrome, Safari ou Firefox à jour.";
+    case "delai":
+      return "Pointo ne répond pas. Vérifiez que la fenêtre « Envoyer depuis le téléphone » est ouverte sur le PC.";
+    default:
+      return "La liaison avec Pointo a échoué. Réessayez.";
   }
-  if (!annonce) return { etat: "inconnue" };
-  if (annonce.type === "fin" || !(annonce.expire > maintenant)) return { etat: "terminee" };
-  return { etat: "ouverte", expire: annonce.expire };
-}
-
-/** Dépose une photo chiffrée dans la boîte. Renvoie un message d'erreur lisible, ou null. */
-export async function deposer(serveur, sujet, chiffre, appel = fetch) {
-  // Corps sans type de contenu ni en-tête particulier : pas de requête préalable (CORS).
-  const url = `${serveur}/${sujet}?filename=ticket.bin&firebase=no&message=ticket`;
-  let r;
-  try {
-    r = await appel(url, { method: "PUT", body: chiffre });
-  } catch {
-    return "Pas de connexion. Vérifiez le réseau du téléphone, puis réessayez.";
-  }
-  if (r.ok) return null;
-  if (r.status === 413) return "Photo trop lourde pour la boîte aux lettres.";
-  if (r.status === 429 || r.status === 507) return "Trop d'envois d'un coup : patientez une minute, puis réessayez.";
-  return `Envoi refusé (erreur ${r.status}).`;
 }
 
 // --- Interface (navigateur seulement) -----------------------------------------------------
@@ -165,107 +139,176 @@ async function reduire(fichier) {
 
 function demarrerPage() {
   const $ = (id) => document.getElementById(id);
-  let session = null; // { cle, sujet, serveur, expire }
+  let code = null;
+  let cle = null;
+  let pair = null;
+  let peer = null;
+  let liaison = null;
+  let numero = 0;
   let envoyees = 0;
-
-  async function verifier(serveur, sujet, cle) {
-    const r = await fetch(`${serveur}/${sujet}/json?poll=1&since=all`);
-    if (!r.ok) throw new Error(`erreur ${r.status}`);
-    return etatSession(cle, await r.text());
-  }
-
-  async function connecter(code, serveur) {
-    $("erreur-code").textContent = "";
-    $("connexion").disabled = true;
-    $("connexion").textContent = "Connexion…";
-    try {
-      const { cle, sujet } = await deriver(code);
-      const e = await verifier(serveur, sujet, cle);
-      if (e.etat !== "ouverte") {
-        $("erreur-code").textContent =
-          e.etat === "terminee"
-            ? "Cette session est terminée. Dans Pointo, cliquez sur « Nouveau code »."
-            : "Code inconnu. Vérifiez le code affiché par Pointo (fenêtre « Envoyer depuis le téléphone »).";
-        afficher("saisie");
-        return;
-      }
-      session = { cle, sujet, serveur, expire: e.expire };
-      try {
-        sessionStorage.setItem("pointo-code", code + (serveur === SERVEUR_DEFAUT ? "" : `&s=${serveur}`));
-      } catch {}
-      afficher("envoi");
-      minuteur();
-    } catch {
-      $("erreur-code").textContent = "Impossible de joindre la boîte aux lettres. Vérifiez la connexion du téléphone.";
-      afficher("saisie");
-    } finally {
-      $("connexion").disabled = false;
-      $("connexion").textContent = "Se connecter";
-    }
-  }
+  let fin = 0; // instant de fin de session (ms)
+  const attentes = new Map(); // n → { ok, echec, minuterie }
+  let file = Promise.resolve();
+  let terminerRelier = null; // fin de la mise en relation en cours, pour les erreurs de PeerJS
 
   function afficher(ecran) {
     $("saisie").hidden = ecran !== "saisie";
     $("envoi").hidden = ecran !== "envoi";
   }
 
+  function erreurConnexion(texte) {
+    $("erreur-code").textContent = texte;
+    $("connexion").disabled = false;
+    $("connexion").textContent = "Se connecter";
+    afficher("saisie");
+  }
+
+  function etat(texte, ok = true) {
+    $("etat").textContent = texte;
+    $("etat").className = ok ? "connecte" : "deconnecte";
+  }
+
   function minuteur() {
-    const reste = Math.max(0, Math.round(session.expire - Date.now() / 1000));
-    $("reste").textContent = reste > 0 ? `Session ouverte encore ${Math.ceil(reste / 60)} min.` : "Session terminée.";
+    const reste = Math.max(0, Math.round((fin - Date.now()) / 1000));
+    $("reste").textContent = reste > 0 ? `Session ouverte encore ${Math.ceil(reste / 60)} min.` : "";
     if (reste > 0) setTimeout(minuteur, 15000);
   }
 
-  async function envoyer(fichiers) {
-    if (!session || !fichiers.length) return;
+  function repondre(n, erreur) {
+    const a = attentes.get(n);
+    if (!a) return;
+    attentes.delete(n);
+    clearTimeout(a.minuterie);
+    erreur ? a.echec(erreur) : a.ok();
+  }
+
+  function toutEchouer(texte) {
+    for (const n of [...attentes.keys()]) repondre(n, texte);
+  }
+
+  /** Ouvre (ou rouvre) la liaison avec Pointo ; résout quand Pointo a souhaité la bienvenue. */
+  function relier() {
+    return new Promise((ok, echec) => {
+      let fini = false;
+      const terminer = (erreur) => {
+        if (fini) return;
+        fini = true;
+        terminerRelier = null;
+        clearTimeout(minuterie);
+        erreur ? echec(new Error(erreur)) : ok();
+      };
+      const minuterie = setTimeout(() => terminer(messageErreur("delai")), DELAI_CONNEXION_MS);
+      terminerRelier = terminer;
+      const ouvrir = () => {
+        liaison = peer.connect(pair, { reliable: true, serialization: "binary" });
+        liaison.on("data", (brut) => {
+          const m = lireReponse(brut);
+          if (!m) return;
+          if (m.t === "bienvenue") {
+            fin = Date.now() + m.restant_s * 1000;
+            etat("✓ Relié à votre PC.");
+            minuteur();
+            terminer();
+          } else if (m.t === "ok") repondre(m.n);
+          else if (m.t === "refus") repondre(m.n, m.raison);
+          else if (m.t === "fin") {
+            fin = 0;
+            etat("Pointo a arrêté la réception. Pour continuer, cliquez sur « Nouveau code » dans Pointo et scannez-le.", false);
+            toutEchouer("Réception arrêtée dans Pointo.");
+          }
+        });
+        liaison.on("close", () => {
+          if (fin > Date.now()) etat("Liaison interrompue : elle se rouvrira au prochain envoi.", false);
+          toutEchouer("Liaison interrompue avant la réponse de Pointo. Renvoyez la photo.");
+          liaison = null;
+        });
+        liaison.on("error", () => terminer(messageErreur()));
+      };
+      if (!peer || peer.destroyed) {
+        peer = new window.peerjs.Peer({ debug: 0 });
+        peer.on("error", (e) => {
+          terminerRelier?.(messageErreur(e.type));
+          toutEchouer(messageErreur(e.type));
+        });
+        peer.on("disconnected", () => {
+          if (!peer.destroyed) peer.reconnect();
+        });
+      }
+      if (peer.open) ouvrir();
+      else peer.once("open", ouvrir);
+    });
+  }
+
+  async function connecter(saisi) {
+    code = saisi;
+    $("erreur-code").textContent = "";
+    $("connexion").disabled = true;
+    $("connexion").textContent = "Connexion…";
     try {
-      const e = await verifier(session.serveur, session.sujet, session.cle);
-      if (e.etat !== "ouverte") {
-        $("statut").textContent = "Pointo a arrêté la réception. Dans Pointo, cliquez sur « Nouveau code » et scannez-le.";
-        return;
-      }
-    } catch {
-      /* hors ligne : l'envoi dira ce qui ne va pas */
+      ({ cle, pair } = await deriver(code));
+      await relier();
+      try {
+        sessionStorage.setItem("pointo-code", code);
+      } catch {}
+      afficher("envoi");
+    } catch (e) {
+      erreurConnexion(e.message);
     }
-    for (const f of fichiers) {
-      const ligne = document.createElement("li");
-      const vignette = document.createElement("img");
-      vignette.alt = "";
-      vignette.src = URL.createObjectURL(f);
-      const texte = document.createElement("span");
-      texte.textContent = "Préparation…";
-      ligne.append(vignette, texte);
-      $("liste").prepend(ligne);
-      let octets = await reduire(f);
-      if (!octets && /^image\/(jpeg|png)$/.test(f.type) && f.size <= POIDS_VISE * 4) {
-        octets = new Uint8Array(await f.arrayBuffer());
-      }
-      if (!octets) {
-        texte.textContent = "✗ Ce fichier n'est pas une photo lisible.";
-        ligne.className = "echec";
-        continue;
+  }
+
+  async function envoyerUne(f) {
+    const ligne = document.createElement("li");
+    const vignette = document.createElement("img");
+    vignette.alt = "";
+    vignette.src = URL.createObjectURL(f);
+    const texte = document.createElement("span");
+    texte.textContent = "Préparation…";
+    ligne.append(vignette, texte);
+    $("liste").prepend(ligne);
+    const echec = (t) => {
+      texte.textContent = `✗ ${t}`;
+      ligne.className = "echec";
+    };
+    let octets = await reduire(f);
+    if (!octets && /^image\/(jpeg|png)$/.test(f.type) && f.size <= POIDS_VISE * 4) {
+      octets = new Uint8Array(await f.arrayBuffer());
+    }
+    if (!octets) return echec("Ce fichier n'est pas une photo lisible.");
+    try {
+      if (!liaison || !liaison.open) {
+        texte.textContent = "Reconnexion à Pointo…";
+        await relier();
       }
       texte.textContent = "Envoi…";
-      const erreur = await deposer(session.serveur, session.sujet, await chiffrer(session.cle, octets));
-      if (erreur) {
-        texte.textContent = `✗ ${erreur}`;
-        ligne.className = "echec";
-      } else {
-        envoyees++;
-        texte.textContent = "✓ Envoyée à Pointo";
-        ligne.className = "ok";
-        $("statut").textContent = `${envoyees} photo${envoyees > 1 ? "s" : ""} envoyée${envoyees > 1 ? "s" : ""}. Elles attendent dans Pointo, bouton « Tickets reçus ».`;
-      }
+      const chiffre = await chiffrer(cle, octets);
+      const n = ++numero;
+      await new Promise((ok, echec) => {
+        const minuterie = setTimeout(() => repondre(n, messageErreur("delai")), DELAI_PHOTO_MS);
+        attentes.set(n, { ok, echec: (t) => echec(new Error(t)), minuterie });
+        liaison.send({ t: "photo", n, data: chiffre });
+      });
+      envoyees++;
+      texte.textContent = "✓ Reçue par Pointo";
+      ligne.className = "ok";
+      $("statut").textContent = `${envoyees} photo${envoyees > 1 ? "s" : ""} reçue${envoyees > 1 ? "s" : ""} par Pointo. ${envoyees > 1 ? "Elles attendent" : "Elle attend"} dans « Tickets reçus », dans le registre.`;
+    } catch (e) {
+      echec(e.message);
     }
+  }
+
+  function envoyer(fichiers) {
+    // Une photo à la fois : chacune attend la réponse de Pointo avant la suivante.
+    for (const f of fichiers) file = file.then(() => envoyerUne(f));
   }
 
   $("form-code").addEventListener("submit", (e) => {
     e.preventDefault();
-    const code = normaliserCode($("code").value);
-    if (!code) {
+    const saisi = normaliserCode($("code").value);
+    if (!saisi) {
       $("erreur-code").textContent = "Le code fait 16 caractères, par exemple K7QM-2XPA-9FDT-H4NC.";
       return;
     }
-    connecter(code, SERVEUR_DEFAUT);
+    connecter(saisi);
   });
   for (const id of ["photo", "galerie"]) {
     $(id).addEventListener("change", (e) => {
@@ -274,6 +317,10 @@ function demarrerPage() {
     });
   }
 
+  if (!window.peerjs || !window.RTCPeerConnection) {
+    erreurConnexion(messageErreur("browser-incompatible"));
+    return;
+  }
   // Le code du QR code est lu puis effacé de la barre d'adresse (et de l'historique).
   let depart = location.hash;
   if (depart.length > 1) history.replaceState(null, "", location.pathname);
@@ -282,9 +329,10 @@ function demarrerPage() {
       depart = sessionStorage.getItem("pointo-code") ?? "";
     } catch {}
   }
-  const { code, serveur } = lireFragment(depart);
-  if (code) connecter(code, serveur);
+  const initial = lireFragment(depart);
+  if (initial) connecter(initial);
   else afficher("saisie");
 }
 
-if (typeof document !== "undefined") demarrerPage();
+// Seulement sur la page d'envoi (le module peut être importé ailleurs, par exemple pour les essais).
+if (typeof document !== "undefined" && document.getElementById("form-code")) demarrerPage();

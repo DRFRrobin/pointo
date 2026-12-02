@@ -517,7 +517,7 @@ fn main() {
             telephone::etat_envoi_telephone,
             telephone::arreter_envoi_telephone,
             telephone::retirer_photo_telephone,
-            telephone::enregistrer_serveur_telephone,
+            telephone::recevoir_photo_telephone,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

@@ -2,15 +2,17 @@
 //!
 //! Pointo affiche un QR code et un code de 16 caractères (`K7QM-2XPA-9FDT-H4NC`). Le QR code
 //! ouvre la page « Envoyer des tickets » du site de Pointo (GitHub Pages) ; sans QR code, on y
-//! tape le code. Le téléphone peut être sur n'importe quel réseau (4G, autre Wi-Fi) : il ne parle
-//! jamais au PC. Les photos passent par une **boîte aux lettres** (un serveur ntfy, ntfy.sh par
-//! défaut) qui ne garde que quelques heures des octets illisibles.
+//! tape le code. Le téléphone peut être sur n'importe quel réseau (4G, autre Wi-Fi) : la fenêtre
+//! de Pointo et la page du téléphone se retrouvent grâce au service public de mise en relation
+//! PeerJS, puis ouvrent une **liaison directe WebRTC** (chiffrée DTLS ; si la 4G l'empêche, elle
+//! passe par un relais TURN qui ne peut pas la lire). Aucune photo n'est stockée en chemin.
 //!
 //! Sécurité :
-//! - **chiffrement de bout en bout** : du code (80 bits aléatoires) sont dérivés, par HKDF-SHA256,
-//!   la clé AES-256-GCM et le nom de la boîte. Le téléphone chiffre chaque photo avant l'envoi ;
-//!   seul ce PC peut la déchiffrer. Le code est dans la partie `#…` de l'adresse du QR code, que
-//!   le navigateur n'envoie jamais au site ;
+//! - **photos chiffrées avec le code** : du code (80 bits aléatoires) sont dérivés, par
+//!   HKDF-SHA256, la clé AES-256-GCM et l'identifiant de mise en relation. Le téléphone chiffre
+//!   chaque photo ; Pointo refuse tout ce qui ne se déchiffre pas avec la clé de la session
+//!   (quelqu'un qui devinerait l'identifiant ne peut rien déposer). Le code est dans la partie
+//!   `#…` de l'adresse du QR code, que le navigateur n'envoie jamais au site ;
 //! - **session éphémère** : nouveau code à chaque fois, durée et nombre de photos limités,
 //!   bouton Arrêter ; aucun port du PC n'est ouvert ;
 //! - chaque photo reçue est authentifiée, puis vérifiée (JPEG ou PNG lisible, dimensions
@@ -18,15 +20,11 @@
 
 pub mod chiffrement;
 pub mod file;
-pub mod ntfy;
 pub mod photo;
 pub mod qr;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 
 /// Durée d'une session d'envoi.
 pub const DUREE_SECONDES: u64 = 30 * 60;
@@ -34,8 +32,6 @@ pub const DUREE_SECONDES: u64 = 30 * 60;
 pub const PHOTOS_MAX: u32 = 50;
 /// Taille maximale d'une photo chiffrée (le téléphone réduit d'abord la photo : ~0,5 Mo en général).
 pub const TAILLE_MAX: u64 = 10 * 1024 * 1024;
-/// Boîte aux lettres par défaut.
-pub const SERVEUR_DEFAUT: &str = "https://ntfy.sh";
 /// Page « Envoyer des tickets » du site de Pointo.
 pub const PAGE_DEFAUT: &str = "https://drfrrobin.github.io/pointo/envoi/";
 
@@ -94,7 +90,7 @@ pub(crate) fn aleatoire<const N: usize>() -> Result<[u8; N], Refus> {
 }
 
 /// Vérifie et normalise une adresse : `https://…` sans `/` final. `http://` n'est permis que vers
-/// ce PC (essais, serveur ntfy local).
+/// ce PC (essais).
 pub fn normaliser_adresse(adresse: &str) -> Result<String, Refus> {
     let a = adresse.trim().trim_end_matches('/');
     let invalide = || Refus::AdresseInvalide(adresse.trim().to_owned());
@@ -131,29 +127,28 @@ pub fn normaliser_code(saisi: &str) -> Option<String> {
     (code.len() == LONGUEUR_CODE && code.bytes().all(|b| ALPHABET.contains(&b))).then_some(code)
 }
 
-/// Session d'envoi : code (affiché, et dans le `#` de l'adresse du QR code), clé et boîte aux
-/// lettres qui en sont dérivées.
+/// Session d'envoi : code (affiché, et dans le `#` de l'adresse du QR code), clé et
+/// identifiant de mise en relation qui en sont dérivés.
 #[derive(Clone)]
 pub struct Session {
-    serveur: String,
     page: String,
     code: String,
     cle: [u8; 32],
-    sujet: String,
+    pair: String,
 }
 
 impl fmt::Debug for Session {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Ni le code ni la clé dans les journaux.
         f.debug_struct("Session")
-            .field("serveur", &self.serveur)
+            .field("page", &self.page)
             .finish_non_exhaustive()
     }
 }
 
 impl Session {
     /// Nouvelle session avec un code tiré au hasard.
-    pub fn nouvelle(serveur: &str, page: &str) -> Result<Session, Refus> {
+    pub fn nouvelle(page: &str) -> Result<Session, Refus> {
         let octets: [u8; 10] = aleatoire()?;
         // 10 octets = 80 bits = 16 caractères de 5 bits.
         let mut bits: u128 = 0;
@@ -164,19 +159,18 @@ impl Session {
             .rev()
             .map(|i| ALPHABET[((bits >> (5 * i)) & 31) as usize] as char)
             .collect();
-        Session::avec_code(serveur, page, &code)
+        Session::avec_code(page, &code)
     }
 
     /// Session pour un code donné (essais ; en vrai, le code est tiré au hasard).
-    pub fn avec_code(serveur: &str, page: &str, code: &str) -> Result<Session, Refus> {
+    pub fn avec_code(page: &str, code: &str) -> Result<Session, Refus> {
         let code = normaliser_code(code).ok_or(Refus::Hasard)?;
-        let (cle, sujet) = chiffrement::deriver(&code);
+        let (cle, pair) = chiffrement::deriver(&code);
         Ok(Session {
-            serveur: normaliser_adresse(serveur)?,
             page: normaliser_adresse(page)?,
             code,
             cle,
-            sujet,
+            pair,
         })
     }
 
@@ -190,45 +184,15 @@ impl Session {
             .join("-")
     }
 
-    /// Adresse ouverte par le téléphone (celle du QR code). Le serveur n'est précisé que s'il
-    /// n'est pas celui par défaut.
+    /// Adresse ouverte par le téléphone (celle du QR code).
     pub fn url_telephone(&self) -> String {
-        let mut url = format!("{}/#{}", self.page, self.code);
-        if self.serveur != SERVEUR_DEFAUT {
-            url.push_str("&s=");
-            url.push_str(&self.serveur);
-        }
-        url
+        format!("{}/#{}", self.page, self.code)
     }
 
-    pub fn serveur(&self) -> &str {
-        &self.serveur
-    }
-
-    /// Adresse d'abonnement à la boîte aux lettres (flux JSON, une ligne par message).
-    pub fn url_abonnement(&self, depuis: Option<&str>) -> String {
-        format!(
-            "{}/{}/json?since={}",
-            self.serveur,
-            self.sujet,
-            depuis.unwrap_or("all")
-        )
-    }
-
-    /// Adresse où publier dans la boîte aux lettres (annonces de Pointo).
-    pub fn url_publication(&self) -> String {
-        format!("{}/{}", self.serveur, self.sujet)
-    }
-
-    /// Annonce chiffrée publiée dans la boîte : la page du téléphone y vérifie que le code est
-    /// bon et que la session est ouverte (`ouverte`), ou qu'elle est terminée.
-    pub fn annonce(&self, ouverte: bool, expire_unix: i64) -> Option<String> {
-        let texte = format!(
-            "{{\"type\":\"{}\",\"expire\":{expire_unix}}}",
-            if ouverte { "session" } else { "fin" }
-        );
-        let chiffre = chiffrement::chiffrer(&self.cle, texte.as_bytes())?;
-        Some(URL_SAFE_NO_PAD.encode(chiffre))
+    /// Identifiant sous lequel la fenêtre de Pointo s'enregistre auprès du service de mise en
+    /// relation ; le téléphone le recalcule à partir du code.
+    pub fn id_pair(&self) -> &str {
+        &self.pair
     }
 
     /// Déchiffre une photo reçue, la vérifie et la range dans la file des tickets.
@@ -246,28 +210,22 @@ impl Session {
     fn cle(&self) -> &[u8; 32] {
         &self.cle
     }
-
-    #[cfg(test)]
-    fn sujet(&self) -> &str {
-        &self.sujet
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const S: &str = "https://ntfy.sh";
     const P: &str = "https://drfrrobin.github.io/pointo/envoi/";
 
     #[test]
     fn adresses() {
         assert_eq!(
-            normaliser_adresse(" https://ntfy.exemple.fr/ ").unwrap(),
-            "https://ntfy.exemple.fr"
+            normaliser_adresse(" https://exemple.github.io/pointo/envoi/ ").unwrap(),
+            "https://exemple.github.io/pointo/envoi"
         );
         assert!(normaliser_adresse("http://127.0.0.1:8080").is_ok());
-        assert!(normaliser_adresse("http://ntfy.exemple.fr").is_err());
+        assert!(normaliser_adresse("http://exemple.fr").is_err());
         assert!(normaliser_adresse("ftp://x").is_err());
         assert!(normaliser_adresse("https://").is_err());
         assert!(normaliser_adresse("https://a.fr/\"><script>").is_err());
@@ -289,7 +247,7 @@ mod tests {
 
     #[test]
     fn code_aleatoire_et_adresse_du_qr() {
-        let s = Session::nouvelle(S, P).unwrap();
+        let s = Session::nouvelle(P).unwrap();
         let code = s.code_affiche();
         assert_eq!(code.len(), 19);
         assert_eq!(code.matches('-').count(), 3);
@@ -300,47 +258,19 @@ mod tests {
                 code.replace('-', "")
             )
         );
-        // Le code n'apparaît pas dans ce qui part vers la boîte aux lettres.
-        assert!(!s.url_abonnement(None).contains(&code.replace('-', "")));
+        // Le code n'apparaît pas dans ce qui part vers le service de mise en relation.
+        assert!(!s.id_pair().contains(&code.replace('-', "")));
+        assert!(s.id_pair().starts_with("pointo-v1-"));
         assert!(!format!("{s:?}").contains(&code.replace('-', "")));
-        let autre = Session::nouvelle(S, P).unwrap();
+        let autre = Session::nouvelle(P).unwrap();
         assert_ne!(s.code_affiche(), autre.code_affiche());
-        assert_ne!(s.sujet(), autre.sujet());
-    }
-
-    #[test]
-    fn serveur_personnel_dans_l_adresse() {
-        let s = Session::avec_code("https://ntfy.maison.fr", P, "K7QM2XPA9FDTH4NC").unwrap();
-        assert_eq!(
-            s.url_telephone(),
-            "https://drfrrobin.github.io/pointo/envoi/#K7QM2XPA9FDTH4NC&s=https://ntfy.maison.fr"
-        );
-        assert!(s
-            .url_abonnement(Some("abc"))
-            .starts_with("https://ntfy.maison.fr/pointo-"));
-        assert!(s.url_abonnement(Some("abc")).ends_with("/json?since=abc"));
-    }
-
-    #[test]
-    fn annonce_lisible_avec_la_cle() {
-        let s = Session::nouvelle(S, P).unwrap();
-        let a = s.annonce(true, 1_700_000_000).unwrap();
-        assert!(a
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
-        let clair = chiffrement::dechiffrer(s.cle(), &URL_SAFE_NO_PAD.decode(&a).unwrap()).unwrap();
-        assert_eq!(clair, br#"{"type":"session","expire":1700000000}"#);
-        let fin = s.annonce(false, 5).unwrap();
-        let clair =
-            chiffrement::dechiffrer(s.cle(), &URL_SAFE_NO_PAD.decode(&fin).unwrap()).unwrap();
-        assert_eq!(clair, br#"{"type":"fin","expire":5}"#);
-        assert!(s.url_publication().starts_with("https://ntfy.sh/pointo-"));
+        assert_ne!(s.id_pair(), autre.id_pair());
     }
 
     #[test]
     fn photo_recue_dechiffree_et_rangee() {
         let dossier = tempfile::tempdir().unwrap();
-        let s = Session::nouvelle(S, P).unwrap();
+        let s = Session::nouvelle(P).unwrap();
         let jpeg = photo::tests::jpeg(300, 500);
         let chemin = s
             .recevoir(
@@ -355,8 +285,8 @@ mod tests {
     #[test]
     fn photo_d_une_autre_session_refusee() {
         let dossier = tempfile::tempdir().unwrap();
-        let s = Session::nouvelle(S, P).unwrap();
-        let autre = Session::nouvelle(S, P).unwrap();
+        let s = Session::nouvelle(P).unwrap();
+        let autre = Session::nouvelle(P).unwrap();
         let chiffree = chiffrement::chiffrer(autre.cle(), &photo::tests::jpeg(300, 500)).unwrap();
         assert_eq!(
             s.recevoir(&chiffree, dossier.path()),
@@ -368,7 +298,7 @@ mod tests {
     #[test]
     fn fichier_non_image_refuse() {
         let dossier = tempfile::tempdir().unwrap();
-        let s = Session::nouvelle(S, P).unwrap();
+        let s = Session::nouvelle(P).unwrap();
         let chiffree = chiffrement::chiffrer(s.cle(), b"MZ\x90\x00 programme").unwrap();
         assert_eq!(
             s.recevoir(&chiffree, dossier.path()),

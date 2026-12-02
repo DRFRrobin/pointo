@@ -1,67 +1,34 @@
 <script>
   // Fenêtre « Envoyer depuis le téléphone » : QR code et code à taper, photos reçues en direct,
-  // bouton Arrêter. Le téléphone peut être en 4G : les photos passent, chiffrées, par une boîte
-  // aux lettres ; seul ce PC peut les lire. `ontraiter(chemins)` lance la validation des photos
-  // reçues dans le registre.
+  // bouton Arrêter. Le téléphone peut être en 4G : la page du téléphone et cette fenêtre ouvrent
+  // une liaison directe (WebRTC), les photos y passent chiffrées avec le code. La réception
+  // continue fenêtre fermée (lib/telephone.svelte.js). `ontraiter(chemins)` lance la validation
+  // des photos reçues dans le registre.
   import { onMount } from "svelte";
-  import {
-    demarrerEnvoiTelephone, etatEnvoiTelephone, arreterEnvoiTelephone, ecouterEnvoiTelephone, enregistrerServeurTelephone,
-  } from "./lib/api.js";
+  import { telephone, demarrer, arreter, actualiser, surChangement, enMarche } from "./lib/telephone.svelte.js";
 
   let { onferme, ontraiter } = $props();
 
   let dialogue;
-  let vue = $state(null);
   let erreur = $state("");
   let occupe = $state(false);
   let restant = $state(0);
-  let serveur = $state("");
-  let options = $state(false);
   let copie = $state(false);
 
+  const vue = $derived(telephone.vue);
   const minutes = $derived(Math.ceil(restant / 60));
   const attente = $derived(vue?.en_attente.length ?? 0);
 
-  async function actualiser() {
-    try {
-      vue = await etatEnvoiTelephone();
-      restant = vue.restant_s;
-    } catch (e) {
-      erreur = String(e);
-    }
-  }
-
-  async function demarrer() {
+  async function lancer(action) {
     occupe = true;
     erreur = "";
     try {
-      vue = await demarrerEnvoiTelephone();
-      restant = vue.restant_s;
+      await action();
+      restant = telephone.vue?.restant_s ?? 0;
     } catch (e) {
       erreur = String(e);
     }
     occupe = false;
-  }
-
-  async function arreter() {
-    occupe = true;
-    try {
-      vue = await arreterEnvoiTelephone();
-    } catch (e) {
-      erreur = String(e);
-    }
-    occupe = false;
-  }
-
-  async function enregistrerServeur() {
-    erreur = "";
-    try {
-      vue = await enregistrerServeurTelephone(serveur);
-      options = false;
-      if (vue.en_marche) await demarrer();
-    } catch (e) {
-      erreur = String(e);
-    }
   }
 
   async function copier() {
@@ -74,20 +41,19 @@
 
   onMount(() => {
     dialogue.showModal();
-    const arret = ecouterEnvoiTelephone(actualiser);
+    const desabonner = surChangement(() => (restant = telephone.vue?.restant_s ?? restant));
     const minuterie = setInterval(() => {
       if (restant > 0) restant -= 1;
     }, 1000);
-    etatEnvoiTelephone()
+    actualiser()
       .then((v) => {
-        vue = v;
         restant = v.restant_s;
-        serveur = v.serveur_personnel ? v.serveur : "";
-        if (!v.en_marche) demarrer();
+        // Une session encore ouverte mais sans liaison (Pointo relancé) : nouveau code.
+        if (!v.en_marche || !enMarche()) lancer(demarrer);
       })
       .catch((e) => (erreur = String(e)));
     return () => {
-      arret();
+      desabonner();
       clearInterval(minuterie);
     };
   });
@@ -111,33 +77,32 @@
           <li>Ou ouvrez <strong>drfrrobin.github.io/pointo/envoi</strong> et tapez le code :</li>
         </ol>
         <p class="code" aria-label="Code à taper sur le téléphone">{vue.code}</p>
-        <p class="etat">
-          {#if vue.connecte}<span class="pastille ok" aria-hidden="true"></span> Prêt à recevoir{:else}<span class="pastille" aria-hidden="true"></span> Connexion à la boîte aux lettres…{/if}
+        <p class="etat" role="status">
+          {#if telephone.statut === "relie"}
+            <span class="pastille ok" aria-hidden="true"></span> Téléphone relié{telephone.telephones > 1 ? ` (${telephone.telephones})` : ""}
+          {:else if telephone.statut === "attente"}
+            <span class="pastille attend" aria-hidden="true"></span> En attente du téléphone
+          {:else if telephone.statut === "erreur"}
+            <span class="pastille" aria-hidden="true"></span> Mise en relation impossible
+          {:else}
+            <span class="pastille" aria-hidden="true"></span> Préparation…
+          {/if}
           · encore {minutes} min
         </p>
-        <p class="compteur" role="status">
+        <p class="compteur">
           <strong>{vue.recues}</strong> photo{vue.recues > 1 ? "s" : ""} reçue{vue.recues > 1 ? "s" : ""}{#if vue.refusees}, {vue.refusees} refusée{vue.refusees > 1 ? "s" : ""} (illisible ou d'un autre appareil){/if}
         </p>
-        {#if vue.erreur}<p class="alerte">{vue.erreur} Nouvel essai dans quelques secondes.</p>{/if}
+        {#if telephone.erreur}<p class="alerte">{telephone.erreur}</p>{/if}
       </div>
     </div>
-    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos sont chiffrées sur le téléphone avec ce code : seul ce PC peut les lire. Ne montrez le code qu'à vos appareils.</p>
+    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos arrivent directement sur ce PC, chiffrées avec ce code ; rien n'est stocké en chemin. Ne montrez le code qu'à vos appareils. La réception continue si vous fermez cette fenêtre.</p>
   {:else if vue}
-    <p>{vue.restant_s === 0 && vue.recues === 0 ? "" : "La réception est arrêtée. "}Cliquez sur « Nouveau code » pour envoyer d'autres photos.</p>
+    <p>La réception est arrêtée. Cliquez sur « Nouveau code » pour envoyer d'autres photos.</p>
   {:else}
     <p>Préparation du code…</p>
   {/if}
 
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-
-  <details bind:open={options}>
-    <summary>Boîte aux lettres</summary>
-    <p class="note">Par défaut, les photos chiffrées passent par ntfy.sh, service gratuit qui les efface au bout de quelques heures. Vous pouvez indiquer votre propre serveur ntfy.</p>
-    <div class="ligne">
-      <input bind:value={serveur} placeholder="https://ntfy.sh" aria-label="Adresse du serveur ntfy" />
-      <button onclick={enregistrerServeur}>Enregistrer</button>
-    </div>
-  </details>
 
   <div class="barre">
     {#if attente}
@@ -145,10 +110,10 @@
     {/if}
     {#if vue?.en_marche}
       <button onclick={copier} title="Copier l'adresse à ouvrir sur le téléphone">{copie ? "Adresse copiée" : "Copier l'adresse"}</button>
-      <button onclick={demarrer} disabled={occupe} title="Nouveau code : l'ancien ne sert plus">Nouveau code</button>
-      <button onclick={arreter} disabled={occupe}>Arrêter</button>
+      <button onclick={() => lancer(demarrer)} disabled={occupe} title="Nouveau code : l'ancien ne sert plus">Nouveau code</button>
+      <button onclick={() => lancer(arreter)} disabled={occupe}>Arrêter</button>
     {:else if vue}
-      <button onclick={demarrer} disabled={occupe}>Nouveau code</button>
+      <button onclick={() => lancer(demarrer)} disabled={occupe}>Nouveau code</button>
     {/if}
     <button onclick={() => dialogue.close()}>Fermer</button>
   </div>
@@ -165,10 +130,8 @@
   .etat, .compteur { margin: 0.3rem 0; }
   .pastille { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--bordure); margin-right: 0.2rem; }
   .pastille.ok { background: #1fa363; }
-  .note { color: var(--texte-doux, inherit); opacity: 0.85; font-size: 0.92em; }
+  .pastille.attend { background: #e0a100; }
+  .note { color: var(--texte-doux); font-size: 0.92em; }
   .alerte { color: #b26a00; }
-  .ligne { display: flex; gap: 0.5rem; }
-  .ligne input { flex: 1; }
-  details { margin: 0.6rem 0; }
-  .barre { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
+  .barre { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; margin-bottom: 0; }
 </style>

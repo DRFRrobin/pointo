@@ -27,12 +27,12 @@ fn hkdf<const N: usize>(code: &str, info: &[u8]) -> [u8; N] {
     sortie
 }
 
-/// Clé AES-256 et nom de la boîte aux lettres dérivés du code (HKDF-SHA256, informations
-/// « cle » et « sujet »). Connaître le nom de la boîte n'aide pas à retrouver la clé.
+/// Clé AES-256 et identifiant de mise en relation dérivés du code (HKDF-SHA256, informations
+/// « cle » et « sujet »). Connaître l'identifiant n'aide pas à retrouver la clé.
 pub fn deriver(code: &str) -> ([u8; 32], String) {
     let sujet: [u8; 15] = hkdf(code, b"sujet");
     let hex: String = sujet.iter().map(|o| format!("{o:02x}")).collect();
-    (hkdf(code, b"cle"), format!("pointo-{hex}"))
+    (hkdf(code, b"cle"), format!("pointo-v1-{hex}"))
 }
 
 fn cle(octets: &[u8; 32]) -> LessSafeKey {
@@ -74,7 +74,7 @@ mod tests {
     use super::*;
 
     const CLE_WEBCRYPTO: &str = "1ea3d589c6d3828f500c439e90397567a8dc449f86a9388fa6a7648db0d329db";
-    const SUJET_WEBCRYPTO: &str = "pointo-a90c4aeb42f107489cc36863eed6b5";
+    const SUJET_WEBCRYPTO: &str = "pointo-v1-a90c4aeb42f107489cc36863eed6b5";
 
     #[test]
     fn aller_retour() {

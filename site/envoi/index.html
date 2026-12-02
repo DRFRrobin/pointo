@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
   <title>Envoyer des tickets à Pointo</title>
   <link rel="icon" href="../logo.svg">
   <link rel="stylesheet" href="../style.css">
@@ -27,7 +27,7 @@
     </section>
 
     <section id="envoi" hidden>
-      <p class="connecte">✓ Connecté à votre PC. <span id="reste"></span></p>
+      <p><span id="etat" class="connecte">✓ Relié à votre PC.</span> <span id="reste"></span></p>
       <label class="bouton principal">📷 Prendre une photo
         <input id="photo" type="file" accept="image/*" capture="environment">
       </label>
@@ -40,8 +40,9 @@
   </main>
 
   <footer>
-    <p>🔒 Les photos sont chiffrées sur ce téléphone avec le code : seul votre PC peut les lire. Elles transitent par une boîte aux lettres (ntfy) qui les efface au bout de quelques heures.</p>
+    <p>🔒 Les photos vont directement de ce téléphone à votre PC (liaison WebRTC), chiffrées avec le code : seul votre PC peut les lire, et rien n'est stocké en chemin. Le service PeerJS ne sert qu'à mettre les deux appareils en relation.</p>
   </footer>
+  <script src="peerjs.min.js"></script>
   <script type="module" src="envoi.js"></script>
 </body>
 </html>

@@ -39,8 +39,6 @@ serde_json.workspace = true
 # Chiffrement (1d.6) : empreinte du fichier-clé et octets aléatoires pour en créer un.
 sha2.workspace = true
 getrandom = "0.3"
-# Envoi depuis le téléphone : attente du flux de la boîte aux lettres (déjà fourni par Tauri).
-tokio = { version = "1", features = ["time"] }
 
 # Clé d'API Claude (2.1) : gestionnaire d'identifiants de Windows.
 [target.'cfg(windows)'.dependencies]

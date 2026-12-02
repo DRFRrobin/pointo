@@ -3164,7 +3164,6 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
- "tokio",
  "winreg",
 ]
 
@@ -3275,13 +3274,10 @@ dependencies = [
 name = "pointo-telephone"
 version = "0.1.57"
 dependencies = [
- "base64 0.22.1",
  "image",
  "jiff 1.0.3",
  "qrcode",
  "ring",
- "serde",
- "serde_json",
  "tempfile",
 ]
 

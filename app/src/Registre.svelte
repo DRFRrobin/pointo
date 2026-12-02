@@ -18,7 +18,8 @@
   import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
   import TicketValidation from "./TicketValidation.svelte";
   import EnvoiTelephone from "./EnvoiTelephone.svelte";
-  import { etatEnvoiTelephone, ecouterEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
+  import { etatEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
+  import { surChangement } from "./lib/telephone.svelte.js";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
@@ -93,7 +94,7 @@
   }
   $effect(() => {
     untrack(compterRecues);
-    return ecouterEnvoiTelephone(compterRecues);
+    return surChangement(compterRecues);
   });
 
   async function photographie() {
