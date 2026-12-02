@@ -649,8 +649,16 @@ export const validerTicket = (chemin, operation, rattacher, exemple = null) =>
 export const demarrerEnvoiTelephone = () => appeler("demarrer_envoi_telephone");
 export const etatEnvoiTelephone = () => appeler("etat_envoi_telephone");
 export const arreterEnvoiTelephone = () => appeler("arreter_envoi_telephone");
-/** Photo chiffrée reçue (Uint8Array), passée telle quelle à Rust (corps brut de l'appel). */
-export const recevoirPhotoTelephone = (octets) => appeler("recevoir_photo_telephone", octets);
+/** Photo chiffrée reçue (Uint8Array), passée telle quelle à Rust (corps brut de l'appel), avec
+ *  son identifiant (en-tête) pour qu'un renvoi ne soit pas rangé deux fois. */
+export async function recevoirPhotoTelephone(id, octets) {
+  if (!dansTauri) throw new ErreurPointo("Disponible seulement dans l'application Pointo.");
+  try {
+    return await window.__TAURI__.core.invoke("recevoir_photo_telephone", octets, { headers: { "x-photo": id } });
+  } catch (e) {
+    throw new ErreurPointo(messageErreur(e));
+  }
+}
 export const retirerPhotoTelephone = (chemin) => appeler("retirer_photo_telephone", { chemin });
 export async function choisirPhotos(titre) {
   if (!dansTauri) return [];

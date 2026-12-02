@@ -10,8 +10,10 @@ use crate::Refus;
 
 /// Côté minimal, en pixels : en dessous, ce n'est pas une photo de ticket.
 pub const COTE_MIN: u32 = 64;
-/// Côté maximal, en pixels (protège le décodage d'images aux dimensions démesurées).
-pub const COTE_MAX: u32 = 12_000;
+/// Côté maximal, en pixels, et nombre maximal de pixels (protège le décodage d'images aux
+/// dimensions démesurées ; 100 millions de pixels couvrent les photos d'origine des téléphones).
+pub const COTE_MAX: u32 = 16_384;
+pub const PIXELS_MAX: u64 = 100_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -51,7 +53,10 @@ pub fn verifier(octets: &[u8]) -> Result<Format, Refus> {
     if largeur < COTE_MIN || hauteur < COTE_MIN {
         return Err(Refus::ImageTropPetite);
     }
-    if largeur > COTE_MAX || hauteur > COTE_MAX {
+    if largeur > COTE_MAX
+        || hauteur > COTE_MAX
+        || u64::from(largeur) * u64::from(hauteur) > PIXELS_MAX
+    {
         return Err(Refus::ImageTropGrande);
     }
     // Décodage complet : une image tronquée ou piégée est refusée ici, pas à l'écran.

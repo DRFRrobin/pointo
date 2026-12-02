@@ -4,19 +4,26 @@
 // site lui-même (GitHub Pages ne fait que servir cette page) : le code reste dans la partie
 // « # » de l'adresse, et ni le code ni la clé ne quittent le téléphone.
 //
+// Fiabilité : chaque photo est gardée sur le téléphone (IndexedDB) jusqu'à ce que Pointo l'ait
+// rangée ; elle part par morceaux acquittés, reprend là où elle s'était arrêtée après une
+// coupure (4G, veille, rechargement de la page, redémarrage de Pointo) et n'est jamais rangée
+// deux fois. Voir protocole.js.
+//
 // Les fonctions exportées sont testées avec Node (envoi.test.js) et doivent rester identiques
-// à crates/pointo-telephone (dérivation HKDF, AES-256-GCM) et à app/src/lib/telephone.js
-// (messages échangés).
+// à crates/pointo-telephone (dérivation HKDF, AES-256-GCM).
+
+import { TAILLE_MAX, MORCEAU, FENETRE, PING_MS, SILENCE_MAX_MS, nombreMorceaux, morceau, nouvelIdentifiant, lireDePointo } from "./protocole.js";
+export { lireDePointo };
 
 export const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const LONGUEUR_CODE = 16;
 export const SEL = "pointo-ticket-v1";
-/** Côté long des photos envoyées (un ticket reste lisible) et poids visé. */
-export const COTE_MAX = 2000;
-export const POIDS_VISE = 1_500_000;
-/** Délais : mise en relation, puis réponse de Pointo à une photo. */
+/** Côté long des photos réduites (un long ticket reste net) et poids visé. */
+export const COTE_MAX = 3000;
+export const POIDS_VISE = 3_000_000;
+/** Délai de mise en relation, puis attente entre deux essais (croissante). */
 export const DELAI_CONNEXION_MS = 20_000;
-export const DELAI_PHOTO_MS = 90_000;
+export const ATTENTES_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 
 const enc = new TextEncoder();
 
@@ -77,24 +84,6 @@ export async function dechiffrer(cle, octets) {
   }
 }
 
-/** Message de Pointo, vérifié : `{ t: "bienvenue", restant_s, restantes }`, `ok`, `refus`, `fin`. */
-export function lireReponse(m) {
-  if (!m || typeof m !== "object") return null;
-  const entier = (x) => Number.isInteger(x) && x >= 0 && x < 1e9;
-  switch (m.t) {
-    case "bienvenue":
-      return entier(m.restant_s) && entier(m.restantes) ? { t: m.t, restant_s: m.restant_s, restantes: m.restantes } : null;
-    case "ok":
-      return entier(m.n) ? { t: m.t, n: m.n } : null;
-    case "refus":
-      return entier(m.n) ? { t: m.t, n: m.n, raison: String(m.raison ?? "Photo refusée.").slice(0, 200) } : null;
-    case "fin":
-      return { t: m.t };
-    default:
-      return null;
-  }
-}
-
 /** Erreur de PeerJS en phrase lisible. */
 export function messageErreur(type) {
   switch (type) {
@@ -108,9 +97,64 @@ export function messageErreur(type) {
     case "browser-incompatible":
       return "Ce navigateur ne sait pas ouvrir de liaison directe. Essayez Chrome, Safari ou Firefox à jour.";
     case "delai":
-      return "Pointo ne répond pas. Vérifiez que la fenêtre « Envoyer depuis le téléphone » est ouverte sur le PC.";
+      return "Pointo ne répond pas : vérifiez qu'il est ouvert sur le PC et relié à Internet.";
     default:
       return "La liaison avec Pointo a échoué. Réessayez.";
+  }
+}
+
+
+/**
+ * Envoi d'une photo chiffrée sur une liaison : début, morceaux par fenêtre glissante, reprise
+ * au point indiqué par Pointo (`pret`, `recu`). `envoyer(message)` écrit sur la liaison.
+ * `recevoir(message)` renvoie "ok" ou "refus" quand Pointo a tranché, sinon null.
+ */
+export class Expedition {
+  constructor(id, chiffre, envoyer) {
+    this.id = id;
+    this.chiffre = chiffre;
+    this.envoyer = envoyer;
+    this.total = nombreMorceaux(chiffre.length);
+    this.envoyes = 0;
+    this.acquittes = 0;
+    this.pret = false;
+    this.raison = "";
+  }
+
+  demarrer() {
+    this.envoyer({ t: "debut", id: this.id, taille: this.chiffre.length, total: this.total });
+  }
+
+  pousser() {
+    if (!this.pret) return;
+    while (this.envoyes < this.total && this.envoyes - this.acquittes < FENETRE) {
+      this.envoyer({ t: "morceau", id: this.id, i: this.envoyes, data: morceau(this.chiffre, this.envoyes) });
+      this.envoyes += 1;
+    }
+  }
+
+  recevoir(m) {
+    if (!m || m.id !== this.id) return null;
+    if (m.t === "ok") return "ok";
+    if (m.t === "refus") {
+      this.raison = m.raison;
+      return "refus";
+    }
+    if (m.t === "pret") {
+      // Reprise : Pointo indique où il en est (0 pour une photo qu'il ne connaît pas).
+      this.pret = true;
+      this.acquittes = Math.min(m.recus, this.total);
+      this.envoyes = this.acquittes;
+    } else if (m.t === "recu") {
+      this.acquittes = Math.max(this.acquittes, Math.min(m.recus, this.envoyes));
+    }
+    this.pousser();
+    return null;
+  }
+
+  /** Part déjà reçue par Pointo, de 0 à 1. */
+  get progression() {
+    return this.acquittes / this.total;
   }
 }
 
@@ -130,37 +174,79 @@ async function reduire(fichier) {
     toile.width = Math.round(image.width * echelle);
     toile.height = Math.round(image.height * echelle);
     toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
-    const blob = await new Promise((ok) => toile.toBlob(ok, "image/jpeg", 0.85 - essai * 0.1));
+    const blob = await new Promise((ok) => toile.toBlob(ok, "image/jpeg", 0.9 - essai * 0.08));
     if (blob && (blob.size <= POIDS_VISE || essai === 3)) return new Uint8Array(await blob.arrayBuffer());
-    echelle *= 0.8;
+    echelle *= 0.85;
   }
   return null;
 }
 
+/** Photo à envoyer : l'original (JPEG ou PNG) si demandé et pas trop lourd, sinon réduite. */
+async function preparer(fichier, original) {
+  const brut = /^image\/(jpeg|png)$/.test(fichier.type);
+  if (original && brut && fichier.size + 28 <= TAILLE_MAX) return new Uint8Array(await fichier.arrayBuffer());
+  const reduite = await reduire(fichier);
+  if (reduite) return reduite;
+  // Format que ce navigateur ne sait pas lire : l'original, s'il est accepté par Pointo.
+  if (brut && fichier.size + 28 <= TAILLE_MAX) return new Uint8Array(await fichier.arrayBuffer());
+  return null;
+}
+
+/** File d'envoi gardée sur le téléphone (IndexedDB) : elle survit à la veille et au rechargement. */
+const fileEnvoi = (() => {
+  let base = null;
+  const ouvrir = () =>
+    (base ??= new Promise((ok, echec) => {
+      const r = indexedDB.open("pointo-envoi", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" });
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => echec(r.error);
+    }));
+  const faire = async (mode, action) => {
+    const db = await ouvrir();
+    return new Promise((ok, echec) => {
+      const t = db.transaction("photos", mode);
+      const r = action(t.objectStore("photos"));
+      t.oncomplete = () => ok(r?.result);
+      t.onerror = () => echec(t.error);
+    });
+  };
+  const memoire = new Map(); // si IndexedDB est indisponible (navigation privée…)
+  return {
+    async ajouter(p) {
+      memoire.set(p.id, p);
+      await faire("readwrite", (s) => s.put(p)).catch(() => {});
+    },
+    async retirer(id) {
+      memoire.delete(id);
+      await faire("readwrite", (s) => s.delete(id)).catch(() => {});
+    },
+    async toutes() {
+      const gardees = await faire("readonly", (s) => s.getAll()).catch(() => []);
+      for (const p of gardees ?? []) memoire.set(p.id, p);
+      return [...memoire.values()].sort((a, b) => a.cree - b.cree);
+    },
+  };
+})();
+
 function demarrerPage() {
   const $ = (id) => document.getElementById(id);
-  let code = null;
   let cle = null;
   let pair = null;
   let peer = null;
   let liaison = null;
-  let numero = 0;
-  let envoyees = 0;
-  let fin = 0; // instant de fin de session (ms)
-  const attentes = new Map(); // n → { ok, echec, minuterie }
-  let file = Promise.resolve();
-  let terminerRelier = null; // fin de la mise en relation en cours, pour les erreurs de PeerJS
+  let dernierMessage = 0;
+  let ouverte = false; // Pointo a souhaité la bienvenue sur la liaison actuelle
+  let arretee = false; // Pointo a arrêté la réception
+  let expedition = null;
+  let pompe = null;
+  let attendreBienvenue = null;
+  let verrouEcran = null;
+  const lignes = new Map(); // id → { li, texte }
 
   function afficher(ecran) {
     $("saisie").hidden = ecran !== "saisie";
     $("envoi").hidden = ecran !== "envoi";
-  }
-
-  function erreurConnexion(texte) {
-    $("erreur-code").textContent = texte;
-    $("connexion").disabled = false;
-    $("connexion").textContent = "Se connecter";
-    afficher("saisie");
   }
 
   function etat(texte, ok = true) {
@@ -168,70 +254,106 @@ function demarrerPage() {
     $("etat").className = ok ? "connecte" : "deconnecte";
   }
 
-  function minuteur() {
-    const reste = Math.max(0, Math.round((fin - Date.now()) / 1000));
-    $("reste").textContent = reste > 0 ? `Session ouverte encore ${Math.ceil(reste / 60)} min.` : "";
-    if (reste > 0) setTimeout(minuteur, 15000);
+  function ligne(p, texte, classe = "") {
+    let l = lignes.get(p.id);
+    if (!l) {
+      const li = document.createElement("li");
+      const vignette = document.createElement("img");
+      vignette.alt = "";
+      if (p.vignette) vignette.src = URL.createObjectURL(new Blob([p.vignette], { type: "image/jpeg" }));
+      const span = document.createElement("span");
+      li.append(vignette, span);
+      $("liste").prepend(li);
+      l = { li, texte: span };
+      lignes.set(p.id, l);
+    }
+    l.texte.textContent = texte;
+    l.li.className = classe;
   }
 
-  function repondre(n, erreur) {
-    const a = attentes.get(n);
-    if (!a) return;
-    attentes.delete(n);
-    clearTimeout(a.minuterie);
-    erreur ? a.echec(erreur) : a.ok();
+  function resume() {
+    const restantes = [...lignes.values()].filter((l) => !l.li.className).length;
+    const recues = [...lignes.values()].filter((l) => l.li.className === "ok").length;
+    const morceaux = [];
+    if (recues) morceaux.push(`${recues} photo${recues > 1 ? "s" : ""} reçue${recues > 1 ? "s" : ""} par Pointo, dans « Tickets reçus »`);
+    if (restantes) morceaux.push(`${restantes} en attente, gardée${restantes > 1 ? "s" : ""} sur ce téléphone jusqu'à l'envoi`);
+    $("statut").textContent = morceaux.join(" · ");
   }
 
-  function toutEchouer(texte) {
-    for (const n of [...attentes.keys()]) repondre(n, texte);
+  async function garderEcranAllume(actif) {
+    try {
+      if (actif && !verrouEcran && navigator.wakeLock) verrouEcran = await navigator.wakeLock.request("screen");
+      if (!actif && verrouEcran) {
+        await verrouEcran.release();
+        verrouEcran = null;
+      }
+    } catch {}
   }
 
-  /** Ouvre (ou rouvre) la liaison avec Pointo ; résout quand Pointo a souhaité la bienvenue. */
+  function couper() {
+    ouverte = false;
+    try {
+      liaison?.close();
+    } catch {}
+    liaison = null;
+  }
+
+  /** Ouvre une liaison avec Pointo ; résout quand Pointo a souhaité la bienvenue. */
   function relier() {
     return new Promise((ok, echec) => {
       let fini = false;
       const terminer = (erreur) => {
         if (fini) return;
         fini = true;
-        terminerRelier = null;
         clearTimeout(minuterie);
+        attendreBienvenue = null;
         erreur ? echec(new Error(erreur)) : ok();
       };
-      const minuterie = setTimeout(() => terminer(messageErreur("delai")), DELAI_CONNEXION_MS);
-      terminerRelier = terminer;
+      const minuterie = setTimeout(() => {
+        couper();
+        terminer(messageErreur("delai"));
+      }, DELAI_CONNEXION_MS);
+      attendreBienvenue = terminer;
       const ouvrir = () => {
-        liaison = peer.connect(pair, { reliable: true, serialization: "binary" });
-        liaison.on("data", (brut) => {
-          const m = lireReponse(brut);
+        const l = peer.connect(pair, { reliable: true, serialization: "binary" });
+        liaison = l;
+        l.on("open", () => (dernierMessage = Date.now()));
+        l.on("data", (brut) => {
+          if (l !== liaison) return;
+          dernierMessage = Date.now();
+          const m = lireDePointo(brut);
           if (!m) return;
           if (m.t === "bienvenue") {
-            fin = Date.now() + m.restant_s * 1000;
+            ouverte = true;
+            arretee = false;
             etat("✓ Relié à votre PC.");
-            minuteur();
-            terminer();
-          } else if (m.t === "ok") repondre(m.n);
-          else if (m.t === "refus") repondre(m.n, m.raison);
-          else if (m.t === "fin") {
-            fin = 0;
-            etat("Pointo a arrêté la réception. Pour continuer, cliquez sur « Nouveau code » dans Pointo et scannez-le.", false);
-            toutEchouer("Réception arrêtée dans Pointo.");
+            attendreBienvenue?.();
+          } else if (m.t === "fin") {
+            arretee = true;
+            etat("Pointo a arrêté la réception. Les photos non envoyées restent sur ce téléphone : dans Pointo, cliquez sur « Nouveau code », puis scannez-le.", false);
+            couper();
+          } else if (expedition) {
+            const issue = expedition.recevoir(m);
+            if (issue) expedition.terminer(issue);
+            else expedition.afficher?.();
           }
         });
-        liaison.on("close", () => {
-          if (fin > Date.now()) etat("Liaison interrompue : elle se rouvrira au prochain envoi.", false);
-          toutEchouer("Liaison interrompue avant la réponse de Pointo. Renvoyez la photo.");
-          liaison = null;
+        l.on("close", () => {
+          if (l !== liaison) return;
+          couper();
+          expedition?.coupure();
+          terminer(messageErreur());
         });
-        liaison.on("error", () => terminer(messageErreur()));
+        l.on("error", () => terminer(messageErreur()));
       };
       if (!peer || peer.destroyed) {
         peer = new window.peerjs.Peer({ debug: 0 });
         peer.on("error", (e) => {
-          terminerRelier?.(messageErreur(e.type));
-          toutEchouer(messageErreur(e.type));
+          attendreBienvenue?.(messageErreur(e.type));
+          if (e.type === "peer-unavailable") couper();
         });
         peer.on("disconnected", () => {
-          if (!peer.destroyed) peer.reconnect();
+          if (!peer.destroyed) setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000);
         });
       }
       if (peer.open) ouvrir();
@@ -239,8 +361,99 @@ function demarrerPage() {
     });
   }
 
-  async function connecter(saisi) {
-    code = saisi;
+  /** Envoie une photo sur la liaison ouverte ; résout par "ok", "refus" ou "coupure". */
+  function envoyerPhoto(p, chiffre) {
+    return new Promise((ok) => {
+      const e = new Expedition(p.id, chiffre, (m) => liaison.send(m));
+      e.afficher = () => ligne(p, `Envoi… ${Math.round(e.progression * 100)} %`);
+      e.terminer = (issue) => {
+        expedition = null;
+        ok(issue === "refus" ? { issue, raison: e.raison } : { issue });
+      };
+      e.coupure = () => {
+        expedition = null;
+        ok({ issue: "coupure" });
+      };
+      expedition = e;
+      e.afficher();
+      e.demarrer();
+    });
+  }
+
+  /** Envoie les photos en attente, une à une, en se reliant (et se reconnectant) autant qu'il faut. */
+  async function pomper() {
+    let essai = 0;
+    await garderEcranAllume(true);
+    try {
+      for (;;) {
+        const [p] = await fileEnvoi.toutes();
+        if (!p || arretee) break;
+        if (!liaison || !ouverte) {
+          try {
+            etat("Connexion à Pointo…");
+            await relier();
+            essai = 0;
+          } catch (e) {
+            const attente = ATTENTES_MS[Math.min(essai++, ATTENTES_MS.length - 1)];
+            etat(`${e.message} Nouvel essai dans ${Math.round(attente / 1000)} s ; vos photos sont gardées sur ce téléphone.`, false);
+            await new Promise((r) => setTimeout(r, attente));
+            continue;
+          }
+        }
+        // Même nonce à chaque essai : avec la même clé, le chiffré est identique d'un essai à
+        // l'autre, si bien que Pointo peut reprendre une photo commencée sans la mélanger.
+        if (!p.nonce) {
+          p.nonce = crypto.getRandomValues(new Uint8Array(12));
+          await fileEnvoi.ajouter(p);
+        }
+        const r = await envoyerPhoto(p, await chiffrer(cle, p.octets, p.nonce));
+        if (r.issue === "ok") {
+          await fileEnvoi.retirer(p.id);
+          ligne(p, "✓ Reçue par Pointo", "ok");
+        } else if (r.issue === "refus") {
+          await fileEnvoi.retirer(p.id);
+          ligne(p, `✗ ${r.raison}`, "echec");
+        } else {
+          ligne(p, "Liaison coupée : reprise dès que possible…");
+        }
+        resume();
+      }
+    } finally {
+      pompe = null;
+      await garderEcranAllume(false);
+    }
+  }
+
+  function relancer() {
+    if (cle && !pompe) pompe = pomper();
+  }
+
+  // Signe de vie : une liaison muette depuis trop longtemps est coupée, puis rouverte.
+  setInterval(() => {
+    if (!liaison || !ouverte) return;
+    if (Date.now() - dernierMessage > SILENCE_MAX_MS) {
+      couper();
+      expedition?.coupure();
+      relancer();
+      return;
+    }
+    try {
+      liaison.send({ t: "ping" });
+    } catch {}
+  }, PING_MS);
+
+  // Retour au premier plan (après la veille ou un autre écran) : on reprend tout de suite.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (liaison && Date.now() - dernierMessage > SILENCE_MAX_MS) {
+      couper();
+      expedition?.coupure();
+    }
+    relancer();
+  });
+  window.addEventListener("online", relancer);
+
+  async function connecter(code) {
     $("erreur-code").textContent = "";
     $("connexion").disabled = true;
     $("connexion").textContent = "Connexion…";
@@ -251,54 +464,36 @@ function demarrerPage() {
         sessionStorage.setItem("pointo-code", code);
       } catch {}
       afficher("envoi");
+      // Photos restées en attente (page rechargée, téléphone en veille, ancienne session).
+      for (const p of await fileEnvoi.toutes()) ligne(p, "En attente d'envoi…");
+      resume();
+      relancer();
     } catch (e) {
-      erreurConnexion(e.message);
+      $("erreur-code").textContent = e.message;
+      afficher("saisie");
+    } finally {
+      $("connexion").disabled = false;
+      $("connexion").textContent = "Se connecter";
     }
   }
 
-  async function envoyerUne(f) {
-    const ligne = document.createElement("li");
-    const vignette = document.createElement("img");
-    vignette.alt = "";
-    vignette.src = URL.createObjectURL(f);
-    const texte = document.createElement("span");
-    texte.textContent = "Préparation…";
-    ligne.append(vignette, texte);
-    $("liste").prepend(ligne);
-    const echec = (t) => {
-      texte.textContent = `✗ ${t}`;
-      ligne.className = "echec";
-    };
-    let octets = await reduire(f);
-    if (!octets && /^image\/(jpeg|png)$/.test(f.type) && f.size <= POIDS_VISE * 4) {
-      octets = new Uint8Array(await f.arrayBuffer());
-    }
-    if (!octets) return echec("Ce fichier n'est pas une photo lisible.");
-    try {
-      if (!liaison || !liaison.open) {
-        texte.textContent = "Reconnexion à Pointo…";
-        await relier();
+  async function ajouter(fichiers) {
+    const original = $("original").checked;
+    for (const f of fichiers) {
+      const p = { id: nouvelIdentifiant(), cree: Date.now(), octets: null, vignette: null, nonce: crypto.getRandomValues(new Uint8Array(12)) };
+      ligne(p, "Préparation…");
+      const octets = await preparer(f, original);
+      if (!octets) {
+        ligne(p, "✗ Ce fichier n'est pas une photo lisible.", "echec");
+        continue;
       }
-      texte.textContent = "Envoi…";
-      const chiffre = await chiffrer(cle, octets);
-      const n = ++numero;
-      await new Promise((ok, echec) => {
-        const minuterie = setTimeout(() => repondre(n, messageErreur("delai")), DELAI_PHOTO_MS);
-        attentes.set(n, { ok, echec: (t) => echec(new Error(t)), minuterie });
-        liaison.send({ t: "photo", n, data: chiffre });
-      });
-      envoyees++;
-      texte.textContent = "✓ Reçue par Pointo";
-      ligne.className = "ok";
-      $("statut").textContent = `${envoyees} photo${envoyees > 1 ? "s" : ""} reçue${envoyees > 1 ? "s" : ""} par Pointo. ${envoyees > 1 ? "Elles attendent" : "Elle attend"} dans « Tickets reçus », dans le registre.`;
-    } catch (e) {
-      echec(e.message);
+      p.octets = octets;
+      p.vignette = octets.length < 4_000_000 ? octets : null;
+      await fileEnvoi.ajouter(p);
+      ligne(p, "En attente d'envoi…");
     }
-  }
-
-  function envoyer(fichiers) {
-    // Une photo à la fois : chacune attend la réponse de Pointo avant la suivante.
-    for (const f of fichiers) file = file.then(() => envoyerUne(f));
+    resume();
+    relancer();
   }
 
   $("form-code").addEventListener("submit", (e) => {
@@ -312,13 +507,22 @@ function demarrerPage() {
   });
   for (const id of ["photo", "galerie"]) {
     $(id).addEventListener("change", (e) => {
-      envoyer([...e.target.files]);
+      ajouter([...e.target.files]);
       e.target.value = "";
     });
   }
+  try {
+    $("original").checked = localStorage.getItem("pointo-original") === "1";
+  } catch {}
+  $("original").addEventListener("change", () => {
+    try {
+      localStorage.setItem("pointo-original", $("original").checked ? "1" : "0");
+    } catch {}
+  });
 
   if (!window.peerjs || !window.RTCPeerConnection) {
-    erreurConnexion(messageErreur("browser-incompatible"));
+    $("erreur-code").textContent = messageErreur("browser-incompatible");
+    afficher("saisie");
     return;
   }
   // Le code du QR code est lu puis effacé de la barre d'adresse (et de l'historique).

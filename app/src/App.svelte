@@ -1,5 +1,6 @@
 <script>
   import { onMount } from "svelte";
+  import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
   import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
@@ -281,6 +282,10 @@
     compterBrouillons();
   });
   onMount(() => ecouterBrouillons(() => compterBrouillons()));
+  // Envoi depuis le téléphone : une session encore ouverte avant le redémarrage reprend (même code).
+  onMount(() => {
+    setTimeout(() => reprendreEnvoiTelephone().catch(() => {}), 1500);
+  });
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
   let erreurOuverture = $state("");

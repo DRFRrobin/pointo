@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.1.61] - 2026-12-02
+## [0.1.62] - 2026-12-02
 
 Une IA gratuite au choix : sur le PC ou en ligne, en plus de LM Studio et Claude.
 
@@ -25,6 +25,19 @@ Une IA gratuite au choix : sur le PC ou en ligne, en plus de LM Studio et Claude
 - **Une clé d'API par service**, toujours dans le gestionnaire d'identifiants de Windows, jamais dans le fichier de comptes ni dans les réglages. La clé Claude déjà enregistrée est conservée.
 - Si un service refuse la réponse au format JSON strict, la demande est refaite automatiquement avec le format décrit dans la consigne.
 - La carte Claude précise que l'API est payante à l'usage et non comprise dans un abonnement Claude.
+
+## [0.1.61] - 2026-12-02
+
+Envoi des tickets depuis le téléphone : fiable même quand la connexion coupe, et photos plus grandes.
+
+### Modifié
+
+- **Rien ne se perd** : chaque photo reste gardée sur le téléphone tant que Pointo ne l'a pas reçue et rangée. Elle part par petits morceaux confirmés un à un. Si la 4G coupe, si le téléphone se met en veille, si la page est rechargée ou si Pointo redémarre, l'envoi reprend tout seul là où il s'était arrêté, sans renvoyer ce qui est déjà arrivé, et sans jamais ranger deux fois la même photo.
+- **Reconnexion automatique** des deux côtés : le téléphone réessaie avec une attente croissante (et le dit), Pointo se réenregistre auprès du service de mise en relation tant qu'il le faut. Une liaison muette est détectée en 15 secondes et rouverte.
+- **Pointo redémarré** : la session en cours (même code, même QR code) reprend d'elle-même pendant l'heure qu'elle dure.
+- **Photos plus grandes** : réduites à 3 000 pixels de côté (au lieu de 2 000) pour qu'un long ticket reste net, ou envoyées **d'origine** sans réduction (case à cocher sur le téléphone, 25 Mo au plus). Sessions d'une heure, 200 photos.
+- Le téléphone garde l'écran allumé pendant l'envoi quand il le permet, et affiche l'avancement de chaque photo ; Pointo affiche la photo en cours de réception.
+- Les photos restent toujours chiffrées avec le code de bout en bout, et rien n'est à configurer.
 
 ## [0.1.60] - 2026-12-02
 
