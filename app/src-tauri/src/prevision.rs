@@ -4,7 +4,7 @@
 
 use pointo_core::date::{self, Date};
 use pointo_core::prevision::{courbe, point_bas, Mouvement, PointPrevision};
-use pointo_core::{solde, CompteId, ModeEcheance, Montant};
+use pointo_core::{CompteId, ModeEcheance, Montant};
 use pointo_store::echeances::Occurrence;
 use pointo_store::Fichier;
 use serde::Serialize;
@@ -27,15 +27,12 @@ pub struct Attendu {
 
 pub fn attendu(f: &Fichier, compte: CompteId, aujourd_hui: Date, jours: i64) -> Resultat<Attendu> {
     let infos = f.obtenir_compte(compte).map_err(msg)?;
-    let ops = f.operations_du_compte(compte).map_err(msg)?;
-    let s = solde::calculer(&infos, &ops, aujourd_hui);
-    let mut mouvements: Vec<Mouvement> = ops
-        .iter()
-        .filter(|o| o.date > aujourd_hui)
-        .map(|o| Mouvement {
-            date: o.date,
-            montant: o.montant,
-        })
+    let s = f.soldes_du_compte(&infos, aujourd_hui).map_err(msg)?;
+    let mut mouvements: Vec<Mouvement> = f
+        .mouvements_apres(compte, aujourd_hui)
+        .map_err(msg)?
+        .into_iter()
+        .map(|(date, montant)| Mouvement { date, montant })
         .collect();
     let mut occurrences = Vec::new();
     let en_retard = f
@@ -127,8 +124,10 @@ pub fn construire(
     let infos = f.obtenir_compte(compte).map_err(msg)?;
     let devise = infos.devise;
     let a = attendu(f, compte, aujourd_hui, jours)?;
-    let ops = f.operations_du_compte(compte).map_err(msg)?;
-    let a_venir = solde::calculer(&infos, &ops, aujourd_hui).a_venir;
+    let a_venir = f
+        .soldes_du_compte(&infos, aujourd_hui)
+        .map_err(msg)?
+        .a_venir;
     let libelles = f.libelles_categories().map_err(msg)?;
     let mut cumul = a_venir;
     let mut occurrences = a.occurrences;

@@ -203,13 +203,15 @@ impl Fichier {
             return Ok(0);
         }
         self.en_un_lot(|f| {
-            for id in &a_changer {
-                f.connexion.execute(
-                    "UPDATE operation SET etat = ?2 WHERE id = ?1",
-                    params![id.0, vers_texte(&voulu)?],
-                )?;
-            }
-            Ok(a_changer.len())
+            f.en_transaction(|f| {
+                for id in &a_changer {
+                    f.connexion.execute(
+                        "UPDATE operation SET etat = ?2 WHERE id = ?1",
+                        params![id.0, vers_texte(&voulu)?],
+                    )?;
+                }
+                Ok(a_changer.len())
+            })
         })
     }
 

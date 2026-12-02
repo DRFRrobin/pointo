@@ -12,9 +12,10 @@
 //!
 //! Règle « un pour un » : une opération existante n'absorbe qu'une seule ligne importée.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use pointo_core::{Operation, OperationId};
+use pointo_core::date::Date;
+use pointo_core::{Montant, Operation, OperationId};
 use serde::{Deserialize, Serialize};
 
 use crate::LigneImportee;
@@ -57,22 +58,44 @@ pub fn classer(
         .iter()
         .filter_map(|(op, _)| op.id_bancaire.as_deref())
         .collect();
+    let deja_connue = |ligne: &LigneImportee| {
+        ligne
+            .id_bancaire
+            .as_deref()
+            .is_some_and(|id| ids_connus.contains(id))
+    };
+
+    // Index des opérations par montant (saisies à la main) et par (date, montant) (déjà
+    // importées) : chaque ligne ne regarde que ses candidates au lieu de tout le compte.
+    // Les listes sont dans l'ordre de `existantes`, ce qui garde le résultat identique.
+    let mut saisies_par_montant: HashMap<Montant, Vec<usize>> = HashMap::new();
+    let mut importees_par_jour: HashMap<(Date, Montant), Vec<usize>> = HashMap::new();
+    let mut premiere_par_id: HashMap<&str, usize> = HashMap::new();
+    for (j, (op, _)) in existantes.iter().enumerate() {
+        match op.id_bancaire.as_deref() {
+            None => saisies_par_montant.entry(op.montant).or_default().push(j),
+            Some(id) => {
+                importees_par_jour
+                    .entry((op.date, op.montant))
+                    .or_default()
+                    .push(j);
+                premiere_par_id.entry(id).or_insert(j);
+            }
+        }
+    }
 
     // Tous les couples candidats (ligne, opération, score), puis affectation gloutonne
     // par score décroissant pour respecter la règle « un pour un ».
     let mut candidats: Vec<(usize, usize, u8)> = Vec::new();
     for (i, ligne) in lignes.iter().enumerate() {
-        if ligne
-            .id_bancaire
-            .as_deref()
-            .is_some_and(|id| ids_connus.contains(id))
-        {
+        if deja_connue(ligne) {
             continue;
         }
-        for (j, (op, nom_tiers)) in existantes.iter().enumerate() {
-            if op.id_bancaire.is_some() {
-                continue; // déjà liée à une ligne de relevé
-            }
+        for &j in saisies_par_montant
+            .get(&ligne.montant)
+            .map_or(&[][..], Vec::as_slice)
+        {
+            let (op, nom_tiers) = &existantes[j];
             if let Some(score) = score(ligne, op, nom_tiers, reglages) {
                 candidats.push((i, j, score));
             }
@@ -82,11 +105,7 @@ pub fn classer(
 
     let mut decisions = vec![Decision::Nouvelle; lignes.len()];
     for (i, ligne) in lignes.iter().enumerate() {
-        if ligne
-            .id_bancaire
-            .as_deref()
-            .is_some_and(|id| ids_connus.contains(id))
-        {
+        if deja_connue(ligne) {
             decisions[i] = Decision::Ignoree;
         }
     }
@@ -108,26 +127,33 @@ pub fn classer(
     let mut ops_importees_prises: HashSet<usize> = lignes
         .iter()
         .filter_map(|l| l.id_bancaire.as_deref())
-        .filter_map(|id| {
-            existantes
-                .iter()
-                .position(|(op, _)| op.id_bancaire.as_deref() == Some(id))
-        })
+        .filter_map(|id| premiere_par_id.get(id).copied())
         .collect();
+    let mut libelles_normalises: HashMap<usize, String> = HashMap::new();
     for (i, ligne) in lignes.iter().enumerate() {
         if decisions[i] != Decision::Nouvelle {
             continue;
         }
+        let Some(memes) = importees_par_jour.get(&(ligne.date, ligne.montant)) else {
+            continue;
+        };
         let libelle = normaliser(&ligne.libelle);
-        let trouvee = existantes.iter().enumerate().position(|(j, (op, _))| {
-            op.id_bancaire.is_some()
-                && !ops_importees_prises.contains(&j)
-                && op.date == ligne.date
-                && op.montant == ligne.montant
-                && op
-                    .libelle_bancaire
-                    .as_deref()
-                    .is_some_and(|l| normaliser(l) == libelle)
+        let trouvee = memes.iter().copied().find(|&j| {
+            !ops_importees_prises.contains(&j)
+                && libelles_normalises
+                    .entry(j)
+                    .or_insert_with(|| {
+                        existantes[j]
+                            .0
+                            .libelle_bancaire
+                            .as_deref()
+                            .map(normaliser)
+                            // Sans libellé, l'opération ne peut pas correspondre : une valeur
+                            // impossible (un libellé normalisé n'a jamais d'espace en tête).
+                            .unwrap_or_else(|| " ".to_owned())
+                    })
+                    .as_str()
+                    == libelle
         });
         if let Some(j) = trouvee {
             ops_importees_prises.insert(j);
@@ -338,5 +364,151 @@ mod tests {
             classer(&lignes, &existantes, Reglages::default()),
             vec![Decision::Nouvelle, Decision::Nouvelle]
         );
+    }
+
+    /// L'algorithme d'origine, en O(lignes × opérations) : la version indexée doit donner
+    /// exactement les mêmes décisions.
+    fn classer_naif(
+        lignes: &[LigneImportee],
+        existantes: &[(Operation, String)],
+        reglages: Reglages,
+    ) -> Vec<Decision> {
+        let ids_connus: HashSet<&str> = existantes
+            .iter()
+            .filter_map(|(op, _)| op.id_bancaire.as_deref())
+            .collect();
+        let connue = |l: &LigneImportee| {
+            l.id_bancaire
+                .as_deref()
+                .is_some_and(|id| ids_connus.contains(id))
+        };
+        let mut candidats = Vec::new();
+        for (i, ligne) in lignes.iter().enumerate() {
+            if connue(ligne) {
+                continue;
+            }
+            for (j, (op, nom)) in existantes.iter().enumerate() {
+                if op.id_bancaire.is_some() {
+                    continue;
+                }
+                if let Some(s) = score(ligne, op, nom, reglages) {
+                    candidats.push((i, j, s));
+                }
+            }
+        }
+        candidats.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+        let mut decisions = vec![Decision::Nouvelle; lignes.len()];
+        for (i, l) in lignes.iter().enumerate() {
+            if connue(l) {
+                decisions[i] = Decision::Ignoree;
+            }
+        }
+        let (mut li, mut op) = (HashSet::new(), HashSet::new());
+        for (i, j, confiance) in candidats {
+            if li.contains(&i) || op.contains(&j) {
+                continue;
+            }
+            li.insert(i);
+            op.insert(j);
+            decisions[i] = Decision::DejaSaisie {
+                operation: existantes[j].0.id,
+                confiance,
+            };
+        }
+        let mut prises: HashSet<usize> = lignes
+            .iter()
+            .filter_map(|l| l.id_bancaire.as_deref())
+            .filter_map(|id| {
+                existantes
+                    .iter()
+                    .position(|(o, _)| o.id_bancaire.as_deref() == Some(id))
+            })
+            .collect();
+        for (i, ligne) in lignes.iter().enumerate() {
+            if decisions[i] != Decision::Nouvelle {
+                continue;
+            }
+            let libelle = normaliser(&ligne.libelle);
+            let trouvee = existantes.iter().enumerate().position(|(j, (o, _))| {
+                o.id_bancaire.is_some()
+                    && !prises.contains(&j)
+                    && o.date == ligne.date
+                    && o.montant == ligne.montant
+                    && o.libelle_bancaire
+                        .as_deref()
+                        .is_some_and(|l| normaliser(l) == libelle)
+            });
+            if let Some(j) = trouvee {
+                prises.insert(j);
+                decisions[i] = Decision::Ignoree;
+            }
+        }
+        decisions
+    }
+
+    #[test]
+    fn version_indexee_identique_a_l_algorithme_d_origine() {
+        // Générateur pseudo-aléatoire déterministe : montants et jours resserrés pour
+        // multiplier les collisions (fusions, ex aequo, mêmes relevés, identifiants connus).
+        let mut graine: u64 = 0x5eed_1234;
+        let mut tirer = |n: u64| {
+            graine = graine
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (graine >> 33) % n
+        };
+        let libelles = [
+            "CAFE DU COIN",
+            "cafe  du coin",
+            "CB CARREF",
+            "PRLV EDF",
+            "",
+            "TABAC",
+        ];
+        let tiers = ["Café du coin", "Carrefour", "EDF", "", "Tabac presse"];
+        for essai in 0..200 {
+            let mut existantes = Vec::new();
+            for j in 0..(5 + tirer(40)) {
+                let mut o = op(
+                    j as i64 + 1,
+                    1 + tirer(20) as u32,
+                    -(100 + 50 * tirer(4) as i64),
+                );
+                if tirer(3) == 0 {
+                    o.id_bancaire = Some(format!("ID{}", tirer(15)));
+                    if tirer(4) != 0 {
+                        o.libelle_bancaire =
+                            Some(libelles[tirer(libelles.len() as u64) as usize].into());
+                    }
+                }
+                let nom = tiers[tirer(tiers.len() as u64) as usize].to_owned();
+                existantes.push((o, nom));
+            }
+            let lignes: Vec<_> = (0..(1 + tirer(30)))
+                .map(|_| {
+                    let id = match tirer(3) {
+                        0 => None,
+                        1 => Some(format!("ID{}", tirer(15))),
+                        _ => Some(format!("auto:{}", tirer(1000))),
+                    };
+                    ligne(
+                        1 + tirer(20) as u32,
+                        -(100 + 50 * tirer(4) as i64),
+                        libelles[tirer(libelles.len() as u64) as usize],
+                        id.as_deref(),
+                    )
+                })
+                .collect();
+            for fenetre in [0, 3, 7] {
+                let r = Reglages {
+                    fenetre_jours: fenetre,
+                };
+                assert_eq!(
+                    classer(&lignes, &existantes, r),
+                    classer_naif(&lignes, &existantes, r),
+                    "essai {essai}, fenêtre {fenetre}"
+                );
+            }
+        }
     }
 }

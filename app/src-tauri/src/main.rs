@@ -343,13 +343,12 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
         if compte.ferme {
             continue;
         }
-        let ops = fichier
-            .operations_du_compte(compte.id)
-            .map_err(|e| e.to_string())?;
         let s = placements::avec_titres(
             fichier,
             compte.id,
-            solde::calculer(&compte, &ops, aujourd_hui),
+            fichier
+                .soldes_du_compte(&compte, aujourd_hui)
+                .map_err(|e| e.to_string())?,
             aujourd_hui,
         )?;
         a_totaliser.push((compte.devise, s));

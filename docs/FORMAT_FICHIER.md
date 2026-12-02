@@ -53,6 +53,9 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `mouvement_titre` | Achat, vente ou dividende d'un compte de placement : `compte_id`, `titre_id`, `date`, `nature` (`achat`, `vente`, `dividende`), `quantite` en dix-millièmes de part (0 pour un dividende), `montant` en centimes positifs (payé frais compris, ou reçu net), `operation_id` (l'opération du compte qui porte l'argent). |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
+Les index (dont ceux ajoutés par la migration 12 pour la rapidité : tiers, catégorie, import,
+virement, échéance, ventilation des opérations, chèques…) ne changent aucune donnée.
+
 ## Fichiers à côté du fichier de comptes
 
 - `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo` (10 conservées),

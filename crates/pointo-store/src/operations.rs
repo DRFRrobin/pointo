@@ -28,17 +28,30 @@ fn date_depuis(texte: &str) -> ResultatStockage<Date> {
         .map_err(|_| ErreurStockage::DonneeInvalide(format!("date « {texte} »")))
 }
 
+/// Texte d'une colonne, emprunté à SQLite (sans copie) ; `None` pour NULL.
+fn texte_de<'a>(r: &'a Row<'_>, i: usize) -> ResultatStockage<Option<&'a str>> {
+    r.get_ref(i)?.as_str_or_null().map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e))
+            .into()
+    })
+}
+
+fn texte_requis<'a>(r: &'a Row<'_>, i: usize) -> ResultatStockage<&'a str> {
+    texte_de(r, i)?.ok_or_else(|| {
+        rusqlite::Error::InvalidColumnType(i, "texte".into(), rusqlite::types::Type::Null).into()
+    })
+}
+
 fn operation_depuis(r: &Row<'_>) -> ResultatStockage<Operation> {
-    let date: String = r.get(2)?;
-    let date_valeur: Option<String> = r.get(3)?;
-    let devise: Option<String> = r.get(6)?;
-    let montant_origine: Option<i64> = r.get(7)?;
-    let taux: Option<i64> = r.get(8)?;
-    let moyen: Option<String> = r.get(9)?;
-    let etat: String = r.get(13)?;
-    let origine = match (devise, montant_origine, taux) {
+    // Les colonnes texte courtes (dates, état, devise, moyen) sont lues sans allocation :
+    // c'est le cœur de la lecture du registre, appelé pour chaque opération du compte.
+    let origine = match (
+        texte_de(r, 6)?,
+        r.get::<_, Option<i64>>(7)?,
+        r.get::<_, Option<i64>>(8)?,
+    ) {
         (Some(d), Some(m), Some(t)) => Some(MontantOrigine {
-            devise: Devise::nouvelle(&d)?,
+            devise: Devise::nouvelle(d)?,
             montant: Montant::centimes(m),
             taux_micro: t,
         }),
@@ -47,17 +60,17 @@ fn operation_depuis(r: &Row<'_>) -> ResultatStockage<Operation> {
     let mut op = Operation::nouvelle(
         OperationId(r.get(0)?),
         CompteId(r.get(1)?),
-        date_depuis(&date)?,
+        date_depuis(texte_requis(r, 2)?)?,
         Montant::centimes(r.get(5)?),
     );
-    op.date_valeur = date_valeur.as_deref().map(date_depuis).transpose()?;
+    op.date_valeur = texte_de(r, 3)?.map(date_depuis).transpose()?;
     op.tiers_id = r.get::<_, Option<i64>>(4)?.map(TiersId);
     op.origine = origine;
-    op.moyen_paiement = moyen.as_deref().map(depuis_texte).transpose()?;
+    op.moyen_paiement = texte_de(r, 9)?.map(depuis_texte).transpose()?;
     op.numero = r.get(10)?;
     op.memo = r.get(11)?;
     op.categorie_id = r.get::<_, Option<i64>>(12)?.map(CategorieId);
-    op.etat = depuis_texte(&etat)?;
+    op.etat = depuis_texte(texte_requis(r, 13)?)?;
     op.rapprochement_id = r
         .get::<_, Option<i64>>(14)?
         .map(pointo_core::RapprochementId);
@@ -323,8 +336,13 @@ pub struct LigneRegistre {
 
 impl Filtre {
     fn sql(&self, compte: CompteId) -> (String, Vec<Value>) {
-        let mut conditions = vec!["o.compte_id = ?".to_owned()];
-        let mut valeurs = vec![Value::Integer(compte.0)];
+        self.sql_sur("o.compte_id = ?".to_owned(), vec![Value::Integer(compte.0)])
+    }
+
+    /// Conditions du filtre, après la condition `premiere` (et ses valeurs).
+    fn sql_sur(&self, premiere: String, valeurs: Vec<Value>) -> (String, Vec<Value>) {
+        let mut conditions = vec![premiere];
+        let mut valeurs = valeurs;
         if let Some(t) = self
             .texte
             .as_deref()
@@ -415,6 +433,95 @@ pub(crate) fn operations_du_compte_tx(
         op.ventilation = par_op.remove(&op.id.0).unwrap_or_default();
     }
     Ok(ops)
+}
+
+/// Noms affichés à côté des opérations : tiers, catégorie (« Parent : Enfant »), et pour le
+/// miroir d'une ventilation-virement « Ventilation de <compte d'origine> ».
+struct Etiquettes {
+    noms_tiers: HashMap<i64, String>,
+    libelles: HashMap<i64, String>,
+    noms_comptes: HashMap<i64, String>,
+    /// Compte de chaque opération d'origine d'une ventilation-virement.
+    comptes_sources: HashMap<i64, i64>,
+}
+
+impl Etiquettes {
+    fn lire(f: &Fichier, ops: &[Operation]) -> ResultatStockage<Self> {
+        Ok(Etiquettes {
+            noms_tiers: f
+                .lister_tiers()?
+                .into_iter()
+                .map(|t| (t.id.0, t.nom))
+                .collect(),
+            libelles: f.libelles_categories()?,
+            noms_comptes: f
+                .lister_comptes()?
+                .into_iter()
+                .map(|c| (c.id.0, c.nom))
+                .collect(),
+            comptes_sources: comptes_des_operations(
+                &f.connexion,
+                ops.iter().filter_map(|o| o.ventilation_source),
+            )?,
+        })
+    }
+
+    fn tiers(&self, o: &Operation) -> Option<String> {
+        o.tiers_id.and_then(|t| self.noms_tiers.get(&t.0).cloned())
+    }
+
+    fn categorie(&self, o: &Operation) -> Option<String> {
+        if let Some(source) = o.ventilation_source {
+            Some(
+                match self
+                    .comptes_sources
+                    .get(&source.0)
+                    .and_then(|c| self.noms_comptes.get(c))
+                {
+                    Some(nom) => format!("Ventilation de {nom}"),
+                    None => "Ventilation".to_owned(),
+                },
+            )
+        } else if o.ventilation.is_empty() {
+            o.categorie_id
+                .and_then(|c| self.libelles.get(&c.0).cloned())
+        } else {
+            Some("Ventilation".to_owned())
+        }
+    }
+}
+
+/// Une opération trouvée par [`Fichier::rechercher_operations`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LigneTrouvee {
+    pub operation: Operation,
+    pub tiers: Option<String>,
+    /// Comme [`LigneRegistre::categorie`].
+    pub categorie: Option<String>,
+}
+
+/// Compte de chacune des opérations `ids` (celles qui existent), en une requête.
+fn comptes_des_operations(
+    c: &Connection,
+    ids: impl Iterator<Item = OperationId>,
+) -> ResultatStockage<HashMap<i64, i64>> {
+    let ids: Vec<Value> = ids.map(|i| Value::Integer(i.0)).collect();
+    let mut comptes = HashMap::new();
+    // Par paquets, sous la limite du nombre de paramètres de SQLite.
+    for paquet in ids.chunks(500) {
+        let marques = vec!["?"; paquet.len()].join(",");
+        let mut req = c.prepare(&format!(
+            "SELECT id, compte_id FROM operation WHERE id IN ({marques})"
+        ))?;
+        let lignes = req.query_map(params_from_iter(paquet), |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for l in lignes {
+            let (id, compte) = l?;
+            comptes.insert(id, compte);
+        }
+    }
+    Ok(comptes)
 }
 
 impl Fichier {
@@ -542,6 +649,52 @@ impl Fichier {
         operations_du_compte_tx(&self.connexion, compte)
     }
 
+    /// Les soldes d'un compte (actuel, pointé, à venir) à la date `aujourd_hui`, calculés par
+    /// SQLite sans charger les opérations. Même résultat que [`pointo_core::solde::calculer`]
+    /// sur [`Fichier::operations_du_compte`].
+    pub fn soldes_du_compte(
+        &self,
+        compte: &pointo_core::Compte,
+        aujourd_hui: Date,
+    ) -> ResultatStockage<pointo_core::solde::Soldes> {
+        let (a_venir, actuel, pointe): (i64, i64, i64) = self.connexion.query_row(
+            "SELECT COALESCE(SUM(montant), 0),
+                    COALESCE(SUM(CASE WHEN date <= ?2 THEN montant END), 0),
+                    COALESCE(SUM(CASE WHEN etat <> 'non_pointe' THEN montant END), 0)
+             FROM operation WHERE compte_id = ?1",
+            params![compte.id.0, aujourd_hui.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let ouverture = compte.solde_ouverture;
+        Ok(pointo_core::solde::Soldes {
+            actuel: ouverture + Montant::centimes(actuel),
+            pointe: ouverture + Montant::centimes(pointe),
+            a_venir: ouverture + Montant::centimes(a_venir),
+        })
+    }
+
+    /// Date et montant des opérations du compte datées après `jour` (exclu), par date puis
+    /// saisie : ce qui pèsera sur le solde (prévision), sans charger tout le registre.
+    pub fn mouvements_apres(
+        &self,
+        compte: CompteId,
+        jour: Date,
+    ) -> ResultatStockage<Vec<(Date, Montant)>> {
+        let mut req = self.connexion.prepare(
+            "SELECT date, montant FROM operation WHERE compte_id = ?1 AND date > ?2
+             ORDER BY date, id",
+        )?;
+        let mut lignes = req.query(params![compte.0, jour.to_string()])?;
+        let mut mouvements = Vec::new();
+        while let Some(l) = lignes.next()? {
+            mouvements.push((
+                date_depuis(texte_requis(l, 0)?)?,
+                Montant::centimes(l.get(1)?),
+            ));
+        }
+        Ok(mouvements)
+    }
+
     /// Le registre d'un compte : opérations filtrées et triées, avec le solde courant ligne à
     /// ligne (F-12, F-16). Le solde courant est celui du compte, qu'un filtre soit actif ou non.
     pub fn registre(
@@ -553,14 +706,11 @@ impl Fichier {
     ) -> ResultatStockage<Vec<LigneRegistre>> {
         let infos = self.obtenir_compte(compte)?;
         let ops = self.operations_du_compte(compte)?;
-        let mut soldes = HashMap::new();
-        let mut courant = infos.solde_ouverture;
-        for op in &ops {
-            courant += op.montant;
-            soldes.insert(op.id, courant);
-        }
         let (condition, valeurs) = filtre.sql(compte);
-        let retenues: std::collections::HashSet<i64> = {
+        // Sans critère, toutes les opérations sont retenues : inutile de le demander à SQLite.
+        let retenues: Option<std::collections::HashSet<i64>> = if valeurs.len() == 1 {
+            None
+        } else {
             let mut req = self.connexion.prepare(&format!(
                 "SELECT o.id FROM operation o
                  LEFT JOIN tiers t ON t.id = o.tiers_id
@@ -568,47 +718,24 @@ impl Fichier {
                  WHERE {condition}"
             ))?;
             let ids = req.query_map(params_from_iter(valeurs), |r| r.get::<_, i64>(0))?;
-            ids.collect::<Result<_, _>>()?
+            Some(ids.collect::<Result<_, _>>()?)
         };
-        let noms_tiers: HashMap<i64, String> = self
-            .lister_tiers()?
-            .into_iter()
-            .map(|t| (t.id.0, t.nom))
-            .collect();
-        let libelles = self.libelles_categories()?;
-        let noms_comptes: HashMap<i64, String> = self
-            .lister_comptes()?
-            .into_iter()
-            .map(|c| (c.id.0, c.nom))
-            .collect();
-        // Miroir d'une ventilation-virement : « Ventilation de <compte d'origine> ».
-        let compte_de = |op: OperationId| -> ResultatStockage<Option<String>> {
-            let id: Option<i64> = self
-                .connexion
-                .query_row(
-                    "SELECT compte_id FROM operation WHERE id = ?1",
-                    [op.0],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            Ok(id.and_then(|i| noms_comptes.get(&i).cloned()))
-        };
-        let mut lignes: Vec<LigneRegistre> = Vec::new();
-        for o in ops.into_iter().filter(|o| retenues.contains(&o.id.0)) {
-            let categorie = if let Some(source) = o.ventilation_source {
-                Some(match compte_de(source)? {
-                    Some(nom) => format!("Ventilation de {nom}"),
-                    None => "Ventilation".to_owned(),
-                })
-            } else if o.ventilation.is_empty() {
-                o.categorie_id.and_then(|c| libelles.get(&c.0).cloned())
-            } else {
-                Some("Ventilation".to_owned())
-            };
+        let etiquettes = Etiquettes::lire(self, &ops)?;
+        let mut lignes: Vec<LigneRegistre> = Vec::with_capacity(match &retenues {
+            Some(r) => r.len(),
+            None => ops.len(),
+        });
+        let mut courant = infos.solde_ouverture;
+        for o in ops {
+            // Le solde courant est celui du compte : il avance même sur les lignes filtrées.
+            courant += o.montant;
+            if retenues.as_ref().is_some_and(|r| !r.contains(&o.id.0)) {
+                continue;
+            }
             lignes.push(LigneRegistre {
-                solde_courant: soldes[&o.id],
-                tiers: o.tiers_id.and_then(|t| noms_tiers.get(&t.0).cloned()),
-                categorie,
+                solde_courant: courant,
+                tiers: etiquettes.tiers(&o),
+                categorie: etiquettes.categorie(&o),
                 operation: o,
             });
         }
@@ -629,6 +756,51 @@ impl Fichier {
             }
         });
         Ok(lignes)
+    }
+
+    /// Les `limite` opérations les plus récentes (date puis saisie, décroissantes) des comptes
+    /// `comptes` qui passent le filtre : même choix que le registre de chaque compte filtré et
+    /// trié par date décroissante, mais SQLite ne lit que les lignes renvoyées (recherche
+    /// globale, Ctrl+K).
+    pub fn rechercher_operations(
+        &self,
+        filtre: &Filtre,
+        comptes: &[CompteId],
+        limite: usize,
+    ) -> ResultatStockage<Vec<LigneTrouvee>> {
+        if comptes.is_empty() || limite == 0 {
+            return Ok(Vec::new());
+        }
+        let marques = vec!["?"; comptes.len()].join(",");
+        let (condition, mut valeurs) = filtre.sql_sur(
+            format!("o.compte_id IN ({marques})"),
+            comptes.iter().map(|c| Value::Integer(c.0)).collect(),
+        );
+        valeurs.push(Value::Integer(i64::try_from(limite).unwrap_or(i64::MAX)));
+        let ids: Vec<i64> = {
+            let mut req = self.connexion.prepare(&format!(
+                "SELECT o.id FROM operation o
+                 LEFT JOIN tiers t ON t.id = o.tiers_id
+                 LEFT JOIN categorie c ON c.id = o.categorie_id
+                 WHERE {condition}
+                 ORDER BY o.date DESC, o.id DESC LIMIT ?"
+            ))?;
+            let ids = req.query_map(params_from_iter(valeurs), |r| r.get::<_, i64>(0))?;
+            ids.collect::<Result<_, _>>()?
+        };
+        let ops = ids
+            .into_iter()
+            .map(|id| lire_operation(&self.connexion, OperationId(id)))
+            .collect::<ResultatStockage<Vec<_>>>()?;
+        let etiquettes = Etiquettes::lire(self, &ops)?;
+        Ok(ops
+            .into_iter()
+            .map(|o| LigneTrouvee {
+                tiers: etiquettes.tiers(&o),
+                categorie: etiquettes.categorie(&o),
+                operation: o,
+            })
+            .collect())
     }
 
     /// Numéro du prochain chèque d'un compte : le plus grand numéro de chèque déjà saisi, plus
