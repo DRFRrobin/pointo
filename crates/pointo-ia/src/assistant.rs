@@ -2,8 +2,9 @@
 //! restaurants cette année ? » posé en français. Le modèle (local, compatible OpenAI ou Claude) ne voit pas
 //! les comptes : il choisit un outil de calcul local (les outils du serveur MCP), Pointo le
 //! fait tourner sur le fichier et lui renvoie le résultat, puis le modèle rédige la réponse
-//! en citant les opérations. Aucun outil ne modifie le fichier ; une opération proposée va
-//! dans la boîte « À valider ».
+//! en citant les opérations. Selon le réglage ([`ModeActions`]), il peut aussi modifier le
+//! fichier (catégories, opérations, ticket joint) : tout de suite, après confirmation de
+//! l'utilisateur, ou jamais (une opération proposée va alors dans la boîte « À valider »).
 //!
 //! Comme le reste du crate, sans réseau : ce module construit les requêtes (appel d'outils
 //! au format OpenAI pour LM Studio, `tool_use` pour Claude) et lit les réponses.
@@ -63,8 +64,21 @@ pub enum Tour {
     },
 }
 
-fn consigne(aujourd_hui: Date) -> String {
-    format!(
+/// Ce que l'assistant peut modifier dans le fichier (réglage des Paramètres).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModeActions {
+    /// Les modifications demandées sont appliquées tout de suite (annulables).
+    Automatique,
+    /// L'assistant propose, l'utilisateur confirme chaque modification.
+    #[default]
+    Manuel,
+    /// L'assistant répond seulement (une opération proposée va dans « À valider »).
+    Desactive,
+}
+
+fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
+    let base = format!(
         "Tu es l'assistant de Pointo, un logiciel de comptes personnels français. Nous sommes \
 le {aujourd_hui}. Tu réponds en français, brièvement, aux questions de l'utilisateur sur ses \
 comptes. Tu ne connais rien de ses comptes par toi-même : utilise toujours les outils pour \
@@ -72,10 +86,37 @@ obtenir les chiffres, et n'invente jamais un montant, une date ou une opération
 des outils sont en centimes (-1250 = -12,50 €) ; les dépenses sont négatives, mais \
 présente-les en positif (« 45,20 € de dépenses »). Pour une catégorie, cherche d'abord son \
 numéro avec lister_categories ; pour un total, préfère total_operations ou recapitulatif à une \
-addition de tête. Cite les opérations qui justifient ta réponse (date, tiers, montant). Tu ne \
-modifies rien : si l'utilisateur veut saisir une opération, utilise proposer_operation, qui la \
-dépose dans la boîte « À valider ». Si les outils ne permettent pas de répondre, dis-le."
-    )
+addition de tête. Cite les opérations qui justifient ta réponse (date, tiers, montant). Si les \
+outils ne permettent pas de répondre, dis-le. Quand l'utilisateur joint un ticket de caisse, \
+ce que Pointo y a lu arrive dans son message (commerçant, date, total, articles)."
+    );
+    let suite = match mode {
+        ModeActions::Desactive => {
+            " Tu ne modifies rien : si l'utilisateur veut saisir une opération (un ticket par \
+exemple), utilise proposer_operation, qui la dépose dans la boîte « À valider ». Si on te \
+demande une autre modification, explique qu'elle se fait dans Pointo, ou que les modifications \
+par l'assistant s'activent dans les Paramètres."
+        }
+        ModeActions::Manuel => {
+            " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
+ajouter_operation, creer_categorie et renommer_categorie, mais seulement ce que l'utilisateur \
+demande. Chaque modification lui est présentée pour qu'il la confirme ou la refuse : l'outil \
+répond qu'elle attend sa confirmation, donc dis ce que tu proposes sans prétendre que c'est \
+fait. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
+lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true, \
+un montant négatif pour un achat, et demande le compte s'il n'est pas évident."
+        }
+        ModeActions::Automatique => {
+            " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
+ajouter_operation, creer_categorie et renommer_categorie : les modifications sont appliquées \
+tout de suite, et l'utilisateur peut les annuler depuis l'écran. Ne modifie que ce qu'il \
+demande clairement ; en cas de doute (plusieurs opérations possibles, compte incertain), \
+demande-lui avant. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
+lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true \
+et un montant négatif pour un achat. Dis ensuite brièvement ce qui a été fait."
+        }
+    };
+    base + suite
 }
 
 /// Requête du tour suivant : la conversation jusqu'ici et les outils.
@@ -85,12 +126,14 @@ pub fn requete_assistant(
     historique: &[Tour],
     outils: &[DefinitionOutil],
     aujourd_hui: Date,
+    mode: ModeActions,
 ) -> Result<RequeteHttp, ErreurIa> {
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
             let c = cible_openai(reglages, cle)?;
-            let mut messages = vec![json!({"role": "system", "content": consigne(aujourd_hui)})];
+            let mut messages =
+                vec![json!({"role": "system", "content": consigne(aujourd_hui, mode)})];
             for t in historique {
                 match t {
                     Tour::Question { texte } => {
@@ -152,7 +195,7 @@ pub fn requete_assistant(
                     "model": modele,
                     "max_tokens": 16000,
                     "fallbacks": "default",
-                    "system": consigne(aujourd_hui),
+                    "system": consigne(aujourd_hui, mode),
                     "output_config": {"effort": "medium"},
                     "tools": outils.iter().map(|o| json!({
                         "name": o.nom, "description": o.description, "input_schema": o.schema
@@ -301,7 +344,8 @@ mod tests {
         let mut h = vec![Tour::Question {
             texte: "Combien chez Carrefour ?".into(),
         }];
-        let req = requete_assistant(&r, None, &h, &outils(), jour()).unwrap();
+        let req =
+            requete_assistant(&r, None, &h, &outils(), jour(), ModeActions::Desactive).unwrap();
         let corps = req.corps.unwrap();
         assert_eq!(req.url, "http://localhost:1234/v1/chat/completions");
         assert_eq!(corps["tools"][0]["function"]["name"], "total_operations");
@@ -327,7 +371,7 @@ mod tests {
                 erreur: false,
             }],
         });
-        let corps = requete_assistant(&r, None, &h, &outils(), jour())
+        let corps = requete_assistant(&r, None, &h, &outils(), jour(), ModeActions::Desactive)
             .unwrap()
             .corps
             .unwrap();
@@ -349,11 +393,25 @@ mod tests {
     }
 
     #[test]
+    fn consigne_selon_le_mode() {
+        assert!(consigne(jour(), ModeActions::Desactive).contains("Tu ne modifies rien"));
+        assert!(consigne(jour(), ModeActions::Manuel).contains("confirme ou la refuse"));
+        assert!(consigne(jour(), ModeActions::Automatique).contains("appliquées tout de suite"));
+        assert_eq!(ModeActions::default(), ModeActions::Manuel);
+        assert_eq!(
+            serde_json::to_string(&ModeActions::Automatique).unwrap(),
+            "\"automatique\""
+        );
+    }
+
+    #[test]
     fn claude_tool_use_et_tool_result() {
         let r = ReglagesIa::Claude {
             modele: "claude-opus-5-5".into(),
         };
-        assert!(requete_assistant(&r, None, &[], &outils(), jour()).is_err());
+        assert!(
+            requete_assistant(&r, None, &[], &outils(), jour(), ModeActions::Desactive).is_err()
+        );
         let reponse = json!({"stop_reason": "tool_use", "content": [
             {"type": "text", "text": "Je regarde."},
             {"type": "tool_use", "id": "t1", "name": "total_operations", "input": {"texte": "EDF"}}
@@ -372,7 +430,15 @@ mod tests {
                 }],
             },
         ];
-        let req = requete_assistant(&r, Some("cle"), &h, &outils(), jour()).unwrap();
+        let req = requete_assistant(
+            &r,
+            Some("cle"),
+            &h,
+            &outils(),
+            jour(),
+            ModeActions::Desactive,
+        )
+        .unwrap();
         let corps = req.corps.unwrap();
         assert_eq!(corps["tools"][0]["input_schema"]["type"], "object");
         let m = corps["messages"].as_array().unwrap();

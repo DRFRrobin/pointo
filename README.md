@@ -80,10 +80,12 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
 - **Photos envoyées depuis le téléphone** : Pointo affiche un QR code, le téléphone (même en 4G)
   envoie les photos chiffrées de bout en bout par une liaison directe, sans rien stocker en chemin
   et sans ouvrir de port sur le PC. Page d'envoi : [drfrrobin.github.io/pointo/envoi](https://drfrrobin.github.io/pointo/envoi/).
-- **Questions sur vos comptes** en français (« Combien ai-je dépensé en restaurants cette
-  année ? ») : Pointo calcule et cite les opérations consultées.
+- **Discussion avec l'assistant** en français (« Combien ai-je dépensé en restaurants cette
+  année ? », « Classe mes achats Picard en Alimentation », un ticket en photo) : Pointo calcule,
+  cite les opérations, et modifie les comptes si vous l'avez permis (à confirmer, automatique ou
+  désactivé ; chaque modification s'annule). Les discussions sont enregistrées dans le fichier.
 - Serveur **MCP** pour brancher un assistant : lecture des comptes, et propositions déposées dans
-  la boîte « À valider ». L'IA propose, vous validez : elle ne modifie jamais rien seule.
+  la boîte « À valider ». Par MCP, l'IA propose et vous validez : elle n'y modifie jamais rien seule.
 
 **Sécurité et données**
 - **Chiffrement du fichier** (AES-256, SQLCipher), sauvegardes comprises : mot de passe, mot de

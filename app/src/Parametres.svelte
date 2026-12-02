@@ -1,6 +1,7 @@
 <script>
   import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
   import ReglagesIa from "./ReglagesIa.svelte";
+  import ReglagesAssistant from "./ReglagesAssistant.svelte";
   import ReglagesOcr from "./ReglagesOcr.svelte";
   import ReglagesMcp from "./ReglagesMcp.svelte";
   import Journal from "./Journal.svelte";
@@ -146,6 +147,7 @@
 <button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
 
 <ReglagesIa />
+<ReglagesAssistant />
 <ReglagesOcr />
 <ReglagesMcp />
 

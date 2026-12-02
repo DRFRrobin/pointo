@@ -9,6 +9,8 @@
 //! modifie ni ne supprime une opération existante ; `proposer_operation` dépose une proposition
 //! dans la boîte « À valider », que l'utilisateur valide ou rejette dans Pointo.
 
+pub mod actions;
+
 use std::collections::HashMap;
 
 use pointo_core::date::Date;

@@ -468,6 +468,7 @@ fn main() {
                 ocr::cle_publique(app),
             ));
             app.manage(telephone::EtatTelephone::nouveau(donnees.as_deref()));
+            app.manage(assistant::EtatAssistant::default());
             app.manage(ia::EtatIa {
                 chemin: donnees.as_ref().map(|d| d.join("ia.json")),
             });
@@ -589,6 +590,14 @@ fn main() {
             prets::definir_pret,
             prets::inscrire_echeances_pret,
             assistant::poser_question,
+            assistant::lister_discussions,
+            assistant::ouvrir_discussion,
+            assistant::renommer_discussion,
+            assistant::supprimer_discussion,
+            assistant::decider_action,
+            assistant::annuler_action_assistant,
+            assistant::mode_assistant,
+            assistant::enregistrer_mode_assistant,
             chiffrement::etat_chiffrement,
             nouveau_fichier::nouveau_fichier_guide,
             chiffrement::definir_chiffrement,

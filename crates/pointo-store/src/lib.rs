@@ -13,6 +13,7 @@ pub mod brouillons;
 pub mod budgets;
 mod conversion;
 pub mod demo;
+pub mod discussions;
 pub mod echeances;
 pub mod exemples_ia;
 pub mod export;
@@ -453,6 +454,16 @@ impl Fichier {
             return Ok(());
         }
         journal::nouveau_lot(&self.connexion)
+    }
+
+    /// Écriture hors « annuler / rétablir » (discussions de l'assistant) : refuse en lecture
+    /// seule, sans ouvrir de lot ni vider la pile « rétablir ».
+    pub(crate) fn ecrire_hors_annulation(&mut self) -> ResultatStockage<()> {
+        if self.lecture_seule {
+            return Err(ErreurStockage::LectureSeule);
+        }
+        self.modifie = true;
+        Ok(())
     }
 
     /// Exécute plusieurs commandes comme **une seule** pour annuler / rétablir : une saisie qui

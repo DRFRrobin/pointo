@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_prets_payeur.sql"),
     include_str!("../migrations/0011_placements.sql"),
     include_str!("../migrations/0012_index.sql"),
+    include_str!("../migrations/0013_discussions.sql"),
 ];
 
 /// Version de format produite par cette version de Pointo.

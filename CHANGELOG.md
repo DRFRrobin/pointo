@@ -7,6 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.63] - 2026-12-02
+
+L'onglet « Questions » devient une vraie discussion avec l'assistant, qui peut aussi modifier vos comptes.
+
+### Ajouté
+
+- **L'assistant agit sur vos comptes** : changer la catégorie d'une ou plusieurs opérations, corriger une opération (date, montant, tiers, mémo), ajouter une opération, créer ou renommer une catégorie. Chaque demande est vérifiée par Pointo avant d'être faite (opérations et catégories existantes, montants, ventilation, opérations rapprochées protégées).
+- **Ticket de caisse dans la discussion** : le bouton 📎 joint la photo d'un ticket ; Pointo la lit (module local ou IA) et l'assistant l'ajoute comme opération, photo jointe.
+- **Trois réglages** (Paramètres › Modifications par l'assistant, ou directement dans l'onglet) :
+  - **À confirmer** (par défaut) : chaque modification s'affiche avec « Appliquer » et « Refuser » ;
+  - **Automatique** : la modification est faite tout de suite, avec un bouton « Annuler cette modification » ;
+  - **Désactivées** : l'assistant répond seulement, une opération proposée va dans « À valider ».
+- **Liste des discussions** : nouvelle discussion, rouvrir, renommer, supprimer. Les discussions sont enregistrées dans le fichier de comptes ouvert (et chiffrées avec lui s'il est protégé).
+- Chaque modification de l'assistant est notée dans le journal d'audit, s'annule aussi par Ctrl+Z, et une sauvegarde du fichier est faite avant la première modification de chaque discussion.
+
 ## [0.1.62] - 2026-12-02
 
 Une IA gratuite au choix : sur le PC ou en ligne, en plus de LM Studio et Claude.

@@ -1,0 +1,1206 @@
+//! Actions de l'assistant intégré (onglet « Questions ») : ce que le modèle peut **modifier**
+//! dans le fichier, quand l'utilisateur l'a permis dans les Paramètres (application
+//! automatique, ou après sa confirmation).
+//!
+//! Ces outils ne sont **jamais** exposés par le serveur MCP ([`crate::traiter`]), qui reste en
+//! lecture seule plus brouillons (F-64) : seule l'application les propose à son propre modèle.
+//!
+//! Chaque demande du modèle passe par trois étapes typées :
+//! 1. [`preparer`] lit et vérifie les arguments sur le fichier (opérations et catégories
+//!    existantes, montants, dates…) et produit une [`Action`] avec un résumé en français ;
+//! 2. [`appliquer`] l'exécute en **un seul lot** (un Ctrl+Z la défait), la trace dans le
+//!    journal d'audit, et renvoie de quoi la défaire ([`Annulation`]) ;
+//! 3. [`annuler`] la défait, seulement si rien n'a changé depuis (sinon il refuse).
+
+use std::collections::HashMap;
+
+use pointo_core::date::Date;
+use pointo_core::{
+    CategorieId, CompteId, LigneVentilation, Montant, NatureCategorie, Operation, OperationId,
+};
+use pointo_store::brouillons::PartBrouillon;
+use pointo_store::Fichier;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+/// Nombre maximal d'opérations changées d'un coup par `changer_categorie`.
+pub const OPERATIONS_MAX: usize = 200;
+
+/// Les outils qui modifient le fichier.
+pub const ACTIONS: &[(&str, &str)] = &[
+    (
+        "changer_categorie",
+        "Change la catégorie d'une ou plusieurs opérations (numéros trouvés avec \
+         chercher_operations ; catégorie trouvée avec lister_categories, ou null pour retirer \
+         la catégorie). Les opérations ventilées sont refusées.",
+    ),
+    (
+        "modifier_operation",
+        "Modifie une opération existante : date, montant (centimes, négatif pour une dépense), \
+         tiers ou mémo. Seuls les champs fournis changent. Une opération rapprochée, un \
+         virement ou un mouvement de titres ne peuvent pas changer de date ni de montant.",
+    ),
+    (
+        "ajouter_operation",
+        "Inscrit une nouvelle opération au registre d'un compte (montant en centimes, négatif \
+         pour une dépense). Pour un ticket joint à la discussion, mettre joindre_ticket à true \
+         pour attacher la photo à l'opération.",
+    ),
+    (
+        "creer_categorie",
+        "Crée une catégorie, ou une sous-catégorie avec parent_id (deux niveaux au plus).",
+    ),
+    (
+        "renommer_categorie",
+        "Renomme une catégorie existante (numéro trouvé avec lister_categories).",
+    ),
+];
+
+/// `nom` est-il un outil qui modifie le fichier ?
+pub fn est_action(nom: &str) -> bool {
+    ACTIONS.iter().any(|(n, _)| *n == nom)
+}
+
+fn schema(nom: &str) -> Value {
+    let date = json!({"type": "string", "description": "AAAA-MM-JJ"});
+    match nom {
+        "changer_categorie" => json!({
+            "type": "object",
+            "properties": {
+                "operation_ids": {"type": "array", "items": {"type": "integer"}},
+                "categorie_id": {"type": ["integer", "null"]}
+            },
+            "required": ["operation_ids", "categorie_id"]
+        }),
+        "modifier_operation" => json!({
+            "type": "object",
+            "properties": {
+                "operation_id": {"type": "integer"},
+                "date": date,
+                "montant_centimes": {"type": "integer"},
+                "tiers": {"type": "string"},
+                "memo": {"type": "string"}
+            },
+            "required": ["operation_id"]
+        }),
+        "ajouter_operation" => json!({
+            "type": "object",
+            "properties": {
+                "compte_id": {"type": "integer"},
+                "date": date,
+                "montant_centimes": {"type": "integer",
+                                     "description": "Négatif pour une dépense (-1250 = -12,50 €)"},
+                "tiers": {"type": "string"},
+                "categorie_id": {"type": "integer"},
+                "memo": {"type": "string"},
+                "ventilation": {
+                    "type": "array",
+                    "description": "Répartition sur plusieurs catégories ; la somme doit \
+                                    faire le montant",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "categorie_id": {"type": "integer"},
+                            "montant_centimes": {"type": "integer"},
+                            "memo": {"type": "string"}
+                        },
+                        "required": ["categorie_id", "montant_centimes"]
+                    }
+                },
+                "joindre_ticket": {"type": "boolean",
+                                   "description": "Attacher la photo du ticket joint"}
+            },
+            "required": ["compte_id", "date", "montant_centimes"]
+        }),
+        "creer_categorie" => json!({
+            "type": "object",
+            "properties": {
+                "nom": {"type": "string"},
+                "parent_id": {"type": "integer"},
+                "nature": {"type": "string", "enum": ["depense", "revenu"]}
+            },
+            "required": ["nom"]
+        }),
+        "renommer_categorie" => json!({
+            "type": "object",
+            "properties": {"categorie_id": {"type": "integer"}, "nom": {"type": "string"}},
+            "required": ["categorie_id", "nom"]
+        }),
+        _ => json!({"type": "object", "properties": {}}),
+    }
+}
+
+/// Les outils d'action décrits pour un modèle : nom, description, schéma JSON.
+pub fn definitions_actions() -> Vec<(&'static str, &'static str, Value)> {
+    ACTIONS
+        .iter()
+        .map(|(nom, description)| (*nom, *description, schema(nom)))
+        .collect()
+}
+
+/// Une modification vérifiée, prête à être appliquée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Action {
+    ChangerCategorie {
+        operations: Vec<i64>,
+        categorie_id: Option<i64>,
+    },
+    ModifierOperation {
+        operation_id: i64,
+        date: Option<Date>,
+        montant_centimes: Option<i64>,
+        tiers: Option<String>,
+        memo: Option<String>,
+    },
+    AjouterOperation {
+        compte_id: i64,
+        date: Date,
+        montant_centimes: i64,
+        tiers: Option<String>,
+        categorie_id: Option<i64>,
+        memo: String,
+        ventilation: Vec<PartBrouillon>,
+        /// Chemin de la photo du ticket à joindre (renseigné par l'application, pas le modèle).
+        piece: Option<String>,
+    },
+    CreerCategorie {
+        nom: String,
+        parent_id: Option<i64>,
+        nature: NatureCategorie,
+    },
+    RenommerCategorie {
+        categorie_id: i64,
+        nom: String,
+    },
+}
+
+/// L'action vérifiée et sa description pour l'utilisateur.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionPreparee {
+    pub action: Action,
+    pub resume: String,
+}
+
+/// De quoi défaire une action appliquée. `apres` sert à vérifier que rien n'a changé depuis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Annulation {
+    RestaurerOperations {
+        avant: Vec<Operation>,
+        apres: Vec<Operation>,
+    },
+    SupprimerOperation {
+        apres: Box<Operation>,
+    },
+    SupprimerCategorie {
+        categorie_id: i64,
+    },
+    RenommerCategorie {
+        categorie_id: i64,
+        ancien: String,
+        nouveau: String,
+    },
+}
+
+/// Résultat d'une action appliquée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActionAppliquee {
+    pub message: String,
+    pub annulation: Annulation,
+    /// Opération créée ou modifiée (pour l'ouvrir dans le registre).
+    pub operation_id: Option<i64>,
+}
+
+// --- Lecture des arguments --------------------------------------------------------------
+
+fn entier(args: &Map<String, Value>, cle: &str) -> Result<Option<i64>, String> {
+    match args.get(cle) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| format!("« {cle} » doit être un entier")),
+    }
+}
+
+fn obligatoire(args: &Map<String, Value>, cle: &str) -> Result<i64, String> {
+    entier(args, cle)?.ok_or_else(|| format!("« {cle} » est obligatoire"))
+}
+
+/// Texte fourni (`Some("")` si vide : effacer le mémo, par exemple).
+fn texte_brut(args: &Map<String, Value>, cle: &str) -> Option<String> {
+    args.get(cle)
+        .and_then(Value::as_str)
+        .map(|t| t.trim().to_owned())
+}
+
+fn texte(args: &Map<String, Value>, cle: &str) -> Option<String> {
+    texte_brut(args, cle).filter(|t| !t.is_empty())
+}
+
+fn date(args: &Map<String, Value>, cle: &str) -> Result<Option<Date>, String> {
+    texte(args, cle)
+        .map(|t| {
+            t.parse()
+                .map_err(|_| format!("« {cle} » : date AAAA-MM-JJ attendue, reçu {t}"))
+        })
+        .transpose()
+}
+
+fn erreur(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+// --- Descriptions -----------------------------------------------------------------------
+
+/// « 2026-11-28 » → « 28/11/2026 ».
+fn date_fr(d: Date) -> String {
+    let t = d.to_string();
+    match t.split('-').collect::<Vec<_>>()[..] {
+        [a, m, j] => format!("{j}/{m}/{a}"),
+        _ => t,
+    }
+}
+
+struct Contexte {
+    categories: HashMap<i64, String>,
+    tiers: HashMap<i64, String>,
+}
+
+impl Contexte {
+    fn lire(f: &Fichier) -> Result<Self, String> {
+        Ok(Contexte {
+            categories: f.libelles_categories().map_err(erreur)?,
+            tiers: f
+                .lister_tiers()
+                .map_err(erreur)?
+                .into_iter()
+                .map(|t| (t.id.0, t.nom))
+                .collect(),
+        })
+    }
+
+    fn categorie(&self, id: Option<i64>) -> String {
+        match id {
+            None => "sans catégorie".into(),
+            Some(id) => self
+                .categories
+                .get(&id)
+                .map(|l| format!("« {l} »"))
+                .unwrap_or_else(|| format!("catégorie {id}")),
+        }
+    }
+
+    fn verifier_categorie(&self, id: i64) -> Result<i64, String> {
+        self.categories
+            .contains_key(&id)
+            .then_some(id)
+            .ok_or_else(|| format!("catégorie {id} inconnue (voir lister_categories)"))
+    }
+
+    /// « 28/11/2026, Carrefour, -45,20 € ».
+    fn operation(&self, f: &Fichier, op: &Operation) -> String {
+        let devise = f
+            .obtenir_compte(op.compte_id)
+            .map(|c| c.devise)
+            .unwrap_or(pointo_core::Devise::EUR);
+        let qui = op
+            .tiers_id
+            .and_then(|t| self.tiers.get(&t.0).cloned())
+            .or_else(|| (!op.memo.is_empty()).then(|| op.memo.clone()))
+            .unwrap_or_else(|| "sans tiers".into());
+        format!(
+            "{}, {qui}, {}",
+            date_fr(op.date),
+            op.montant.formater(devise)
+        )
+    }
+}
+
+// --- Préparation --------------------------------------------------------------------------
+
+/// Vérifie la demande du modèle sur le fichier, sans rien écrire. `ticket` est le chemin de la
+/// photo jointe à la discussion, s'il y en a une. L'erreur est un message pour le modèle.
+pub fn preparer(
+    f: &Fichier,
+    nom: &str,
+    args: &Value,
+    ticket: Option<&str>,
+) -> Result<ActionPreparee, String> {
+    let vide = Map::new();
+    let args = args.as_object().unwrap_or(&vide);
+    let ctx = Contexte::lire(f)?;
+    match nom {
+        "changer_categorie" => {
+            let ids: Vec<i64> = match args.get("operation_ids") {
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .map(|v| {
+                        v.as_i64()
+                            .ok_or_else(|| "« operation_ids » : entiers attendus".to_owned())
+                    })
+                    .collect::<Result<_, _>>()?,
+                Some(v) if v.is_i64() => vec![v.as_i64().unwrap_or_default()],
+                _ => return Err("« operation_ids » est obligatoire".into()),
+            };
+            let mut ids: Vec<i64> = ids;
+            ids.sort_unstable();
+            ids.dedup();
+            if ids.is_empty() {
+                return Err("aucune opération indiquée".into());
+            }
+            if ids.len() > OPERATIONS_MAX {
+                return Err(format!("{OPERATIONS_MAX} opérations au plus à la fois"));
+            }
+            let categorie_id = entier(args, "categorie_id")?
+                .map(|c| ctx.verifier_categorie(c))
+                .transpose()?;
+            let mut lignes = Vec::new();
+            for id in &ids {
+                let op = f
+                    .obtenir_operation(OperationId(*id))
+                    .map_err(|_| format!("opération {id} introuvable"))?;
+                if op.est_ventilee() {
+                    return Err(format!(
+                        "l'opération {id} est ventilée sur plusieurs catégories : \
+                         l'utilisateur doit la modifier dans le registre"
+                    ));
+                }
+                if op.est_virement() {
+                    return Err(format!(
+                        "l'opération {id} est un virement entre comptes, sans catégorie"
+                    ));
+                }
+                lignes.push(format!(
+                    "{} (avant : {})",
+                    ctx.operation(f, &op),
+                    ctx.categorie(op.categorie_id.map(|c| c.0))
+                ));
+            }
+            let n = ids.len();
+            let mut resume = format!(
+                "Classer {} en {}",
+                if n == 1 {
+                    "1 opération".to_owned()
+                } else {
+                    format!("{n} opérations")
+                },
+                ctx.categorie(categorie_id)
+            );
+            for l in lignes.iter().take(5) {
+                resume.push_str(&format!("\n• {l}"));
+            }
+            if n > 5 {
+                resume.push_str(&format!("\n• … et {} autres", n - 5));
+            }
+            Ok(ActionPreparee {
+                action: Action::ChangerCategorie {
+                    operations: ids,
+                    categorie_id,
+                },
+                resume,
+            })
+        }
+        "modifier_operation" => {
+            let id = obligatoire(args, "operation_id")?;
+            let op = f
+                .obtenir_operation(OperationId(id))
+                .map_err(|_| format!("opération {id} introuvable"))?;
+            let devise = f.obtenir_compte(op.compte_id).map_err(erreur)?.devise;
+            let nouvelle_date = date(args, "date")?.filter(|d| *d != op.date);
+            let montant =
+                entier(args, "montant_centimes")?.filter(|m| *m != op.montant.en_centimes());
+            if montant == Some(0) {
+                return Err("le montant ne peut pas être nul".into());
+            }
+            if (nouvelle_date.is_some() || montant.is_some()) && op.est_ventilee() {
+                return Err(format!(
+                    "l'opération {id} est ventilée : l'utilisateur doit changer sa date ou son \
+                     montant dans le registre"
+                ));
+            }
+            let tiers = texte_brut(args, "tiers");
+            let memo = texte_brut(args, "memo").filter(|m| *m != op.memo);
+            let mut changements = Vec::new();
+            if let Some(d) = nouvelle_date {
+                changements.push(format!("date {} → {}", date_fr(op.date), date_fr(d)));
+            }
+            if let Some(m) = montant {
+                changements.push(format!(
+                    "montant {} → {}",
+                    op.montant.formater(devise),
+                    Montant::centimes(m).formater(devise)
+                ));
+            }
+            let tiers_actuel = op.tiers_id.and_then(|t| ctx.tiers.get(&t.0).cloned());
+            let tiers = tiers.filter(|t| Some(t) != tiers_actuel.as_ref());
+            if let Some(t) = &tiers {
+                changements.push(if t.is_empty() {
+                    "tiers retiré".to_owned()
+                } else {
+                    format!("tiers « {t} »")
+                });
+            }
+            if let Some(m) = &memo {
+                changements.push(if m.is_empty() {
+                    "mémo effacé".to_owned()
+                } else {
+                    format!("mémo « {m} »")
+                });
+            }
+            if changements.is_empty() {
+                return Err("rien à changer : l'opération a déjà ces valeurs".into());
+            }
+            Ok(ActionPreparee {
+                resume: format!(
+                    "Modifier l'opération du {} : {}",
+                    ctx.operation(f, &op),
+                    changements.join(", ")
+                ),
+                action: Action::ModifierOperation {
+                    operation_id: id,
+                    date: nouvelle_date,
+                    montant_centimes: montant,
+                    tiers,
+                    memo,
+                },
+            })
+        }
+        "ajouter_operation" => {
+            let compte_id = obligatoire(args, "compte_id")?;
+            let compte = f
+                .obtenir_compte(CompteId(compte_id))
+                .map_err(|_| format!("compte {compte_id} introuvable (voir lister_comptes)"))?;
+            if compte.ferme {
+                return Err(format!("le compte « {} » est fermé", compte.nom));
+            }
+            let jour = date(args, "date")?.ok_or("« date » est obligatoire")?;
+            let centimes = obligatoire(args, "montant_centimes")?;
+            if centimes == 0 {
+                return Err("le montant ne peut pas être nul".into());
+            }
+            let categorie_id = entier(args, "categorie_id")?
+                .map(|c| ctx.verifier_categorie(c))
+                .transpose()?;
+            let mut ventilation = Vec::new();
+            if let Some(parts) = args.get("ventilation").and_then(Value::as_array) {
+                for p in parts {
+                    let p = p.as_object().ok_or("ventilation : objets attendus")?;
+                    let part = PartBrouillon {
+                        categorie_id: ctx.verifier_categorie(obligatoire(p, "categorie_id")?)?,
+                        centimes: obligatoire(p, "montant_centimes")?,
+                        memo: texte(p, "memo").unwrap_or_default(),
+                    };
+                    if part.centimes == 0 || (part.centimes < 0) != (centimes < 0) {
+                        return Err(
+                            "ventilation : chaque part a le signe du montant et n'est pas nulle"
+                                .into(),
+                        );
+                    }
+                    ventilation.push(part);
+                }
+            }
+            if ventilation.len() == 1 {
+                // Une seule part : c'est une catégorie simple.
+                let p = ventilation.remove(0);
+                if p.centimes != centimes {
+                    return Err("ventilation : la part ne fait pas le montant".into());
+                }
+                return preparer_ajout(
+                    &ctx,
+                    &compte,
+                    jour,
+                    centimes,
+                    args,
+                    Some(p.categorie_id),
+                    Vec::new(),
+                    ticket,
+                );
+            }
+            let somme: i64 = ventilation.iter().map(|p| p.centimes).sum();
+            if !ventilation.is_empty() && somme != centimes {
+                return Err(format!(
+                    "la ventilation ({somme} centimes) ne fait pas le montant ({centimes} centimes)"
+                ));
+            }
+            preparer_ajout(
+                &ctx,
+                &compte,
+                jour,
+                centimes,
+                args,
+                categorie_id.filter(|_| ventilation.is_empty()),
+                ventilation,
+                ticket,
+            )
+        }
+        "creer_categorie" => {
+            let nom = texte(args, "nom").ok_or("« nom » est obligatoire")?;
+            let parent_id = entier(args, "parent_id")?
+                .map(|p| ctx.verifier_categorie(p))
+                .transpose()?;
+            let nature = match texte(args, "nature").as_deref() {
+                None | Some("depense") => NatureCategorie::Depense,
+                Some("revenu") => NatureCategorie::Revenu,
+                Some(n) => return Err(format!("nature « {n} » inconnue : depense ou revenu")),
+            };
+            let libelle = match parent_id {
+                Some(p) => format!("{} : {nom}", ctx.categories[&p]),
+                None => nom.clone(),
+            };
+            if ctx
+                .categories
+                .values()
+                .any(|l| l.to_lowercase() == libelle.to_lowercase())
+            {
+                return Err(format!("la catégorie « {libelle} » existe déjà"));
+            }
+            Ok(ActionPreparee {
+                resume: format!("Créer la catégorie « {libelle} »"),
+                action: Action::CreerCategorie {
+                    nom,
+                    parent_id,
+                    nature,
+                },
+            })
+        }
+        "renommer_categorie" => {
+            let id = ctx.verifier_categorie(obligatoire(args, "categorie_id")?)?;
+            let nom = texte(args, "nom").ok_or("« nom » est obligatoire")?;
+            if nom.contains(':') {
+                return Err(
+                    "le nom ne peut pas contenir « : » (réservé à « Parent : Enfant »)".into(),
+                );
+            }
+            Ok(ActionPreparee {
+                resume: format!(
+                    "Renommer la catégorie {} en « {nom} »",
+                    ctx.categorie(Some(id))
+                ),
+                action: Action::RenommerCategorie {
+                    categorie_id: id,
+                    nom,
+                },
+            })
+        }
+        _ => Err(format!("action inconnue : {nom}")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn preparer_ajout(
+    ctx: &Contexte,
+    compte: &pointo_core::Compte,
+    jour: Date,
+    centimes: i64,
+    args: &Map<String, Value>,
+    categorie_id: Option<i64>,
+    ventilation: Vec<PartBrouillon>,
+    ticket: Option<&str>,
+) -> Result<ActionPreparee, String> {
+    let joindre = args
+        .get("joindre_ticket")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let piece = match (joindre, ticket) {
+        (true, Some(t)) => Some(t.to_owned()),
+        (true, None) => return Err("aucun ticket n'est joint à cette discussion".into()),
+        (false, _) => None,
+    };
+    let tiers = texte(args, "tiers");
+    let memo = texte(args, "memo").unwrap_or_default();
+    let mut resume = format!(
+        "Ajouter au compte « {} » : {}, {}, {}",
+        compte.nom,
+        date_fr(jour),
+        tiers.as_deref().unwrap_or("sans tiers"),
+        Montant::centimes(centimes).formater(compte.devise)
+    );
+    if ventilation.is_empty() {
+        resume.push_str(&format!(", {}", ctx.categorie(categorie_id)));
+    } else {
+        for p in &ventilation {
+            resume.push_str(&format!(
+                "\n• {} : {}",
+                ctx.categorie(Some(p.categorie_id)),
+                Montant::centimes(p.centimes).formater(compte.devise)
+            ));
+        }
+    }
+    if !memo.is_empty() {
+        resume.push_str(&format!(" (mémo « {memo} »)"));
+    }
+    if piece.is_some() {
+        resume.push_str("\nPhoto du ticket jointe.");
+    }
+    Ok(ActionPreparee {
+        action: Action::AjouterOperation {
+            compte_id: compte.id.0,
+            date: jour,
+            montant_centimes: centimes,
+            tiers,
+            categorie_id,
+            memo,
+            ventilation,
+            piece,
+        },
+        resume,
+    })
+}
+
+// --- Application et annulation -------------------------------------------------------------
+
+fn en_json<T: Serialize>(v: &T) -> Option<String> {
+    serde_json::to_string(v).ok()
+}
+
+/// Applique une action vérifiée, en un seul lot d'annulation, et la trace dans le journal
+/// d'audit. `piece` : nom et contenu de la photo à joindre, lue par l'application.
+pub fn appliquer(
+    f: &mut Fichier,
+    action: &Action,
+    piece: Option<(&str, &[u8])>,
+) -> Result<ActionAppliquee, String> {
+    let ctx = Contexte::lire(f)?;
+    let resultat = f.en_un_lot(|f| match action {
+        Action::ChangerCategorie {
+            operations,
+            categorie_id,
+        } => {
+            let mut avant = Vec::new();
+            let mut apres = Vec::new();
+            for id in operations {
+                let op = f.obtenir_operation(OperationId(*id))?;
+                if op.est_ventilee() || op.est_virement() {
+                    return Err(pointo_store::ErreurStockage::DonneeInvalide(format!(
+                        "l'opération {id} est ventilée ou est un virement"
+                    )));
+                }
+                let mut nouvelle = op.clone();
+                nouvelle.categorie_id = categorie_id.map(CategorieId);
+                if nouvelle != op {
+                    // Seule la catégorie change : permis même sur une opération rapprochée,
+                    // tracée par le journal d'audit comme toute modification confirmée.
+                    f.modifier_operation(&nouvelle, true)?;
+                    apres.push(f.obtenir_operation(op.id)?);
+                    avant.push(op);
+                }
+            }
+            let message = format!(
+                "{} opération(s) classée(s) en {}",
+                apres.len(),
+                ctx.categorie(*categorie_id)
+            );
+            f.tracer_action(
+                "IA : changer la catégorie",
+                &format!("{} opération(s)", apres.len()),
+                en_json(&avant).as_deref(),
+                en_json(&apres).as_deref(),
+            )?;
+            Ok(ActionAppliquee {
+                message,
+                operation_id: (apres.len() == 1).then(|| apres[0].id.0),
+                annulation: Annulation::RestaurerOperations { avant, apres },
+            })
+        }
+        Action::ModifierOperation {
+            operation_id,
+            date,
+            montant_centimes,
+            tiers,
+            memo,
+        } => {
+            let avant = f.obtenir_operation(OperationId(*operation_id))?;
+            let mut op = avant.clone();
+            if let Some(d) = date {
+                op.date = *d;
+            }
+            if let Some(m) = montant_centimes {
+                op.montant = Montant::centimes(*m);
+            }
+            if let Some(t) = tiers {
+                op.tiers_id = if t.is_empty() {
+                    None
+                } else {
+                    Some(f.tiers_ou_creer(t)?)
+                };
+            }
+            if let Some(m) = memo {
+                op.memo = m.clone();
+            }
+            f.modifier_operation(&op, false)?;
+            let apres = f.obtenir_operation(op.id)?;
+            f.tracer_action(
+                "IA : modifier une opération",
+                &format!("operation {}", op.id),
+                en_json(&avant).as_deref(),
+                en_json(&apres).as_deref(),
+            )?;
+            Ok(ActionAppliquee {
+                message: "Opération modifiée".into(),
+                operation_id: Some(op.id.0),
+                annulation: Annulation::RestaurerOperations {
+                    avant: vec![avant],
+                    apres: vec![apres],
+                },
+            })
+        }
+        Action::AjouterOperation {
+            compte_id,
+            date,
+            montant_centimes,
+            tiers,
+            categorie_id,
+            memo,
+            ventilation,
+            piece: _,
+        } => {
+            let mut op = Operation::nouvelle(
+                OperationId(0),
+                CompteId(*compte_id),
+                *date,
+                Montant::centimes(*montant_centimes),
+            );
+            op.memo = memo.clone();
+            if let Some(t) = tiers {
+                op.tiers_id = Some(f.tiers_ou_creer(t)?);
+            }
+            op.categorie_id = categorie_id.map(CategorieId);
+            op.ventilation = ventilation
+                .iter()
+                .map(|p| {
+                    LigneVentilation::categorie(
+                        CategorieId(p.categorie_id),
+                        Montant::centimes(p.centimes),
+                        p.memo.clone(),
+                    )
+                })
+                .collect();
+            let id = f.ajouter_operation(&op)?;
+            if let Some((nom, octets)) = piece {
+                f.ajouter_piece_jointe(id, nom, octets)?;
+            }
+            let apres = f.obtenir_operation(id)?;
+            f.tracer_action(
+                "IA : ajouter une opération",
+                &format!("operation {id}"),
+                None,
+                en_json(&apres).as_deref(),
+            )?;
+            Ok(ActionAppliquee {
+                message: format!("Opération ajoutée ({})", ctx.operation(f, &apres)),
+                operation_id: Some(id.0),
+                annulation: Annulation::SupprimerOperation {
+                    apres: Box::new(apres),
+                },
+            })
+        }
+        Action::CreerCategorie {
+            nom,
+            parent_id,
+            nature,
+        } => {
+            let id = f.creer_categorie(parent_id.map(CategorieId), nom, *nature)?;
+            f.tracer_action(
+                "IA : créer une catégorie",
+                &format!("categorie {}", id.0),
+                None,
+                Some(nom),
+            )?;
+            Ok(ActionAppliquee {
+                message: format!("Catégorie « {nom} » créée (numéro {})", id.0),
+                operation_id: None,
+                annulation: Annulation::SupprimerCategorie { categorie_id: id.0 },
+            })
+        }
+        Action::RenommerCategorie { categorie_id, nom } => {
+            let ancien = f
+                .lister_categories()?
+                .into_iter()
+                .find(|c| c.id.0 == *categorie_id)
+                .map(|c| c.nom)
+                .ok_or_else(|| {
+                    pointo_store::ErreurStockage::Introuvable(format!("catégorie {categorie_id}"))
+                })?;
+            f.renommer_categorie(CategorieId(*categorie_id), nom)?;
+            f.tracer_action(
+                "IA : renommer une catégorie",
+                &format!("categorie {categorie_id}"),
+                Some(&ancien),
+                Some(nom),
+            )?;
+            Ok(ActionAppliquee {
+                message: format!("Catégorie « {ancien} » renommée en « {nom} »"),
+                operation_id: None,
+                annulation: Annulation::RenommerCategorie {
+                    categorie_id: *categorie_id,
+                    ancien,
+                    nouveau: nom.clone(),
+                },
+            })
+        }
+    });
+    resultat.map_err(erreur)
+}
+
+const DEJA_CHANGE: &str =
+    "impossible d'annuler : ce qui a été modifié a changé depuis (dans le registre ou par une \
+     autre action)";
+
+/// Défait une action appliquée par l'assistant, en un seul lot, si rien n'a changé depuis.
+pub fn annuler(f: &mut Fichier, annulation: &Annulation) -> Result<String, String> {
+    let resultat = f.en_un_lot(|f| {
+        let echec = |m: &str| Err(pointo_store::ErreurStockage::DonneeInvalide(m.to_owned()));
+        match annulation {
+            Annulation::RestaurerOperations { avant, apres } => {
+                for a in apres {
+                    match f.obtenir_operation(a.id) {
+                        Ok(actuelle) if actuelle == *a => {}
+                        _ => return echec(DEJA_CHANGE),
+                    }
+                }
+                for op in avant {
+                    // Retour à l'état d'origine : la date et le montant d'une opération
+                    // rapprochée n'ont pas pu changer, seule sa catégorie revient.
+                    f.modifier_operation(op, true)?;
+                }
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("{} opération(s) restaurée(s)", avant.len()),
+                    en_json(apres).as_deref(),
+                    en_json(avant).as_deref(),
+                )?;
+                Ok("Modification annulée".to_owned())
+            }
+            Annulation::SupprimerOperation { apres } => {
+                match f.obtenir_operation(apres.id) {
+                    Ok(actuelle) if actuelle == **apres => {}
+                    _ => return echec(DEJA_CHANGE),
+                }
+                f.supprimer_operation(apres.id, false)?;
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("operation {} supprimée", apres.id),
+                    en_json(apres).as_deref(),
+                    None,
+                )?;
+                Ok("Opération retirée".to_owned())
+            }
+            Annulation::SupprimerCategorie { categorie_id } => {
+                f.supprimer_categorie(CategorieId(*categorie_id))?;
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("categorie {categorie_id} supprimée"),
+                    None,
+                    None,
+                )?;
+                Ok("Catégorie supprimée".to_owned())
+            }
+            Annulation::RenommerCategorie {
+                categorie_id,
+                ancien,
+                nouveau,
+            } => {
+                let actuel = f
+                    .lister_categories()?
+                    .into_iter()
+                    .find(|c| c.id.0 == *categorie_id)
+                    .map(|c| c.nom);
+                if actuel.as_deref() != Some(nouveau.as_str()) {
+                    return echec(DEJA_CHANGE);
+                }
+                f.renommer_categorie(CategorieId(*categorie_id), ancien)?;
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("categorie {categorie_id}"),
+                    Some(nouveau),
+                    Some(ancien),
+                )?;
+                Ok(format!("Catégorie renommée à nouveau « {ancien} »"))
+            }
+        }
+    });
+    resultat.map_err(erreur)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pointo_core::{Compte, Devise, TypeCompte};
+
+    fn jour(m: u32, j: u32) -> Date {
+        pointo_core::date::nouvelle(2026, m, j).unwrap()
+    }
+
+    fn fichier() -> (Fichier, CompteId, Vec<OperationId>) {
+        let mut f = Fichier::en_memoire().unwrap();
+        let c = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::centimes(100_000),
+                jour(1, 1),
+            ))
+            .unwrap();
+        let mut ids = Vec::new();
+        for (j, centimes, memo) in [(3, -2_500, "boulangerie"), (10, -4_000, "marché")] {
+            let mut op =
+                Operation::nouvelle(OperationId(0), c, jour(11, j), Montant::centimes(centimes));
+            op.memo = memo.into();
+            ids.push(f.ajouter_operation(&op).unwrap());
+        }
+        (f, c, ids)
+    }
+
+    fn categorie(f: &Fichier, libelle: &str) -> i64 {
+        f.libelles_categories()
+            .unwrap()
+            .into_iter()
+            .find(|(_, l)| l == libelle)
+            .map(|(id, _)| id)
+            .unwrap_or_else(|| panic!("catégorie {libelle} absente"))
+    }
+
+    #[test]
+    fn changer_categorie_puis_annuler() {
+        let (mut f, _, ids) = fichier();
+        let alim = categorie(&f, "Alimentation");
+        let p = preparer(
+            &f,
+            "changer_categorie",
+            &json!({"operation_ids": [ids[0].0, ids[1].0, ids[0].0], "categorie_id": alim}),
+            None,
+        )
+        .unwrap();
+        assert!(p
+            .resume
+            .starts_with("Classer 2 opérations en « Alimentation"));
+        assert!(
+            p.resume.contains("03/11/2026, boulangerie, -25,00"),
+            "{}",
+            p.resume
+        );
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        for id in &ids {
+            assert_eq!(
+                f.obtenir_operation(*id).unwrap().categorie_id,
+                Some(CategorieId(alim))
+            );
+        }
+        // Tracé dans le journal d'audit.
+        let journal = f.journal_audit(10).unwrap();
+        assert_eq!(journal[0].action, "IA : changer la catégorie");
+        assert!(journal[0]
+            .apres
+            .as_deref()
+            .unwrap()
+            .contains(&alim.to_string()));
+
+        // Un Ctrl+Z défait toute l'action.
+        assert!(f.annuler().unwrap());
+        assert!(f.obtenir_operation(ids[0]).unwrap().categorie_id.is_none());
+        assert!(f.refaire().unwrap());
+
+        annuler(&mut f, &a.annulation).unwrap();
+        for id in &ids {
+            assert!(f.obtenir_operation(*id).unwrap().categorie_id.is_none());
+        }
+        assert_eq!(f.journal_audit(1).unwrap()[0].action, "IA : annulation");
+        // Déjà défaite : refusée.
+        assert!(annuler(&mut f, &a.annulation).is_err());
+    }
+
+    #[test]
+    fn arguments_invalides_refuses() {
+        let (f, c, ids) = fichier();
+        for (nom, args) in [
+            (
+                "changer_categorie",
+                json!({"operation_ids": [], "categorie_id": null}),
+            ),
+            (
+                "changer_categorie",
+                json!({"operation_ids": [9999], "categorie_id": null}),
+            ),
+            (
+                "changer_categorie",
+                json!({"operation_ids": [ids[0].0], "categorie_id": 9999}),
+            ),
+            ("modifier_operation", json!({"operation_id": ids[0].0})),
+            (
+                "modifier_operation",
+                json!({"operation_id": ids[0].0, "montant_centimes": 0}),
+            ),
+            (
+                "ajouter_operation",
+                json!({"compte_id": 99, "date": "2026-11-12", "montant_centimes": -10}),
+            ),
+            (
+                "ajouter_operation",
+                json!({"compte_id": c.0, "date": "12/11/2026", "montant_centimes": -10}),
+            ),
+            (
+                "ajouter_operation",
+                json!({"compte_id": c.0, "date": "2026-11-12", "montant_centimes": 0}),
+            ),
+            (
+                "ajouter_operation",
+                json!({"compte_id": c.0, "date": "2026-11-12",
+                "montant_centimes": -10, "joindre_ticket": true}),
+            ),
+            ("creer_categorie", json!({"nom": "Alimentation"})),
+            (
+                "renommer_categorie",
+                json!({"categorie_id": 9999, "nom": "X"}),
+            ),
+            ("supprimer_tout", json!({})),
+        ] {
+            assert!(preparer(&f, nom, &args, None).is_err(), "{nom} {args}");
+        }
+    }
+
+    #[test]
+    fn ajouter_avec_ticket_ventilation_puis_annuler() {
+        let (mut f, c, _) = fichier();
+        let alim = categorie(&f, "Alimentation");
+        let autre = f
+            .libelles_categories()
+            .unwrap()
+            .into_keys()
+            .find(|id| *id != alim)
+            .unwrap();
+        let p = preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": c.0, "date": "2026-11-28", "montant_centimes": -6150,
+            "tiers": "Carrefour", "joindre_ticket": true,
+            "ventilation": [
+                {"categorie_id": alim, "montant_centimes": -5000},
+                {"categorie_id": autre, "montant_centimes": -1150}
+            ]}),
+            Some("C:/tickets/carrefour.jpg"),
+        )
+        .unwrap();
+        assert!(p.resume.contains("Carrefour"));
+        assert!(p.resume.contains("Photo du ticket jointe"));
+        let Action::AjouterOperation { piece, .. } = &p.action else {
+            panic!()
+        };
+        assert_eq!(piece.as_deref(), Some("C:/tickets/carrefour.jpg"));
+
+        let mut png = Vec::new();
+        image_vide(&mut png);
+        let a = appliquer(&mut f, &p.action, Some(("carrefour.png", &png))).unwrap();
+        let id = OperationId(a.operation_id.unwrap());
+        let op = f.obtenir_operation(id).unwrap();
+        assert_eq!(op.ventilation.len(), 2);
+        assert_eq!(f.pieces_jointes(id).unwrap().len(), 1);
+
+        // La somme de la ventilation doit faire le montant.
+        assert!(preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": c.0, "date": "2026-11-28", "montant_centimes": -6150,
+                    "ventilation": [{"categorie_id": alim, "montant_centimes": -5000},
+                                    {"categorie_id": autre, "montant_centimes": -100}]}),
+            None,
+        )
+        .is_err());
+
+        annuler(&mut f, &a.annulation).unwrap();
+        assert!(f.obtenir_operation(id).is_err());
+    }
+
+    fn image_vide(sortie: &mut Vec<u8>) {
+        image::RgbImage::from_pixel(40, 60, image::Rgb([240, 240, 240]))
+            .write_to(&mut std::io::Cursor::new(sortie), image::ImageFormat::Png)
+            .unwrap();
+    }
+
+    #[test]
+    fn modifier_operation_et_annulation_refusee_si_changee_depuis() {
+        let (mut f, _, ids) = fichier();
+        let p = preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": ids[1].0, "tiers": "Marché de Noël", "memo": "",
+                    "montant_centimes": -4200, "date": "2026-11-11"}),
+            None,
+        )
+        .unwrap();
+        assert!(
+            p.resume.contains("date 10/11/2026 → 11/11/2026"),
+            "{}",
+            p.resume
+        );
+        assert!(p.resume.contains("mémo effacé"));
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        let op = f.obtenir_operation(ids[1]).unwrap();
+        assert_eq!(op.montant, Montant::centimes(-4200));
+        assert_eq!(op.memo, "");
+        assert!(op.tiers_id.is_some());
+
+        // L'utilisateur la change ensuite dans le registre : l'annulation est refusée.
+        let mut touchee = op.clone();
+        touchee.memo = "à la main".into();
+        f.modifier_operation(&touchee, false).unwrap();
+        assert!(annuler(&mut f, &a.annulation).is_err());
+        assert_eq!(f.obtenir_operation(ids[1]).unwrap().memo, "à la main");
+    }
+
+    #[test]
+    fn creer_et_renommer_categorie() {
+        let (mut f, _, _) = fichier();
+        let alim = categorie(&f, "Alimentation");
+        let p = preparer(
+            &f,
+            "creer_categorie",
+            &json!({"nom": "Épicerie fine", "parent_id": alim}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            p.resume,
+            "Créer la catégorie « Alimentation : Épicerie fine »"
+        );
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        let Annulation::SupprimerCategorie { categorie_id } = a.annulation else {
+            panic!()
+        };
+        let p = preparer(
+            &f,
+            "renommer_categorie",
+            &json!({"categorie_id": categorie_id, "nom": "Pain et viennoiseries"}),
+            None,
+        )
+        .unwrap();
+        let r = appliquer(&mut f, &p.action, None).unwrap();
+        assert!(f
+            .libelles_categories()
+            .unwrap()
+            .values()
+            .any(|l| l == "Alimentation : Pain et viennoiseries"));
+        annuler(&mut f, &r.annulation).unwrap();
+        assert!(f
+            .libelles_categories()
+            .unwrap()
+            .values()
+            .any(|l| l == "Alimentation : Épicerie fine"));
+        annuler(&mut f, &a.annulation).unwrap();
+        assert!(!f
+            .libelles_categories()
+            .unwrap()
+            .values()
+            .any(|l| l.contains("Épicerie fine")));
+    }
+
+    #[test]
+    fn jamais_exposees_par_le_serveur_mcp() {
+        let liste = crate::definitions_outils();
+        assert!(liste.iter().all(|(nom, _, _)| !est_action(nom)));
+        assert_eq!(definitions_actions().len(), ACTIONS.len());
+    }
+}

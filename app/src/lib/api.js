@@ -276,11 +276,25 @@ const factice = {
   definir_chiffrement: null,
   creer_fichier_cle: null,
   fichier_protege_en_attente: null,
-  poser_question: { historique: [], reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.", outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
-    operations: [
-      { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
-      { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-10-03", tiers: "Le Petit Bistrot", memo: "Déjeuner", montant: "-22,90 €" },
-    ] },
+  poser_question: { id: 1, titre: "Restaurants cette année", modifie: false, brouillon_ajoute: false,
+    messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null,
+      reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.",
+      outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
+      operations: [
+        { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
+        { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-10-03", tiers: "Le Petit Bistrot", memo: "Déjeuner", montant: "-22,90 €" },
+      ],
+      actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
+        preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] },
+  lister_discussions: [
+    { id: 1, titre: "Restaurants cette année", cree_le: "2026-12-01 18:02:11", modifie_le: "2026-12-01 18:03:40" },
+    { id: 2, titre: "Ticket Carrefour du 28 novembre", cree_le: "2026-11-28 10:15:00", modifie_le: "2026-11-28 10:16:20" },
+  ],
+  get ouvrir_discussion() { return this.poser_question; },
+  renommer_discussion: null,
+  supprimer_discussion: null,
+  mode_assistant: "manuel",
+  enregistrer_mode_assistant: null,
   supprimer_mouvement: null,
   definir_cours: null,
   ignorer_echeances_pret: null,
@@ -683,7 +697,20 @@ export const rapportPatrimoine = (param) => appeler("rapport_patrimoine", { para
 export const rapportPrevision = (param) => appeler("rapport_prevision", { param });
 export const pretCompte = (compte_id, param = null) => appeler("pret_compte", { compteId: compte_id, param });
 export const definirPret = (compte_id, param) => appeler("definir_pret", { compteId: compte_id, param });
-export const poserQuestion = (historique, question) => appeler("poser_question", { historique, question });
+// Assistant (onglet « Questions ») : discussions enregistrées dans le fichier ouvert, actions
+// proposées ou appliquées selon le mode choisi dans les Paramètres.
+export const poserQuestion = (discussion_id, question, ticket = null) =>
+  appeler("poser_question", { discussionId: discussion_id, question, ticket });
+export const listerDiscussions = () => appeler("lister_discussions");
+export const ouvrirDiscussion = (id) => appeler("ouvrir_discussion", { id });
+export const renommerDiscussion = (id, titre) => appeler("renommer_discussion", { id, titre });
+export const supprimerDiscussion = (id) => appeler("supprimer_discussion", { id });
+export const deciderAction = (discussion_id, numero, appliquer) =>
+  appeler("decider_action", { discussionId: discussion_id, numero, appliquer });
+export const annulerActionAssistant = (discussion_id, numero) =>
+  appeler("annuler_action_assistant", { discussionId: discussion_id, numero });
+export const modeAssistant = () => appeler("mode_assistant");
+export const enregistrerModeAssistant = (mode) => appeler("enregistrer_mode_assistant", { mode });
 export const placementsCompte = (compte_id) => appeler("placements_compte", { compteId: compte_id });
 export const ajouterMouvement = (compte_id, mouvement) => appeler("ajouter_mouvement", { compteId: compte_id, mouvement });
 export const supprimerMouvement = (id) => appeler("supprimer_mouvement", { id });
