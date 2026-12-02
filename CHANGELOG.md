@@ -7,6 +7,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.54] - 2026-12-02
+
+En-tête du registre fixe, barre latérale réparée et corrections de bugs.
+
+### Modifié
+
+- **Registre : l'en-tête reste en haut** quand on fait défiler les opérations : nom du compte, soldes (actuel, pointé, prévu fin de mois), boutons Rapprocher, Tickets, Importer et Prévision, vues rapides, recherche et filtres, puis les titres de colonnes. Seules les lignes défilent. En fenêtre étroite ou basse, seuls les titres de colonnes restent fixes, pour garder de la place aux opérations.
+
+### Corrigé
+
+- **Barre latérale** : un clic sur un autre compte alors qu'un registre est déjà ouvert affiche bien ce compte (de même depuis l'Accueil, Ctrl+K et Précédent / Suivant).
+- Barre réduite : elle ne reste plus dépliée par-dessus le registre après un clic à la souris.
+- Registre : une frappe rapide dans la recherche ou des changements de compte rapprochés n'affichent plus les lignes d'une réponse dépassée ; le registre ne se charge plus deux fois à l'ouverture.
+- Registre : en fenêtre moyenne, la colonne Catégorie ne s'affiche plus une lettre par ligne.
+- Import CSV : un relevé daté sur deux chiffres (25/11/26) n'est plus importé en l'an 26.
+
 ## [0.1.52] - 2026-12-02
 
 Tableau d'amortissement des prêts (étape 3, tâche 3.9).

@@ -349,6 +349,16 @@
   // Numéro de la dernière lecture demandée : une réponse plus ancienne (frappe rapide dans la
   // recherche, clics rapprochés sur deux comptes) n'écrase pas la plus récente.
   let derniereLecture = 0;
+
+  // Hauteur de l'en-tête fixe : les titres de colonnes se collent dessous, et une ligne activée
+  // au clavier ne se cache pas derrière (scroll-padding de la page).
+  let hauteurTete = $state(0);
+  $effect(() => {
+    const html = document.documentElement;
+    const fixe = matchMedia("(min-width: 760px) and (min-height: 561px)").matches;
+    html.style.scrollPaddingTop = fixe ? `calc(var(--hauteur-barre) + ${hauteurTete}px + 3rem)` : "";
+    return () => (html.style.scrollPaddingTop = "");
+  });
   async function recharger() {
     const lecture = ++derniereLecture;
     if (compteId === null) return (toutes = []);
@@ -645,6 +655,10 @@
     {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>{/if}
   </div>
 {:else}
+  <!-- En-tête fixe : compte, soldes, actions, vues rapides, filtres, messages, rapprochement et
+       sélection restent en haut ; seules les opérations défilent (les titres de colonnes se
+       collent juste dessous, voir --hauteur-tete). -->
+  <div class="tete-registre" bind:offsetHeight={hauteurTete}>
   <div class="entete-compte">
     <div class="titre-compte">
       <select class="choix-compte" bind:value={compteId} aria-label="Compte" onchange={() => afficherCompte(compteId)}>
@@ -676,17 +690,6 @@
       <button class="mini" class:actif={reglages.prevision_registre} aria-pressed={reglages.prevision_registre} onclick={() => (reglages.prevision_registre = !reglages.prevision_registre)} title="Afficher ou masquer la courbe de prévision sur 60 jours">Prévision</button>
     </div>
   </div>
-
-  {#if reglages.prevision_registre && prevision && !rappro}
-    <div class="prevision carte">
-      <div class="prevision-tete">
-        <span>Solde prévu sur 60 jours</span>
-        <span>Point le plus bas : <strong class:negatif={prevision.point_bas?.centimes < 0}>{prevision.point_bas_texte}</strong>{#if prevision.point_bas}{" "}le {dateFr(prevision.point_bas.date)}{/if}</span>
-        <span>Dans 60 jours : <strong class:negatif={prevision.solde_fin_centimes < 0}>{prevision.solde_fin}</strong></span>
-      </div>
-      <Courbe points={prevision.points} repere={pointBas >= 0 ? pointBas : null} devise={prevision.devise} hauteur={110} titre="Solde prévu du compte" />
-    </div>
-  {/if}
 
   <div class="barre">
     <div class="vues" role="group" aria-label="Vues rapides">
@@ -776,7 +779,20 @@
       <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
     </div>
   {/if}
-  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
+  </div>
+
+  {#if reglages.prevision_registre && prevision && !rappro}
+    <div class="prevision carte">
+      <div class="prevision-tete">
+        <span>Solde prévu sur 60 jours</span>
+        <span>Point le plus bas : <strong class:negatif={prevision.point_bas?.centimes < 0}>{prevision.point_bas_texte}</strong>{#if prevision.point_bas}{" "}le {dateFr(prevision.point_bas.date)}{/if}</span>
+        <span>Dans 60 jours : <strong class:negatif={prevision.solde_fin_centimes < 0}>{prevision.solde_fin}</strong></span>
+      </div>
+      <Courbe points={prevision.points} repere={pointBas >= 0 ? pointBas : null} devise={prevision.devise} hauteur={110} titre="Solde prévu du compte" />
+    </div>
+  {/if}
+
+  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau} style:--hauteur-tete="{hauteurTete}px">
     <thead>
       <tr>
         <th class="col-pointage">
@@ -994,7 +1010,19 @@
 
 <style>
   /* Titres de colonnes visibles pendant le défilement (sous le bandeau de rapprochement). */
-  .registre thead th { position: sticky; top: var(--hauteur-barre); z-index: 2; }
+  .registre thead th { position: sticky; top: calc(var(--hauteur-barre) + var(--hauteur-tete, 0px)); z-index: 2; }
+  .tete-registre {
+    position: sticky; top: var(--hauteur-barre); z-index: 5;
+    background: var(--papier); padding: 0.6rem 0 0.5rem; margin-top: -0.6rem;
+  }
+  .tete-registre > :last-child { margin-bottom: 0; }
+  /* Fenêtre étroite ou basse : avec le formulaire de saisie ancré en bas, l'en-tête fixe ne
+     laisserait voir que deux ou trois lignes ; il défile alors avec la page (les titres de
+     colonnes, eux, restent collés). */
+  @media (max-width: 759px), (max-height: 560px) {
+    .tete-registre { position: static; }
+    .registre thead th { top: var(--hauteur-barre); }
+  }
   .registre.en-rappro thead th { top: calc(var(--hauteur-barre) + var(--hauteur-rappro, 3.4rem)); }
   .entete-compte {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.6rem;
@@ -1041,7 +1069,7 @@
   /* Bandeau du rapprochement, collé sous la barre du haut. */
   .bande-rappro {
     --hauteur-rappro: 3.4rem;
-    position: sticky; top: var(--hauteur-barre); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.3rem;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.3rem;
     padding: 0.4rem 0.8rem; margin-bottom: 0.4rem; border-radius: var(--rayon); font-size: 0.9rem;
     background: color-mix(in srgb, #ffb703 18%, var(--surface)); border: 1px solid color-mix(in srgb, #ffb703 55%, var(--bordure));
     box-shadow: var(--ombre);
@@ -1084,7 +1112,7 @@
   button.case.partielle { border-color: var(--encre); color: var(--encre-texte); }
   button.case.verrou { background: var(--brume); border-color: var(--bordure); font-size: 0.7rem; opacity: 1; }
   .selection {
-    position: sticky; top: calc(var(--hauteur-barre) + 0.25rem); z-index: 3; padding: 0.3rem 0.6rem;
+    padding: 0.3rem 0.6rem;
     background: var(--surface); border: 1px solid var(--encre); border-radius: var(--rayon); box-shadow: var(--ombre);
   }
   .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
