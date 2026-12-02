@@ -21,6 +21,7 @@ pub mod journal;
 pub mod migrations;
 pub mod operations;
 pub mod pieces;
+pub mod prets;
 pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
