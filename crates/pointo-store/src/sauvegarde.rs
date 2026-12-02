@@ -76,11 +76,18 @@ pub fn lister_sauvegardes(fichier: &Path) -> ResultatStockage<Vec<Sauvegarde>> {
 /// Remplace `fichier` (fermé) par la `sauvegarde`. La sauvegarde est d'abord vérifiée
 /// (contrôle d'intégrité) ; l'état actuel du fichier est lui-même sauvegardé avant d'être
 /// remplacé, pour pouvoir revenir en arrière.
-pub fn restaurer(fichier: &Path, sauvegarde: &Path) -> ResultatStockage<()> {
+///
+/// Une sauvegarde chiffrée demande le mot de passe qu'avait le fichier quand elle a été faite.
+pub fn restaurer(
+    fichier: &Path,
+    sauvegarde: &Path,
+    mot_de_passe: Option<&str>,
+) -> ResultatStockage<()> {
     {
-        let c = rusqlite::Connection::open_with_flags(
+        let c = crate::connexion_sur(
             sauvegarde,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            Some(rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY),
+            mot_de_passe.filter(|m| !m.is_empty()),
         )?;
         let resultat: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if resultat != "ok" {

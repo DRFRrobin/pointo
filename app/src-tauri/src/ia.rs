@@ -50,20 +50,31 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
 
 /// Coffre de la clé : gestionnaire d'identifiants de Windows.
 pub(crate) mod coffre {
-    #[cfg(windows)]
-    fn entree() -> Result<keyring::Entry, String> {
-        keyring::Entry::new("Pointo", "cle-api-claude").map_err(|e| e.to_string())
-    }
+    const CLE_API: &str = "cle-api-claude";
 
-    #[cfg(windows)]
     pub fn lire() -> Option<String> {
-        entree().ok()?.get_password().ok()
+        lire_nom(CLE_API)
+    }
+
+    pub fn ecrire(cle: Option<&str>) -> Result<(), String> {
+        ecrire_nom(CLE_API, cle)
     }
 
     #[cfg(windows)]
-    pub fn ecrire(cle: Option<&str>) -> Result<(), String> {
-        let e = entree()?;
-        match cle {
+    fn entree(nom: &str) -> Result<keyring::Entry, String> {
+        keyring::Entry::new("Pointo", nom).map_err(|e| e.to_string())
+    }
+
+    /// Secret rangé sous `nom` dans le gestionnaire d'identifiants de Windows.
+    #[cfg(windows)]
+    pub fn lire_nom(nom: &str) -> Option<String> {
+        entree(nom).ok()?.get_password().ok()
+    }
+
+    #[cfg(windows)]
+    pub fn ecrire_nom(nom: &str, valeur: Option<&str>) -> Result<(), String> {
+        let e = entree(nom)?;
+        match valeur {
             Some(c) => e.set_password(c).map_err(|e| e.to_string()),
             None => match e.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -75,13 +86,16 @@ pub(crate) mod coffre {
     pub const DISPONIBLE: bool = cfg!(windows);
 
     #[cfg(not(windows))]
-    pub fn lire() -> Option<String> {
+    pub fn lire_nom(_nom: &str) -> Option<String> {
         None
     }
 
     #[cfg(not(windows))]
-    pub fn ecrire(_cle: Option<&str>) -> Result<(), String> {
-        Err("le gestionnaire d'identifiants n'existe que sous Windows".into())
+    pub fn ecrire_nom(_nom: &str, valeur: Option<&str>) -> Result<(), String> {
+        match valeur {
+            None => Ok(()),
+            Some(_) => Err("le gestionnaire d'identifiants n'existe que sous Windows".into()),
+        }
     }
 }
 

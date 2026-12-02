@@ -1,7 +1,7 @@
 {
   "name": "pointo-ui",
   "private": true,
-  "version": "0.1.54",
+  "version": "0.1.55",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "verifier": "node scripts/verifier-commandes.mjs",
-    "test": "node --test src/lib/journal.test.js src/lib/saisie.test.js src/lib/historique.test.js src/lib/navigation.test.js"
+    "test": "node --test src/lib/journal.test.js src/lib/saisie.test.js src/lib/historique.test.js src/lib/navigation.test.js src/lib/chiffrement.test.js src/lib/filtresRegistre.test.js"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.0.0",

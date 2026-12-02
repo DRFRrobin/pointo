@@ -56,7 +56,7 @@ fn restaurer_remet_l_etat_sauvegarde_et_garde_l_actuel() {
     drop(f);
     std::thread::sleep(std::time::Duration::from_millis(1100));
 
-    restaurer(&chemin, &sauvegarde).unwrap();
+    restaurer(&chemin, &sauvegarde, None).unwrap();
     let f = Fichier::ouvrir(&chemin).unwrap();
     assert!(f.operations_du_compte(c).unwrap().is_empty());
     // L'état d'avant la restauration a été gardé.
@@ -75,7 +75,7 @@ fn restaurer_refuse_une_sauvegarde_endommagee() {
         b"ceci n'est pas une base SQLite, ceci n'est pas une base",
     )
     .unwrap();
-    assert!(restaurer(&chemin, &abimee).is_err());
+    assert!(restaurer(&chemin, &abimee, None).is_err());
     assert!(
         Fichier::ouvrir(&chemin).is_ok(),
         "le fichier d'origine est intact"
@@ -97,4 +97,87 @@ fn export_complet_sans_tables_internes() {
     }));
     let zip = f.exporter_archive().unwrap();
     assert!(zip.starts_with(&[0x50, 0x4b, 3, 4]));
+}
+
+mod chiffrement {
+    use crate::{fichier_chiffre, ErreurStockage, Fichier};
+
+    fn dossier(nom: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("pointo-chiffre-{nom}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn nb_categories(f: &Fichier) -> usize {
+        f.lister_categories().unwrap().len()
+    }
+
+    #[test]
+    fn creer_chiffre_rouvrir_et_mauvais_mot_de_passe() {
+        let d = dossier("creer");
+        let chemin = d.join("secret.pointo");
+        let f = Fichier::creer_avec_mot_de_passe(&chemin, Some("cheval-batterie")).unwrap();
+        assert!(f.est_chiffre());
+        let n = nb_categories(&f);
+        f.fermer();
+        assert!(fichier_chiffre(&chemin));
+        // Rien de lisible en clair dans le fichier.
+        let octets = std::fs::read(&chemin).unwrap();
+        assert!(!octets.windows(6).any(|w| w == b"SQLite"));
+        assert!(matches!(
+            Fichier::ouvrir(&chemin).err(),
+            Some(ErreurStockage::MotDePasseRequis)
+        ));
+        assert!(matches!(
+            Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("autre-chose")).err(),
+            Some(ErreurStockage::MotDePasseIncorrect)
+        ));
+        let f = Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("cheval-batterie")).unwrap();
+        assert_eq!(nb_categories(&f), n);
+        assert!(f.verifier_mot_de_passe("cheval-batterie"));
+        assert!(!f.verifier_mot_de_passe("x"));
+        assert!(Fichier::creer_avec_mot_de_passe(&d.join("court.pointo"), Some("abc")).is_err());
+    }
+
+    #[test]
+    fn proteger_changer_retirer_et_sauvegardes() {
+        let d = dossier("changer");
+        let chemin = d.join("comptes.pointo");
+        let mut f = Fichier::creer(&chemin).unwrap();
+        assert!(!f.est_chiffre());
+        let n = nb_categories(&f);
+
+        f.definir_mot_de_passe(Some("premier-mdp")).unwrap();
+        assert!(f.est_chiffre());
+        assert_eq!(nb_categories(&f), n);
+        let copie = f.sauvegarder(&d.join("sauvegardes")).unwrap();
+        // La sauvegarde est chiffrée elle aussi, avec le même mot de passe.
+        assert!(fichier_chiffre(&copie));
+        f.definir_mot_de_passe(Some("second-mdp")).unwrap();
+        f.fermer();
+        assert!(Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("premier-mdp")).is_err());
+        let mut f = Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("second-mdp")).unwrap();
+        assert_eq!(nb_categories(&f), n);
+
+        f.definir_mot_de_passe(None).unwrap();
+        assert!(!f.est_chiffre());
+        f.fermer();
+        assert!(!fichier_chiffre(&chemin));
+        let f = Fichier::ouvrir(&chemin).unwrap();
+        assert_eq!(nb_categories(&f), n);
+        assert_eq!(
+            f.version_format().unwrap(),
+            crate::migrations::VERSION_COURANTE
+        );
+        f.fermer();
+
+        // Restaurer la sauvegarde chiffrée demande son mot de passe.
+        assert!(matches!(
+            crate::sauvegarde::restaurer(&chemin, &copie, None).err(),
+            Some(ErreurStockage::MotDePasseRequis)
+        ));
+        crate::sauvegarde::restaurer(&chemin, &copie, Some("premier-mdp")).unwrap();
+        assert!(Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("premier-mdp")).is_ok());
+    }
 }

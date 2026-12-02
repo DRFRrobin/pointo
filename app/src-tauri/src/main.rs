@@ -13,6 +13,7 @@ mod assistant;
 mod bce;
 mod brouillons;
 mod budgets;
+mod chiffrement;
 mod comptes;
 mod demarrage;
 mod echeances;
@@ -26,6 +27,7 @@ mod maj;
 mod mcp;
 mod money;
 mod navigation;
+mod nouveau_fichier;
 mod ocr;
 mod placements;
 mod prets;
@@ -132,14 +134,20 @@ fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<Eta
     })
 }
 
+/// Ouvre un fichier ; `secret` pour un fichier chiffré (sinon le secret mémorisé sur ce PC).
 #[tauri::command]
 fn ouvrir_fichier(
     etat: tauri::State<'_, Etat>,
     chemin: String,
     forcer: bool,
+    secret: Option<chiffrement::Secret>,
 ) -> Resultat<EtatFichier> {
+    let phrase = match &secret {
+        Some(s) => chiffrement::phrase(s)?,
+        None => None,
+    };
     etat.avec(|s| {
-        s.ouvrir(&chemin, forcer)?;
+        s.ouvrir_protege(&chemin, forcer, phrase.as_deref())?;
         Ok(s.etat())
     })
 }
@@ -152,6 +160,13 @@ fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
         );
         Ok(s.etat())
     })
+}
+
+/// Fichier protégé dont l'ouverture (au lancement ou par Windows) attend le mot de passe,
+/// rendu une seule fois.
+#[tauri::command]
+fn fichier_protege_en_attente(etat: tauri::State<'_, Etat>) -> Option<String> {
+    etat.protege_en_attente.lock().ok()?.take()
 }
 
 /// Erreur d'ouverture du fichier passé au lancement, rendue une seule fois.
@@ -205,6 +220,12 @@ fn ouvrir_en_arriere_plan(app: &tauri::AppHandle, chemin: std::path::PathBuf) {
                 erreur: None,
             },
             Err(e) => {
+                // Un fichier protégé : l'interface demandera son mot de passe.
+                if pointo_store::fichier_chiffre(&chemin) {
+                    if let Ok(mut p) = etat.protege_en_attente.lock() {
+                        *p = Some(chemin.display().to_string());
+                    }
+                }
                 // Gardée aussi pour une interface pas encore prête à écouter l'événement.
                 if let Ok(mut l) = etat.erreur_lancement.lock() {
                     *l = Some(e.clone());
@@ -427,6 +448,7 @@ fn main() {
                 )),
                 erreur_lancement: Mutex::new(None),
                 ouverture: Mutex::new(None),
+                protege_en_attente: Mutex::new(None),
             });
             let arguments: Vec<String> = std::env::args().collect();
             let dossier = std::env::current_dir().unwrap_or_default();
@@ -465,6 +487,7 @@ fn main() {
             ouvrir_fichier,
             ouvrir_demo,
             erreur_lancement,
+            fichier_protege_en_attente,
             ouverture_en_cours,
             ia::reglages_ia,
             ia::enregistrer_reglages_ia,
@@ -560,6 +583,10 @@ fn main() {
             prets::definir_pret,
             prets::inscrire_echeances_pret,
             assistant::poser_question,
+            chiffrement::etat_chiffrement,
+            nouveau_fichier::nouveau_fichier_guide,
+            chiffrement::definir_chiffrement,
+            chiffrement::creer_fichier_cle,
             placements::placements_compte,
             placements::ajouter_mouvement,
             placements::supprimer_mouvement,

@@ -7,6 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.55] - 2026-12-02
+
+Chiffrement du fichier, assistant de nouveau fichier et filtres du registre mémorisés.
+
+### Ajouté
+
+- **Chiffrement du fichier** (Gérer › Chiffrement, en bas de la barre de gauche) : protégez le fichier ouvert, changez sa protection ou retirez-la. Quatre méthodes au choix : mot de passe ; mot de passe mémorisé sur ce PC (Gestionnaire d'identification de Windows, le fichier s'ouvre sans rien demander ici mais reste protégé ailleurs) ; fichier-clé (à garder par exemple sur une clé USB) ; mot de passe et fichier-clé. Tout le fichier est chiffré (AES-256, SQLCipher), sauvegardes comprises.
+- À l'ouverture d'un fichier protégé (depuis l'écran d'accueil, les fichiers récents ou un double-clic dans Windows), Pointo demande le mot de passe ou le fichier-clé.
+- **Assistant de nouveau fichier** : « Nouveau fichier de comptes » guide en quatre écrans, emplacement et devise, protection (ou aucune), premiers comptes (nom, type, banque, solde et date d'ouverture), puis récapitulatif.
+- **Registre : filtres mémorisés par compte.** La vue rapide (Toutes, 60 derniers jours, Ce mois-ci, Non pointées), les filtres avancés et le tri de chaque compte sont gardés sur ce PC, en changeant de compte comme au redémarrage. « Réinitialiser », à côté des vues rapides, revient à la vue par défaut.
+
 ## [0.1.54] - 2026-12-02
 
 En-tête du registre fixe, barre latérale réparée et corrections de bugs.

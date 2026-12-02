@@ -1,6 +1,6 @@
 <script>
   import { onMount } from "svelte";
-  import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons } from "./lib/api.js";
+  import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
@@ -17,6 +17,8 @@
   import Pret from "./Pret.svelte";
   import Placements from "./Placements.svelte";
   import Assistant from "./Assistant.svelte";
+  import Chiffrement from "./Chiffrement.svelte";
+  import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
@@ -52,6 +54,7 @@
     ["regles", "Règles", "regles"],
     ["taux", "Devises", "devises"],
     ["exports", "Exports et sauvegardes", "exports"],
+    ["chiffrement", "Chiffrement", "cadenas"],
   ];
   const LIBELLES = Object.fromEntries([
     ...ZONES.map(([c, l]) => [c, l]),
@@ -170,6 +173,8 @@
   }
 
   let defile = $state(false);
+  // Fichier protégé ouvert par Windows (double-clic) pendant qu'un autre est ouvert.
+  let protegeExterne = $state(null);
   let boutonMenu = $state(null);
   // Boutons latéraux de la souris (3 = précédent, 4 = suivant).
   function boutonSouris(e) {
@@ -312,6 +317,7 @@
         const f = await ecouterOuvertureExterne(({ etat, erreur }) => {
           finOuverture();
           erreurOuverture = erreur ?? "";
+          if (erreur && fichier?.ouvert) fichierProtegeEnAttente().then((c) => (protegeExterne = c ?? null)).catch(() => {});
           if (etat) {
             const autre = etat.chemin !== fichier?.chemin;
             fichier = etat;
@@ -495,6 +501,10 @@
   }
 </script>
 
+{#if protegeExterne}
+  <DemandeMotDePasse chemin={protegeExterne} onouvert={(e) => { protegeExterne = null; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => (protegeExterne = null)} />
+{/if}
+
 <svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} />
 
 <header class:defile>
@@ -652,6 +662,8 @@
     <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
   {:else if onglet === "budgets"}
     <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "chiffrement"}
+    <Chiffrement onmodifie={modifie} />
   {:else if onglet === "assistant"}
     <Assistant onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
   {:else if onglet === "placements"}

@@ -153,9 +153,14 @@ pub fn restaurer_dans(s: &mut Session, sauvegarde: &str) -> Resultat<()> {
     if s.fichier()?.lecture_seule() {
         return Err("Le fichier est ouvert en lecture seule : restauration impossible.".into());
     }
+    let phrase = s.fichier()?.mot_de_passe().map(str::to_owned);
     s.fermer();
-    let resultat = restaurer(&chemin, std::path::Path::new(sauvegarde)).map_err(msg);
-    s.ouvrir(&chemin.display().to_string(), false)?;
+    let resultat = restaurer(&chemin, std::path::Path::new(sauvegarde), phrase.as_deref()).map_err(|e| {
+        crate::chiffrement::message_ouverture(&e)
+            .map(|m| format!("{m} La sauvegarde a peut-être un autre mot de passe que le fichier actuel."))
+            .unwrap_or_else(|| e.to_string())
+    });
+    s.ouvrir_protege(&chemin.display().to_string(), false, phrase.as_deref())?;
     resultat
 }
 

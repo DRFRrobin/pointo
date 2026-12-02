@@ -15,6 +15,26 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "nouveau-fichier",
+    titre: "Créer un fichier pas à pas",
+    onglets: ["bienvenue"],
+    texte: [
+      "« Nouveau fichier de comptes » ouvre un assistant en quatre écrans : l'emplacement et la devise de référence ; la protection (aucune, mot de passe, mot de passe mémorisé sur ce PC, fichier-clé, ou mot de passe et fichier-clé) ; vos premiers comptes (nom, type, banque, solde et date d'ouverture) ; puis un récapitulatif avant « Créer le fichier ».",
+      "Tout se change ensuite : comptes dans Gérer › Comptes, devise dans Gérer › Devises, protection dans Gérer › Chiffrement.",
+    ],
+  },
+  {
+    id: "chiffrement",
+    titre: "Protéger le fichier (chiffrement)",
+    onglets: ["chiffrement", "bienvenue"],
+    texte: [
+      "Gérer › Chiffrement (en bas de la barre de gauche) protège le fichier ouvert, change sa protection ou la retire. Le fichier entier est chiffré (AES-256, SQLCipher) : sans le secret, il est illisible, sauvegardes comprises.",
+      "Méthodes : mot de passe (demandé à chaque ouverture, 6 caractères au moins) ; mot de passe mémorisé sur ce PC (gardé dans le Gestionnaire d'identification de Windows : le fichier s'ouvre sans rien demander sur ce PC, mais reste protégé ailleurs) ; fichier-clé (un petit fichier à garder, par exemple sur une clé USB, choisi à l'ouverture) ; mot de passe et fichier-clé (les deux sont exigés).",
+      "Pour changer ou retirer la protection, Pointo demande le secret actuel. Un mot de passe oublié ou un fichier-clé perdu ne peut pas être récupéré : notez-le en lieu sûr et gardez une copie du fichier-clé.",
+      "Les sauvegardes automatiques sont chiffrées avec le même secret ; restaurer une sauvegarde faite avant un changement de mot de passe demande l'ancien.",
+    ],
+  },
+  {
     id: "accueil",
     titre: "Accueil : un tableau de bord à composer",
     onglets: ["accueil"],
@@ -51,6 +71,7 @@ export const RUBRIQUES = [
     texte: [
       "En haut, le compte (cliquez sur son nom pour en changer) avec ses soldes : actuel, pointé et prévu à la fin du mois. Les boutons « Rapprocher… », « 📷 Tickets… » et « Importer… » agissent sur ce compte. La courbe montre le solde prévu sur 60 jours, point le plus bas en rouge (bouton « Prévision » pour la masquer).",
       "Vues rapides : Toutes, 60 derniers jours, Ce mois-ci, Non pointées. « Filtres » affine par dates, montant, catégorie ou pointage.",
+      "Chaque compte garde sa vue, ses filtres et son tri sur ce PC : on les retrouve en revenant sur le compte et au prochain démarrage (« Ce mois-ci » suit le mois en cours). « Réinitialiser », à côté des vues rapides, revient à Toutes, sans filtre, triée par date. La recherche, elle, n'est pas gardée.",
       "Le formulaire en bas de l'écran sert à saisir : onglets Dépense, Recette, Virement et Ventilée (Alt+D, Alt+R, Alt+V, Alt+E), puis Entrée. Le curseur revient sur la date pour l'opération suivante.",
       "Dans la date : + ou − change de jour, Page préc. / Page suiv. de mois, T revient à aujourd'hui ; on peut taper « 27 » ou « 27/11 ». Dans le N°, « + » donne le numéro de chèque suivant. Dans le montant, on peut calculer : « 12,50+3,20 », « 3*4,99 ».",
       "Le tiers est proposé au fur et à mesure de la frappe ; sa dernière catégorie et son dernier montant sont repris. Pour la catégorie, tapez quelques lettres (« cour » pour « Alimentation : Courses »), flèches puis Entrée ou Tab.",
@@ -251,7 +272,7 @@ export const RUBRIQUES = [
     titre: "Format du fichier .pointo",
     onglets: [],
     texte: [
-      "Un fichier .pointo est une base SQLite ordinaire : il reste lisible sans Pointo, avec n'importe quel outil SQLite. Les montants sont stockés en centimes (nombres entiers), les dates au format AAAA-MM-JJ.",
+      "Un fichier .pointo est une base SQLite ordinaire : il reste lisible sans Pointo, avec n'importe quel outil SQLite (un fichier protégé demande un outil compatible SQLCipher et son secret). Les montants sont stockés en centimes (nombres entiers), les dates au format AAAA-MM-JJ.",
       "Le détail des tables est publié avec le code source de Pointo (docs/FORMAT_FICHIER.md).",
     ],
   },

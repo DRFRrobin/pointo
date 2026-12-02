@@ -11,11 +11,11 @@
   import {
     listeComptes, registre, listeCategories,
     genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
-    resumeComptes, previsionCompte, validerOccurrence, ignorerOccurrence,
+    resumeComptes, previsionCompte, etatFichier, validerOccurrence, ignorerOccurrence,
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
-  import { decalerJours } from "./lib/saisie.js";
   import { suiteCompteActif } from "./lib/navigation.js";
+  import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
   import TicketValidation from "./TicketValidation.svelte";
   import OperationEdition from "./OperationEdition.svelte";
   import VirementFormulaire from "./VirementFormulaire.svelte";
@@ -32,7 +32,6 @@
   let info = $state("");
   let tri = $state("date");
   let decroissant = $state(false);
-  const FILTRE_VIDE = { texte: "", montant_min: "", montant_max: "", du: "", au: "", categorie_id: null, etat: null };
   let filtre = $state({ ...FILTRE_VIDE });
   let filtresOuverts = $state(false);
   const ETATS = { non_pointe: "non pointées", pointe: "pointées", rapproche: "rapprochées" };
@@ -142,10 +141,38 @@
   let vueRapide = $state("toutes");
   function choisirVue(v) {
     vueRapide = v;
-    const auj = aujourdHui();
-    filtre.du = v === "60j" ? decalerJours(auj, -60) : v === "mois" ? `${auj.slice(0, 8)}01` : "";
-    filtre.au = "";
-    filtre.etat = v === "non_pointees" ? "non_pointe" : null;
+    Object.assign(filtre, filtreDeVue(v, aujourdHui()));
+    recharger();
+  }
+
+  // --- Filtres mémorisés par compte (sur ce PC, entre deux ouvertures et au redémarrage) -------
+  let fichier = null; // chemin du fichier ouvert : distingue les comptes de deux fichiers
+  let memoireDe = null; // compte dont la vue mémorisée est appliquée
+  const stockage = () => {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  };
+  /** Avant chaque lecture : reprend la vue mémorisée en arrivant sur un compte, sinon la retient. */
+  function suivreFiltres() {
+    const cle = cleCompte(fichier, compteId);
+    const etat = () => ({ vue: vueRapide, filtre, tri, decroissant });
+    if (cle === memoireDe) return ecrireFiltres(stockage(), cle, etat());
+    memoireDe = cle;
+    const v = lireFiltres(stockage(), cle, aujourdHui());
+    vueRapide = v.vue;
+    Object.assign(filtre, v.filtre, { texte: filtre.texte });
+    tri = v.tri;
+    decroissant = v.decroissant;
+  }
+  const personnalisee = $derived(estPersonnalisee({ vue: vueRapide, filtre, tri, decroissant }));
+  function reinitialiserFiltres() {
+    vueRapide = "toutes";
+    Object.assign(filtre, FILTRE_VIDE);
+    tri = "date";
+    decroissant = false;
     recharger();
   }
 
@@ -295,6 +322,7 @@
     chargement = true;
     try {
       comptes = (await listeComptes()).filter((c) => !c.ferme);
+      if (fichier === null) fichier = (await etatFichier().catch(() => null))?.chemin ?? "";
       categories = await listeCategories();
       // Le compte actif (choisi ailleurs, ou d'un clic à l'accueil) prime sur le compte affiché.
       if (compteId === null || compteId !== compteActif.id || !comptes.some((c) => c.id === compteId)) {
@@ -362,6 +390,7 @@
   async function recharger() {
     const lecture = ++derniereLecture;
     if (compteId === null) return (toutes = []);
+    suivreFiltres();
     chargerResume();
     chargerPrevision();
     majRappro();
@@ -699,6 +728,9 @@
       {#each VUES as [v, libelle]}
         <button class:actif={vueRapide === v} aria-pressed={vueRapide === v} onclick={() => choisirVue(v)}>{libelle}</button>
       {/each}
+      {#if personnalisee}
+        <button class="lien" onclick={reinitialiserFiltres} title="Revenir à la vue Toutes, sans filtre, triée par date (la vue de chaque compte est mémorisée sur ce PC)">Réinitialiser</button>
+      {/if}
     </div>
     <input class="recherche" placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
     <button

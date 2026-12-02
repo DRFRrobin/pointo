@@ -5,6 +5,23 @@ n'importe quel outil SQLite (DB Browser for SQLite, `sqlite3`…) pour lire ses 
 Le schéma est décrit par les migrations de `crates/pointo-store/migrations/` ; la version du
 format est dans `PRAGMA user_version`.
 
+## Fichier protégé (chiffré)
+
+Un fichier protégé depuis Gérer › Chiffrement est une base **SQLCipher 4** (AES-256, réglages
+par défaut de SQLCipher 4) : tout le fichier est chiffré, en-tête compris. Pour l'ouvrir avec
+un outil SQLCipher (DB Browser for SQLite en mode SQLCipher, `sqlcipher`), la clé
+(`PRAGMA key`) est :
+
+- **Mot de passe** ou **mot de passe mémorisé sur ce PC** : le mot de passe tel quel.
+- **Fichier-clé** : `fichier-cle:` suivi de l'empreinte SHA-256 du fichier-clé en hexadécimal
+  minuscule (le fichier-clé fait 64 octets aléatoires).
+- **Mot de passe et fichier-clé** : le mot de passe, le caractère U+001F, puis
+  `fichier-cle:` et l'empreinte.
+
+Le mot de passe mémorisé est rangé dans le Gestionnaire d'identification de Windows
+(« Pointo », `fichier:<chemin du fichier en minuscules>`). Les sauvegardes (`Sauvegardes/`)
+sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
+
 ## Conventions
 
 - **Montants** : nombres entiers dans la plus petite unité de la devise (centimes pour l'euro).

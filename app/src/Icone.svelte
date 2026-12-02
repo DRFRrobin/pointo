@@ -10,6 +10,7 @@
     rapports: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3M20 16V6",
     budgets: "M12 3a9 9 0 1 0 9 9h-9zM14.5 3.4A9 9 0 0 1 20.6 9.5H14.5z",
     assistant: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+    cadenas: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5",
     placements: "M3 17l5-5 4 4 8-8M15 8h5v5",
     import: "M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14",
     rapprochement: "M4 7h16M4 12h10M4 17h7M15.5 16.5l2 2 3.5-4",

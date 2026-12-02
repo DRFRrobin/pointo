@@ -38,6 +38,11 @@ fn lot_courant(c: &Connection) -> ResultatStockage<i64> {
 }
 
 impl Fichier {
+    /// Oublie tout ce qui pourrait s'annuler (fichier tout juste préparé par l'assistant).
+    pub fn vider_annulation(&mut self) -> ResultatStockage<()> {
+        vider(&self.connexion)
+    }
+
     /// Y a-t-il une commande à annuler ?
     pub fn peut_annuler(&self) -> ResultatStockage<bool> {
         self.pile_non_vide("annuler")
