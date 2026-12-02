@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.64] - 2026-12-02
+
+Le choix du modèle Gemini, Groq ou OpenRouter ne propose plus de modèles qui ne peuvent pas répondre.
+
+### Corrigé
+
+- **Liste des modèles** (Paramètres › Intelligence artificielle › Tester la connexion) : seuls les modèles qui savent répondre en texte sont proposés. Les modèles de conversation en direct (« live »), de voix, de transcription, de génération d'images et d'embeddings sont écartés. Pour Gemini, Pointo demande à Google la liste des modèles qui répondent vraiment (et non plus la liste complète). Les modèles retirés de Groq n'apparaissent plus.
+- Le modèle conseillé (gemini-flash-latest, Llama 4 Scout sur Groq, openrouter/free) est en tête de liste. Si le modèle choisi ne convient pas, le test de connexion le dit et en présélectionne un qui marche.
+- Si un modèle ne convient pas, le message d'erreur l'explique en français (« ce modèle ne convient pas… choisissez un autre modèle dans la liste ») au lieu d'afficher la réponse brute du service.
+
 ## [0.1.63] - 2026-12-02
 
 L'onglet « Questions » devient une vraie discussion avec l'assistant, qui peut aussi modifier vos comptes.

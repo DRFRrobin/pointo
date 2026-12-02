@@ -334,8 +334,19 @@ pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteH
             entetes: Vec::new(),
             corps: None,
         }),
-        ReglagesIa::Compatible { .. } => {
+        ReglagesIa::Compatible { service, .. } => {
             let c = cible_openai(reglages, cle)?;
+            // Gemini : l'API native dit quels modèles savent répondre (generateContent) ; la
+            // liste compatible OpenAI mélange les modèles « live », de voix et d'images.
+            if let (Service::Gemini, Some(native)) = (service, c.racine.strip_suffix("/openai")) {
+                let cle = cle.map(str::trim).unwrap_or_default();
+                return Ok(RequeteHttp {
+                    methode: "GET",
+                    url: format!("{native}/models?pageSize=1000"),
+                    entetes: vec![("x-goog-api-key".into(), cle.into())],
+                    corps: None,
+                });
+            }
             Ok(RequeteHttp {
                 methode: "GET",
                 url: format!("{}/models", c.racine),
@@ -399,12 +410,43 @@ fn gratuit_openrouter(m: &Value) -> bool {
     id.ends_with(":free") || id == "openrouter/free" || (nul("prompt") && nul("completion"))
 }
 
-/// Modèles de conversation d'une liste `/models` (LM Studio natif ou API OpenAI), ceux qui
-/// lisent les images d'abord. Pour OpenRouter, seuls les gratuits (et `garder`) restent.
+/// Le modèle ne sait pas répondre à une conversation texte et image par `/chat/completions` :
+/// conversation en direct (« live », WebSocket seulement), voix, transcription, génération
+/// d'images ou de vidéos, embeddings, modèles de modération.
+pub fn modele_incompatible(id: &str) -> bool {
+    const MOTIFS: [&str; 16] = [
+        "embed",
+        "live",
+        "audio",
+        "tts",
+        "whisper",
+        "transcribe",
+        "imagen",
+        "veo",
+        "image-generation",
+        "image-preview",
+        "guard",
+        "lyria",
+        "aqa",
+        "computer-use",
+        "robotics",
+        "moderation",
+    ];
+    let id = id.to_lowercase();
+    // `gemini-2.5-flash-image` dessine des images au lieu de répondre en texte.
+    MOTIFS.iter().any(|m| id.contains(m)) || id.ends_with("-image")
+}
+
+/// Modèles de conversation d'une liste `/models` (LM Studio natif, API OpenAI, ou API native
+/// de Gemini avec `supportedGenerationMethods`), ceux qui lisent les images d'abord. Pour
+/// OpenRouter, seuls les gratuits (et `garder`) restent. Les modèles incompatibles
+/// ([`modele_incompatible`]) sont écartés.
 fn modeles_disponibles(v: &Value, service: Option<Service>, garder: &str) -> Vec<ModeleDisponible> {
-    let mut modeles: Vec<ModeleDisponible> = v
+    let liste = v
         .get("data")
-        .and_then(Value::as_array)
+        .or_else(|| v.get("models"))
+        .and_then(Value::as_array);
+    let mut modeles: Vec<ModeleDisponible> = liste
         .map(|l| {
             l.iter()
                 .filter(|m| m.get("type").and_then(Value::as_str) != Some("embeddings"))
@@ -413,6 +455,20 @@ fn modeles_disponibles(v: &Value, service: Option<Service>, garder: &str) -> Vec
                         || gratuit_openrouter(m)
                         || m.get("id").and_then(Value::as_str) == Some(garder)
                 })
+                // Gemini (API native) dit ce que le modèle sait faire : il faut generateContent.
+                .filter(|m| {
+                    m.get("supportedGenerationMethods")
+                        .and_then(Value::as_array)
+                        .is_none_or(|g| g.iter().any(|x| x == "generateContent"))
+                })
+                // OpenRouter : le modèle doit répondre en texte.
+                .filter(|m| {
+                    m.pointer("/architecture/output_modalities")
+                        .and_then(Value::as_array)
+                        .is_none_or(|o| o.iter().any(|x| x == "text"))
+                })
+                // Groq : les modèles retirés sont marqués inactifs.
+                .filter(|m| m.get("active").and_then(Value::as_bool) != Some(false))
                 .filter_map(|m| {
                     let type_ = m.get("type").and_then(Value::as_str);
                     // OpenRouter dit ce que le modèle accepte en entrée.
@@ -424,7 +480,7 @@ fn modeles_disponibles(v: &Value, service: Option<Service>, garder: &str) -> Vec
                         (None, Some(e)) => Some(e.iter().any(|x| x == "image")),
                         (None, None) => None,
                     };
-                    let id = m.get("id")?.as_str()?;
+                    let id = m.get("id").or_else(|| m.get("name"))?.as_str()?;
                     // Gemini préfixe ses identifiants de « models/ ».
                     let id = id.strip_prefix("models/").unwrap_or(id);
                     Some(ModeleDisponible {
@@ -436,12 +492,20 @@ fn modeles_disponibles(v: &Value, service: Option<Service>, garder: &str) -> Vec
                             .map(|s| s == "loaded"),
                     })
                 })
-                .filter(|m| !m.id.contains("embedding"))
+                .filter(|m| !modele_incompatible(&m.id))
                 .collect()
         })
         .unwrap_or_default();
-    // Ceux qui lisent les images, puis ceux déjà chargés ; l'ordre du service sinon.
-    modeles.sort_by_key(|m| (m.vision != Some(true), m.charge != Some(true)));
+    // Le modèle conseillé du service en tête, puis ceux qui lisent les images, puis ceux déjà
+    // chargés ; l'ordre du service sinon.
+    let conseille = service.map(Service::modele_par_defaut).unwrap_or_default();
+    modeles.sort_by_key(|m| {
+        (
+            conseille.is_empty() || m.id != conseille,
+            m.vision != Some(true),
+            m.charge != Some(true),
+        )
+    });
     modeles
 }
 
@@ -515,15 +579,34 @@ pub(crate) fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
     let detail = serde_json::from_str::<Value>(corps)
         .ok()
         .and_then(|v| {
+            // Gemini renvoie parfois une liste : `[{"error": {...}}]`.
+            let v = match v {
+                Value::Array(l) => l.into_iter().next()?,
+                v => v,
+            };
             v.pointer("/error/message")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| corps.chars().take(200).collect());
+    let d = detail.to_lowercase();
+    let modele_inadapte = d.contains("bidigeneratecontent")
+        || d.contains("live api")
+        || d.contains("not supported for generatecontent")
+        || d.contains("does not support chat")
+        || d.contains("not a chat model")
+        || d.contains("only supports")
+        || (d.contains("model") && d.contains("not supported"));
     match statut {
+        400 | 404 | 422 if modele_inadapte => ErreurIa::Configuration(format!(
+            "ce modèle ne convient pas : c'est un modèle de conversation en direct, de voix, \
+             d'images ou d'embeddings. Cliquez sur « Tester la connexion » et choisissez un autre \
+             modèle dans la liste ({detail})"
+        )),
         401 | 403 => ErreurIa::Configuration(format!("clé d'API refusée ({detail})")),
         404 => ErreurIa::Configuration(format!("modèle introuvable ({detail})")),
         429 => ErreurIa::Injoignable(format!("trop de demandes, réessayez plus tard ({detail})")),
+        400 => ErreurIa::Configuration(format!("demande refusée par le service ({detail})")),
         _ => ErreurIa::Injoignable(format!("erreur {statut} : {detail}")),
     }
 }
@@ -1037,5 +1120,81 @@ mod tests {
 
         let vide = lire_reponse_test(&compatible(Service::Ollama), 200, r#"{"data":[]}"#).unwrap();
         assert!(vide.message.contains("ollama pull"), "{}", vide.message);
+    }
+
+    #[test]
+    fn gemini_liste_native_sans_modeles_live_ni_voix() {
+        let r = requete_test(&compatible(Service::Gemini), Some(" AIza ")).unwrap();
+        assert_eq!(
+            r.url,
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+        );
+        assert_eq!(r.entetes, vec![("x-goog-api-key".into(), "AIza".into())]);
+        let native = r#"{"models":[
+            {"name":"models/gemini-4-live","supportedGenerationMethods":["bidiGenerateContent"]},
+            {"name":"models/gemini-pro-latest","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/gemini-2.5-flash-preview-tts","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-2.5-flash-image","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/gemini-flash-latest","supportedGenerationMethods":["generateContent"]}]}"#;
+        let choisi = ReglagesIa::Compatible {
+            service: Service::Gemini,
+            adresse: Service::Gemini.adresse_par_defaut().into(),
+            modele: "gemini-4-live".into(),
+        };
+        let t = lire_reponse_test(&choisi, 200, native).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        // Le modèle conseillé en tête ; le modèle « live » choisi est écarté et remplacé.
+        assert_eq!(ids, ["gemini-flash-latest", "gemini-pro-latest"]);
+        assert_eq!(t.modele_propose.as_deref(), Some("gemini-flash-latest"));
+        assert!(
+            t.message.contains("« gemini-4-live » n'y est pas"),
+            "{}",
+            t.message
+        );
+    }
+
+    #[test]
+    fn groq_et_openrouter_sans_modeles_incompatibles() {
+        let groq = r#"{"data":[{"id":"whisper-large-v3","active":true},
+            {"id":"playai-tts","active":true},{"id":"meta-llama/llama-guard-4-12b","active":true},
+            {"id":"llama-3.3-70b-versatile","active":true},{"id":"ancien","active":false},
+            {"id":"meta-llama/llama-4-scout-17b-16e-instruct","active":true}]}"#;
+        let t = lire_reponse_test(&compatible(Service::Groq), 200, groq).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "meta-llama/llama-4-scout-17b-16e-instruct",
+                "llama-3.3-70b-versatile"
+            ]
+        );
+        let openrouter = r#"{"data":[
+            {"id":"x/dessin:free","pricing":{"prompt":"0","completion":"0"},
+             "architecture":{"input_modalities":["text"],"output_modalities":["image"]}},
+            {"id":"y/texte:free","pricing":{"prompt":"0","completion":"0"},
+             "architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}"#;
+        let t = lire_reponse_test(&compatible(Service::OpenRouter), 200, openrouter).unwrap();
+        let ids: Vec<_> = t.modeles.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["y/texte:free"]);
+    }
+
+    #[test]
+    fn modele_inadapte_explique_en_francais() {
+        let corps = r#"[{"error":{"code":400,"message":"models/gemini-4-live only supports real-time bidirectional streaming via WebSocket (bidiGenerateContent). Please use the Gemini Live API","status":"INVALID_ARGUMENT"}}]"#;
+        let e = lire_reponse_ticket(&compatible(Service::Gemini), 400, corps).unwrap_err();
+        assert!(matches!(e, ErreurIa::Configuration(_)));
+        let e = e.to_string();
+        assert!(
+            e.contains("ce modèle ne convient pas") && e.contains("Tester la connexion"),
+            "{e}"
+        );
+        assert!(
+            e.contains("bidiGenerateContent") && !e.contains("[{"),
+            "{e}"
+        );
+        assert!(modele_incompatible("gemini-2.5-flash-native-audio-dialog"));
+        assert!(!modele_incompatible("gemini-flash-latest"));
+        assert!(!modele_incompatible("qwen2.5-vl-7b"));
     }
 }
