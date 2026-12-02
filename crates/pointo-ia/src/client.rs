@@ -274,7 +274,7 @@ fn modeles_lm_studio(v: &Value) -> Vec<ModeleDisponible> {
     modeles
 }
 
-fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
+pub(crate) fn erreur_http(statut: u16, corps: &str) -> ErreurIa {
     let detail = serde_json::from_str::<Value>(corps)
         .ok()
         .and_then(|v| {

@@ -381,12 +381,11 @@ impl Fichier {
             let Some(categorie_id) = self.categorie_money(r, p.categorie, p.montant)? else {
                 return Ok(None);
             };
-            lignes.push(LigneVentilation {
+            lignes.push(LigneVentilation::categorie(
                 categorie_id,
-                montant: p.montant,
-                memo: p.memo.clone().unwrap_or_default(),
-                article: None,
-            });
+                p.montant,
+                p.memo.clone().unwrap_or_default(),
+            ));
         }
         if pointo_core::ventilation::verifier(o.montant, &lignes).is_err() {
             return Ok(None);

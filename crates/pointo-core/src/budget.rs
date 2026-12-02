@@ -461,16 +461,18 @@ mod tests {
         let mut ticket = op(1, 9, -6_150, 2);
         ticket.ventilation = vec![
             LigneVentilation {
-                categorie_id: CategorieId(2),
+                categorie_id: Some(CategorieId(2)),
                 montant: Montant::centimes(-4_210),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
             LigneVentilation {
-                categorie_id: CategorieId(4),
+                categorie_id: Some(CategorieId(4)),
                 montant: Montant::centimes(-1_940),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
         ];
         let s = suivre_budgets(

@@ -18,8 +18,8 @@ format est dans `PRAGMA user_version`.
 | Table | Contenu |
 |---|---|
 | `compte` | Comptes : type, devise, solde d'ouverture, carte à débit différé (`compte_lie`, `jour_prelevement`). |
-| `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement. |
-| `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). |
+| `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement ; `ventilation_source` désigne, sur l'opération miroir d'une ligne de ventilation-virement, l'opération ventilée d'origine. |
+| `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). Chaque part a soit une catégorie (`categorie_id`), soit un compte de destination (`compte_virement`, virement façon Money) ; dans ce cas `operation_liee` est l'opération miroir créée sur ce compte (montant opposé, même date). |
 | `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. |
 | `echeance` | Échéances ; `jour` est un JSON (`{"fixe":5}`, `"dernier_du_mois"`…). |
 | `rapprochement` | Rapprochements ; `date_cloture` vide = en cours. |
@@ -30,7 +30,10 @@ format est dans `PRAGMA user_version`.
 | `brouillon` | Boîte « À valider » : opérations proposées par un assistant (serveur MCP), en attente ; `ventilation` en JSON. |
 | `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
 | `budget` | Budgets par catégorie de dépense et par devise : `montant` en centimes positifs, `periode` (`mensuel` ou `annuel`), `report` (1 : reste d'un mois reporté sur le suivant, depuis janvier). |
-| `pret` | Tableau d'amortissement d'un compte de prêt (`compte_id`) : `capital` en centimes, `taux_pb` en points de base (3 % = 300), `duree_mois`, `assurance_mode` (`aucune`, `taux` en points de base par an sur le capital, `mensuelle` en centimes par mois) et `assurance_valeur`, `premiere_echeance`, `generees` (échéances déjà inscrites). |
+| `pret` | Tableau d'amortissement d'un compte de prêt (`compte_id`) : `capital` en centimes, `taux_pb` en points de base (3 % = 300), `duree_mois`, `assurance_mode` (`aucune`, `taux` en points de base par an sur le capital, `mensuelle` en centimes par mois) et `assurance_valeur`, `premiere_echeance`, `compte_payeur` (compte d'où partent les mensualités, ou NULL), `inscription_auto` (1 : Pointo inscrit chaque échéance à sa date, en une opération ventilée sur `compte_payeur` : intérêts, assurance, capital vers le compte de prêt), `generees` (échéances déjà inscrites ou déjà dans les comptes). |
+| `titre` | Titre de placement : `nom`, `isin` (facultatif, 12 caractères). |
+| `cours_titre` | Cours saisis à la main : `titre_id`, `date`, `prix` (centimes pour une part), un par jour. |
+| `mouvement_titre` | Achat, vente ou dividende d'un compte de placement : `compte_id`, `titre_id`, `date`, `nature` (`achat`, `vente`, `dividende`), `quantite` en dix-millièmes de part (0 pour un dividende), `montant` en centimes positifs (payé frais compris, ou reçu net), `operation_id` (l'opération du compte qui porte l'argent). |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
 ## Fichiers à côté du fichier de comptes

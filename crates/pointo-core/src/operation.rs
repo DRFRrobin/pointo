@@ -90,6 +90,14 @@ pub struct Operation {
     pub id_bancaire: Option<String>,
     /// Libellé d'origine du relevé, conservé lors d'une fusion (F-34).
     pub libelle_bancaire: Option<String>,
+    /// Opération miroir d'une ligne de ventilation-virement : l'opération ventilée d'origine,
+    /// sur l'autre compte. Elle compte comme un virement et se modifie depuis l'origine.
+    pub ventilation_source: Option<OperationId>,
+    /// Achat ou vente de titres d'un compte de placement (table `mouvement_titre`) : de
+    /// l'argent changé en titres, ni dépense ni revenu. Lu, jamais écrit : se gère depuis
+    /// l'écran Placements.
+    #[serde(default)]
+    pub placement: bool,
 }
 
 impl Operation {
@@ -115,11 +123,15 @@ impl Operation {
             import_id: None,
             id_bancaire: None,
             libelle_bancaire: None,
+            ventilation_source: None,
+            placement: false,
         }
     }
 
+    /// Virement entre deux comptes, y compris l'opération miroir d'une ventilation-virement,
+    /// et achat ou vente de titres : ni dépense ni revenu.
     pub fn est_virement(&self) -> bool {
-        self.virement_id.is_some()
+        self.virement_id.is_some() || self.ventilation_source.is_some() || self.placement
     }
 
     pub fn est_ventilee(&self) -> bool {
@@ -143,11 +155,13 @@ impl Operation {
 
     /// Répartition par catégorie : les lignes de ventilation, ou la catégorie simple.
     /// Sert au récapitulatif (F-43) : une opération ventilée compte pour sa part dans chaque catégorie.
+    /// Les lignes de virement vers un autre compte sont laissées de côté (ni dépense ni revenu).
     pub fn parts_par_categorie(&self) -> Vec<(Option<CategorieId>, Montant)> {
         if self.est_ventilee() {
             self.ventilation
                 .iter()
-                .map(|l| (Some(l.categorie_id), l.montant))
+                .filter(|l| !l.est_virement())
+                .map(|l| (l.categorie_id, l.montant))
                 .collect()
         } else {
             vec![(self.categorie_id, self.montant)]

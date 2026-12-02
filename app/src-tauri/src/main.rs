@@ -9,6 +9,7 @@
 
 mod abonnements;
 mod anomalies;
+mod assistant;
 mod bce;
 mod brouillons;
 mod budgets;
@@ -26,6 +27,7 @@ mod mcp;
 mod money;
 mod navigation;
 mod ocr;
+mod placements;
 mod prets;
 mod prevision;
 mod rapports;
@@ -322,7 +324,12 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
         let ops = fichier
             .operations_du_compte(compte.id)
             .map_err(|e| e.to_string())?;
-        let s = solde::calculer(&compte, &ops, aujourd_hui);
+        let s = placements::avec_titres(
+            fichier,
+            compte.id,
+            solde::calculer(&compte, &ops, aujourd_hui),
+            aujourd_hui,
+        )?;
         a_totaliser.push((compte.devise, s));
         let en_reference = |montant: Montant| {
             fichier
@@ -551,6 +558,13 @@ fn main() {
             anomalies::retablir_anomalies,
             prets::pret_compte,
             prets::definir_pret,
+            prets::inscrire_echeances_pret,
+            assistant::poser_question,
+            placements::placements_compte,
+            placements::ajouter_mouvement,
+            placements::supprimer_mouvement,
+            placements::definir_cours,
+            prets::ignorer_echeances_pret,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,

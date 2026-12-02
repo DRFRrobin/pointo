@@ -9,6 +9,8 @@
     echeancier: "M4 6h16v14H4zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 14h2M12 14h2M16 14h0.01M8 17h2",
     rapports: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3M20 16V6",
     budgets: "M12 3a9 9 0 1 0 9 9h-9zM14.5 3.4A9 9 0 0 1 20.6 9.5H14.5z",
+    assistant: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+    placements: "M3 17l5-5 4 4 8-8M15 8h5v5",
     import: "M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14",
     rapprochement: "M4 7h16M4 12h10M4 17h7M15.5 16.5l2 2 3.5-4",
     gerer: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",

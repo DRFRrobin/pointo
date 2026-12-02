@@ -366,6 +366,8 @@ pub fn patrimoine(
                 .map(date::dernier_du_mois)
                 .unwrap_or(aujourd_hui)
                 .min(aujourd_hui);
+            // Un compte de placement vaut son argent plus ses titres.
+            let solde = solde + f.valeur_titres(c.id, jour).map_err(msg)?;
             match f
                 .convertir_en_reference(solde, c.devise, jour)
                 .map_err(msg)?
