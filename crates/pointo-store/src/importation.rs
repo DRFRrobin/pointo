@@ -457,7 +457,7 @@ impl Fichier {
     }
 
     /// Comme [`Fichier::categorie_par_chemin`], en créant ce qui manque (migration depuis Money).
-    fn categorie_ou_creer(
+    pub(crate) fn categorie_ou_creer(
         &mut self,
         chemin: &str,
         nature: NatureCategorie,

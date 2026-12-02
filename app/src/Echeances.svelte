@@ -1,15 +1,85 @@
 <script>
-  import { dateFr } from "./lib/format.js";
+  // Échéancier façon Money : les factures et dépôts à venir rangés par urgence (en retard,
+  // aujourd'hui, cette semaine, ce mois-ci, plus tard), avec Payer / Déposer (montant ajustable)
+  // et Ignorer ; ou un calendrier du mois. Puis la liste des échéances et les abonnements détectés.
+  import { dateFr, montantCourt } from "./lib/format.js";
+  import { prendre, demande } from "./lib/compteActif.svelte.js";
+  import { decalerJours, decalerMois } from "./lib/saisie.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import MontantSens from "./MontantSens.svelte";
   import { onMount } from "svelte";
   import {
     listeEcheances, enregistrerEcheance, supprimerEcheance, traiterEcheances,
     validerOccurrence, ignorerOccurrence, listeComptes, listeCategories, aujourdHui,
-    abonnementsDetectes, creerEcheanceAbonnement, ecarterAbonnement, retablirAbonnements,
+    abonnementsDetectes, creerEcheanceAbonnement, ecarterAbonnement, retablirAbonnements, echeancesAVenir,
   } from "./lib/api.js";
 
-  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
+
+  const auj = aujourdHui();
+  let aVenir = $state([]);
+  let affichage = $state("liste"); // ou "calendrier"
+  let moisCal = $state(`${auj.slice(0, 7)}-01`);
+  let jourChoisi = $state(null);
+  let ajuste = $state(null);
+  let pret = $state(false);
+  // « Nouvelle échéance » depuis Ctrl+K (même si l'écran est déjà affiché).
+  $effect(() => {
+    if (pret && demande.nom === "nouvelle-echeance" && prendre("nouvelle-echeance") != null && !lectureSeule) nouvelle();
+  }); // clé de l'occurrence dont on ajuste le montant
+
+  /** Occurrences à traiter : rappels en retard, puis celles des 400 prochains jours, sans doublon. */
+  const occurrences = $derived.by(() => {
+    const vues = new Set();
+    const toutes = [];
+    for (const o of [...aValider, ...aVenir]) {
+      const k = cle(o);
+      if (!vues.has(k)) {
+        vues.add(k);
+        toutes.push(o);
+      }
+    }
+    toutes.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // Seule la plus proche occurrence de chaque échéance peut être payée ou ignorée.
+    const premiere = new Set();
+    return toutes.map((o) => {
+      const actionnable = !premiere.has(o.echeance_id);
+      premiere.add(o.echeance_id);
+      return { ...o, actionnable };
+    });
+  });
+  const finSemaine = decalerJours(auj, 7);
+  const finMois = decalerJours(decalerMois(`${auj.slice(0, 7)}-01`, 1), -1);
+  const GROUPES = [
+    ["retard", "En retard", (d) => d < auj],
+    ["aujourdhui", "Aujourd'hui", (d) => d === auj],
+    ["semaine", "Cette semaine", (d) => d > auj && d <= finSemaine],
+    ["mois", "Ce mois-ci", (d) => d > finSemaine && d <= finMois],
+    ["plus_tard", "Plus tard", (d) => d > finSemaine && d > finMois && d <= decalerJours(auj, 60)],
+  ];
+  const groupes = $derived(GROUPES.map(([code, titre, garde]) => ({ code, titre, lignes: occurrences.filter((o) => garde(o.date)) })).filter((g) => g.lignes.length));
+  const totalMois = $derived(occurrences.filter((o) => o.date <= finMois).reduce((s, o) => s + o.centimes, 0));
+
+  // Calendrier : semaines du lundi au dimanche couvrant le mois affiché.
+  const semaines = $derived.by(() => {
+    const premier = new Date(Number(moisCal.slice(0, 4)), Number(moisCal.slice(5, 7)) - 1, 1);
+    const decal = (premier.getDay() + 6) % 7;
+    let jour = decalerJours(moisCal, -decal);
+    const fin = decalerJours(decalerMois(moisCal, 1), -1);
+    const s = [];
+    while (s.length < 6 && (s.length === 0 || jour <= fin)) {
+      const semaine = [];
+      for (let i = 0; i < 7; i++) {
+        semaine.push({ date: jour, dansMois: jour.slice(0, 7) === moisCal.slice(0, 7), items: occurrences.filter((o) => o.date === jour) });
+        jour = decalerJours(jour, 1);
+      }
+      s.push(semaine);
+    }
+    return s;
+  });
+  const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const titreMois = $derived(`${NOMS_MOIS[Number(moisCal.slice(5, 7)) - 1]} ${moisCal.slice(0, 4)}`);
+  const lignesJour = $derived(jourChoisi ? occurrences.filter((o) => o.date === jourChoisi) : []);
 
   let echeances = $state([]);
   let aValider = $state([]);
@@ -26,7 +96,10 @@
   async function charger() {
     try {
       echeances = await listeEcheances();
-      aValider = (await traiterEcheances()).a_valider;
+      const t = await traiterEcheances();
+      aValider = t.a_valider;
+      aVenir = await echeancesAVenir(400).catch(() => []);
+      if (t.creees) onmodifie();
       abonnements = await abonnementsDetectes().catch(() => null);
     } catch (e) {
       erreur = String(e);
@@ -36,6 +109,7 @@
     comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme);
     categories = await listeCategories().catch(() => []);
     charger();
+    pret = true;
   });
   $effect(() => {
     rafraichir;
@@ -128,37 +202,106 @@
   const libelleFreq = (f) => `tous les ${f.intervalle === 1 ? "" : f.intervalle + " "}${PERIODES[f.periode]}`;
 </script>
 
-<h2>Échéances</h2>
-<p><small>Loyer, abonnements, salaire, virements réguliers. En « saisie automatique », l'opération est créée à la date prévue (même si Pointo était fermé) ; en « rappel », vous la validez, avec un montant ajusté si besoin.</small></p>
+<div class="entete">
+  <h2>Échéancier</h2>
+  <div class="bascule" role="group" aria-label="Affichage">
+    <button class:actif={affichage === "liste"} aria-pressed={affichage === "liste"} onclick={() => (affichage = "liste")}>À payer</button>
+    <button class:actif={affichage === "calendrier"} aria-pressed={affichage === "calendrier"} onclick={() => (affichage = "calendrier")}>Calendrier</button>
+  </div>
+  {#if !lectureSeule && !formulaire}
+    <button class="primaire" onclick={nouvelle} disabled={!comptes.length}>Nouvelle échéance</button>
+  {/if}
+</div>
+<p class="doux"><small>Loyer, abonnements, salaire, virements réguliers. En « saisie automatique », l'opération est créée à la date prévue (même si Pointo était fermé) ; en « rappel », vous la validez avec « Payer » ou « Déposer », avec un montant ajusté si besoin. Une échéance se traite dans l'ordre des dates.</small></p>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 
-{#if aValider.length}
-  <div class="carte" role="status">
-    <h3>À valider ({aValider.length})</h3>
-    <p><small>Traitez-les dans l'ordre des dates pour chaque échéance.</small></p>
-    <table>
-      <tbody>
-        {#each aValider as o}
-          <tr>
-            <td>{dateFr(o.date)}</td>
-            <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
-            <td class="montant"><input size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant ajusté" /></td>
-            <td>
-              {#if !lectureSeule}
-                <button class="primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, montantAjuste(o)))}>Valider</button>
-                <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
-              {/if}
-            </td>
-          </tr>
+{#if affichage === "liste"}
+  {#if groupes.length}
+    <p class="resume">D'ici la fin du mois : <strong class:negatif={totalMois < 0}>{(totalMois / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, " ")}</strong> <small class="doux">(dépôts moins factures)</small></p>
+    {#each groupes as g (g.code)}
+      <section class="groupe {g.code}">
+        <h3>{g.titre} <small>({g.lignes.length})</small></h3>
+        <ul>
+          {#each g.lignes as o (cle(o))}
+            {@render occurrence(o)}
+          {/each}
+        </ul>
+      </section>
+    {/each}
+  {:else}
+    <p class="carte doux">Rien à payer ni à recevoir dans les 60 prochains jours.</p>
+  {/if}
+{:else}
+  <div class="calendrier carte">
+    <div class="tete-cal">
+      <button class="mini" onclick={() => { moisCal = decalerMois(moisCal, -1); jourChoisi = null; }} aria-label="Mois précédent">‹</button>
+      <strong>{titreMois}</strong>
+      <button class="mini" onclick={() => { moisCal = decalerMois(moisCal, 1); jourChoisi = null; }} aria-label="Mois suivant">›</button>
+      <button class="lien" onclick={() => { moisCal = `${auj.slice(0, 7)}-01`; jourChoisi = auj; }}>Aujourd'hui</button>
+    </div>
+    <div class="grille" role="grid" aria-label="Échéances de {titreMois}">
+      {#each ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."] as j}<div class="nom-jour" role="columnheader">{j}</div>{/each}
+      {#each semaines as semaine}
+        {#each semaine as jour}
+          <button
+            class="jour"
+            class:hors={!jour.dansMois}
+            class:auj={jour.date === auj}
+            class:choisi={jour.date === jourChoisi}
+            class:passe={jour.date < auj}
+            role="gridcell"
+            aria-label="{dateFr(jour.date)} : {jour.items.length} échéance(s)"
+            onclick={() => (jourChoisi = jour.date)}
+          >
+            <span class="num">{Number(jour.date.slice(8))}</span>
+            {#each jour.items.slice(0, 3) as o}
+              <span class="puce" class:depot={o.centimes > 0} class:retard={o.date < auj} title="{o.libelle} {o.montant}">{o.libelle || "(sans libellé)"}</span>
+            {/each}
+            {#if jour.items.length > 3}<span class="plus">+{jour.items.length - 3}</span>{/if}
+          </button>
         {/each}
-      </tbody>
-    </table>
+      {/each}
+    </div>
   </div>
+  {#if jourChoisi}
+    <section class="groupe">
+      <h3>Le {dateFr(jourChoisi)}</h3>
+      <ul>
+        {#each lignesJour as o (cle(o))}
+          {@render occurrence(o)}
+        {:else}
+          <li class="doux">Aucune échéance ce jour-là.</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 {/if}
 
-{#if !lectureSeule && !formulaire}
-  <p><button class="primaire" onclick={nouvelle} disabled={!comptes.length}>Nouvelle échéance</button></p>
-{/if}
+{#snippet occurrence(o)}
+  <li class="occurrence" class:retard={o.date < auj}>
+    <span class="date">{dateFr(o.date)}</span>
+    <span class="libelle">
+      {o.libelle || "(sans libellé)"}
+      <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""} · {o.mode === "automatique" ? "automatique" : "rappel"}</small>
+    </span>
+    {#if ajuste === cle(o)}
+      <input class="montant" size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant réel" onkeydown={(e) => e.key === "Enter" && agir(async () => { await validerOccurrence(o.echeance_id, o.date, montantAjuste(o)); ajuste = null; })} />
+    {:else}
+      <span class="montant" class:negatif={o.centimes < 0}>{o.montant}</span>
+    {/if}
+    <span class="actions">
+      {#if !lectureSeule && o.actionnable}
+        <button class="mini primaire" onclick={() => agir(async () => { await validerOccurrence(o.echeance_id, o.date, montantAjuste(o)); ajuste = null; })} title="Créer l'opération maintenant">{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
+        {#if ajuste !== cle(o)}<button class="mini" onclick={() => (ajuste = cle(o))} title="Payer un autre montant (facture variable)">Montant…</button>{/if}
+        <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))} title="Sauter cette occurrence sans rien créer">Ignorer</button>
+      {:else if !o.actionnable}
+        <small class="doux" title="Traitez d'abord l'occurrence précédente de cette échéance">ensuite</small>
+      {/if}
+    </span>
+  </li>
+{/snippet}
+
+<h3 class="titre-liste">Toutes les échéances</h3>
 
 {#if formulaire}
   <form class="carte" id="formulaire-echeance" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
@@ -305,6 +448,52 @@
 {/if}
 
 <style>
+  .entete { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .entete h2 { margin-right: auto; }
+  .doux { color: var(--texte-doux); }
+  .negatif { color: var(--crayon); }
+  .bascule { display: inline-flex; border: 1px solid var(--bordure); border-radius: 8px; overflow: hidden; }
+  .bascule button { border: 0; border-radius: 0; box-shadow: none; transform: none; }
+  .bascule button + button { border-left: 1px solid var(--bordure); }
+  .bascule button.actif { background: var(--encre); color: var(--sur-encre); }
+  .resume { margin: 0.2rem 0 0.6rem; }
+  .groupe h3 { margin: 0.9rem 0 0.35rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texte-doux); }
+  .groupe.retard h3 { color: var(--crayon); }
+  .groupe.aujourdhui h3 { color: var(--encre-texte); }
+  .groupe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .occurrence {
+    display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 8rem auto; gap: 0.75rem; align-items: center;
+    background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid var(--bordure); border-radius: var(--rayon); padding: 0.4rem 0.75rem;
+  }
+  .occurrence.retard { border-left-color: var(--crayon); }
+  .groupe.aujourdhui .occurrence { border-left-color: var(--encre); }
+  .occurrence .libelle { display: grid; min-width: 0; }
+  .occurrence .libelle small { color: var(--texte-doux); }
+  .occurrence .montant { text-align: right; font-variant-numeric: tabular-nums; }
+  .occurrence .actions { display: flex; gap: 0.3rem; justify-content: flex-end; white-space: nowrap; }
+  @media (max-width: 760px) { .occurrence { grid-template-columns: 5.5rem 1fr auto; } .occurrence .actions { grid-column: 1 / -1; justify-content: flex-start; } }
+  .calendrier { padding: 0.6rem; }
+  .tete-cal { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+  .tete-cal strong { min-width: 9rem; text-align: center; text-transform: capitalize; }
+  .grille { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .nom-jour { font-size: 0.75rem; color: var(--texte-doux); text-align: center; padding: 0.2rem 0; }
+  .jour {
+    min-height: 5.2rem; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 0.2rem; text-align: left;
+    background: var(--surface); border: 1px solid var(--bordure); border-radius: 6px; box-shadow: none; transform: none; font: inherit; color: inherit; overflow: hidden;
+  }
+  .jour.hors { opacity: 0.45; }
+  .jour.passe .num { color: var(--texte-doux); }
+  .jour.auj { border-color: var(--encre); box-shadow: inset 0 0 0 1px var(--encre); }
+  .jour.choisi { background: color-mix(in srgb, var(--encre) 10%, var(--surface)); }
+  .num { font-size: 0.8rem; font-weight: 600; }
+  .puce {
+    font-size: 0.72rem; padding: 0 0.3rem; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: color-mix(in srgb, var(--crayon) 14%, transparent);
+  }
+  .puce.depot { background: color-mix(in srgb, var(--succes) 16%, transparent); }
+  .puce.retard { outline: 1px solid var(--crayon); }
+  .plus { font-size: 0.7rem; color: var(--texte-doux); }
+  .titre-liste { margin-top: 1.8rem; }
   .tete-abonnements { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; }
   .actions { white-space: nowrap; }
 </style>

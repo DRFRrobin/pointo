@@ -1,18 +1,66 @@
 <script>
+  // Accueil façon Money : des modules que l'on réordonne ou masque (« Personnaliser ») :
+  // factures et dépôts à venir, dépenses du mois, prévision de solde, budgets, points à
+  // vérifier, mes comptes. L'ordre est gardé sur ce PC (Paramètres d'affichage).
   import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
-  import { accueil, ecarterAnomalie, retablirAnomalies } from "./lib/api.js";
+  import {
+    accueil, ecarterAnomalie, retablirAnomalies, traiterEcheances, echeancesAVenir, validerOccurrence, ignorerOccurrence, recapitulatif, rapportPrevision, aujourdHui,
+  } from "./lib/api.js";
+  import { reglages, MODULES_ACCUEIL } from "./lib/reglages.svelte.js";
+  import Courbe from "./Courbe.svelte";
 
   // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran.
   let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {} } = $props();
   let donnees = $state(null);
   let erreur = $state("");
+  let personnaliser = $state(false);
+  let factures = $state([]);
+  let enRetard = $state(0);
+  let depenses = $state(null);
+  let prevision = $state(null);
+
+  const auj = aujourdHui();
+  const NOMS = Object.fromEntries(MODULES_ACCUEIL);
+  const devise = $derived(donnees?.patrimoine?.devise ?? donnees?.totaux?.[0]?.devise ?? "EUR");
+  const visibles = $derived(reglages.accueil.filter((m) => m.visible));
 
   async function charger() {
     try {
       donnees = await accueil();
     } catch (e) {
       erreur = String(e);
+      return;
+    }
+    const actif = (id) => reglages.accueil.some((m) => m.id === id && m.visible);
+    if (actif("factures") || actif("verifier")) chargerFactures();
+    if (actif("depenses")) {
+      recapitulatif({ compte_id: null, devise, mode: "mois", annee: Number(auj.slice(0, 4)), mois: Number(auj.slice(5, 7)), debut: auj, fin: auj })
+        .then((r) => (depenses = r))
+        .catch(() => (depenses = null));
+    }
+    if (actif("prevision")) {
+      rapportPrevision({ nombre: 60 }).then((r) => (prevision = r)).catch(() => (prevision = null));
+    }
+  }
+  async function chargerFactures() {
+    try {
+      const t = await traiterEcheances();
+      if (t.creees) onmodifie();
+      const venir = await echeancesAVenir(14).catch(() => []);
+      const vues = new Set();
+      const premiere = new Set();
+      factures = [...t.a_valider, ...venir]
+        .filter((o) => !vues.has(`${o.echeance_id}|${o.date}`) && vues.add(`${o.echeance_id}|${o.date}`))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+        .map((o) => {
+          const actionnable = !premiere.has(o.echeance_id);
+          premiere.add(o.echeance_id);
+          return { ...o, actionnable };
+        });
+      enRetard = t.a_valider.filter((o) => o.date < auj).length;
+    } catch {
+      factures = [];
     }
   }
   async function agir(f) {
@@ -24,143 +72,257 @@
       erreur = String(e);
     }
   }
-  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
   onMount(charger);
   $effect(() => {
     rafraichir;
+    reglages.accueil.map((m) => m.visible).join();
     charger();
   });
+
+  function deplacer(i, sens) {
+    const l = [...reglages.accueil];
+    const j = i + sens;
+    if (j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    reglages.accueil = l;
+  }
+  function basculer(i) {
+    const l = reglages.accueil.map((m) => ({ ...m }));
+    l[i].visible = !l[i].visible;
+    reglages.accueil = l;
+  }
+
+  const depensesMois = $derived((depenses?.lignes ?? []).filter((l) => l.centimes < 0).sort((a, b) => a.centimes - b.centimes));
+  const maxDepense = $derived(Math.max(1, ...depensesMois.map((l) => Math.abs(l.centimes))));
+  const pointBas = $derived(prevision?.point_bas ? prevision.points.findIndex((p) => p.date === prevision.point_bas.date) : null);
+  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
+  const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 </script>
 
-<h2>Accueil</h2>
+<div class="entete">
+  <h2>Accueil</h2>
+  <button class:actif={personnaliser} aria-pressed={personnaliser} onclick={() => (personnaliser = !personnaliser)}>{personnaliser ? "Terminer" : "Personnaliser"}</button>
+</div>
+
+{#if personnaliser}
+  <div class="carte personnaliser">
+    <p>Choisissez les modules de l'Accueil et leur ordre.</p>
+    <ul>
+      {#each reglages.accueil as m, i (m.id)}
+        <li>
+          <label><input type="checkbox" checked={m.visible} onchange={() => basculer(i)} /> {NOMS[m.id]}</label>
+          <button class="mini" onclick={() => deplacer(i, -1)} disabled={i === 0} aria-label="Monter {NOMS[m.id]}">↑</button>
+          <button class="mini" onclick={() => deplacer(i, 1)} disabled={i === reglages.accueil.length - 1} aria-label="Descendre {NOMS[m.id]}">↓</button>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}
 
 {#if erreur}
   <p class="negatif">Erreur : {erreur}</p>
 {:else if !donnees}
   <p>Chargement…</p>
 {:else}
-  <table>
-    <thead>
-      <tr>
-        <th>Compte</th>
-        <th class="montant">Solde actuel</th>
-        <th class="montant">Pointé</th>
-        <th class="montant">À venir</th>
-        <th class="montant" title="Solde à venir + échéances des 30 prochains jours">Prévu à 30 j</th>
-      </tr>
-    </thead>
-    {#each donnees.groupes as groupe}
-      <tbody>
-        <tr class="groupe"><th colspan="5">{groupe.titre}</th></tr>
-        {#each groupe.comptes as compte}
-          <tr class="compte" onclick={() => onouvrir(compte.id)} title="Ouvrir le registre de {compte.nom}">
-            <td><button class="lien nom" onclick={(e) => { e.stopPropagation(); onouvrir(compte.id); }}>{compte.nom}</button> <small>{compte.type_compte}</small></td>
-            <td class="montant" class:negatif={compte.actuel_centimes < 0}>{compte.solde_actuel}</td>
-            <td class="montant">{compte.solde_pointe}</td>
-            <td class="montant">{compte.solde_a_venir}</td>
-            <td class="montant">{compte.solde_prevu}</td>
-          </tr>
-        {/each}
-      </tbody>
-    {/each}
-    <tfoot>
-      {#if donnees.patrimoine}
-        <tr>
-          <th>Patrimoine ({donnees.patrimoine.devise})</th>
-          <th class="montant">{donnees.patrimoine.actuel}</th>
-          <th class="montant">{donnees.patrimoine.pointe}</th>
-          <th class="montant">{donnees.patrimoine.a_venir}</th>
-          <th></th>
-        </tr>
-      {/if}
-      {#if !donnees.patrimoine || donnees.totaux.length > 1}
-        {#each donnees.totaux as total}
-          <tr>
-            <th>Total {total.devise}</th>
-            <th class="montant">{total.actuel}</th>
-            <th class="montant">{total.pointe}</th>
-            <th class="montant">{total.a_venir}</th>
-            <th></th>
-          </tr>
-        {/each}
-      {/if}
-    </tfoot>
-  </table>
-  {#if donnees.anomalies?.anomalies.length}
-    <div class="tete">
-      <h3>Points à vérifier</h3>
-    </div>
-    <ul class="anomalies">
-      {#each donnees.anomalies.anomalies as a (a.cle)}
-        <li class="anomalie {a.genre}">
-          <span class="icone-anomalie" aria-hidden="true">{ICONES[a.genre] ?? "!"}</span>
-          <button class="lien titre-anomalie" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}
-            title={a.genre === "echeance_en_retard" ? "Ouvrir les échéances" : "Ouvrir le registre du compte"}>
-            {a.titre}
-          </button>
-          <span class="detail-anomalie">{a.detail} · {a.compte} · {dateFr(a.date)}</span>
-          {#if !lectureSeule}
-            <button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle))} title="Ne plus signaler ce point">Écarter</button>
+  <div class="modules">
+    {#each visibles as m (m.id)}
+      <section class="module carte mod-{m.id}" aria-labelledby="module-{m.id}">
+        {#if m.id === "comptes"}
+          <div class="tete"><h3 id="module-comptes">Mes comptes</h3><button class="lien" onclick={() => onaller("comptes")}>Gérer les comptes</button></div>
+          <table>
+            <thead>
+              <tr>
+                <th>Compte</th>
+                <th class="montant">Solde actuel</th>
+                <th class="montant">Pointé</th>
+                <th class="montant">À venir</th>
+                <th class="montant" title="Solde à venir + échéances des 30 prochains jours">Prévu à 30 j</th>
+              </tr>
+            </thead>
+            {#each donnees.groupes as groupe}
+              <tbody>
+                <tr class="groupe"><th colspan="5">{groupe.titre}</th></tr>
+                {#each groupe.comptes as compte}
+                  <tr class="compte" onclick={() => onouvrir(compte.id)} title="Ouvrir le registre de {compte.nom}">
+                    <td><button class="lien nom" onclick={(e) => { e.stopPropagation(); onouvrir(compte.id); }}>{compte.nom}</button> <small>{compte.type_compte}</small></td>
+                    <td class="montant" class:negatif={compte.actuel_centimes < 0}>{compte.solde_actuel}</td>
+                    <td class="montant">{compte.solde_pointe}</td>
+                    <td class="montant">{compte.solde_a_venir}</td>
+                    <td class="montant">{compte.solde_prevu}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            {/each}
+            <tfoot>
+              {#if donnees.patrimoine}
+                <tr>
+                  <th>Patrimoine ({donnees.patrimoine.devise})</th>
+                  <th class="montant">{donnees.patrimoine.actuel}</th>
+                  <th class="montant">{donnees.patrimoine.pointe}</th>
+                  <th class="montant">{donnees.patrimoine.a_venir}</th>
+                  <th></th>
+                </tr>
+              {/if}
+              {#if !donnees.patrimoine || donnees.totaux.length > 1}
+                {#each donnees.totaux as total}
+                  <tr>
+                    <th>Total {total.devise}</th>
+                    <th class="montant">{total.actuel}</th>
+                    <th class="montant">{total.pointe}</th>
+                    <th class="montant">{total.a_venir}</th>
+                    <th></th>
+                  </tr>
+                {/each}
+              {/if}
+            </tfoot>
+          </table>
+        {:else if m.id === "factures"}
+          <div class="tete"><h3 id="module-factures">Factures et dépôts à venir</h3><button class="lien" onclick={() => onaller("echeances")}>Échéancier</button></div>
+          {#if factures.length}
+            <ul class="liste">
+              {#each factures.slice(0, 7) as o (`${o.echeance_id}|${o.date}`)}
+                <li class:retard={o.date < auj}>
+                  <span class="date">{o.date === auj ? "Aujourd'hui" : dateFr(o.date)}</span>
+                  <span class="quoi">{o.libelle || "(sans libellé)"}<small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></span>
+                  <span class="montant" class:negatif={o.centimes < 0}>{o.montant}</span>
+                  <span class="actions">
+                    {#if !lectureSeule && o.actionnable && (o.date <= auj || o.mode === "rappel")}
+                      <button class="mini primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, null))}>{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
+                      <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
+                    {/if}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+            {#if factures.length > 7}<p class="plus"><button class="lien" onclick={() => onaller("echeances")}>Et {factures.length - 7} autre(s)…</button></p>{/if}
+          {:else}
+            <p class="doux">Rien à payer ni à recevoir dans les deux semaines.</p>
           {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#if donnees.anomalies?.nombre_ecartees && !lectureSeule}
-    <p class="note-ecartees"><button class="lien" onclick={() => agir(retablirAnomalies)}>
-      Afficher de nouveau {donnees.anomalies.nombre_ecartees === 1 ? "le point écarté" : `les ${donnees.anomalies.nombre_ecartees} points écartés`}
-    </button></p>
-  {/if}
-  {#if donnees.budgets?.length}
-    <div class="tete">
-      <h3>Budgets à surveiller ce mois-ci</h3>
-      <button class="lien" onclick={() => onaller("budgets")}>Voir tous les budgets</button>
-    </div>
-    <ul class="budgets">
-      {#each donnees.budgets as b (b.categorie_id)}
-        <li>
-          <button class="alerte-budget {b.motif}" onclick={() => onaller("budgets")} title="Ouvrir les budgets">
-            <span class="nom-budget">{b.libelle}{#if b.annuel} <small>(budget annuel)</small>{/if}</span>
-            <span class="jauge" aria-hidden="true"><span style="width: {Math.min(100, b.pourcent)}%"></span></span>
-            <span class="detail">
-              {b.realise} sur {b.budget} ({b.pourcent} %) ·
-              {#if b.motif === "depasse"}<strong>dépassé de {b.reste.replace("-", "")}</strong>
-              {:else if b.motif === "bientot_atteint"}<strong>reste {b.reste}</strong>
-              {:else}<strong>en avance sur {b.annuel ? "l'année" : "le mois"}</strong> (attendu à ce jour : {b.attendu_a_ce_jour}){/if}
-            </span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <div class="tete">
-    <h3>Échéances des 30 prochains jours</h3>
-    <button class="lien" onclick={() => onaller("echeances")}>Voir toutes les échéances</button>
+        {:else if m.id === "depenses"}
+          <div class="tete"><h3 id="module-depenses">Dépenses de {NOMS_MOIS[Number(auj.slice(5, 7)) - 1]}</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "ou-va" })}>Où va mon argent</button></div>
+          {#if depenses}
+            <p class="total">Dépensé : <strong class="negatif">{depenses.total_depenses} {depenses.devise}</strong> · Reçu : <strong>{depenses.total_revenus} {depenses.devise}</strong></p>
+            {#if depensesMois.length}
+              <ul class="barres">
+                {#each depensesMois.slice(0, 6) as l (l.categorie_id ?? "aucune")}
+                  <li>
+                    <span class="nom-barre">{l.libelle}</span>
+                    <span class="barre-fond"><span style:width="{(Math.abs(l.centimes) / maxDepense) * 100}%"></span></span>
+                    <span class="montant">{l.total.replace(/^-/, "")}</span>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="doux">Aucune dépense ce mois-ci.</p>
+            {/if}
+          {:else}
+            <p class="doux">Calcul…</p>
+          {/if}
+        {:else if m.id === "prevision"}
+          <div class="tete"><h3 id="module-prevision">Prévision de solde</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "prevision" })}>Détail</button></div>
+          {#if prevision}
+            <p class="total">
+              Point bas : <strong class:negatif={prevision.point_bas?.centimes < 0}>{prevision.point_bas_texte}</strong>{#if prevision.point_bas}{" "}<small>le {dateFr(prevision.point_bas.date)}</small>{/if}
+              · Dans 60 jours : <strong>{prevision.solde_fin}</strong>
+            </p>
+            <Courbe points={prevision.points} repere={pointBas >= 0 ? pointBas : null} devise={prevision.devise} hauteur={120} titre="Prévision des comptes courants" />
+            <p class="doux"><small>{prevision.comptes.join(", ")}</small></p>
+          {:else}
+            <p class="doux">Calcul…</p>
+          {/if}
+        {:else if m.id === "budgets"}
+          <div class="tete"><h3 id="module-budgets">Budgets à surveiller</h3><button class="lien" onclick={() => onaller("budgets")}>Tous les budgets</button></div>
+          {#if donnees.budgets?.length}
+            <ul class="budgets">
+              {#each donnees.budgets as b (b.categorie_id)}
+                <li>
+                  <button class="alerte-budget {b.motif}" onclick={() => onaller("budgets")} title="Ouvrir les budgets">
+                    <span class="nom-budget">{b.libelle}{#if b.annuel}{" "}<small>(budget annuel)</small>{/if}</span>
+                    <span class="jauge" aria-hidden="true"><span style="width: {Math.min(100, b.pourcent)}%"></span></span>
+                    <span class="detail">
+                      {b.realise} sur {b.budget} ({b.pourcent} %) ·
+                      {#if b.motif === "depasse"}<strong>dépassé de {b.reste.replace("-", "")}</strong>
+                      {:else if b.motif === "bientot_atteint"}<strong>reste {b.reste}</strong>
+                      {:else}<strong>en avance sur {b.annuel ? "l'année" : "le mois"}</strong> (attendu à ce jour : {b.attendu_a_ce_jour}){/if}
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="doux">Tous les budgets sont dans les clous ce mois-ci.</p>
+          {/if}
+        {:else if m.id === "verifier"}
+          <div class="tete"><h3 id="module-verifier">Points à vérifier</h3></div>
+          {#if donnees.anomalies?.anomalies?.length || enRetard}
+            <ul class="liste">
+              {#if enRetard && !donnees.anomalies?.anomalies?.some((x) => x.genre === "echeance_en_retard")}
+                <li class="retard">
+                  <span class="date">⏰</span>
+                  <button class="lien quoi" onclick={() => onaller("echeances")}>{enRetard} échéance{enRetard > 1 ? "s" : ""} en retard à valider</button>
+                </li>
+              {/if}
+              {#each donnees.anomalies?.anomalies ?? [] as a (a.cle)}
+                <li class="anomalie {a.genre}">
+                  <span class="date"><span class="icone-anomalie" aria-hidden="true">{ICONES[a.genre] ?? "!"}</span> {dateFr(a.date)}</span>
+                  <button class="lien quoi" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}
+                    title={a.genre === "echeance_en_retard" ? "Ouvrir l'échéancier" : "Ouvrir le registre du compte"}>{a.titre}<small>{a.detail} · {a.compte}</small></button>
+                  <span></span>
+                  <span class="actions">
+                    {#if !lectureSeule}<button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle))} title="Ne plus signaler ce point">Écarter</button>{/if}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="doux">Rien à signaler.</p>
+          {/if}
+          {#if donnees.anomalies?.nombre_ecartees && !lectureSeule}
+            <p class="plus"><button class="lien" onclick={() => agir(retablirAnomalies)}>
+              Afficher de nouveau {donnees.anomalies.nombre_ecartees === 1 ? "le point écarté" : `les ${donnees.anomalies.nombre_ecartees} points écartés`}
+            </button></p>
+          {/if}
+        {/if}
+      </section>
+    {:else}
+      <p class="doux">Tous les modules sont masqués : « Personnaliser » pour en afficher.</p>
+    {/each}
   </div>
-  {#if donnees.a_venir.length}
-    <table>
-      <tbody>
-        {#each donnees.a_venir as o}
-          <tr class="compte" onclick={() => onaller("echeances")} title="Ouvrir les échéances">
-            <td>{dateFr(o.date)}</td>
-            <td>{o.libelle || "(sans libellé)"} <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></td>
-            <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  {:else}
-    <p><small>Aucune échéance dans les 30 prochains jours.</small></p>
-  {/if}
   {#if donnees.devises_sans_taux.length}
     <p class="note">
       Patrimoine converti indisponible : saisissez un taux de change pour {donnees.devises_sans_taux.join(", ")}
-      (onglet <button class="lien" onclick={() => onaller("taux")}>Devises</button>).
+      (<button class="lien" onclick={() => onaller("taux")}>Devises</button>).
     </p>
   {/if}
 {/if}
 
 <style>
+  .entete { display: flex; align-items: center; gap: 0.75rem; }
+  .entete h2 { margin-right: auto; }
+  .entete button.actif { border-color: var(--encre); color: var(--encre-texte); }
+  .personnaliser ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-width: 26rem; }
+  .personnaliser li { display: flex; gap: 0.4rem; align-items: center; }
+  .personnaliser label { flex: 1; }
+  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: var(--marge-carte); align-items: start; }
+  .module { margin: 0; min-width: 0; }
+  .module.mod-comptes { grid-column: 1 / -1; }
+  .module h3 { margin: 0; }
+  .doux { color: var(--texte-doux); }
+  .total { margin: 0.3rem 0 0.5rem; }
+  .liste { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 1px; }
+  .liste li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.3rem 0.2rem; border-bottom: 1px solid var(--bordure); }
+  .liste li.retard .date { color: var(--crayon); font-weight: 600; }
+  .icone-anomalie { display: inline-block; width: 1.1rem; text-align: center; font-weight: 700; color: var(--texte-doux); }
+  .anomalie.double .icone-anomalie, .anomalie.montant_inhabituel .icone-anomalie { color: var(--crayon); }
+  .quoi { display: grid; min-width: 0; text-align: left; }
+  .quoi small { margin: 0; color: var(--texte-doux); opacity: 1; }
+  .liste .actions { display: flex; gap: 0.25rem; }
+  .plus { margin: 0.3rem 0 0; }
+  .barres { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .barres li { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 6.5rem; gap: 0.5rem; align-items: center; font-size: 0.92rem; }
+  .nom-barre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barre-fond { height: 0.55rem; border-radius: 999px; background: var(--brume); overflow: hidden; }
+  .barre-fond span { display: block; height: 100%; background: var(--crayon); opacity: 0.75; border-radius: 999px; }
   table {
     border-collapse: collapse;
     width: 100%;
@@ -206,14 +368,6 @@
   .detail { text-align: right; font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .depasse .detail strong { color: var(--crayon); }
   @media (max-width: 700px) { .alerte-budget { grid-template-columns: 1fr; gap: 0.3rem; } .detail { text-align: left; } }
-  .anomalies { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
-  .anomalie { display: grid; grid-template-columns: 1.6rem minmax(10rem, auto) 1fr auto; gap: 0.6rem; align-items: center; background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid #e08a00; border-radius: var(--rayon); padding: 0.4rem 0.75rem; }
-  .anomalie.double, .anomalie.montant_inhabituel { border-left-color: var(--crayon); }
-  .icone-anomalie { text-align: center; font-weight: 700; color: var(--texte-doux); }
-  .titre-anomalie { text-align: left; font-weight: 600; padding: 0; }
-  .detail-anomalie { font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
-  .note-ecartees { margin: -0.5rem 0 1rem; font-size: 0.9rem; }
-  @media (max-width: 700px) { .anomalie { grid-template-columns: 1.6rem 1fr auto; } .detail-anomalie { grid-column: 2 / -1; } .anomalie > .mini { grid-row: 1; grid-column: 3; } }
   .note {
     opacity: 0.7;
     font-size: 0.85rem;

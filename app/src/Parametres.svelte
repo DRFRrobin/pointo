@@ -1,5 +1,5 @@
 <script>
-  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES } from "./lib/reglages.svelte.js";
+  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
   import ReglagesIa from "./ReglagesIa.svelte";
   import ReglagesOcr from "./ReglagesOcr.svelte";
   import ReglagesMcp from "./ReglagesMcp.svelte";
@@ -14,6 +14,10 @@
     reglages.accent;
     reglages.animations;
     reglages.densite;
+    reglages.colonnes;
+    reglages.memo_seconde_ligne;
+    reglages.prevision_registre;
+    reglages.barre;
     appliquer();
   });
 
@@ -94,6 +98,30 @@
     Animer les changements d'écran et les menus
   </label>
   <p class="aide">Désactivées automatiquement si Windows demande de réduire les animations.</p>
+</section>
+
+<section class="carte">
+  <h3>Registre</h3>
+  <div class="themes" role="radiogroup" aria-label="Colonnes des montants">
+    {#each COLONNES as [code, libelle, aide]}
+      <label class="theme densite" class:choisi={reglages.colonnes === code}>
+        <input type="radio" name="colonnes" value={code} bind:group={reglages.colonnes} />
+        <strong>{libelle}</strong>
+        <small>{aide}</small>
+      </label>
+    {/each}
+  </div>
+  <label class="ligne"><input type="checkbox" bind:checked={reglages.memo_seconde_ligne} /> Mémo sur une seconde ligne, sous le tiers</label>
+  <label class="ligne"><input type="checkbox" bind:checked={reglages.prevision_registre} /> Courbe de prévision du solde au-dessus du registre</label>
+</section>
+
+<section class="carte">
+  <h3>Barre latérale</h3>
+  <label class="ligne">
+    <input type="checkbox" checked={reglages.barre === "icones"} onchange={(e) => (reglages.barre = e.currentTarget.checked ? "icones" : "complete")} />
+    Réduire la barre latérale à des icônes
+  </label>
+  <p class="aide">Les comptes et leurs soldes restent à un clic : survolez ou cliquez la barre pour la déplier.</p>
 </section>
 
 <button onclick={reinitialiser}>Rétablir les réglages par défaut</button>

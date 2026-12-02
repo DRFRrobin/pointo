@@ -7,6 +7,55 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.50] - 2026-12-02
+
+Pointo prend l'ergonomie de Microsoft Money, en plus moderne.
+
+### Ajouté
+
+- **Barre latérale** à la place des onglets du haut : Accueil, Échéancier (avec une pastille pour les échéances à valider), Rapports, Budgets, Importer, Rapprochements ; puis tous les comptes, groupés, avec leur solde (un clic ouvre le registre) et le patrimoine ; « Gérer » regroupe Comptes, Catégories et tiers, Règles, Devises, Exports. Elle se réduit à des icônes (bouton « Réduire » ou Paramètres, d'office en fenêtre moyenne) et devient un tiroir en fenêtre étroite.
+- **Précédent / Suivant** comme dans un navigateur : flèches de la barre du haut, Alt+← / Alt+→, boutons latéraux de la souris.
+- **Recherche universelle (Ctrl+K)** : aller à un compte, un écran ou un rapport, lancer une action (« Rapprocher Livret A », « Nouvelle échéance », « Nouveau virement »…), ou retrouver une opération dans tous les comptes (tiers, mémo, libellé, n° de chèque, catégorie).
+- **Registre** :
+  - en-tête du compte : nom (cliquer pour changer de compte), banque, dernier import et dernier rapprochement, soldes actuel, pointé et prévu en fin de mois, boutons Rapprocher…, Tickets, Importer ;
+  - vues rapides : Toutes, 60 derniers jours, Ce mois-ci, Non pointées ;
+  - colonnes Débit et Crédit (ou une seule colonne Montant) et mémo en seconde ligne, au choix dans Paramètres › Registre ;
+  - les échéances des 60 prochains jours en lignes grises hachurées, avec le solde prévu, « Saisir » (ou un autre montant avec « ± ») et « Ignorer » ;
+  - courbe du solde prévu sur 60 jours, point le plus bas en rouge.
+- **Formulaire de saisie ancré** en bas du registre, à onglets Dépense, Recette, Virement et Ventilée (Alt+D, Alt+R, Alt+V, Alt+E) :
+  - cliquer une ligne la charge pour la corriger, Échap revient à une nouvelle saisie ; « Plus… » ouvre la fiche complète ;
+  - dans la date : + et − (jour suivant ou précédent), Page préc. et Page suiv. (± 1 mois), T (aujourd'hui), dates abrégées (« 27 », « 27/11 ») ;
+  - « + » dans le N° donne le numéro de chèque suivant ;
+  - petits calculs dans le montant (« 12,50+3,20 », « 3*4,99 ») ;
+  - ventilation en ligne, avec le reste à répartir ; après Entrée, le curseur revient sur la date.
+- **Rapprochement depuis le registre** : la date et le solde du relevé sont pré-remplis d'après le dernier relevé OFX importé ; le registre ne montre que les opérations à rapprocher, avec un bandeau Relevé / Pointé / Écart et les boutons Terminer, Ajuster et terminer, Pause, Abandonner ; l'écran détaillé reste disponible.
+- **Échéancier** : les prochaines occurrences rangées par urgence (en retard, aujourd'hui, cette semaine, ce mois-ci, plus tard), avec Payer, Déposer ou Virer (montant ajustable) et Ignorer ; vue **calendrier** du mois.
+- **Accueil en modules** : factures et dépôts à venir, dépenses du mois, prévision de solde, budgets à surveiller, points à vérifier, mes comptes. « Personnaliser » choisit les modules affichés et leur ordre.
+- **Catégories et tiers** : un écran à deux volets. La fiche d'une catégorie ou d'un tiers donne le total du mois, de l'année, la moyenne sur 12 mois, le budget, douze mois en barres et les dernières opérations (un clic les ouvre dans le registre). Les tiers se renomment, se fusionnent (opérations, échéances et règles suivent ; Ctrl+Z annule), reçoivent une catégorie par défaut et se suppriment quand ils ne servent plus.
+- **Rapports** : une galerie de six rapports, Où va mon argent (l'ancien Récapitulatif), Évolution mois par mois, Revenus et dépenses, Qui je paie, Évolution du patrimoine, Prévision de trésorerie ; graphiques lisibles au survol, clic jusqu'aux opérations, rapports favoris (étoile) gardés dans le fichier de comptes.
+
+### Modifié
+
+- Ctrl+1 à Ctrl+7 : Accueil, Registre, Importer, Rapprochements, Échéancier, Rapports, Budgets.
+- Renommer un tiers avec un nom vide ou déjà pris est refusé (le message propose la fusion).
+- Guide et visite guidée mis à jour.
+## [0.1.49] - 2026-12-02
+
+### Ajouté
+
+- **Reprise d'un fichier Microsoft Money (.mny)** (étape 2.7). Dans l'écran Import, « Reprendre un fichier Microsoft Money » lit directement le fichier Money, sans passer par un export QIF :
+  - le mot de passe du fichier est demandé s'il y en a un (il n'est jamais enregistré) ;
+  - la liste des comptes Money s'affiche avec leur type, leur nombre d'opérations, leur période et leur solde ; on coche ceux à reprendre ;
+  - sont repris : les comptes (solde d'ouverture, devise, comptes fermés), les opérations avec leur tiers, leur catégorie, leur numéro de chèque, leur mémo et leur état de pointage, les opérations ventilées, les virements entre comptes (reliés dans Pointo) et les échéances (en mode rappel) ;
+  - seuls les catégories et tiers utilisés sont créés ; ceux qui existent déjà sous le même nom sont réutilisés ;
+  - toute la reprise s'annule d'un seul Ctrl+Z, et une copie du fichier Pointo est faite avant.
+- Le fichier Money n'est jamais modifié : il est lu en mémoire.
+
+### Technique
+
+- Crate `pointo-money` : déchiffrement des bases MSISAM (mot de passe condensé en MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule (catalogue, définitions de tables, cartes de pages, lignes déplacées, mémos longs, texte compressé). Vérifié sur un vrai fichier Money : lecture identique, ligne à ligne, à celle de la bibliothèque de référence Jackcess.
+- Tests sur un faux fichier Money aux données inventées (`crates/pointo-money/tests/donnees/exemple.mny`), fabriqué par un programme fourni avec.
+
 ## [0.1.48] - 2026-12-01
 
 ### Ajouté

@@ -147,7 +147,7 @@ impl Fichier {
 
 /// Taux BCE automatiques (F-11) : réglage par fichier, actif par défaut.
 impl Fichier {
-    fn parametre(&self, cle: &str) -> ResultatStockage<Option<String>> {
+    pub(crate) fn parametre(&self, cle: &str) -> ResultatStockage<Option<String>> {
         Ok(self
             .connexion
             .query_row("SELECT valeur FROM parametre WHERE cle = ?1", [cle], |r| {
@@ -156,7 +156,7 @@ impl Fichier {
             .optional()?)
     }
 
-    fn ecrire_parametre(&self, cle: &str, valeur: &str) -> ResultatStockage<()> {
+    pub(crate) fn ecrire_parametre(&self, cle: &str, valeur: &str) -> ResultatStockage<()> {
         self.connexion.execute(
             "INSERT INTO parametre (cle, valeur) VALUES (?1, ?2)
              ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",

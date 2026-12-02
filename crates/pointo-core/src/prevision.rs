@@ -1,103 +1,80 @@
-//! Prévisionnel (étape 3, tâche 3.7) : solde projeté jour par jour sur 3, 6 ou 12 mois.
+//! Prévision du solde d'un compte, jour par jour (« Prévision de solde » de l'Accueil et du
+//! registre). Le point de départ est le solde actuel ; chaque jour ajoute les opérations déjà
+//! saisies à cette date et les échéances attendues. Calcul pur, sans base ni interface.
 //!
-//! Trois sortes de mouvements prévus entrent dans la projection :
-//! - les opérations déjà saisies à une date future ;
-//! - les occurrences des échéances pas encore créées (une occurrence en retard compte
-//!   aujourd'hui : elle est toujours attendue) ;
-//! - si on le demande, ce qui reste à dépenser des budgets, réparti jour par jour sur la
-//!   période du budget. Ce qui est déjà engagé dans la catégorie (dépenses de la période,
-//!   opérations futures, échéances prévues) est retiré du budget, pour ne rien compter deux
-//!   fois. Le report d'un mois sur l'autre n'est pas projeté : chaque période futur repart du
-//!   montant saisi.
-//!
-//! Le calcul part du solde à la date du jour (opérations jusqu'à aujourd'hui inclus).
+//! Le rapport « Prévision de trésorerie » peut aussi compter les budgets (étape 3, tâche
+//! 3.7) : ce qui reste à dépenser de chaque budget est réparti jour par jour sur la période du
+//! budget. Ce qui est déjà engagé dans la catégorie (dépenses de la période, opérations
+//! futures, échéances prévues) est retiré du budget, pour ne rien compter deux fois. Le report
+//! d'un mois sur l'autre n'est pas projeté : chaque période future repart du montant saisi.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::budget::{depenses_cumulees, Budget, PeriodeBudget};
 use crate::categorie::Categorie;
 use crate::date::{self, Date};
-use crate::ids::{CategorieId, CompteId};
+use crate::ids::CategorieId;
 use crate::montant::Montant;
 use crate::operation::Operation;
 
-/// Horizons proposés, en mois.
-pub const HORIZONS_MOIS: [u32; 3] = [3, 6, 12];
-
-/// D'où vient un mouvement prévu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Origine {
-    /// Opération déjà saisie à une date future.
-    Operation,
-    /// Occurrence d'une échéance.
-    Echeance,
-    /// Dépense prévue d'après un budget.
-    Budget,
-}
-
-/// Un mouvement prévu sur un compte.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Un mouvement attendu : opération future déjà saisie, ou occurrence d'échéance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mouvement {
     pub date: Date,
-    pub compte_id: CompteId,
     pub montant: Montant,
-    pub origine: Origine,
 }
 
-/// Solde prévu un jour donné.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PointPrevu {
+/// Solde prévu au soir d'un jour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct PointPrevision {
     pub date: Date,
     pub solde: Montant,
 }
 
-/// Dernier jour de l'horizon : `mois` mois après aujourd'hui.
-pub fn fin_horizon(aujourd_hui: Date, mois: u32) -> Option<Date> {
-    date::ajouter_mois(aujourd_hui, mois)
-}
-
-/// Solde prévu chaque jour d'`aujourd_hui` à `fin` inclus. Le point du jour comprend les
-/// mouvements datés d'aujourd'hui ou avant (échéances en retard) ; ceux après `fin` sont
-/// ignorés.
-pub fn courbe<'a>(
-    solde_du_jour: Montant,
-    mouvements: impl IntoIterator<Item = &'a Mouvement>,
+/// Courbe de prévision sur `jours` jours après `aujourd_hui` (aujourd'hui compris en premier
+/// point, soit `jours + 1` points). Un mouvement daté d'aujourd'hui ou avant (rappel en
+/// retard) pèse sur le premier point : il reste à payer.
+pub fn courbe(
+    solde_actuel: Montant,
     aujourd_hui: Date,
-    fin: Date,
-) -> Vec<PointPrevu> {
-    let mut par_jour: BTreeMap<Date, Montant> = BTreeMap::new();
-    for m in mouvements {
-        if m.date <= fin {
-            *par_jour
-                .entry(m.date.max(aujourd_hui))
-                .or_insert(Montant::ZERO) += m.montant;
-        }
-    }
+    mouvements: &[Mouvement],
+    jours: i64,
+) -> Vec<PointPrevision> {
+    let mut tries: Vec<Mouvement> = mouvements.to_vec();
+    tries.sort_by_key(|m| m.date);
+    let mut solde = solde_actuel;
+    let mut suivant = 0;
     let mut points = Vec::new();
-    let mut solde = solde_du_jour;
-    let mut jour = aujourd_hui;
-    while jour <= fin {
-        if let Some(m) = par_jour.get(&jour) {
-            solde += *m;
-        }
-        points.push(PointPrevu { date: jour, solde });
-        let Some(suivant) = date::ajouter_jours(jour, 1) else {
+    for n in 0..=jours.max(0) {
+        let Some(jour) = date::ajouter_jours(aujourd_hui, n) else {
             break;
         };
-        jour = suivant;
+        while suivant < tries.len() && tries[suivant].date <= jour {
+            solde += tries[suivant].montant;
+            suivant += 1;
+        }
+        points.push(PointPrevision { date: jour, solde });
     }
     points
 }
 
-/// Point le plus bas d'une courbe (le premier en cas d'égalité).
-pub fn point_bas(points: &[PointPrevu]) -> Option<PointPrevu> {
+/// Point le plus bas d'une courbe (le premier en cas d'égalité) : le moment à surveiller.
+pub fn point_bas(points: &[PointPrevision]) -> Option<PointPrevision> {
     points
         .iter()
         .copied()
         .reduce(|bas, p| if p.solde < bas.solde { p } else { bas })
+}
+
+/// Solde prévu à une date donnée (dernier point à cette date ou avant).
+pub fn solde_au(points: &[PointPrevision], jour: Date) -> Option<Montant> {
+    points
+        .iter()
+        .take_while(|p| p.date <= jour)
+        .last()
+        .map(|p| p.solde)
 }
 
 /// Répartit `montant` à parts égales, au centime près, sur les jours de `du` à `au` inclus ;
@@ -208,13 +185,18 @@ mod tests {
     use super::*;
     use crate::categorie::NatureCategorie;
     use crate::echeance::{Duree, Echeance, Frequence, JourEcheance, ModeEcheance};
-    use crate::ids::{EcheanceId, OperationId};
+    use crate::ids::{CompteId, EcheanceId, OperationId};
 
-    fn d(m: u32, j: u32) -> Date {
-        date::nouvelle(2026, m, j).unwrap()
+    fn categorie(id: i64, parent: Option<i64>) -> Categorie {
+        Categorie {
+            id: CategorieId(id),
+            parent_id: parent.map(CategorieId),
+            nom: format!("c{id}"),
+            nature: NatureCategorie::Depense,
+        }
     }
 
-    fn echeance(montant: i64, debut: Date) -> Echeance {
+    fn mensuelle(montant: i64, debut: Date) -> Echeance {
         Echeance {
             id: EcheanceId(1),
             compte_id: CompteId(1),
@@ -233,80 +215,89 @@ mod tests {
         }
     }
 
-    fn mouvements(e: &Echeance, du: Date, au: Date) -> Vec<Mouvement> {
-        e.occurrences_entre(du, au)
-            .unwrap()
-            .into_iter()
-            .map(|date| Mouvement {
-                date,
-                compte_id: e.compte_id,
-                montant: e.montant,
-                origine: Origine::Echeance,
-            })
-            .collect()
+    #[test]
+    fn loyer_et_salaire_sur_trois_mois() {
+        let dm = |m, j| date::nouvelle(2026, m, j).unwrap();
+        let aujourd_hui = dm(9, 15);
+        let fin = dm(12, 15);
+        let jours = date::jours_entre(aujourd_hui, fin);
+        let mut prevus = Vec::new();
+        for e in [mensuelle(-75_000, dm(1, 5)), mensuelle(250_000, dm(1, 28))] {
+            for date in e.occurrences_entre(dm(9, 16), fin).unwrap() {
+                prevus.push(Mouvement {
+                    date,
+                    montant: e.montant,
+                });
+            }
+        }
+        // Loyers les 5 octobre, novembre et décembre ; salaires les 28 septembre, octobre et
+        // novembre.
+        assert_eq!(prevus.len(), 6);
+        let pts = courbe(Montant::centimes(120_000), aujourd_hui, &prevus, jours);
+        assert_eq!(pts.len(), 92);
+        assert_eq!(solde_au(&pts, dm(9, 27)), Some(Montant::centimes(120_000)));
+        assert_eq!(solde_au(&pts, dm(9, 28)), Some(Montant::centimes(370_000)));
+        assert_eq!(solde_au(&pts, dm(10, 5)), Some(Montant::centimes(295_000)));
+        assert_eq!(
+            pts.last().unwrap().solde,
+            Montant::centimes(120_000 + 3 * 250_000 - 3 * 75_000)
+        );
     }
 
-    fn categorie(id: i64, parent: Option<i64>) -> Categorie {
-        Categorie {
-            id: CategorieId(id),
-            parent_id: parent.map(CategorieId),
-            nom: format!("c{id}"),
-            nature: NatureCategorie::Depense,
+    fn d(j: u32) -> Date {
+        date::nouvelle(2026, 12, j).unwrap()
+    }
+
+    fn m(jour: u32, centimes: i64) -> Mouvement {
+        Mouvement {
+            date: d(jour),
+            montant: Montant::centimes(centimes),
         }
     }
 
     #[test]
-    fn loyer_et_salaire_sur_trois_mois() {
-        let aujourd_hui = d(9, 15);
-        let fin = fin_horizon(aujourd_hui, 3).unwrap();
-        assert_eq!(fin, d(12, 15));
-        let loyer = echeance(-75_000, d(1, 5));
-        let salaire = echeance(250_000, d(1, 28));
-        let mut prevus = mouvements(&loyer, d(9, 16), fin);
-        prevus.extend(mouvements(&salaire, d(9, 16), fin));
-        // Loyers : 5 octobre, 5 novembre, 5 décembre ; salaires : 28 septembre, octobre,
-        // novembre.
-        assert_eq!(prevus.len(), 6);
-
-        let points = courbe(Montant::centimes(120_000), &prevus, aujourd_hui, fin);
-        assert_eq!(points.len(), 92);
-        assert_eq!(points[0].date, aujourd_hui);
-        assert_eq!(points[0].solde, Montant::centimes(120_000));
-        let solde_le = |j: Date| points.iter().find(|p| p.date == j).unwrap().solde;
-        assert_eq!(solde_le(d(9, 27)), Montant::centimes(120_000));
-        assert_eq!(solde_le(d(9, 28)), Montant::centimes(370_000));
-        assert_eq!(solde_le(d(10, 5)), Montant::centimes(295_000));
-        assert_eq!(
-            points.last().unwrap().solde,
-            Montant::centimes(120_000 + 3 * 250_000 - 3 * 75_000)
+    fn courbe_jour_par_jour() {
+        let pts = courbe(
+            Montant::centimes(100_000),
+            d(1),
+            &[m(5, -72_000), m(3, -1_000), m(6, 210_500)],
+            6,
         );
-        let bas = point_bas(&points).unwrap();
-        assert_eq!(bas.date, aujourd_hui);
+        assert_eq!(pts.len(), 7);
+        assert_eq!(pts[0].solde, Montant::centimes(100_000));
+        assert_eq!(pts[2].solde, Montant::centimes(99_000)); // le 3
+        assert_eq!(pts[4].solde, Montant::centimes(27_000)); // le 5, après le loyer
+        assert_eq!(pts[5].solde, Montant::centimes(237_500)); // le 6, salaire
+        let bas = point_bas(&pts).unwrap();
+        assert_eq!((bas.date, bas.solde), (d(5), Montant::centimes(27_000)));
+        assert_eq!(solde_au(&pts, d(4)), Some(Montant::centimes(99_000)));
     }
 
     #[test]
-    fn echeance_en_retard_et_mouvement_au_dela_de_l_horizon() {
-        let aujourd_hui = d(9, 15);
-        let m = |date, centimes| Mouvement {
-            date,
-            compte_id: CompteId(1),
-            montant: Montant::centimes(centimes),
-            origine: Origine::Echeance,
+    fn rappel_en_retard_compte_des_aujourd_hui() {
+        let retard = Mouvement {
+            date: date::nouvelle(2026, 11, 28).unwrap(),
+            montant: Montant::centimes(-6_800),
         };
-        let prevus = [
-            m(d(9, 10), -5_000),
-            m(d(9, 20), -1_000),
-            m(d(10, 1), -9_999),
-        ];
-        let points = courbe(Montant::centimes(10_000), &prevus, aujourd_hui, d(9, 30));
-        assert_eq!(points[0].solde, Montant::centimes(5_000));
-        assert_eq!(points.last().unwrap().solde, Montant::centimes(4_000));
-        assert_eq!(point_bas(&points).unwrap().date, d(9, 20));
+        let pts = courbe(Montant::centimes(10_000), d(1), &[retard], 2);
+        assert_eq!(pts[0].solde, Montant::centimes(3_200));
+        assert_eq!(pts[2].solde, Montant::centimes(3_200));
+    }
+
+    #[test]
+    fn sans_mouvement_la_courbe_est_plate() {
+        let pts = courbe(Montant::centimes(-500), d(1), &[], 3);
+        assert!(pts.iter().all(|p| p.solde == Montant::centimes(-500)));
+        assert_eq!(point_bas(&pts).unwrap().date, d(1));
+    }
+
+    fn dm(m: u32, j: u32) -> Date {
+        date::nouvelle(2026, m, j).unwrap()
     }
 
     #[test]
     fn repartition_au_centime() {
-        let parts = repartir(Montant::centimes(1_000), d(9, 1), d(9, 3));
+        let parts = repartir(Montant::centimes(1_000), dm(9, 1), dm(9, 3));
         let total: i64 = parts.iter().map(|(_, m)| m.en_centimes()).sum();
         assert_eq!(total, 1_000);
         assert_eq!(parts[0].1, Montant::centimes(334));
@@ -321,14 +312,15 @@ mod tests {
         let mut courses = Operation::nouvelle(
             OperationId(1),
             CompteId(1),
-            d(9, 3),
+            dm(9, 3),
             Montant::centimes(-10_000),
         );
         courses.categorie_id = Some(CategorieId(1));
         let mut prevue = courses.clone();
-        prevue.date = d(9, 25);
+        prevue.date = dm(9, 25);
         prevue.montant = Montant::centimes(-5_000);
-        let depenses = depenses_budgetees(&budgets, &cats, &[courses, prevue], d(9, 15), d(10, 31));
+        let depenses =
+            depenses_budgetees(&budgets, &cats, &[courses, prevue], dm(9, 15), dm(10, 31));
         let total_mois = |m| -> i64 {
             depenses
                 .iter()
@@ -339,7 +331,7 @@ mod tests {
         // Septembre : 300 − 100 − 50 = 150 € sur les 15 jours restants ; octobre : 300 €.
         assert_eq!(total_mois(9), -15_000);
         assert_eq!(total_mois(10), -30_000);
-        assert_eq!(depenses[0].0, d(9, 16));
+        assert_eq!(depenses[0].0, dm(9, 16));
         assert_eq!(depenses[0].2, Montant::centimes(-1_000));
     }
 
@@ -350,13 +342,13 @@ mod tests {
         let mut o = Operation::nouvelle(
             OperationId(1),
             CompteId(1),
-            d(9, 2),
+            dm(9, 2),
             Montant::centimes(-12_000),
         );
         o.categorie_id = Some(CategorieId(1));
-        let depenses = depenses_budgetees(&budgets, &cats, &[o], d(9, 15), d(10, 10));
+        let depenses = depenses_budgetees(&budgets, &cats, &[o], dm(9, 15), dm(10, 10));
         assert!(depenses.iter().all(|(j, _, _)| date::mois(*j) == 10));
-        assert!(depenses.iter().all(|(j, _, _)| *j <= d(10, 10)));
+        assert!(depenses.iter().all(|(j, _, _)| *j <= dm(10, 10)));
         // Dix jours sur trente et un d'octobre.
         let total: i64 = depenses.iter().map(|(_, _, m)| m.en_centimes()).sum();
         assert_eq!(total, -(10 * 323));
@@ -369,7 +361,7 @@ mod tests {
             Budget::mensuel(CategorieId(1), Montant::centimes(50_000)),
             Budget::mensuel(CategorieId(2), Montant::centimes(10_000)),
         ];
-        let depenses = depenses_budgetees(&budgets, &cats, &[], d(9, 30), d(10, 31));
+        let depenses = depenses_budgetees(&budgets, &cats, &[], dm(9, 30), dm(10, 31));
         let par_categorie = |c| -> i64 {
             depenses
                 .iter()
@@ -393,11 +385,11 @@ mod tests {
         let mut vacances = Operation::nouvelle(
             OperationId(1),
             CompteId(1),
-            d(7, 10),
+            dm(7, 10),
             Montant::centimes(-90_000),
         );
         vacances.categorie_id = Some(CategorieId(1));
-        let depenses = depenses_budgetees(&budgets, &cats, &[vacances], d(12, 1), d(12, 31));
+        let depenses = depenses_budgetees(&budgets, &cats, &[vacances], dm(12, 1), dm(12, 31));
         let total: i64 = depenses.iter().map(|(_, _, m)| m.en_centimes()).sum();
         assert_eq!(total, -30_000);
         assert_eq!(depenses.len(), 30);

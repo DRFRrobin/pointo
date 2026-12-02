@@ -13,6 +13,7 @@ publish.workspace = true
 pointo-core.workspace = true
 pointo-import.workspace = true
 pointo-export.workspace = true
+pointo-money.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
