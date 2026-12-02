@@ -157,7 +157,7 @@ impl Session {
     ) -> Resultat<()> {
         let chemin = PathBuf::from(chemin);
         let memorisee = if phrase.is_none() {
-            crate::chiffrement::phrase_memorisee(&chemin)
+            phrase_memorisee_utile(&chemin)
         } else {
             None
         };
@@ -260,11 +260,19 @@ pub fn nom_de(chemin: &Path) -> String {
 /// Ouvre un fichier **hors de la session** : l'ouverture (vérifications, migration et sa
 /// sauvegarde) peut être longue et ne doit bloquer ni la session ni la fenêtre.
 pub fn ouvrir_seul(chemin: &Path) -> Resultat<Fichier> {
-    let memorisee = crate::chiffrement::phrase_memorisee(chemin);
+    let memorisee = phrase_memorisee_utile(chemin);
     Fichier::ouvrir_avec_mot_de_passe(chemin, memorisee.as_deref()).map_err(|e| {
         let detail = crate::chiffrement::message_ouverture(&e).unwrap_or_else(|| e.to_string());
         format!("Impossible d'ouvrir « {} » : {detail}", nom_de(chemin))
     })
+}
+
+/// Secret mémorisé sur ce PC, seulement si le fichier est bien chiffré. Un fichier redevenu
+/// en clair (protection retirée sur un autre PC, sauvegarde non chiffrée restaurée, copie
+/// remise à sa place) refuserait sinon de s'ouvrir avec « mot de passe incorrect », sans
+/// recours : le secret mémorisé repasserait à chaque essai.
+fn phrase_memorisee_utile(chemin: &Path) -> Option<String> {
+    crate::chiffrement::phrase_memorisee(chemin).filter(|_| pointo_store::fichier_chiffre(chemin))
 }
 
 fn meme_fichier(a: &Path, b: &Path) -> bool {

@@ -73,7 +73,7 @@ pub fn creer_dans(s: &mut Session, n: &NouveauFichier) -> Resultat<()> {
     let secret = match n.methode {
         Some(m) => {
             m.verifier(&n.secret)?;
-            phrase(&n.secret)?
+            phrase(&m.restreindre(&n.secret))?
         }
         None => None,
     };

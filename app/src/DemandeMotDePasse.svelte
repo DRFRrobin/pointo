@@ -25,8 +25,10 @@
   }
 </script>
 
-<div class="voile" role="presentation">
-  <form class="boite carte" role="dialog" aria-modal="true" aria-labelledby="titre-mdp" onsubmit={ouvrir}>
+<!-- Échap ferme comme « Annuler » ; role="dialog" sur un <div> (un <form> perdrait son rôle). -->
+<div class="voile" role="presentation" onkeydown={(e) => { if (e.key === "Escape" && !enCours) { e.stopPropagation(); onannuler(); } }}>
+  <div class="boite carte" role="dialog" aria-modal="true" aria-labelledby="titre-mdp">
+  <form class="formulaire" onsubmit={ouvrir}>
     <h3 id="titre-mdp">🔒 « {nom} » est protégé</h3>
     <p class="doux">Saisissez son mot de passe{avecCle ? " et choisissez son fichier-clé" : ""}.</p>
     <SaisieSecret bind:secret {avecCle} autofocus />
@@ -37,11 +39,13 @@
       <button type="button" onclick={onannuler}>Annuler</button>
     </div>
   </form>
+  </div>
 </div>
 
 <style>
   .voile { position: fixed; inset: 0; background: rgba(10, 14, 30, 0.45); display: grid; place-items: center; z-index: 50; padding: 1rem; }
-  .boite { width: min(28rem, 100%); display: grid; gap: 0.7rem; }
+  .boite { width: min(28rem, 100%); }
+  .formulaire { display: grid; gap: 0.7rem; }
   h3 { margin: 0; }
   .doux { color: var(--texte-doux); margin: 0; }
   .case { display: flex; gap: 0.4rem; align-items: center; font-size: 0.9rem; }

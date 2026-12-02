@@ -287,13 +287,7 @@ impl Fichier {
             .optional()?
             .ok_or_else(|| ErreurStockage::Introuvable(format!("mouvement {id}")))
             .and_then(completer)?;
-        let restants: Vec<_> = self
-            .mouvements_du_compte(m.compte_id)?
-            .into_iter()
-            .filter(|x| x.id != id)
-            .collect();
-        positions(&restants, &BTreeMap::new())
-            .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))?;
+        self.verifier_retrait_mouvement(m.compte_id, id)?;
         self.en_un_lot(|f| match m.operation_id {
             Some(op) => f.supprimer_operation(op, true),
             None => {
@@ -302,6 +296,24 @@ impl Fichier {
                 Ok(())
             }
         })
+    }
+
+    /// Refuse de retirer un mouvement si une vente devenait impossible (plus de parts vendues
+    /// que détenues) : les positions, la valeur du compte, l'Accueil et les rapports ne
+    /// pourraient plus se calculer.
+    pub(crate) fn verifier_retrait_mouvement(
+        &self,
+        compte: CompteId,
+        id: MouvementId,
+    ) -> ResultatStockage<()> {
+        let restants: Vec<_> = self
+            .mouvements_du_compte(compte)?
+            .into_iter()
+            .filter(|x| x.id != id)
+            .collect();
+        positions(&restants, &BTreeMap::new())
+            .map(|_| ())
+            .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))
     }
 
     /// Positions d'un compte au jour `jour` (mouvements et cours jusqu'à ce jour).
@@ -496,5 +508,23 @@ mod tests {
         assert_eq!(f.operations_du_compte(cto).unwrap().len(), 4);
         assert_eq!(f.mouvements_du_compte(cto).unwrap().len(), 4);
         assert!(f.operations_du_compte(cto).unwrap()[2].placement);
+
+        // Supprimer dans le registre l'opération du seul achat restant rendrait la vente
+        // impossible : refusé, sinon la valeur du compte ne se calculerait plus.
+        let mouvements = f.mouvements_du_compte(cto).unwrap();
+        f.supprimer_operation(mouvements[0].operation_id.unwrap(), false)
+            .unwrap();
+        let achat = &mouvements[1];
+        assert_eq!(achat.nature, NatureMouvement::Achat);
+        assert!(f
+            .supprimer_operation(achat.operation_id.unwrap(), true)
+            .is_err());
+        assert!(f.valeur_titres(cto, d(5, 1)).is_ok());
+        // L'opération d'un dividende, elle, se supprime avec son mouvement.
+        let dividende = &mouvements[3];
+        assert_eq!(dividende.nature, NatureMouvement::Dividende);
+        f.supprimer_operation(dividende.operation_id.unwrap(), false)
+            .unwrap();
+        assert_eq!(f.mouvements_du_compte(cto).unwrap().len(), 2);
     }
 }

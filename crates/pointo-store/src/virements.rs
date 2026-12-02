@@ -105,6 +105,18 @@ impl Fichier {
             montant_credite: d.montant_credite,
         }
         .operations(s, e)?;
+        // Une jambe qui change de compte perd son pointage : il valait pour le relevé de
+        // l'ancien compte, pas pour celui du nouveau (sinon le solde pointé et le prochain
+        // rapprochement du nouveau compte seraient faussés).
+        for (jambe, compte) in [
+            (&mut sortie, nouvelle_sortie.compte_id),
+            (&mut entree, nouvelle_entree.compte_id),
+        ] {
+            if jambe.compte_id != compte {
+                jambe.etat = EtatPointage::NonPointe;
+                jambe.rapprochement_id = None;
+            }
+        }
         sortie.compte_id = nouvelle_sortie.compte_id;
         sortie.date = d.date;
         sortie.montant = nouvelle_sortie.montant;

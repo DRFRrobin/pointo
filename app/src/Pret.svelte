@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import Courbe from "./Courbe.svelte";
   import { dateFr } from "./lib/format.js";
+  import { iso } from "./lib/saisie.js";
   import { listeComptes, pretCompte, definirPret, inscrireEcheancesPret, ignorerEcheancesPret } from "./lib/api.js";
 
   let { params = null, lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
@@ -26,7 +27,7 @@
   const r = $derived(vue?.resume ?? null);
   const annees = $derived(saisie ? Math.floor(Number(saisie.duree_mois) / 12) : 0);
   const moisEnPlus = $derived(saisie ? Number(saisie.duree_mois) % 12 : 0);
-  const pointAujourdhui = $derived(vue ? vue.points.findLastIndex((p) => p.date <= new Date().toISOString().slice(0, 10)) : -1);
+  const pointAujourdhui = $derived(vue ? vue.points.findLastIndex((p) => p.date <= iso(new Date())) : -1);
 
   async function charger(avecSaisie = false) {
     if (!compteId) return;

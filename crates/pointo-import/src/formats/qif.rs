@@ -44,6 +44,10 @@ impl Lecteur for LecteurQif {
         }
         let mut lignes = Vec::new();
         let mut courant = Brouillon::default();
+        // Hors des sections d'opérations (en-tête `!Account`, listes de catégories, de
+        // classes, de titres…), les mêmes lettres ont un autre sens (`T` = type de compte,
+        // `D` = description) : ces enregistrements sont ignorés.
+        let mut hors_operations = false;
         for (indice, ligne) in texte.lines().enumerate() {
             let numero = indice + 1;
             let ligne = ligne.trim_end();
@@ -51,8 +55,17 @@ impl Lecteur for LecteurQif {
                 continue;
             };
             let valeur = ligne[code.len_utf8()..].trim();
+            if hors_operations && code != '!' {
+                if code == '^' {
+                    courant = Brouillon::default();
+                }
+                continue;
+            }
             match code {
-                '!' => {}
+                '!' => {
+                    hors_operations = section_hors_operations(valeur);
+                    courant = Brouillon::default();
+                }
                 'D' => courant.date = Some((numero, valeur.to_owned())),
                 'T' | 'U' => courant.montant = Some((numero, valeur.to_owned())),
                 'P' => courant.tiers = valeur.to_owned(),
@@ -80,8 +93,28 @@ impl Lecteur for LecteurQif {
                 _ => {} // A (adresse), etc. : sans intérêt ici
             }
         }
+        // Dernier enregistrement sans `^` final (certains logiciels l'omettent).
+        if !hors_operations && (courant.date.is_some() || courant.montant.is_some()) {
+            lignes.push(self.convertir(courant)?);
+        }
         Ok(lignes)
     }
+}
+
+/// Vrai pour une ligne `!…` qui ouvre une section sans opérations bancaires.
+fn section_hors_operations(entete: &str) -> bool {
+    let e = entete.to_ascii_lowercase();
+    if e.starts_with("account") {
+        return true;
+    }
+    let Some(genre) = e.strip_prefix("type:") else {
+        // `!Option:AutoSwitch`, `!Clear:AutoSwitch` : ne changent pas la section en cours.
+        return false;
+    };
+    matches!(
+        genre.trim(),
+        "cat" | "class" | "memorized" | "security" | "prices" | "invitem" | "template"
+    )
 }
 
 impl LecteurQif {
@@ -229,6 +262,17 @@ D28/11/2026\nT-100,00\nPLivret\nL[Livret A]\n^\n";
         );
         let faux = "!Type:Bank\nD27/11/2026\nT-61,50\nSA\n$-1,00\n^\n";
         assert!(LecteurQif::default().lire(faux.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn entete_de_compte_liste_de_categories_et_dernier_enregistrement_sans_fin() {
+        let qif = "!Option:AutoSwitch\n!Account\nNCompte courant\nTBank\n^\n!Clear:AutoSwitch\n\
+!Type:Cat\nNAlimentation\nDCourses du quotidien\nE\n^\n\
+!Type:Bank\nD27/11/2026\nT-19,99\nPCarrefour\n^\nD28/11/2026\nT-5,00\nPBoulangerie";
+        let lignes = LecteurQif::default().lire(qif.as_bytes()).unwrap();
+        assert_eq!(lignes.len(), 2);
+        assert_eq!(lignes[0].montant, Montant::centimes(-1_999));
+        assert_eq!(lignes[1].tiers.as_deref(), Some("Boulangerie"));
     }
 
     #[test]

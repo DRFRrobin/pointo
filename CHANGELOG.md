@@ -18,6 +18,23 @@ Envoi de photos de tickets depuis le téléphone, même en 4G, et site de Pointo
 - **Sécurité** : chaque photo est réduite puis chiffrée sur le téléphone (AES-256) avec une clé tirée du code ; seul votre PC peut la lire. Elle transite par une boîte aux lettres (ntfy.sh par défaut, ou votre propre serveur ntfy) qui ne voit que des octets illisibles et les efface au bout de quelques heures. Aucun port du PC n'est ouvert. Session de 30 minutes, 50 photos au plus, bouton Arrêter ; Pointo refuse tout ce qui n'est pas une photo JPEG ou PNG lisible.
 - **Site de Pointo** (GitHub Pages) : présentation du logiciel et page « Envoyer des tickets » pour le téléphone.
 
+## [0.1.56] - 2026-12-02
+
+Chasse aux bugs : chiffrement, placements, pointage, import QIF et dates.
+
+### Corrigé
+
+- **Chiffrement, mot de passe mémorisé sur ce PC** : changer ou retirer la protection échouait toujours (« le mot de passe actuel ne correspond pas »), alors que l'écran ne le redemande pas. Le secret mémorisé sert maintenant de secret actuel.
+- **Chiffrement, perte de données possible** : si Windows empêchait de remplacer le fichier au moment de le chiffrer ou de le déchiffrer (antivirus, outil de synchronisation), Pointo continuait sur une base vide en mémoire et tout ce qui était saisi ensuite était perdu. Le fichier d'origine, intact, est rouvert et l'erreur affichée.
+- **Fichier redevenu en clair** (protection retirée sur un autre PC, copie remise à sa place) : avec un mot de passe mémorisé sur ce PC, il ne s'ouvrait plus du tout (« mot de passe incorrect » à chaque essai).
+- **Restaurer une sauvegarde d'avant la protection** du fichier était refusé (« mot de passe incorrect ») : elle se restaure, et le fichier redevient en clair comme elle.
+- Le secret enregistré ne contient que ce que la méthode choisie utilise (un mot de passe resté dans le formulaire ne s'ajoute plus à un fichier-clé).
+- **Placements** : supprimer dans le registre l'opération d'un achat pouvait rendre impossible une vente plus récente ; la valeur du compte ne se calculait plus et l'Accueil, la barre latérale et les rapports tombaient en erreur. C'est maintenant refusé, comme dans l'écran Placements.
+- **Pointage** : une opération ou une jambe de virement déplacée vers un autre compte gardait son état « pointé » ou « rapproché », ce qui faussait le solde pointé et le rapprochement du nouveau compte. Elle repart non pointée.
+- **Import QIF** : un fichier commençant par un en-tête de compte (`!Account`) ou une liste de catégories était refusé ; le dernier enregistrement d'un fichier sans `^` final était perdu ; un QIF sans l'extension `.qif` n'était pas reconnu s'il commençait par `!Account` ou `!Option`.
+- **Date du jour** : l'assistant de nouveau fichier, les placements, la création d'un compte et le tableau de prêt prenaient la date en temps universel, donc celle de la veille entre minuit et 1 h (2 h l'été).
+- **Accessibilité** : la demande de mot de passe d'un fichier protégé se ferme avec Échap et est annoncée comme une boîte de dialogue.
+
 ## [0.1.55] - 2026-12-02
 
 Chiffrement du fichier, assistant de nouveau fichier et filtres du registre mémorisés.

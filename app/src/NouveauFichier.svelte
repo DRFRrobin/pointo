@@ -3,6 +3,7 @@
   // comptes, récapitulatif. Rien n'est créé avant « Créer le fichier ».
   import { onMount } from "svelte";
   import SaisieSecret from "./SaisieSecret.svelte";
+  import { iso } from "./lib/saisie.js";
   import { METHODES, methode, verifierSaisie } from "./lib/chiffrement.js";
   import { choisirNouveauFichier, nouveauFichierGuide, typesDeCompte } from "./lib/api.js";
 
@@ -10,7 +11,7 @@
 
   const ETAPES = ["Fichier", "Protection", "Comptes", "Récapitulatif"];
   const DEVISES = ["EUR", "CHF", "USD", "GBP", "CAD"];
-  const aujourdhui = () => new Date().toISOString().slice(0, 10);
+  const aujourdhui = () => iso(new Date());
   const compteVierge = (nom = "", type = "compte_courant") => ({ nom, type_compte: type, banque: "", solde_ouverture: "", date_ouverture: aujourdhui() });
 
   let etape = $state(0);
