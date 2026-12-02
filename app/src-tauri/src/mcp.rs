@@ -5,31 +5,50 @@
 //!   JSON simples). Seules les connexions de ce PC sont acceptées, et une page web ne peut pas
 //!   s'y adresser (contrôle de l'en-tête `Origin`). LM Studio s'y branche par son adresse.
 //! - **Pont stdio** : `Pointo.exe --mcp` relaie l'entrée et la sortie standard vers ce serveur ;
-//!   c'est la forme qu'attend Claude Desktop. Le pont ne tourne que si Pointo est ouvert.
+//!   c'est la forme qu'attend Claude Desktop. Pointo doit être ouvert sur un fichier : c'est lui
+//!   qui tient le verrou du fichier et en connaît le mot de passe, jamais le pont. Si Pointo est
+//!   fermé, le pont répond seul à la présentation et, au premier outil appelé, ouvre Pointo.
+//!
+//! Selon le réglage ([`ModeEcriture`]), l'assistant lit seulement, ou peut aussi modifier le
+//! fichier (catégoriser, ajouter une opération, créer ou renommer une catégorie) : chaque
+//! modification est vérifiée, confirmée par l'utilisateur dans la fenêtre de Pointo si le mode
+//! le demande, précédée d'une sauvegarde du fichier (une par connexion), faite en un seul lot
+//! tracé dans le journal d'audit, et annulable depuis le bandeau qui l'annonce.
 
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use pointo_mcp::actions::{self, Annulation};
+use pointo_mcp::{DemandeAction, ModeEcriture, Traitement};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::claude_desktop::{self, EtatClaudeDesktop};
 use crate::session::{Etat, Resultat};
 
 pub const PORT_DEFAUT: u16 = 7311;
 const TAILLE_MAX: usize = 1 << 20;
 const SOURCE: &str = "assistant (MCP)";
+/// Délai laissé à l'utilisateur pour confirmer une modification : Claude Desktop abandonne
+/// une requête au bout d'une minute environ.
+const DELAI_CONFIRMATION: Duration = Duration::from_secs(50);
+/// Actions annulables gardées pour le bandeau.
+const ANNULABLES_MAX: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReglagesMcp {
     pub actif: bool,
     pub port: u16,
+    /// Ce que l'assistant peut modifier.
+    pub mode: ModeEcriture,
 }
 
 impl Default for ReglagesMcp {
@@ -37,13 +56,29 @@ impl Default for ReglagesMcp {
         ReglagesMcp {
             actif: false,
             port: PORT_DEFAUT,
+            mode: ModeEcriture::default(),
         }
     }
+}
+
+/// Une modification qui attend la réponse de l'utilisateur (mode « à confirmer »).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ConfirmationMcp {
+    pub numero: u64,
+    pub resume: String,
+}
+
+/// Une modification faite par l'assistant, annoncée dans un bandeau avec « Annuler ».
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ActionMcp {
+    pub numero: u64,
+    pub message: String,
 }
 
 struct Serveur {
     arret: Arc<AtomicBool>,
     fil: JoinHandle<()>,
+    port: u16,
 }
 
 /// Réglages (`mcp.json` dans le dossier de données) et serveur en marche.
@@ -51,6 +86,13 @@ pub struct EtatMcp {
     pub chemin: Option<PathBuf>,
     serveur: Mutex<Option<Serveur>>,
     erreur: Mutex<Option<String>>,
+    numero: AtomicU64,
+    /// Fichiers déjà sauvegardés depuis la dernière connexion d'un assistant (`initialize`).
+    sauvegardes: Mutex<HashSet<PathBuf>>,
+    /// Confirmations en attente : ce qu'on montre, et où envoyer la réponse.
+    attentes: Mutex<HashMap<u64, (ConfirmationMcp, mpsc::Sender<bool>)>>,
+    /// Modifications faites, de quoi les défaire.
+    annulables: Mutex<Vec<(u64, Annulation)>>,
 }
 
 impl EtatMcp {
@@ -59,7 +101,19 @@ impl EtatMcp {
             chemin,
             serveur: Mutex::new(None),
             erreur: Mutex::new(None),
+            numero: AtomicU64::new(1),
+            sauvegardes: Mutex::new(HashSet::new()),
+            attentes: Mutex::new(HashMap::new()),
+            annulables: Mutex::new(Vec::new()),
         }
+    }
+
+    fn suivant(&self) -> u64 {
+        self.numero.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn mode(&self) -> ModeEcriture {
+        lire_reglages(self.chemin.as_deref()).mode
     }
 }
 
@@ -201,27 +255,158 @@ fn ecrire_reponse(flux: &mut impl Write, (statut, type_contenu, corps): Reponse)
     let _ = flux.flush();
 }
 
-fn servir(app: &AppHandle, mut flux: TcpStream) {
-    let _ = flux.set_read_timeout(Some(Duration::from_secs(10)));
-    let reponse = match lire_requete(&mut flux) {
-        Ok(requete) => repondre(&requete, |message| {
-            let etat = app.state::<Etat>();
-            let (reponse, effets) = etat
-                .avec(|s| {
-                    let fichier = s.fichier_mut().ok();
-                    Ok(pointo_mcp::traiter(
-                        fichier,
-                        message,
-                        pointo_core::date::aujourd_hui(),
-                        SOURCE,
-                    ))
-                })
-                .unwrap_or((None, pointo_mcp::Effets::default()));
+/// Traite un message JSON-RPC reçu par le serveur : lecture sous le verrou de la session ;
+/// une modification est appliquée par [`executer_action`], hors du verrou pendant la
+/// confirmation de l'utilisateur.
+fn traiter_message(app: &AppHandle, message: &Value) -> Option<Value> {
+    let mcp = app.state::<EtatMcp>();
+    if message.get("method").and_then(Value::as_str) == Some("initialize") {
+        if let Ok(mut s) = mcp.sauvegardes.lock() {
+            s.clear();
+        }
+    }
+    let mode = mcp.mode();
+    let etat = app.state::<Etat>();
+    let (traitement, chemin) = etat
+        .avec(|s| {
+            let fichier = s.fichier_mut().ok();
+            let chemin = fichier
+                .as_ref()
+                .and_then(|f| f.chemin().map(Path::to_path_buf));
+            Ok((
+                pointo_mcp::traiter_avec(
+                    fichier,
+                    message,
+                    pointo_core::date::aujourd_hui(),
+                    SOURCE,
+                    mode,
+                ),
+                chemin,
+            ))
+        })
+        .unwrap_or((
+            Traitement::Reponse(None, pointo_mcp::Effets::default()),
+            None,
+        ));
+    match traitement {
+        Traitement::Reponse(reponse, effets) => {
             if effets.brouillon_ajoute {
                 let _ = app.emit("brouillons-modifies", ());
             }
             reponse
-        }),
+        }
+        Traitement::Action(demande) => {
+            let resultat = executer_action(app, &mcp, &demande, mode, chemin.as_deref());
+            Some(pointo_mcp::reponse_action(&demande.id, resultat))
+        }
+    }
+}
+
+/// Montre la modification dans la fenêtre de Pointo et attend « Appliquer » ou « Refuser ».
+fn demander_confirmation(app: &AppHandle, mcp: &EtatMcp, resume: &str) -> Result<(), String> {
+    let confirmation = ConfirmationMcp {
+        numero: mcp.suivant(),
+        resume: resume.to_owned(),
+    };
+    let (envoi, reception) = mpsc::channel();
+    mcp.attentes
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(confirmation.numero, (confirmation.clone(), envoi));
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    let _ = app.emit("mcp-confirmation", &confirmation);
+    let reponse = reception.recv_timeout(DELAI_CONFIRMATION);
+    if let Ok(mut a) = mcp.attentes.lock() {
+        a.remove(&confirmation.numero);
+    }
+    let _ = app.emit("mcp-confirmation-fin", confirmation.numero);
+    match reponse {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(
+            "l'utilisateur a refusé cette modification dans Pointo : rien n'a \
+                          été modifié"
+                .into(),
+        ),
+        Err(_) => Err(
+            "l'utilisateur n'a pas répondu à temps dans la fenêtre de Pointo : rien \
+                       n'a été modifié. Demandez-lui s'il veut réessayer."
+                .into(),
+        ),
+    }
+}
+
+/// Sauvegarde du fichier avant la première modification de chaque connexion.
+fn sauvegarder_avant(f: &pointo_store::Fichier, mcp: &EtatMcp) -> Result<(), String> {
+    let Some(chemin) = f.chemin().map(Path::to_path_buf) else {
+        return Ok(()); // fichier de démonstration, en mémoire
+    };
+    let mut faites = mcp.sauvegardes.lock().map_err(|e| e.to_string())?;
+    if faites.contains(&chemin) {
+        return Ok(());
+    }
+    let dossier = pointo_store::sauvegarde::dossier_sauvegardes(&chemin);
+    f.sauvegarder(&dossier)
+        .map_err(|e| format!("sauvegarde avant modification impossible : {e}"))?;
+    faites.insert(chemin);
+    Ok(())
+}
+
+/// Confirme si besoin, puis applique une action vérifiée : sauvegarde, un seul lot, journal
+/// d'audit. Renvoie ce que le modèle apprend.
+fn executer_action(
+    app: &AppHandle,
+    mcp: &EtatMcp,
+    demande: &DemandeAction,
+    mode: ModeEcriture,
+    chemin: Option<&Path>,
+) -> Result<Value, String> {
+    if mode == ModeEcriture::Confirmation {
+        demander_confirmation(app, mcp, &demande.preparee.resume)?;
+    }
+    let etat = app.state::<Etat>();
+    let (resume, appliquee) = etat.avec(|s| {
+        let f = s.fichier_mut()?;
+        if f.chemin() != chemin {
+            return Err(
+                "le fichier ouvert dans Pointo a changé entre-temps : rien n'a été \
+                        modifié"
+                    .into(),
+            );
+        }
+        // Vérifiée à nouveau : le registre a pu changer pendant la confirmation.
+        let preparee = actions::preparer(f, &demande.nom, &demande.arguments, None)?;
+        sauvegarder_avant(f, mcp)?;
+        let appliquee = actions::appliquer(f, &preparee.action, None)?;
+        Ok((preparee.resume, appliquee))
+    })?;
+    let numero = mcp.suivant();
+    if let Ok(mut a) = mcp.annulables.lock() {
+        a.push((numero, appliquee.annulation.clone()));
+        let trop = a.len().saturating_sub(ANNULABLES_MAX);
+        a.drain(..trop);
+    }
+    let _ = app.emit(
+        "mcp-action",
+        ActionMcp {
+            numero,
+            message: resume,
+        },
+    );
+    Ok(json!({
+        "statut": "appliquée (l'utilisateur peut l'annuler dans Pointo)",
+        "message": appliquee.message,
+        "operation_id": appliquee.operation_id,
+    }))
+}
+
+fn servir(app: &AppHandle, mut flux: TcpStream) {
+    let _ = flux.set_read_timeout(Some(Duration::from_secs(10)));
+    let reponse = match lire_requete(&mut flux) {
+        Ok(requete) => repondre(&requete, |message| traiter_message(app, message)),
         Err(e) => (400, "text/plain; charset=utf-8", e.into_bytes()),
     };
     ecrire_reponse(&mut flux, reponse);
@@ -245,7 +430,7 @@ fn demarrer(app: &AppHandle, port: u16) -> Result<Serveur, String> {
             }
         }
     });
-    Ok(Serveur { arret, fil })
+    Ok(Serveur { arret, fil, port })
 }
 
 /// Applique les réglages : arrête le serveur en marche, puis le relance s'il est actif.
@@ -284,16 +469,35 @@ pub struct VueMcp {
     erreur: Option<String>,
     /// Chemin de Pointo.exe, pour la configuration de Claude Desktop.
     executable: String,
+    /// Arguments de la ligne de commande du pont (`--mcp`, et le port s'il a changé).
+    arguments: Vec<String>,
+    claude_desktop: EtatClaudeDesktop,
+}
+
+fn executable() -> String {
+    std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
+}
+
+fn arguments_pont(port: u16) -> Vec<String> {
+    let mut a = vec!["--mcp".to_owned()];
+    if port != PORT_DEFAUT {
+        a.extend(["--port".to_owned(), port.to_string()]);
+    }
+    a
 }
 
 fn vue(etat: &EtatMcp) -> VueMcp {
+    let reglages = lire_reglages(etat.chemin.as_deref());
+    let executable = executable();
     VueMcp {
-        reglages: lire_reglages(etat.chemin.as_deref()),
+        arguments: arguments_pont(reglages.port),
+        claude_desktop: claude_desktop::etat(&executable),
+        reglages,
         en_marche: etat.serveur.lock().map(|s| s.is_some()).unwrap_or(false),
         erreur: etat.erreur.lock().ok().and_then(|e| e.clone()),
-        executable: std::env::current_exe()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default(),
+        executable,
     }
 }
 
@@ -308,6 +512,20 @@ pub fn enregistrer_reglages_mcp(
     etat: tauri::State<'_, EtatMcp>,
     reglages: ReglagesMcp,
 ) -> Resultat<VueMcp> {
+    ecrire_reglages(&etat, &reglages)?;
+    let port_change = lire_port_en_marche(&etat) != Some(reglages.port);
+    if port_change || reglages.actif != vue(&etat).en_marche {
+        appliquer(&app, &etat, &reglages);
+    }
+    // Claude Desktop lance le pont avec le port : sa configuration suit.
+    let executable = executable();
+    if claude_desktop::etat(&executable).connecte {
+        claude_desktop::connecter(&executable, &arguments_pont(reglages.port))?;
+    }
+    Ok(vue(&etat))
+}
+
+fn ecrire_reglages(etat: &EtatMcp, reglages: &ReglagesMcp) -> Resultat<()> {
     let chemin = etat
         .chemin
         .as_deref()
@@ -315,16 +533,100 @@ pub fn enregistrer_reglages_mcp(
     if let Some(d) = chemin.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    let texte = serde_json::to_string_pretty(&reglages).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())?;
-    appliquer(&app, &etat, &reglages);
+    let texte = serde_json::to_string_pretty(reglages).map_err(|e| e.to_string())?;
+    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+}
+
+fn lire_port_en_marche(etat: &EtatMcp) -> Option<u16> {
+    etat.serveur
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|s| s.port))
+}
+
+/// Bouton « Connecter Claude Desktop » : active le serveur et écrit la configuration de
+/// Claude Desktop.
+#[tauri::command]
+pub fn connecter_claude_desktop(
+    app: AppHandle,
+    etat: tauri::State<'_, EtatMcp>,
+) -> Resultat<VueMcp> {
+    let mut reglages = lire_reglages(etat.chemin.as_deref());
+    claude_desktop::connecter(&executable(), &arguments_pont(reglages.port))?;
+    if !reglages.actif || lire_port_en_marche(&etat).is_none() {
+        reglages.actif = true;
+        ecrire_reglages(&etat, &reglages)?;
+        appliquer(&app, &etat, &reglages);
+    }
     Ok(vue(&etat))
+}
+
+/// Retire Pointo de la configuration de Claude Desktop.
+#[tauri::command]
+pub fn deconnecter_claude_desktop(etat: tauri::State<'_, EtatMcp>) -> Resultat<VueMcp> {
+    claude_desktop::deconnecter()?;
+    Ok(vue(&etat))
+}
+
+/// Confirmations en attente (fenêtre ouverte après l'annonce, par exemple).
+#[tauri::command]
+pub fn confirmations_mcp(etat: tauri::State<'_, EtatMcp>) -> Vec<ConfirmationMcp> {
+    let mut v: Vec<_> = etat
+        .attentes
+        .lock()
+        .map(|a| a.values().map(|(c, _)| c.clone()).collect())
+        .unwrap_or_default();
+    v.sort_by_key(|c| c.numero);
+    v
+}
+
+/// Réponse de l'utilisateur à une modification demandée par l'assistant.
+#[tauri::command]
+pub fn repondre_confirmation_mcp(
+    etat: tauri::State<'_, EtatMcp>,
+    numero: u64,
+    accepte: bool,
+) -> Resultat<()> {
+    let attente = etat
+        .attentes
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&numero);
+    match attente {
+        Some((_, envoi)) => envoi
+            .send(accepte)
+            .map_err(|_| "la demande n'attend plus de réponse".into()),
+        None => Err("cette demande a expiré : l'assistant a déjà été prévenu".into()),
+    }
+}
+
+/// Défait une modification faite par l'assistant, si rien n'a changé depuis.
+#[tauri::command]
+pub fn annuler_action_mcp(
+    comptes: tauri::State<'_, Etat>,
+    etat: tauri::State<'_, EtatMcp>,
+    numero: u64,
+) -> Resultat<String> {
+    let annulation = etat
+        .annulables
+        .lock()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .find(|(n, _)| *n == numero)
+        .map(|(_, a)| a.clone())
+        .ok_or("cette modification n'est plus annulable ici (utilisez Ctrl+Z)")?;
+    let message = comptes.avec(|s| actions::annuler(s.fichier_mut()?, &annulation))?;
+    if let Ok(mut a) = etat.annulables.lock() {
+        a.retain(|(n, _)| *n != numero);
+    }
+    Ok(message)
 }
 
 // --- Pont stdio (Pointo.exe --mcp) ------------------------------------------------------------
 
 fn transmettre(port: u16, message: &str) -> Result<(u16, String), String> {
     let mut flux = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    // Laisse le temps à l'utilisateur de confirmer une modification dans Pointo.
     let _ = flux.set_read_timeout(Some(Duration::from_secs(120)));
     write!(
         flux,
@@ -348,6 +650,101 @@ fn transmettre(port: u16, message: &str) -> Result<(u16, String), String> {
     Ok((statut, corps.to_owned()))
 }
 
+/// Réglages lus par le pont, qui tourne sans Tauri : même dossier que `app_data_dir`.
+fn reglages_du_pont() -> ReglagesMcp {
+    let dossier = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    };
+    lire_reglages(
+        dossier
+            .map(|d| d.join("fr.pointo.app").join("mcp.json"))
+            .as_deref(),
+    )
+}
+
+/// Ouvre la fenêtre de Pointo (le pont tourne sans fenêtre). Un Pointo déjà ouvert reçoit
+/// simplement le lancement (instance unique).
+fn lancer_pointo() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let mut commande = std::process::Command::new(exe);
+    commande
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        // Hors du « job » de Claude Desktop si possible : Pointo reste ouvert quand il se ferme.
+        commande.creation_flags(
+            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB,
+        );
+        if commande.spawn().is_ok() {
+            return true;
+        }
+        commande.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    commande.spawn().is_ok()
+}
+
+const POINTO_INJOIGNABLE: &str = "Pointo n'est pas ouvert, ou son serveur MCP est désactivé \
+                                  (Pointo › Paramètres › Assistants). Demandez à l'utilisateur \
+                                  d'ouvrir Pointo sur son fichier de comptes, puis réessayez.";
+
+/// Réponse du pont quand Pointo ne répond pas : la présentation et la liste des outils sont
+/// données sur place (Claude Desktop les demande à son démarrage, sans qu'il faille ouvrir
+/// Pointo) ; un appel d'outil ouvre Pointo puis lui est transmis.
+fn sans_pointo(port: u16, message: &Value, ligne: &str) -> Option<String> {
+    let methode = message.get("method").and_then(Value::as_str).unwrap_or("");
+    let id = message.get("id").cloned();
+    if methode == "tools/call" {
+        if lancer_pointo() {
+            // Pointo s'ouvre : on attend son serveur (au plus 40 s).
+            for _ in 0..80 {
+                std::thread::sleep(Duration::from_millis(500));
+                if let Ok(r) = transmettre(port, ligne) {
+                    return reponse_du_serveur(id, r);
+                }
+            }
+        }
+        return id
+            .map(|id| pointo_mcp::reponse_action(&id, Err(POINTO_INJOIGNABLE.into())).to_string());
+    }
+    let (reponse, _) = match pointo_mcp::traiter_avec(
+        None,
+        message,
+        pointo_core::date::aujourd_hui(),
+        SOURCE,
+        reglages_du_pont().mode,
+    ) {
+        Traitement::Reponse(r, e) => (r, e),
+        Traitement::Action(_) => (None, pointo_mcp::Effets::default()),
+    };
+    reponse.map(|r| r.to_string())
+}
+
+fn reponse_du_serveur(id: Option<Value>, (statut, corps): (u16, String)) -> Option<String> {
+    match statut {
+        200 => Some(corps),
+        202 => None,
+        _ => id.map(|id| {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000,
+                   "message": format!("Pointo a répondu {statut} : {corps}")}})
+            .to_string()
+        }),
+    }
+}
+
 /// Relaie chaque message reçu sur l'entrée standard (une ligne JSON) vers Pointo, et écrit
 /// sa réponse sur la sortie standard. Renvoie le code de sortie du processus.
 pub fn pont(port: u16) -> i32 {
@@ -359,23 +756,19 @@ pub fn pont(port: u16) -> i32 {
         if ligne.is_empty() {
             continue;
         }
-        let id = serde_json::from_str::<Value>(ligne)
-            .ok()
-            .and_then(|v| v.get("id").cloned());
+        let message = match serde_json::from_str::<Value>(ligne) {
+            Ok(v) => v,
+            Err(_) => {
+                let e = json!({"jsonrpc": "2.0", "id": null,
+                               "error": {"code": -32700, "message": "JSON illisible"}});
+                let _ = writeln!(sortie, "{e}").and_then(|_| sortie.flush());
+                continue;
+            }
+        };
+        let id = message.get("id").cloned();
         let reponse = match transmettre(port, ligne) {
-            Ok((200, corps)) => Some(corps),
-            Ok((202, _)) => None,
-            Ok((statut, corps)) => id.map(|id| {
-                json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000,
-                       "message": format!("Pointo a répondu {statut} : {corps}")}})
-                .to_string()
-            }),
-            Err(_) => id.map(|id| {
-                json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000,
-                       "message": "Pointo n'est pas ouvert, ou son serveur MCP est désactivé \
-                                   (Paramètres > Assistants)."}})
-                .to_string()
-            }),
+            Ok(r) => reponse_du_serveur(id, r),
+            Err(_) => sans_pointo(port, &message, ligne),
         };
         if let Some(r) = reponse {
             // Une réponse par ligne : on la réécrit sans retour à la ligne interne.
@@ -462,6 +855,29 @@ mod tests {
             port_du_pont(&a(&["pointo", "--mcp", "--port", "9000"])),
             Some(9000)
         );
+    }
+
+    #[test]
+    fn sans_pointo_le_pont_se_presente_seul() {
+        // Port fermé : Claude Desktop qui démarre reçoit quand même la présentation et les outils.
+        let port = TcpListener::bind(("127.0.0.1", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let init = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}});
+        let r: Value =
+            serde_json::from_str(&sans_pointo(port, &init, &init.to_string()).unwrap()).unwrap();
+        assert_eq!(r["result"]["serverInfo"]["name"], "pointo");
+        let liste = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+        let r: Value =
+            serde_json::from_str(&sans_pointo(port, &liste, &liste.to_string()).unwrap()).unwrap();
+        assert!(r["result"]["tools"].as_array().unwrap().len() >= 6);
+        // Une notification n'attend pas de réponse.
+        let notif = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        assert_eq!(sans_pointo(port, &notif, &notif.to_string()), None);
+        assert_eq!(arguments_pont(PORT_DEFAUT), vec!["--mcp".to_owned()]);
+        assert_eq!(arguments_pont(9000), ["--mcp", "--port", "9000"]);
     }
 
     #[test]

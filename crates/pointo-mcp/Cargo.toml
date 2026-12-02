@@ -1,6 +1,6 @@
 [package]
 name = "pointo-mcp"
-description = "Serveur MCP intégré de Pointo : outils en lecture et brouillons d'opérations (lot 2)."
+description = "Serveur MCP intégré de Pointo : outils en lecture, brouillons et actions vérifiées."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

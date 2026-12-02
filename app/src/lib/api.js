@@ -681,6 +681,20 @@ export const categoriserImport = (lignes) => appeler("categoriser_import", { lig
 // --- Étape 2.5 : serveur MCP et boîte « À valider » -------------------------------------------
 export const reglagesMcp = () => appeler("reglages_mcp");
 export const enregistrerReglagesMcp = (reglages) => appeler("enregistrer_reglages_mcp", { reglages });
+// Claude Desktop : écrit (ou retire) Pointo dans sa configuration.
+export const connecterClaudeDesktop = () => appeler("connecter_claude_desktop");
+export const deconnecterClaudeDesktop = () => appeler("deconnecter_claude_desktop");
+// Modifications demandées par un assistant MCP : confirmation et annulation.
+export const confirmationsMcp = () => appeler("confirmations_mcp");
+export const repondreConfirmationMcp = (numero, accepte) => appeler("repondre_confirmation_mcp", { numero, accepte });
+export const annulerActionMcp = (numero) => appeler("annuler_action_mcp", { numero });
+export function ecouterMcp(rappels) {
+  if (!dansTauri) return () => {};
+  const arrets = Object.entries(rappels).map(([evenement, rappel]) =>
+    window.__TAURI__.event.listen(evenement, (e) => rappel(e.payload)),
+  );
+  return () => arrets.forEach((a) => a.then((f) => f()));
+}
 export const listeBrouillons = () => appeler("liste_brouillons");
 export const validerBrouillon = (id, operation) => appeler("valider_brouillon", { id, operation });
 export const rejeterBrouillon = (id) => appeler("rejeter_brouillon", { id });

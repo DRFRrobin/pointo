@@ -5,9 +5,16 @@
 //! `tools/call`…) sur un fichier de comptes ; le transport (HTTP local, pont stdio) est dans
 //! l'application.
 //!
-//! Règle de sécurité (F-64) : **lecture seule, plus création de brouillons**. Aucun outil ne
-//! modifie ni ne supprime une opération existante ; `proposer_operation` dépose une proposition
-//! dans la boîte « À valider », que l'utilisateur valide ou rejette dans Pointo.
+//! Règle de sécurité (F-64) : l'utilisateur choisit dans Pointo ce que l'assistant peut faire
+//! ([`ModeEcriture`]) :
+//! - **lecture seule** : les outils lisent ; `proposer_operation` dépose une proposition dans la
+//!   boîte « À valider », que l'utilisateur valide ou rejette dans Pointo ;
+//! - **à confirmer** ou **automatique** : en plus, quelques actions typées et vérifiées
+//!   ([`ACTIONS_MCP`] : catégoriser, ajouter une opération, créer ou renommer une catégorie),
+//!   les mêmes que celles de l'assistant intégré ([`actions`]). [`traiter_avec`] les vérifie et
+//!   les rend à l'application, qui demande la confirmation si besoin, fait une sauvegarde, les
+//!   applique en un seul lot (journal d'audit, annulation), puis répond avec
+//!   [`reponse_action`]. Aucun outil ne supprime rien.
 
 pub mod actions;
 
@@ -18,12 +25,37 @@ use pointo_core::{CategorieId, CompteId, Montant};
 use pointo_store::brouillons::{Brouillon, PartBrouillon};
 use pointo_store::operations::{ColonneTri, Filtre};
 use pointo_store::Fichier;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+
+use crate::actions::ActionPreparee;
 
 /// Version du protocole MCP annoncée.
 pub const VERSION_PROTOCOLE: &str = "2025-06-18";
 /// Nombre maximal d'opérations renvoyées par une recherche.
 pub const LIMITE_RECHERCHE: usize = 500;
+
+/// Ce que l'utilisateur permet à l'assistant connecté (Paramètres › Assistants).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModeEcriture {
+    /// Lecture, plus des propositions à valider dans « À valider ».
+    LectureSeule,
+    /// Chaque modification s'affiche dans Pointo, qui demande « Appliquer » ou « Refuser ».
+    #[default]
+    Confirmation,
+    /// Les modifications vérifiées sont faites tout de suite (annulables).
+    Automatique,
+}
+
+/// Les actions qui modifient le fichier exposées par MCP (hors lecture seule). La correction
+/// d'une opération existante (`modifier_operation`) reste réservée à l'assistant intégré.
+pub const ACTIONS_MCP: &[&str] = &[
+    "changer_categorie",
+    "ajouter_operation",
+    "creer_categorie",
+    "renommer_categorie",
+];
 
 /// Droit d'écriture d'un outil.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +74,12 @@ pub struct Outil {
 
 /// Les outils du § 7.3.
 pub const OUTILS: &[Outil] = &[
+    Outil {
+        nom: "fichier_ouvert",
+        description: "Indique le fichier de comptes ouvert dans Pointo (nom, lecture seule si \
+                      un autre PC l'occupe) et ce que l'utilisateur permet de modifier.",
+        ecriture: Ecriture::Aucune,
+    },
     Outil {
         nom: "lister_comptes",
         description: "Liste les comptes ouverts avec leur type, leur devise et leurs soldes \
@@ -408,6 +446,11 @@ fn proposer_operation(f: &mut Fichier, args: &Map<String, Value>, source: &str) 
     }))
 }
 
+/// Message rendu au modèle quand aucun fichier n'est ouvert.
+pub const AUCUN_FICHIER: &str =
+    "aucun fichier de comptes n'est ouvert dans Pointo : demandez à l'utilisateur de l'ouvrir \
+     dans Pointo (avec son mot de passe s'il est protégé), puis réessayez";
+
 fn appeler_outil(
     fichier: Option<&mut Fichier>,
     nom: &str,
@@ -415,8 +458,20 @@ fn appeler_outil(
     aujourd_hui: Date,
     source: &str,
 ) -> ResultatOutil {
-    let f = fichier
-        .ok_or_else(|| ErreurOutil("aucun fichier de comptes n'est ouvert dans Pointo".into()))?;
+    if nom == "fichier_ouvert" {
+        return Ok(match fichier {
+            None => json!({"ouvert": false, "message": AUCUN_FICHIER}),
+            Some(f) => json!({
+                "ouvert": true,
+                "nom": f.chemin()
+                    .and_then(|c| c.file_stem())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "fichier de démonstration".into()),
+                "lecture_seule": f.lecture_seule(),
+            }),
+        });
+    }
+    let f = fichier.ok_or_else(|| ErreurOutil(AUCUN_FICHIER.into()))?;
     match nom {
         "lister_comptes" => lister_comptes(f, aujourd_hui),
         "lister_categories" => lister_categories(f),
@@ -461,34 +516,34 @@ pub struct Effets {
     pub brouillon_ajoute: bool,
 }
 
-/// Traite un message JSON-RPC du client MCP. Renvoie la réponse, ou `None` pour une
-/// notification (qui n'en attend pas).
-pub fn traiter(
-    fichier: Option<&mut Fichier>,
-    message: &Value,
-    aujourd_hui: Date,
-    source: &str,
-) -> (Option<Value>, Effets) {
-    let mut effets = Effets::default();
-    let Some(methode) = message.get("method").and_then(Value::as_str) else {
-        let id = message.get("id").cloned().unwrap_or(Value::Null);
-        return (Some(erreur(&id, -32600, "requête invalide")), effets);
-    };
-    let Some(id) = message.get("id").cloned() else {
-        return (None, effets); // notification (initialized, cancelled…)
-    };
-    let resultat = match methode {
-        "initialize" => json!({
-            "protocolVersion": VERSION_PROTOCOLE,
-            "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "pointo", "title": "Pointo", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": "Pointo tient les comptes personnels de l'utilisateur. Les outils \
-                             lisent les comptes ; proposer_operation ne fait que déposer une \
-                             proposition à valider dans Pointo. Montants en centimes.",
-        }),
-        "ping" => json!({}),
-        "tools/list" => json!({
-            "tools": OUTILS.iter().map(|o| json!({
+/// Une demande d'action vérifiée, que l'application applique (après confirmation en mode
+/// [`ModeEcriture::Confirmation`]) avant de répondre avec [`reponse_action`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DemandeAction {
+    /// Numéro JSON-RPC de la requête, à reprendre dans la réponse.
+    pub id: Value,
+    pub nom: String,
+    pub arguments: Value,
+    pub preparee: ActionPreparee,
+}
+
+/// Issue d'un message traité par [`traiter_avec`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Traitement {
+    /// Réponse prête (`None` pour une notification) et ce qui a changé.
+    Reponse(Option<Value>, Effets),
+    /// Outil qui modifie le fichier : vérifié, rien n'est encore écrit.
+    Action(Box<DemandeAction>),
+}
+
+/// Les outils proposés selon le mode : en lecture seule, `proposer_operation` dépose un
+/// brouillon ; sinon, les actions de [`ACTIONS_MCP`] le remplacent.
+pub fn outils_exposes(mode: ModeEcriture) -> Vec<Value> {
+    let lecture = OUTILS
+        .iter()
+        .filter(|o| mode == ModeEcriture::LectureSeule || o.ecriture == Ecriture::Aucune)
+        .map(|o| {
+            json!({
                 "name": o.nom,
                 "description": o.description,
                 "inputSchema": schema(o.nom),
@@ -497,41 +552,217 @@ pub fn traiter(
                     "destructiveHint": false,
                     "openWorldHint": false,
                 },
-            })).collect::<Vec<_>>()
+            })
+        });
+    let actions = actions::definitions_actions()
+        .into_iter()
+        .filter(|(nom, _, _)| mode != ModeEcriture::LectureSeule && ACTIONS_MCP.contains(nom))
+        .map(|(nom, description, mut schema)| {
+            if nom == "ajouter_operation" {
+                // La photo d'un ticket reste dans Claude Desktop : il lit le ticket et inscrit
+                // l'opération, sans pièce jointe.
+                if let Some(p) = schema["properties"].as_object_mut() {
+                    p.remove("joindre_ticket");
+                }
+            }
+            let description = match nom {
+                "ajouter_operation" => "Inscrit une nouvelle opération au registre d'un compte \
+                     (montant en centimes, négatif pour une dépense). Pour un ticket de caisse \
+                     que l'utilisateur vous montre, lisez-le puis inscrivez l'opération \
+                     (date, commerçant comme tiers, total, catégorie)."
+                    .to_owned(),
+                _ => description.to_owned(),
+            };
+            let suite = if mode == ModeEcriture::Confirmation {
+                " L'utilisateur confirme chaque modification dans Pointo."
+            } else {
+                " Modification annulable dans Pointo."
+            };
+            json!({
+                "name": nom,
+                "description": format!("{description}{suite}"),
+                "inputSchema": schema,
+                "annotations": {
+                    "readOnlyHint": false,
+                    "destructiveHint": false,
+                    "idempotentHint": false,
+                    "openWorldHint": false,
+                },
+            })
+        });
+    lecture.chain(actions).collect()
+}
+
+fn resultat_outil(r: Result<Value, String>) -> Value {
+    match r {
+        Ok(v) => json!({
+            "content": [{"type": "text", "text": v.to_string()}],
+            "structuredContent": v,
+            "isError": false,
         }),
+        Err(m) => json!({
+            "content": [{"type": "text", "text": m}],
+            "isError": true,
+        }),
+    }
+}
+
+/// Réponse JSON-RPC à une [`DemandeAction`] : ce qui a été fait, ou pourquoi rien n'a été fait.
+pub fn reponse_action(id: &Value, resultat: Result<Value, String>) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "result": resultat_outil(resultat)})
+}
+
+fn consigne(mode: ModeEcriture) -> &'static str {
+    match mode {
+        ModeEcriture::LectureSeule => {
+            "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
+             Pointo. Les outils lisent les comptes ; proposer_operation ne fait que déposer une \
+             proposition à valider dans Pointo (l'utilisateur a choisi la lecture seule). \
+             Montants en centimes, négatifs pour une dépense."
+        }
+        ModeEcriture::Confirmation => {
+            "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
+             Pointo. Les outils lisent les comptes ; les outils de modification (catégorie, \
+             nouvelle opération, catégories) s'affichent dans Pointo, où l'utilisateur les \
+             applique ou les refuse. Trouvez les numéros avec chercher_operations et \
+             lister_categories avant de modifier. Montants en centimes, négatifs pour une \
+             dépense."
+        }
+        ModeEcriture::Automatique => {
+            "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
+             Pointo. Les outils lisent les comptes ; les outils de modification (catégorie, \
+             nouvelle opération, catégories) sont appliqués tout de suite et restent \
+             annulables dans Pointo : décrivez ce que vous faites. Trouvez les numéros avec \
+             chercher_operations et lister_categories avant de modifier. Montants en \
+             centimes, négatifs pour une dépense."
+        }
+    }
+}
+
+/// Traite un message JSON-RPC du client MCP en **lecture seule** (plus brouillons). Renvoie la
+/// réponse, ou `None` pour une notification.
+pub fn traiter(
+    fichier: Option<&mut Fichier>,
+    message: &Value,
+    aujourd_hui: Date,
+    source: &str,
+) -> (Option<Value>, Effets) {
+    match traiter_avec(
+        fichier,
+        message,
+        aujourd_hui,
+        source,
+        ModeEcriture::LectureSeule,
+    ) {
+        Traitement::Reponse(r, e) => (r, e),
+        // Impossible en lecture seule : les actions n'y sont pas proposées.
+        Traitement::Action(d) => (
+            Some(reponse_action(
+                &d.id,
+                Err("modification non permise".into()),
+            )),
+            Effets::default(),
+        ),
+    }
+}
+
+/// Traite un message JSON-RPC du client MCP selon le mode choisi par l'utilisateur. Un outil
+/// qui modifie le fichier est vérifié et rendu ([`Traitement::Action`]) sans rien écrire.
+pub fn traiter_avec(
+    fichier: Option<&mut Fichier>,
+    message: &Value,
+    aujourd_hui: Date,
+    source: &str,
+    mode: ModeEcriture,
+) -> Traitement {
+    let mut effets = Effets::default();
+    let Some(methode) = message.get("method").and_then(Value::as_str) else {
+        let id = message.get("id").cloned().unwrap_or(Value::Null);
+        return Traitement::Reponse(Some(erreur(&id, -32600, "requête invalide")), effets);
+    };
+    let Some(id) = message.get("id").cloned() else {
+        return Traitement::Reponse(None, effets); // notification (initialized, cancelled…)
+    };
+    let resultat = match methode {
+        "initialize" => json!({
+            "protocolVersion": VERSION_PROTOCOLE,
+            "capabilities": {"tools": {"listChanged": false}},
+            "serverInfo": {"name": "pointo", "title": "Pointo", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": consigne(mode),
+        }),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": outils_exposes(mode) }),
         "tools/call" => {
             let params = message.get("params").and_then(Value::as_object);
             let Some(nom) = params.and_then(|p| p.get("name")).and_then(Value::as_str) else {
-                return (Some(erreur(&id, -32602, "« name » manquant")), effets);
+                return Traitement::Reponse(Some(erreur(&id, -32602, "« name » manquant")), effets);
             };
-            if !OUTILS.iter().any(|o| o.nom == nom) {
-                return (
-                    Some(erreur(&id, -32602, &format!("outil inconnu : {nom}"))),
-                    effets,
-                );
-            }
             let vide = Map::new();
             let args = params
                 .and_then(|p| p.get("arguments"))
                 .and_then(Value::as_object)
                 .unwrap_or(&vide);
-            match appeler_outil(fichier, nom, args, aujourd_hui, source) {
-                Ok(v) => {
-                    effets.brouillon_ajoute = nom == "proposer_operation";
-                    json!({
-                        "content": [{"type": "text", "text": v.to_string()}],
-                        "structuredContent": v,
-                        "isError": false,
-                    })
-                }
-                Err(ErreurOutil(m)) => json!({
-                    "content": [{"type": "text", "text": m}],
-                    "isError": true,
-                }),
+            if ACTIONS_MCP.contains(&nom) {
+                let r = if mode == ModeEcriture::LectureSeule {
+                    Err(
+                        "l'utilisateur a mis Pointo en lecture seule pour les assistants \
+                         (Paramètres › Assistants) : rien ne peut être modifié. Utilisez \
+                         proposer_operation pour une nouvelle opération."
+                            .to_owned(),
+                    )
+                } else {
+                    match fichier {
+                        None => Err(AUCUN_FICHIER.to_owned()),
+                        Some(f) if f.lecture_seule() => Err(
+                            "le fichier est ouvert en lecture seule dans Pointo (un autre PC \
+                             l'occupe) : modification impossible"
+                                .to_owned(),
+                        ),
+                        Some(f) => {
+                            let arguments = Value::Object(args.clone());
+                            match actions::preparer(f, nom, &arguments, None) {
+                                Ok(preparee) => {
+                                    return Traitement::Action(Box::new(DemandeAction {
+                                        id,
+                                        nom: nom.to_owned(),
+                                        arguments,
+                                        preparee,
+                                    }))
+                                }
+                                Err(e) => Err(e),
+                            }
+                        }
+                    }
+                };
+                return Traitement::Reponse(Some(reponse_action(&id, r)), effets);
             }
+            let expose = OUTILS.iter().any(|o| {
+                o.nom == nom
+                    && (mode == ModeEcriture::LectureSeule || o.ecriture == Ecriture::Aucune)
+            });
+            if !expose {
+                return Traitement::Reponse(
+                    Some(erreur(&id, -32602, &format!("outil inconnu : {nom}"))),
+                    effets,
+                );
+            }
+            let r = appeler_outil(fichier, nom, args, aujourd_hui, source);
+            effets.brouillon_ajoute = r.is_ok() && nom == "proposer_operation";
+            let mut r = r.map_err(|ErreurOutil(m)| m);
+            if nom == "fichier_ouvert" {
+                if let Ok(v) = &mut r {
+                    v["modifications"] = json!(match mode {
+                        ModeEcriture::LectureSeule =>
+                            "lecture seule (propositions à valider dans « À valider »)",
+                        ModeEcriture::Confirmation => "à confirmer par l'utilisateur dans Pointo",
+                        ModeEcriture::Automatique => "automatiques (annulables dans Pointo)",
+                    });
+                }
+            }
+            resultat_outil(r)
         }
         _ => {
-            return (
+            return Traitement::Reponse(
                 Some(erreur(
                     &id,
                     -32601,
@@ -541,7 +772,7 @@ pub fn traiter(
             )
         }
     };
-    (
+    Traitement::Reponse(
         Some(json!({"jsonrpc": "2.0", "id": id, "result": resultat})),
         effets,
     )

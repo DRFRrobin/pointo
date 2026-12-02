@@ -2,8 +2,8 @@
 //! dans le fichier, quand l'utilisateur l'a permis dans les Paramètres (application
 //! automatique, ou après sa confirmation).
 //!
-//! Ces outils ne sont **jamais** exposés par le serveur MCP ([`crate::traiter`]), qui reste en
-//! lecture seule plus brouillons (F-64) : seule l'application les propose à son propre modèle.
+//! Le serveur MCP ([`crate::traiter_avec`]) en expose une partie ([`crate::ACTIONS_MCP`]) à un
+//! assistant externe comme Claude Desktop, si l'utilisateur ne l'a pas mis en lecture seule.
 //!
 //! Chaque demande du modèle passe par trois étapes typées :
 //! 1. [`preparer`] lit et vérifie les arguments sur le fichier (opérations et catégories

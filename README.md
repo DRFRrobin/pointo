@@ -84,8 +84,10 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
   année ? », « Classe mes achats Picard en Alimentation », un ticket en photo) : Pointo calcule,
   cite les opérations, et modifie les comptes si vous l'avez permis (à confirmer, automatique ou
   désactivé ; chaque modification s'annule). Les discussions sont enregistrées dans le fichier.
-- Serveur **MCP** pour brancher un assistant : lecture des comptes, et propositions déposées dans
-  la boîte « À valider ». Par MCP, l'IA propose et vous validez : elle n'y modifie jamais rien seule.
+- **Claude Desktop branché sur Pointo** (serveur **MCP**, bouton « Connecter Claude Desktop ») :
+  Claude consulte les comptes et, si vous l'avez permis, catégorise, ajoute une opération (un
+  ticket en photo) ou crée une catégorie, avec votre confirmation ou tout de suite (sauvegarde,
+  journal, annulation). En lecture seule, ses propositions vont dans la boîte « À valider ».
 
 **Sécurité et données**
 - **Chiffrement du fichier** (AES-256, SQLCipher), sauvegardes comprises : mot de passe, mot de
@@ -117,7 +119,7 @@ pointo/
 │   ├── pointo-import     Relevés OFX / QIF / CSV / XLSX, profils de banque, doublons
 │   ├── pointo-export     CSV, XLSX, QIF, OFX, JSON, archive ZIP, PDF du récapitulatif
 │   ├── pointo-ia         Tickets, catégorisation et questions via LM Studio (local) ou Claude
-│   ├── pointo-mcp        Serveur MCP : outils en lecture + brouillons « À valider »
+│   ├── pointo-mcp        Serveur MCP : outils en lecture, brouillons, actions vérifiées
 │   ├── pointo-ocr        Lecture locale des tickets, sans IA (module téléchargeable)
 │   ├── pointo-money      Lecture des fichiers Microsoft Money (.mny), en lecture seule
 │   └── pointo-telephone  Tickets envoyés depuis le téléphone : code, photos chiffrées,
@@ -137,7 +139,7 @@ pointo/
 | `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) |
 | `pointo-export` | CSV pour Excel français, XLSX, QIF, OFX, archive ZIP (CSV et JSON), PDF du récapitulatif |
 | `pointo-ia` | Réglages, requêtes LM Studio et Claude, préparation de la photo (redressement, contraste, réduction), extraction d'un ticket et contrôles de cohérence, catégorisation des imports, assistant de questions |
-| `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » |
+| `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » (lecture seule) ou actions vérifiées (catégoriser, ajouter une opération, créer ou renommer une catégorie) selon le réglage |
 | `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR exécuté par ONNX Runtime, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » |
 | `pointo-money` | Déchiffrement des bases MSISAM (MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule, vérifié sur un vrai fichier Money |
 | `pointo-telephone` | Code de 80 bits, clé AES-256-GCM et identifiant de mise en relation PeerJS dérivés par HKDF, déchiffrement et vérification des photos (JPEG/PNG), file `tickets-recus`, QR code SVG. La liaison WebRTC est ouverte par la fenêtre (`app/src/lib/telephone.svelte.js`) ; la page du téléphone est dans `site/envoi` |
