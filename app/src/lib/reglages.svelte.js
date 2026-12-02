@@ -1,6 +1,8 @@
 // Réglages d'affichage (onglet Paramètres) : taille du texte, densité, thème, couleur d'accent,
-// animations. Mémorisés sur ce PC (stockage local de la fenêtre), indépendants du fichier
+// animations, thème de Noël. Mémorisés sur ce PC (stockage local de la fenêtre), indépendants du fichier
 // de comptes, et appliqués dès le démarrage.
+
+import { noelActif } from "./noel.js";
 
 const CLE = "pointo.reglages";
 
@@ -49,6 +51,8 @@ const DEFAUT = {
   colonnes: "debit_credit", memo_seconde_ligne: true, prevision_registre: true,
   // Barre latérale : « complete » (comptes et soldes) ou « icones » (réduite).
   barre: "complete",
+  // Thème de Noël : « auto » (du 1er décembre au 6 janvier), « toujours » ou « jamais ».
+  noel: "auto",
   accueil: MODULES_ACCUEIL.map(([id]) => ({ id, visible: true })),
 };
 
@@ -84,6 +88,7 @@ export function appliquer() {
   racine.dataset.theme = reglages.theme;
   racine.dataset.animations = reglages.animations ? "oui" : "non";
   racine.dataset.densite = reglages.densite === "confortable" ? "confortable" : "compacte";
+  racine.dataset.noel = noelActif(reglages.noel) ? "oui" : "non";
   const accent = /^#[0-9a-fA-F]{6}$/.test(reglages.accent) ? reglages.accent : DEFAUT.accent;
   racine.style.setProperty("--encre", accent);
   racine.style.setProperty("--sur-encre", texteSur(accent));
