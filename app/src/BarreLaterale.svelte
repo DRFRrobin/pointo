@@ -195,22 +195,23 @@
   .reduire { color: var(--texte-doux) !important; font-size: 0.9rem; }
 
   /* Réduite : seulement les icônes et les initiales des comptes ; elle se déplie au survol ou
-     au clavier, par-dessus le contenu. */
+     au clavier, par-dessus le contenu. :focus-visible (et non :focus-within) : après un clic à
+     la souris, le bouton garde le focus et la barre restait dépliée sur le registre. */
   .laterale.reduite { width: var(--largeur-barre-reduite); }
-  .laterale.reduite:not(:hover):not(:focus-within) .texte,
-  .laterale.reduite:not(:hover):not(:focus-within) .nom,
-  .laterale.reduite:not(:hover):not(:focus-within) .solde,
-  .laterale.reduite:not(:hover):not(:focus-within) .chevron,
-  .laterale.reduite:not(:hover):not(:focus-within) .patrimoine,
-  .laterale.reduite:not(:hover):not(:focus-within) .titre-groupe,
-  .laterale.reduite:not(:hover):not(:focus-within) .ajout,
-  .laterale.reduite:not(:hover):not(:focus-within) .vide { display: none; }
-  .laterale.reduite:not(:hover):not(:focus-within) .initiale { display: inline-grid; }
-  .laterale.reduite:not(:hover):not(:focus-within) .groupe { padding: 0.3rem 0; border-top: 1px solid var(--bordure); margin: 0.2rem 0.6rem; }
-  .laterale.reduite:not(:hover):not(:focus-within) button.compte { padding-left: 0.9rem; }
-  .laterale.reduite:not(:hover):not(:focus-within) .badge { position: absolute; margin-left: 0.8rem; margin-top: -1rem; transform: scale(0.85); }
-  .laterale.reduite:not(:hover):not(:focus-within) .sous { padding-left: 0.9rem !important; }
-  .laterale.reduite:hover, .laterale.reduite:focus-within {
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .texte,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .nom,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .solde,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .chevron,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .patrimoine,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .titre-groupe,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .ajout,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .vide { display: none; }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .initiale { display: inline-grid; }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .groupe { padding: 0.3rem 0; border-top: 1px solid var(--bordure); margin: 0.2rem 0.6rem; }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) button.compte { padding-left: 0.9rem; }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .badge { position: absolute; margin-left: 0.8rem; margin-top: -1rem; transform: scale(0.85); }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .sous { padding-left: 0.9rem !important; }
+  .laterale.reduite:hover, .laterale.reduite:has(:focus-visible) {
     width: var(--largeur-barre);
     margin-right: calc(var(--largeur-barre-reduite) - var(--largeur-barre));
     box-shadow: 8px 0 24px rgba(0, 0, 0, 0.18);

@@ -356,6 +356,19 @@ mod tests {
     }
 
     #[test]
+    fn annees_sur_deux_chiffres_devinees() {
+        let csv = "Date;Libellé;Montant\n25/11/26;Café;-3,50\n26/11/26;Salaire;2000,00\n";
+        let cellules = lire_cellules(csv.as_bytes(), b';').unwrap();
+        let profil = deviner_profil(&cellules, b';').unwrap();
+        assert_eq!(profil.format_date, "%d/%m/%y");
+        let lignes = lignes_depuis_cellules(&cellules, &profil).unwrap();
+        assert_eq!(
+            lignes[0].date,
+            pointo_core::date::nouvelle(2026, 11, 25).unwrap()
+        );
+    }
+
+    #[test]
     fn profil_devine_avec_une_colonne_montant_sans_entete() {
         let csv = "2026-11-27,Café,-3.50\n2026-11-28,Salaire,2000.00\n";
         let cellules = lire_cellules(csv.as_bytes(), b',').unwrap();
