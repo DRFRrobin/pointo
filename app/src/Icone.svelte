@@ -1,7 +1,7 @@
 <script>
   // Petites icônes au trait (24 × 24, couleur du texte) pour la barre latérale et la barre du
   // haut. Dessinées ici : aucune police d'icônes à charger.
-  let { nom, taille = "1.15em" } = $props();
+  let { nom, taille = "1.15em", plein = false } = $props();
 
   const TRACES = {
     accueil: "M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-5.5h3V20h5V9.5",
@@ -31,6 +31,26 @@
     "tout-en-bas": "M5 19.5h14M12 4v11M7 10.5l5 5 5-5",
     aujourdhui: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
     "aller-date": "M4 6h16v14H4zM4 10h16M8.5 3.5v4M15.5 3.5v4M10 13.5l3 2.5-3 2.5",
+    // Assistant (onglet « Questions »).
+    crayon: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+    corbeille: "M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10.5v5.5M14 10.5v5.5",
+    copier: "M9 9h11v11H9zM5 15H4V4h11v1",
+    coche: "M5 12.5l4.5 4.5L19 7.5",
+    regenerer: "M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15",
+    "nouvelle-discussion": "M12 4.5H5.5v14h14V12M17.5 3.5l3 3-7.5 7.5H10V11z",
+    trombone: "M19 11.5l-7 7a4.6 4.6 0 0 1-6.5-6.5l7.5-7.5a3 3 0 0 1 4.3 4.3l-7.5 7.4a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8",
+    envoyer: "M12 19V5M6 11l6-6 6 6",
+    stop: "M7.5 7.5h9v9h-9z",
+    "fleche-bas": "M12 5v14M6 13l6 6 6-6",
+    annuler: "M9 7 4.5 11.5 9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-2",
+    ticket: "M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3",
+    etincelle: "M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9zM18.5 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z",
+    main: "M9 11V5.5a1.5 1.5 0 0 1 3 0V10M12 10V4.5a1.5 1.5 0 0 1 3 0V10M15 10V6a1.5 1.5 0 0 1 3 0v7.5a6.5 6.5 0 0 1-12.2 3.1L4 13a1.6 1.6 0 0 1 2.6-1.8L9 13.5",
+    eclair: "M13 3 5 13.5h6L10 21l8-10.5h-6z",
+    muet: "M4 5h16v11H9l-5 4zM4 4l16 16",
+    "chevron-bas": "M6 9.5l6 6 6-6",
+    oeil: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+    outil: "M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5zM14.5 6.5l3-3 3 3-3 3",
   };
 </script>
 
@@ -39,7 +59,7 @@
   viewBox="0 0 24 24"
   width={taille}
   height={taille}
-  fill="none"
+  fill={plein ? "currentColor" : "none"}
   stroke="currentColor"
   stroke-width="1.8"
   stroke-linecap="round"

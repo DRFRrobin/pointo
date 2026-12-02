@@ -81,8 +81,41 @@ async function executer(commande, args) {
       throw new ErreurPointo(messageErreur(e));
     }
   }
-  if (commande in factice) return structuredClone(factice[commande]);
+  if (commande in factice) {
+    // Aperçu navigateur : les réponses de l'assistant prennent un peu de temps, comme en vrai.
+    if (DELAIS_FACTICES[commande]) await attendreFactice(DELAIS_FACTICES[commande]);
+    const v = factice[commande];
+    return typeof v === "function" ? v(args) : structuredClone(v);
+  }
   throw new ErreurPointo(`« ${commande} » n'est disponible que dans l'application Pointo (aperçu dans un navigateur).`);
+}
+
+const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: false, brouillon_ajoute: false,
+    messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null,
+      reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.",
+      outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
+      operations: [
+        { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
+        { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-10-03", tiers: "Le Petit Bistrot", memo: "Déjeuner", montant: "-22,90 €" },
+      ],
+      actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
+        preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] };
+
+const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500 };
+let arretFactice = null;
+function attendreFactice(ms) {
+  return new Promise((ok, ko) => {
+    const t = setTimeout(ok, ms);
+    arretFactice = () => { clearTimeout(t); ko(new ErreurPointo("Réponse arrêtée.")); };
+  });
+}
+
+/** Réponse factice de l'assistant (aperçu navigateur) : montre le rendu Markdown. */
+function reponseFactice(question) {
+  return {
+    question, ticket: null, outils: ["recapitulatif"], brouillon_ajoute: false, operations: [], actions: [], historique_avant: 2,
+    reponse: "Voici vos **plus grosses dépenses** de novembre :\n\n| Catégorie | Montant |\n|---|---:|\n| Logement : Loyer | 750,00 € |\n| Alimentation : Courses | 312,45 € |\n| Loisirs : Restaurants | 71,40 € |\n\nEn résumé :\n- le loyer pèse **62 %** des dépenses ;\n- les courses sont stables par rapport à octobre.",
+  };
 }
 
 const comptesFactices = [
@@ -276,21 +309,27 @@ const factice = {
   definir_chiffrement: null,
   creer_fichier_cle: null,
   fichier_protege_en_attente: null,
-  poser_question: { id: 1, titre: "Restaurants cette année", modifie: false, brouillon_ajoute: false,
-    messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null,
-      reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.",
-      outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
-      operations: [
-        { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
-        { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-10-03", tiers: "Le Petit Bistrot", memo: "Déjeuner", montant: "-22,90 €" },
-      ],
-      actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
-        preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] },
+  poser_question: ({ discussionId, question }) => {
+    if (discussionId === 1) {
+      const v = structuredClone(discussionFactice);
+      v.messages.push(reponseFactice(question));
+      return v;
+    }
+    return { id: 3, titre: question.slice(0, 60), modifie: false, brouillon_ajoute: false, messages: [reponseFactice(question)] };
+  },
   lister_discussions: [
     { id: 1, titre: "Restaurants cette année", cree_le: "2026-12-01 18:02:11", modifie_le: "2026-12-01 18:03:40" },
     { id: 2, titre: "Ticket Carrefour du 28 novembre", cree_le: "2026-11-28 10:15:00", modifie_le: "2026-11-28 10:16:20" },
+    { id: 4, titre: "Abonnements à résilier", cree_le: "2026-11-15 20:10:00", modifie_le: "2026-11-15 20:12:00" },
+    { id: 5, titre: "Taxe foncière 2026", cree_le: "2026-10-05 09:00:00", modifie_le: "2026-10-05 09:03:00" },
   ],
-  get ouvrir_discussion() { return this.poser_question; },
+  get ouvrir_discussion() { return structuredClone(discussionFactice); },
+  arreter_question: () => { arretFactice?.(); return null; },
+  regenerer_reponse: () => {
+    const v = structuredClone(discussionFactice);
+    v.messages[v.messages.length - 1] = { ...reponseFactice(v.messages.at(-1).question), reponse: "Autre formulation : vous avez dépensé **186,40 €** en restaurants depuis le 1er janvier, en 7 fois." };
+    return v;
+  },
   renommer_discussion: null,
   supprimer_discussion: null,
   mode_assistant: "manuel",
@@ -701,6 +740,10 @@ export const definirPret = (compte_id, param) => appeler("definir_pret", { compt
 // proposées ou appliquées selon le mode choisi dans les Paramètres.
 export const poserQuestion = (discussion_id, question, ticket = null) =>
   appeler("poser_question", { discussionId: discussion_id, question, ticket });
+/** Une autre réponse à la dernière question (remplace l'ancienne). */
+export const regenererReponse = (discussion_id) => appeler("regenerer_reponse", { discussionId: discussion_id });
+/** Bouton « Stop » : interrompt la question en cours. */
+export const arreterQuestion = () => appeler("arreter_question");
 export const listerDiscussions = () => appeler("lister_discussions");
 export const ouvrirDiscussion = (id) => appeler("ouvrir_discussion", { id });
 export const renommerDiscussion = (id, titre) => appeler("renommer_discussion", { id, titre });

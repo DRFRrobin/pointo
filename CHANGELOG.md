@@ -7,6 +7,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.66] - 2026-12-02
+
+L'onglet « Questions » ressemble désormais à une messagerie avec une IA, et l'assistant continue de répondre quand vous changez d'onglet.
+
+### Ajouté
+
+- **Réponse en arrière-plan** : vous pouvez quitter l'onglet « Questions » pendant que l'assistant travaille. La réponse arrive quand même, la discussion et le message en cours de saisie sont conservés. Une petite roue à côté de « Questions » dans la barre latérale montre que l'assistant travaille, puis un point bleu signale la nouvelle réponse.
+- **Bouton Arrêter** (carré, à la place d'« Envoyer ») : interrompt vraiment la demande au modèle. Votre question revient dans la zone de saisie ; les modifications déjà préparées restent affichées et annulables.
+- **Régénérer** sous la dernière réponse : le modèle reformule sa réponse, qui remplace l'ancienne (refusé si elle a modifié vos comptes : annulez d'abord la modification).
+- **Copier** une réponse d'un clic.
+- **Mise en forme des réponses** : gras, listes, titres, tableaux et code s'affichent proprement. Le texte du modèle est toujours affiché sans HTML actif.
+
+### Modifié
+
+- Nouvelle présentation : discussions à gauche groupées par date (Aujourd'hui, Hier, 7 derniers jours, 30 derniers jours, puis par mois), fil centré, avatar Pointo, questions dans des bulles, cartes des modifications plus lisibles (icône et couleur selon l'état).
+- Zone de saisie en bas qui s'agrandit avec le texte : Entrée envoie, Maj+Entrée va à la ligne. Le fil défile en douceur et un bouton ramène en bas quand on relit plus haut.
+- Écran d'accueil avec quatre suggestions de questions.
+- Le réglage des modifications (À confirmer, Automatique, Désactivées) se choisit dans un menu en haut à droite, avec l'explication de chaque mode.
+- Icônes au trait cohérentes avec la barre latérale : renommer (crayon), supprimer (corbeille), joindre (trombone), envoyer, arrêter, copier, régénérer, nouvelle discussion. Plus d'émojis.
+- Thèmes clair, sombre, nuit et Noël pris en charge.
+
 ## [0.1.65] - 2026-12-02
 
 Correctif : un fichier enregistré par une version précédente s'ouvre de nouveau.

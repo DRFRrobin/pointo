@@ -21,3 +21,56 @@ test("recherche dans les discussions, sans accents", () => {
   assert.deepEqual(filtrerDiscussions(liste, "noel"), [liste[0]]);
   assert.deepEqual(filtrerDiscussions(liste, "  "), liste);
 });
+
+import { grouperParDate, messageAttente } from "./assistant.js";
+import { markdown, enLigne, texteBrut } from "./markdown.js";
+
+test("discussions groupées par date, comme dans ChatGPT", () => {
+  const maintenant = new Date(2026, 11, 2, 19, 0);
+  const liste = [
+    { id: 1, modifie_le: "2026-12-02 18:00:00" },
+    { id: 2, modifie_le: "2026-12-01 09:00:00" },
+    { id: 3, modifie_le: "2026-11-28 10:00:00" },
+    { id: 4, modifie_le: "2026-11-10 10:00:00" },
+    { id: 5, modifie_le: "2026-06-10 10:00:00" },
+    { id: 6, modifie_le: "2025-06-10 10:00:00" },
+  ];
+  const g = grouperParDate(liste, maintenant);
+  assert.deepEqual(g.map((x) => x.titre), ["Aujourd'hui", "Hier", "7 derniers jours", "30 derniers jours", "Juin", "Juin 2025"]);
+  assert.deepEqual(g[0].discussions.map((d) => d.id), [1]);
+  assert.deepEqual(grouperParDate([], maintenant), []);
+});
+
+test("message d'attente qui évolue", () => {
+  assert.equal(messageAttente(2, true), "Pointo lit le ticket");
+  assert.equal(messageAttente(2), "Pointo réfléchit");
+  assert.equal(messageAttente(12), "Pointo consulte vos comptes");
+  assert.match(messageAttente(45), /prend son temps/);
+});
+
+test("Markdown : le HTML du modèle est toujours échappé", () => {
+  const h = markdown('<img src=x onerror="alert(1)"> **gras**');
+  assert.ok(!h.includes("<img"));
+  assert.ok(h.includes("&lt;img"));
+  assert.ok(h.includes("<strong>gras</strong>"));
+  assert.equal(enLigne("`<b>`"), "<code>&lt;b&gt;</code>");
+  assert.equal(enLigne("[site](javascript:alert(1))"), "site");
+});
+
+test("Markdown : listes, titres, tableaux, code", () => {
+  assert.equal(markdown("- un\n- *deux*"), "<ul><li>un</li><li><em>deux</em></li></ul>");
+  assert.equal(markdown("1. a\n2. b"), "<ol><li>a</li><li>b</li></ol>");
+  assert.equal(markdown("## Bilan"), "<h4>Bilan</h4>");
+  assert.equal(markdown("Ligne 1\nLigne 2\n\nAutre"), "<p>Ligne 1<br>Ligne 2</p><p>Autre</p>");
+  const t = markdown("| Mois | Total |\n|---|---:|\n| Nov. | 12,00 € |");
+  assert.ok(t.includes("<th>Mois</th>"));
+  assert.ok(t.includes('<td style="text-align:right">12,00 €</td>'));
+  assert.equal(markdown("```\nx < 1\n```"), "<pre><code>x &lt; 1</code></pre>");
+  // Montants et signes courants ne deviennent pas de l'italique.
+  assert.equal(markdown("2 * 3 = 6"), "<p>2 * 3 = 6</p>");
+  assert.equal(markdown("Loisirs : Restaurants_2026"), "<p>Loisirs : Restaurants_2026</p>");
+});
+
+test("texte copié sans marques Markdown", () => {
+  assert.equal(texteBrut("## Titre\n**186,40 €** en `restaurants`"), "Titre\n186,40 € en restaurants");
+});

@@ -16,7 +16,9 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::pin::pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 
 use pointo_core::date::{self, Date};
 use pointo_core::OperationId;
@@ -40,10 +42,59 @@ fn msg<E: ToString>(e: E) -> String {
     e.to_string()
 }
 
-/// Sauvegardes déjà faites pendant cette session : (fichier, discussion).
+/// Sauvegardes déjà faites pendant cette session : (fichier, discussion), et bouton « Stop » de
+/// la question en cours.
 #[derive(Default)]
 pub struct EtatAssistant {
     sauvegardes: Mutex<HashSet<(PathBuf, i64)>>,
+    arret: Mutex<Option<Arc<Arret>>>,
+}
+
+impl EtatAssistant {
+    /// Signal d'arrêt de la question qui commence (remplace celui de la précédente).
+    fn nouvel_arret(&self) -> Arc<Arret> {
+        let a = Arc::new(Arret::default());
+        if let Ok(mut place) = self.arret.lock() {
+            *place = Some(a.clone());
+        }
+        a
+    }
+}
+
+/// Réponse interrompue par le bouton « Stop ».
+pub const REPONSE_ARRETEE: &str = "Réponse arrêtée.";
+
+/// Bouton « Stop » : interrompt la requête en cours vers le modèle. Les actions déjà faites
+/// restent enregistrées dans la discussion (voir `repondre`).
+#[derive(Default)]
+pub struct Arret {
+    etat: Mutex<(bool, Option<Waker>)>,
+}
+
+impl Arret {
+    pub fn demander(&self) {
+        if let Ok(mut e) = self.etat.lock() {
+            e.0 = true;
+            if let Some(w) = e.1.take() {
+                w.wake();
+            }
+        }
+    }
+
+    /// Attend `f`, sauf si l'arrêt est demandé avant : `Err(REPONSE_ARRETEE)`.
+    pub async fn ou_arret<T>(&self, f: impl Future<Output = Resultat<T>>) -> Resultat<T> {
+        let mut f = pin!(f);
+        std::future::poll_fn(|cx| {
+            if let Ok(mut e) = self.etat.lock() {
+                if e.0 {
+                    return Poll::Ready(Err(REPONSE_ARRETEE.to_owned()));
+                }
+                e.1 = Some(cx.waker().clone());
+            }
+            f.as_mut().poll(cx)
+        })
+        .await
+    }
 }
 
 // --- Réglage du mode ------------------------------------------------------------------------
@@ -150,6 +201,10 @@ pub struct Message {
     pub outils: Vec<String>,
     pub brouillon_ajoute: bool,
     pub actions: Vec<ActionIa>,
+    /// Longueur de l'historique du modèle avant cette question : permet de « Régénérer » la
+    /// dernière réponse (absent des discussions enregistrées avant cette version).
+    #[serde(default)]
+    pub historique_avant: Option<usize>,
 }
 
 #[derive(Debug, Default)]
@@ -183,6 +238,24 @@ impl Conversation {
 
     fn nombre_actions(&self) -> usize {
         self.messages.iter().map(|m| m.actions.len()).sum()
+    }
+
+    /// Retire la dernière question et sa réponse, pour la reposer (« Régénérer »).
+    fn retirer_derniere(&mut self) -> Resultat<Message> {
+        let m = self.messages.last().ok_or("Aucune réponse à régénérer.")?;
+        let avant = m
+            .historique_avant
+            .filter(|n| *n <= self.historique.len())
+            .ok_or("Cette réponse ne peut pas être régénérée.")?;
+        if m.actions.iter().any(|a| a.statut == Statut::Appliquee) {
+            return Err(
+                "Cette réponse a modifié vos comptes : annulez d'abord ses modifications \
+                 pour la régénérer."
+                    .into(),
+            );
+        }
+        self.historique.truncate(avant);
+        Ok(self.messages.pop().expect("dernier message"))
     }
 
     /// Dernier ticket joint (pour `joindre_ticket`).
@@ -523,6 +596,15 @@ fn traiter_action(
 
 // --- Une question -----------------------------------------------------------------------------
 
+/// Ce que l'utilisateur demande : une nouvelle question, ou une autre réponse à la dernière.
+pub enum Demande {
+    Question {
+        question: String,
+        ticket: Option<TicketJoint>,
+    },
+    Regenerer,
+}
+
 /// Répond à une question dans une discussion (créée à la première réponse si `discussion_id`
 /// est vide), puis l'enregistre dans le fichier.
 #[allow(clippy::too_many_arguments)]
@@ -533,8 +615,7 @@ pub async fn repondre<E, F>(
     cle: Option<&str>,
     mode: ModeActions,
     discussion_id: Option<i64>,
-    question: &str,
-    ticket: Option<TicketJoint>,
+    demande: Demande,
     aujourd_hui: Date,
     envoyer: E,
 ) -> Resultat<VueDiscussion>
@@ -542,15 +623,24 @@ where
     E: FnMut(RequeteHttp) -> F,
     F: Future<Output = Resultat<(u16, String)>>,
 {
-    let question = question.trim();
-    let question = if question.is_empty() && ticket.is_some() {
-        "Voici un ticket de caisse : ajoute-le à mes comptes."
-    } else {
-        question
+    let (question, ticket) = match demande {
+        Demande::Question { question, ticket } => {
+            let q = question.trim();
+            let q = if q.is_empty() && ticket.is_some() {
+                "Voici un ticket de caisse : ajoute-le à mes comptes."
+            } else {
+                q
+            };
+            if q.is_empty() {
+                return Err("Posez une question.".into());
+            }
+            (Some(q.to_owned()), ticket)
+        }
+        Demande::Regenerer if discussion_id.is_none() => {
+            return Err("Aucune réponse à régénérer.".into())
+        }
+        Demande::Regenerer => (None, None),
     };
-    if question.is_empty() {
-        return Err("Posez une question.".into());
-    }
     let (titre, mut conv) = comptes.avec(|s| {
         let f = s.fichier()?;
         if f.lecture_seule() {
@@ -562,9 +652,22 @@ where
         }
         match discussion_id {
             Some(id) => Conversation::charger(f, id),
-            None => Ok((nettoyer_titre(question), Conversation::default())),
+            None => Ok((
+                nettoyer_titre(question.as_deref().unwrap_or_default()),
+                Conversation::default(),
+            )),
         }
     })?;
+    // « Régénérer » : la dernière question est reposée, sans sa réponse.
+    let (question, ticket) = match question {
+        Some(q) => (q, ticket),
+        None => {
+            let m = conv.retirer_derniere()?;
+            (m.question, m.ticket)
+        }
+    };
+    let question = question.as_str();
+    let historique_avant = conv.historique.len();
     let mut texte = conv.notes_a_signaler().unwrap_or_default();
     if !texte.is_empty() {
         texte.push('\n');
@@ -624,6 +727,7 @@ where
                 outils: r.outils,
                 brouillon_ajoute: r.brouillon_ajoute,
                 actions: faites,
+                historique_avant: Some(historique_avant),
             }
         }
         // Le modèle n'a pas conclu, mais des modifications ont pu être faites : elles restent
@@ -631,10 +735,17 @@ where
         Err(e) if !faites.is_empty() => Message {
             question: question.to_owned(),
             ticket,
-            reponse: format!("Le modèle n'a pas pu terminer sa réponse : {e}"),
+            reponse: if e == REPONSE_ARRETEE {
+                "Réponse arrêtée avant la fin. Les modifications ci-dessous ont déjà été \
+                 préparées."
+                    .to_owned()
+            } else {
+                format!("Le modèle n'a pas pu terminer sa réponse : {e}")
+            },
             operations: Vec::new(),
             outils: Vec::new(),
             brouillon_ajoute: false,
+            historique_avant: None,
             actions: faites
                 .into_iter()
                 .map(|mut a| {
@@ -739,20 +850,25 @@ pub async fn poser_question(
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     comptes.avec(|s| s.fichier().map(|_| ()))?;
-    let mode = lire_mode(chemin_mode(&etat_ia).as_deref());
+    let arret = assistant.nouvel_arret();
     let ticket = match ticket {
         None => None,
         Some(chemin) => {
             let octets =
                 std::fs::read(&chemin).map_err(|e| format!("Photo du ticket illisible : {e}"))?;
-            let lecture =
-                match crate::ia::lire_ticket_octets(&etat_ia, &ocr, &comptes, octets).await {
-                    Ok(dto) => lecture_pour_modele(&serde_json::to_value(&dto).map_err(msg)?),
-                    Err(e) => format!(
-                        "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
+            let lecture = match arret
+                .ou_arret(crate::ia::lire_ticket_octets(
+                    &etat_ia, &ocr, &comptes, octets,
+                ))
+                .await
+            {
+                Err(e) if e == REPONSE_ARRETEE => return Err(e),
+                Ok(dto) => lecture_pour_modele(&serde_json::to_value(&dto).map_err(msg)?),
+                Err(e) => format!(
+                    "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
                          Demande les informations à l'utilisateur."
-                    ),
-                };
+                ),
+            };
             Some(TicketJoint {
                 nom: nom_fichier(&chemin),
                 chemin,
@@ -760,18 +876,76 @@ pub async fn poser_question(
             })
         }
     };
-    let cle = coffre::lire(&reglages);
-    let v = repondre(
+    lancer(
+        &app,
+        &etat_ia,
         &comptes,
         &assistant,
+        arret,
+        discussion_id,
+        Demande::Question { question, ticket },
+    )
+    .await
+}
+
+/// « Régénérer » : la dernière question de la discussion est reposée au modèle, et sa réponse
+/// remplace l'ancienne (refusé si celle-ci a modifié les comptes).
+#[tauri::command]
+pub async fn regenerer_reponse(
+    app: tauri::AppHandle,
+    etat_ia: tauri::State<'_, EtatIa>,
+    comptes: tauri::State<'_, Etat>,
+    assistant: tauri::State<'_, EtatAssistant>,
+    discussion_id: i64,
+) -> Resultat<VueDiscussion> {
+    lancer(
+        &app,
+        &etat_ia,
+        &comptes,
+        &assistant,
+        assistant.nouvel_arret(),
+        Some(discussion_id),
+        Demande::Regenerer,
+    )
+    .await
+}
+
+/// Bouton « Stop » : interrompt la question en cours.
+#[tauri::command]
+pub fn arreter_question(assistant: tauri::State<'_, EtatAssistant>) {
+    if let Some(a) = assistant.arret.lock().ok().and_then(|a| a.clone()) {
+        a.demander();
+    }
+}
+
+async fn lancer(
+    app: &tauri::AppHandle,
+    etat_ia: &EtatIa,
+    comptes: &Etat,
+    assistant: &EtatAssistant,
+    arret: Arc<Arret>,
+    discussion_id: Option<i64>,
+    demande: Demande,
+) -> Resultat<VueDiscussion> {
+    let reglages = lire_reglages(etat_ia.chemin.as_deref());
+    if reglages == ReglagesIa::Desactivee {
+        return Err(crate::ia::MESSAGE_DESACTIVEE.into());
+    }
+    let mode = lire_mode(chemin_mode(etat_ia).as_deref());
+    let cle = coffre::lire(&reglages);
+    let v = repondre(
+        comptes,
+        assistant,
         &reglages,
         cle.as_deref(),
         mode,
         discussion_id,
-        &question,
-        ticket,
+        demande,
         date::aujourd_hui(),
-        |requete| envoyer(requete, 180),
+        |requete| {
+            let arret = arret.clone();
+            async move { arret.ou_arret(envoyer(requete, 180)).await }
+        },
     )
     .await?;
     if v.brouillon_ajoute {
@@ -949,8 +1123,10 @@ mod tests {
             None,
             mode,
             discussion,
-            question,
-            None,
+            Demande::Question {
+                question: question.into(),
+                ticket: None,
+            },
             jour(),
             |req: RequeteHttp| {
                 requetes.push(req.corps.unwrap());
@@ -1258,5 +1434,143 @@ mod tests {
             &mut requetes,
         ));
         assert!(r.is_err());
+    }
+
+    #[test]
+    fn regenerer_remplace_la_derniere_reponse() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Bonjour ?",
+            vec![texte("Première réponse.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert_eq!(v.messages[0].historique_avant, Some(0));
+        let mut reponses = vec![texte("Autre réponse.")].into_iter();
+        let mut requetes = Vec::new();
+        let v2 = tauri::async_runtime::block_on(repondre(
+            &etat,
+            &assistant,
+            &lm(),
+            None,
+            ModeActions::Manuel,
+            Some(v.id),
+            Demande::Regenerer,
+            jour(),
+            |req: RequeteHttp| {
+                requetes.push(req.corps.unwrap());
+                let r = reponses.next().unwrap_or_else(|| texte("fin"));
+                async move { Ok((200, r)) }
+            },
+        ))
+        .unwrap();
+        assert_eq!(v2.messages.len(), 1);
+        assert_eq!(v2.messages[0].question, "Bonjour ?");
+        assert_eq!(v2.messages[0].reponse, "Autre réponse.");
+        // Le modèle ne voit pas l'ancienne réponse.
+        assert!(!requetes[0].to_string().contains("Première réponse."));
+    }
+
+    #[test]
+    fn regenerer_refuse_si_les_comptes_ont_change() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, avant) = premiere_operation(&etat);
+        let cible = autre_categorie(&etat, avant);
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Automatique,
+            None,
+            "Classe cette opération",
+            vec![
+                appel(
+                    "changer_categorie",
+                    json!({"operation_ids": [op], "categorie_id": cible}),
+                ),
+                texte("C'est fait."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        let r = tauri::async_runtime::block_on(repondre(
+            &etat,
+            &assistant,
+            &lm(),
+            None,
+            ModeActions::Automatique,
+            Some(v.id),
+            Demande::Regenerer,
+            jour(),
+            |_req: RequeteHttp| async { Ok((200, texte("non"))) },
+        ));
+        assert!(r.unwrap_err().contains("annulez d'abord"));
+        assert_eq!(categorie_de(&etat, op), Some(cible));
+    }
+
+    #[test]
+    fn arret_interrompt_l_attente() {
+        let a = Arret::default();
+        let r = tauri::async_runtime::block_on(a.ou_arret(async { Ok(1) }));
+        assert_eq!(r, Ok(1));
+        a.demander();
+        let r: Resultat<i32> = tauri::async_runtime::block_on(a.ou_arret(std::future::pending()));
+        assert_eq!(r.unwrap_err(), REPONSE_ARRETEE);
+    }
+
+    #[test]
+    fn arret_garde_les_modifications_deja_faites() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, avant) = premiere_operation(&etat);
+        let cible = autre_categorie(&etat, avant);
+        let arret = assistant.nouvel_arret();
+        let mut premiere = Some(appel(
+            "changer_categorie",
+            json!({"operation_ids": [op], "categorie_id": cible}),
+        ));
+        let v = tauri::async_runtime::block_on(repondre(
+            &etat,
+            &assistant,
+            &lm(),
+            None,
+            ModeActions::Automatique,
+            None,
+            Demande::Question {
+                question: "Classe cette opération".into(),
+                ticket: None,
+            },
+            jour(),
+            |_req: RequeteHttp| {
+                // Stop pendant la deuxième requête au modèle.
+                let r = premiere.take();
+                if r.is_none() {
+                    arret.demander();
+                }
+                let arret = arret.clone();
+                async move {
+                    arret
+                        .ou_arret(async move {
+                            match r {
+                                Some(r) => Ok((200, r)),
+                                None => std::future::pending().await,
+                            }
+                        })
+                        .await
+                }
+            },
+        ))
+        .unwrap();
+        let m = &v.messages[0];
+        assert!(m.reponse.starts_with("Réponse arrêtée"));
+        assert_eq!(m.actions[0].statut, Statut::Appliquee);
+        assert_eq!(categorie_de(&etat, op), Some(cible));
     }
 }
