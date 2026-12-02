@@ -37,3 +37,36 @@ export function filtrerDiscussions(liste, recherche) {
   const q = norm(recherche.trim());
   return q ? liste.filter((d) => norm(d.titre).includes(q)) : liste;
 }
+
+/** Discussions groupées comme dans ChatGPT : Aujourd'hui, Hier, 7 jours, 30 jours, puis par mois. */
+export function grouperParDate(liste, maintenant = new Date()) {
+  const jour = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const aujourdhui = jour(maintenant);
+  const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const groupes = [];
+  for (const d of liste) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.modifie_le ?? "");
+    let titre = "Plus ancien";
+    if (m) {
+      const date = new Date(+m[1], +m[2] - 1, +m[3]);
+      const ecart = Math.round((aujourdhui - date) / 86400000);
+      if (ecart <= 0) titre = "Aujourd'hui";
+      else if (ecart === 1) titre = "Hier";
+      else if (ecart <= 7) titre = "7 derniers jours";
+      else if (ecart <= 30) titre = "30 derniers jours";
+      else titre = date.getFullYear() === aujourdhui.getFullYear() ? MOIS[date.getMonth()] : `${MOIS[date.getMonth()]} ${date.getFullYear()}`;
+    }
+    const dernier = groupes[groupes.length - 1];
+    if (dernier?.titre === titre) dernier.discussions.push(d);
+    else groupes.push({ titre, discussions: [d] });
+  }
+  return groupes;
+}
+
+/** Message d'attente selon le temps écoulé (secondes), pour qu'une longue réponse ne paraisse pas figée. */
+export function messageAttente(secondes, ticket = false) {
+  if (ticket && secondes < 20) return "Pointo lit le ticket";
+  if (secondes < 8) return "Pointo réfléchit";
+  if (secondes < 30) return "Pointo consulte vos comptes";
+  return "Le modèle prend son temps, la réponse arrive";
+}

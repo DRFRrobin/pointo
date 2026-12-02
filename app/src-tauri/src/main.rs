@@ -590,6 +590,8 @@ fn main() {
             prets::definir_pret,
             prets::inscrire_echeances_pret,
             assistant::poser_question,
+            assistant::regenerer_reponse,
+            assistant::arreter_question,
             assistant::lister_discussions,
             assistant::ouvrir_discussion,
             assistant::renommer_discussion,
