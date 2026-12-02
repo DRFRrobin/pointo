@@ -470,9 +470,9 @@ fn main() {
             ));
             app.manage(telephone::EtatTelephone::nouveau(donnees.as_deref()));
             app.manage(assistant::EtatAssistant::default());
-            app.manage(ia::EtatIa {
-                chemin: donnees.as_ref().map(|d| d.join("ia.json")),
-            });
+            app.manage(ia::EtatIa::nouveau(
+                donnees.as_ref().map(|d| d.join("ia.json")),
+            ));
             icone_fichiers::verifier(app.path().resource_dir().ok());
             mcp::brancher(app);
             Ok(())
@@ -497,6 +497,7 @@ fn main() {
             ia::enregistrer_cle_ia,
             ia::tester_ia,
             ia::lire_ticket,
+            ia::arreter_lecture_ticket,
             ia::categoriser_import,
             ocr::etat_module_ocr,
             ocr::telecharger_module_ocr,
@@ -574,6 +575,10 @@ fn main() {
             registre::liste_pieces,
             registre::ajouter_piece,
             registre::supprimer_piece,
+            registre::contenu_piece,
+            registre::contenu_pdf,
+            registre::enregistrer_piece,
+            registre::ouvrir_piece,
             bce::actualiser_taux_bce,
             bce::etat_taux_bce,
             bce::activer_taux_bce,

@@ -21,6 +21,8 @@
   import { etatEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
   import { surChangement } from "./lib/telephone.svelte.js";
   import OperationEdition from "./OperationEdition.svelte";
+  import VisionneusePdf from "./VisionneusePdf.svelte";
+  import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket } from "./lib/api.js";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
@@ -84,6 +86,21 @@
     }
   }
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
+  let pdfVu = $state(null); // { id, nom } du PDF joint ouvert depuis le trombone de la ligne
+
+  // Trombone d'une ligne : un PDF joint s'affiche directement, sinon le détail de l'opération.
+  function voirPieces(e, l) {
+    e.stopPropagation();
+    if (!l.pdf) return (edition = l.id);
+    pdfVu = { id: l.pdf, nom: `${l.tiers || "Opération"} du ${dateFr(l.date)}` };
+    // Vrai nom du fichier (titre, « Enregistrer sous… »).
+    listePieces(l.id)
+      .then((liste) => {
+        const p = liste.find((x) => x.id === l.pdf);
+        if (p && pdfVu?.id === p.id) pdfVu = { id: p.id, nom: p.nom };
+      })
+      .catch(() => {});
+  }
   let virement = $state(null); // null | { id } pour la boîte de virement
   // Tickets photographiés à valider, un par un (F-62 : jusqu'à 20 à la fois).
   const LOT_MAX = 20;
@@ -102,7 +119,7 @@
   });
 
   async function photographie() {
-    const chemins = await choisirPhotos("Photos de tickets de caisse");
+    const chemins = await choisirPhotos("Tickets et factures (photo ou PDF)");
     lancerLot(chemins, false);
   }
 
@@ -146,6 +163,8 @@
   }
 
   function terminerLot() {
+    // Lot arrêté : les lectures faites d'avance pour les tickets suivants sont abandonnées.
+    if (lot && lot.lectures.size) arreterLectureTicket(null).catch(() => {});
     if (lot && lot.chemins.length > 1) {
       info = `${lot.valides} ticket${lot.valides > 1 ? "s" : ""} enregistré${lot.valides > 1 ? "s" : ""} sur ${lot.chemins.length}.`;
     }
@@ -779,7 +798,7 @@
     <div class="actions-compte">
       {#if !lectureSeule}
         <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire">{infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
-        <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
+        <button onclick={photographie} title="Une ou plusieurs photos ou PDF (20 au plus) : créer les opérations, ou joindre chaque ticket à une opération existante">📷 Tickets…</button>
         <button onclick={() => (fenetreTelephone = true)} title="Envoyer des photos de tickets depuis le téléphone, même en 4G : QR code ou code à taper">📱 Depuis le téléphone…</button>
         {#if recuesTelephone}
           <button class="primaire" onclick={() => traiterRecues()} title="Photos envoyées depuis le téléphone, en attente de validation">Tickets reçus ({recuesTelephone})</button>
@@ -969,7 +988,13 @@
           </td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
-            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}</span>
+            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
+                class="trombone"
+                tabindex="-1"
+                onclick={(e) => voirPieces(e, l)}
+                title={l.pdf ? "Afficher le PDF joint" : `${l.pieces} pièce${l.pieces > 1 ? "s" : ""} jointe${l.pieces > 1 ? "s" : ""}`}
+                aria-label={l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes"}
+              ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
             {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
           </td>
           <td>{l.categorie}</td>
@@ -1102,6 +1127,17 @@
   </dialog>
 {/if}
 
+{#if pdfVu}
+  {@const p = pdfVu}
+  <VisionneusePdf
+    charger={() => contenuPiece(p.id)}
+    titre={p.nom}
+    onfermer={() => (pdfVu = null)}
+    onouvrir={() => ouvrirPiece(p.id).catch((e) => (info = String(e)))}
+    onenregistrer={() => enregistrerPieceSous({ id: p.id, nom: /\.pdf$/i.test(p.nom) ? p.nom : `${p.nom}.pdf` }).catch((e) => (info = String(e)))}
+  />
+{/if}
+
 {#if edition !== null}
   <OperationEdition
     id={edition}
@@ -1184,6 +1220,11 @@
   .recherche { flex: 1 1 12rem; max-width: 22rem; }
   td.tiers { min-width: 10rem; }
   td.tiers span { display: block; }
+  .trombone {
+    display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.25rem; min-height: 0; line-height: 1.2;
+    border: 1px solid transparent; background: none; color: var(--encre-texte); vertical-align: baseline; cursor: pointer;
+  }
+  .trombone:hover, .trombone:focus-visible { border-color: var(--bordure); background: var(--brume); }
   td.tiers .memo { display: block; color: var(--texte-doux); font-size: 0.82rem; }
   td.date { white-space: nowrap; }
   .doux { color: var(--texte-doux); font-weight: 400; }

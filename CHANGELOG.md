@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.68] - 2026-12-02
+
+Les factures et tickets en PDF s'affichent maintenant dans Pointo, sans ouvrir un autre programme.
+
+### Ajouté
+
+- **Visionneuse PDF intégrée** : un PDF joint à une opération s'affiche en grand dans Pointo, toutes les pages à la suite, avec changement de page, zoom (boutons, Ctrl+molette, + et −), « Largeur » ou « Page entière », rotation et plein écran. Boutons « Ouvrir avec… » (lecteur PDF de Windows), « Enregistrer… » (copie du PDF) et « Retirer ». Le PDF est dessiné sur le PC : rien n'est envoyé sur Internet, et cela marche hors ligne.
+- **Aperçu de la première page** dans le détail de l'opération (au lieu d'une simple icône), avec « Afficher le PDF ».
+- **Trombone dans le registre** sur les opérations qui ont une pièce jointe : un clic ouvre directement le PDF joint.
+- **Tickets et factures en PDF** : « 📷 Tickets… » accepte aussi les PDF. La première page est affichée et lue (module de lecture locale ou IA) comme une photo, et le PDF est joint tel quel à l'opération.
+- **Arrêter la lecture d'un ticket** : pendant la lecture (module local ou IA), **Échap** ou le bouton **« Annuler »** l'arrête. La demande au modèle est coupée, rien n'est rempli ni enregistré, et l'écran affiche « Lecture annulée » pour saisir l'opération à la main. En lot, arrêter le lot abandonne aussi les lectures faites d'avance.
+
 ## [0.1.67] - 2026-12-02
 
 Claude Desktop se branche sur Pointo en un clic, et peut maintenant classer vos opérations ou en ajouter, avec votre accord.

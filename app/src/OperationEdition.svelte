@@ -2,10 +2,13 @@
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import MontantSens from "./MontantSens.svelte";
   import Visionneuse from "./Visionneuse.svelte";
+  import VisionneusePdf from "./VisionneusePdf.svelte";
+  import MiniaturePdf from "./MiniaturePdf.svelte";
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
     listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece, listeComptes,
+    contenuPiece, ouvrirPiece, enregistrerPieceSous,
   } from "./lib/api.js";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
@@ -13,7 +16,8 @@
   let op = $state(null);
   let erreur = $state("");
   let pieces = $state([]);
-  let pieceVue = $state(null); // photo jointe affichée en grand
+  let pieceVue = $state(null); // photo ou PDF joint affiché en grand
+  const estPdf = (p) => p?.type_mime === "application/pdf";
   let confirmeRapproche = $state(false);
   let suggestions = $state([]);
   let devise = $state(false);
@@ -105,6 +109,13 @@
     await supprimerPiece(pid);
     pieces = await listePieces(op.id);
   }
+  async function actionPiece(action) {
+    try {
+      await action();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
 
   const rapprochee = $derived(op?.etat === "rapproche");
 </script>
@@ -189,6 +200,11 @@
               <button class="vignette" onclick={() => (pieceVue = p)} title="Voir la photo en grand">
                 <img src={p.miniature} alt="{p.nom} (cliquer pour l'agrandir)" />
               </button>
+            {:else if estPdf(p)}
+              <button class="vignette" onclick={() => (pieceVue = p)} title="Afficher le PDF dans Pointo">
+                <MiniaturePdf nom={p.nom} charger={() => contenuPiece(p.id)} />
+              </button>
+              <button class="mini" onclick={() => (pieceVue = p)}>Afficher le PDF</button>
             {:else}<span>📄</span>{/if}
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
               {#if !lectureSeule}<button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>{/if}
@@ -211,7 +227,17 @@
   {/if}
 </dialog>
 
-{#if pieceVue}
+{#if pieceVue && estPdf(pieceVue)}
+  {@const p = pieceVue}
+  <VisionneusePdf
+    charger={() => contenuPiece(p.id)}
+    titre={p.nom}
+    onfermer={() => (pieceVue = null)}
+    onouvrir={() => actionPiece(() => ouvrirPiece(p.id))}
+    onenregistrer={() => actionPiece(() => enregistrerPieceSous(p))}
+    onretirer={lectureSeule ? null : () => { pieceVue = null; retirer(p.id); }}
+  />
+{:else if pieceVue}
   <Visionneuse src={pieceVue.miniature} charger={() => imagePiece(pieceVue.id)} titre={pieceVue.nom} onfermer={() => (pieceVue = null)} />
 {/if}
 
@@ -219,7 +245,7 @@
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
-  figure { margin: 0; max-width: 9rem; font-size: 0.75rem; }
+  figure { margin: 0; max-width: 9rem; font-size: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
   figure img { max-width: 100%; border-radius: 4px; display: block; }
   .vignette { padding: 0; border: none; background: none; cursor: zoom-in; }
   .vignette:focus-visible { outline: 2px solid var(--encre-texte); outline-offset: 2px; }

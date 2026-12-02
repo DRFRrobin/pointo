@@ -36,6 +36,8 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde_json.workspace = true
+# Page d'un PDF dessinée par l'interface, à lire comme une photo de ticket.
+base64.workspace = true
 # Chiffrement (1d.6) : empreinte du fichier-clé et octets aléatoires pour en créer un.
 sha2.workspace = true
 getrandom = "0.3"
