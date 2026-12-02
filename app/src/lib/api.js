@@ -165,6 +165,8 @@ const factice = {
   creer_echeance_abonnement: 0,
   ecarter_abonnement: null,
   retablir_abonnements: null,
+  ecarter_anomalie: null,
+  retablir_anomalies: null,
   bilan_budget: { libelle: "Alimentation : Restaurant", periode: "mensuel", annee: 2026, mois: [
     { mois: "janvier", budget: "50,00", report: "0,00", report_centimes: 0, realise: "40,00", reste: "10,00", reste_centimes: 1000, pourcent: 80, etat: "bientot_atteint" },
     { mois: "février", budget: "60,00", report: "10,00", report_centimes: 1000, realise: "52,00", reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint" },
@@ -190,6 +192,11 @@ const factice = {
     totaux: [{ devise: "EUR", actuel: "684,81 €", pointe: "704,80 €", a_venir: "934,81 €" }],
     devises_sans_taux: [],
     a_venir: [],
+    anomalies: { nombre_ecartees: 1, anomalies: [
+      { cle: "frais:31", genre: "frais_nouveaux", titre: "Nouveaux frais bancaires : COMMISSION INTERVENTION", detail: "8,00 €, jamais prélevés ces 12 derniers mois", compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-12" },
+      { cle: "montant:30", genre: "montant_inhabituel", titre: "Montant inhabituel : EDF", detail: "270,00 € au lieu de 89,50 € d'habitude", compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-10" },
+      { cle: "echeance:3:2026-11-05", genre: "echeance_en_retard", titre: "Échéance non validée : Propriétaire", detail: "750,00 € attendus le 05/11/2026, toujours en attente", compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-05" },
+    ] },
     budgets: [
       { categorie_id: 6, libelle: "Loisirs", motif: "depasse", budget: "100,00 €", realise: "125,00 €", reste: "-25,00 €", reste_centimes: -2500, pourcent: 125, attendu_a_ce_jour: "33,33 €", devise: "EUR" },
       { categorie_id: 2, libelle: "Alimentation : Restaurant", motif: "bientot_atteint", budget: "60,00 €", realise: "52,00 €", reste: "8,00 €", reste_centimes: 800, pourcent: 86, attendu_a_ce_jour: "20,00 €", devise: "EUR" },
@@ -356,6 +363,10 @@ export const abonnementsDetectes = () => appeler("abonnements_detectes");
 export const creerEcheanceAbonnement = (cle) => appeler("creer_echeance_abonnement", { cle });
 export const ecarterAbonnement = (cle) => appeler("ecarter_abonnement", { cle });
 export const retablirAbonnements = () => appeler("retablir_abonnements");
+
+// --- Alertes d'anomalies (étape 3) ---
+export const ecarterAnomalie = (cle) => appeler("ecarter_anomalie", { cle });
+export const retablirAnomalies = () => appeler("retablir_anomalies");
 
 /** Boîte « Enregistrer sous » pour un PDF ; renvoie le chemin choisi ou null. */
 export async function choisirEnregistrementPdf(nomParDefaut) {
