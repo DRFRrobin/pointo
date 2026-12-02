@@ -77,9 +77,28 @@ pub enum ErreurStockage {
 
     #[error("le fichier est dans un ancien format (version {trouve}) : ouvrez-le d'abord en écriture pour le mettre à jour")]
     MigrationRequise { trouve: i64 },
+
+    #[error("ce fichier est protégé par un mot de passe")]
+    MotDePasseRequis,
+
+    #[error("mot de passe incorrect")]
+    MotDePasseIncorrect,
 }
 
 pub type ResultatStockage<T> = Result<T, ErreurStockage>;
+
+/// Longueur minimale d'un mot de passe.
+pub const MOT_DE_PASSE_MIN: usize = 6;
+
+/// Un mot de passe vide vaut « pas de mot de passe » ; un mot de passe trop court est refusé.
+fn valider_mot_de_passe(m: Option<&str>) -> ResultatStockage<Option<&str>> {
+    match m.filter(|m| !m.is_empty()) {
+        Some(m) if m.chars().count() < MOT_DE_PASSE_MIN => Err(ErreurStockage::DonneeInvalide(
+            format!("le mot de passe doit faire au moins {MOT_DE_PASSE_MIN} caractères"),
+        )),
+        autre => Ok(autre),
+    }
+}
 
 /// Un fichier de comptes ouvert.
 pub struct Fichier {
@@ -94,11 +113,62 @@ pub struct Fichier {
     modifie: bool,
     /// Si ouvert en lecture seule parce qu'un autre PC l'occupe : qui, et depuis quand.
     occupant: Option<Occupant>,
+    /// Mot de passe du fichier chiffré (SQLCipher), `None` pour un fichier en clair.
+    cle: Option<String>,
+}
+
+/// Ouvre la connexion SQLite d'un fichier, chiffré (SQLCipher) si `cle` est donnée, et
+/// vérifie qu'elle se lit : sinon le fichier demande un mot de passe, ou ce n'est pas le bon.
+pub(crate) fn connexion_sur(
+    chemin: &Path,
+    flags: Option<OpenFlags>,
+    cle: Option<&str>,
+) -> ResultatStockage<Connection> {
+    let c = match flags {
+        Some(f) => Connection::open_with_flags(chemin, f)?,
+        None => Connection::open(chemin)?,
+    };
+    if let Some(k) = cle {
+        c.pragma_update(None, "key", k)?;
+    }
+    match c.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
+        r.get::<_, i64>(0)
+    }) {
+        Ok(_) => Ok(c),
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if e.code == rusqlite::ErrorCode::NotADatabase =>
+        {
+            Err(if cle.is_some() {
+                ErreurStockage::MotDePasseIncorrect
+            } else {
+                ErreurStockage::MotDePasseRequis
+            })
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Vrai si le fichier `chemin` (fermé ou non) demande un mot de passe.
+pub fn fichier_chiffre(chemin: &Path) -> bool {
+    matches!(
+        connexion_sur(chemin, Some(OpenFlags::SQLITE_OPEN_READ_ONLY), None),
+        Err(ErreurStockage::MotDePasseRequis)
+    )
 }
 
 impl Fichier {
     /// Crée un nouveau fichier de comptes. Refuse d'écraser un fichier existant.
     pub fn creer(chemin: &Path) -> ResultatStockage<Self> {
+        Self::creer_avec_mot_de_passe(chemin, None)
+    }
+
+    /// Crée un nouveau fichier, chiffré par `mot_de_passe` s'il y en a un (SQLCipher : rien
+    /// n'est lisible sans lui, et il n'existe aucun moyen de le retrouver).
+    pub fn creer_avec_mot_de_passe(
+        chemin: &Path,
+        mot_de_passe: Option<&str>,
+    ) -> ResultatStockage<Self> {
+        let cle = valider_mot_de_passe(mot_de_passe)?;
         if chemin.exists() {
             return Err(ErreurStockage::DejaExistant(chemin.display().to_string()));
         }
@@ -108,18 +178,30 @@ impl Fichier {
                 return Err(ErreurStockage::DejaExistant(chemin.display().to_string()))
             }
         };
-        Self::preparer(Connection::open(chemin)?, Some(chemin), Some(verrou), None)
+        let c = connexion_sur(chemin, None, cle)?;
+        Self::preparer(c, Some(chemin), Some(verrou), None, cle)
     }
 
     /// Ouvre un fichier existant. Si un autre PC l'occupe (verrou présent), il s'ouvre en
     /// **lecture seule** : voir [`Fichier::lecture_seule`] et [`Fichier::occupant`] (F-03).
     pub fn ouvrir(chemin: &Path) -> ResultatStockage<Self> {
+        Self::ouvrir_avec_mot_de_passe(chemin, None)
+    }
+
+    /// Ouvre un fichier existant, chiffré ou non. Sans le bon mot de passe :
+    /// [`ErreurStockage::MotDePasseRequis`] ou [`ErreurStockage::MotDePasseIncorrect`].
+    pub fn ouvrir_avec_mot_de_passe(
+        chemin: &Path,
+        mot_de_passe: Option<&str>,
+    ) -> ResultatStockage<Self> {
+        let cle = mot_de_passe.filter(|m| !m.is_empty());
         if !chemin.exists() {
             return Err(ErreurStockage::Introuvable(chemin.display().to_string()));
         }
         match Verrou::prendre(chemin)? {
             Prise::Obtenu(v) => {
-                Self::preparer(Connection::open(chemin)?, Some(chemin), Some(v), None)
+                let c = connexion_sur(chemin, None, cle)?;
+                Self::preparer(c, Some(chemin), Some(v), None, cle)
             }
             Prise::Occupe(occupant) => {
                 let occupant = occupant.unwrap_or(Occupant {
@@ -127,24 +209,45 @@ impl Fichier {
                     processus: 0,
                     depuis: String::new(),
                 });
-                Self::ouvrir_lecture_seule(chemin, occupant)
+                Self::ouvrir_lecture_seule(chemin, occupant, cle)
             }
         }
     }
 
     /// Ouvre en écriture en reprenant un verrou resté après un plantage.
     pub fn ouvrir_en_forcant(chemin: &Path) -> ResultatStockage<Self> {
+        Self::ouvrir_en_forcant_avec_mot_de_passe(chemin, None)
+    }
+
+    /// [`Fichier::ouvrir_en_forcant`] pour un fichier qui peut être chiffré.
+    pub fn ouvrir_en_forcant_avec_mot_de_passe(
+        chemin: &Path,
+        mot_de_passe: Option<&str>,
+    ) -> ResultatStockage<Self> {
+        let cle = mot_de_passe.filter(|m| !m.is_empty());
         if !chemin.exists() {
             return Err(ErreurStockage::Introuvable(chemin.display().to_string()));
         }
+        // Vérifie le mot de passe avant de reprendre le verrou d'un autre.
+        drop(connexion_sur(
+            chemin,
+            Some(OpenFlags::SQLITE_OPEN_READ_ONLY),
+            cle,
+        )?);
         let verrou = Verrou::reprendre(chemin)?;
-        Self::preparer(Connection::open(chemin)?, Some(chemin), Some(verrou), None)
+        let c = connexion_sur(chemin, None, cle)?;
+        Self::preparer(c, Some(chemin), Some(verrou), None, cle)
     }
 
-    fn ouvrir_lecture_seule(chemin: &Path, occupant: Occupant) -> ResultatStockage<Self> {
-        let connexion = Connection::open_with_flags(
+    fn ouvrir_lecture_seule(
+        chemin: &Path,
+        occupant: Occupant,
+        cle: Option<&str>,
+    ) -> ResultatStockage<Self> {
+        let connexion = connexion_sur(
             chemin,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            Some(OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX),
+            cle,
         )?;
         connexion.execute_batch("PRAGMA foreign_keys = ON;")?;
         let version = migrations::version(&connexion)?;
@@ -165,12 +268,13 @@ impl Fichier {
             lot_ouvert: false,
             modifie: false,
             occupant: Some(occupant),
+            cle: cle.map(str::to_owned),
         })
     }
 
     /// Fichier en mémoire, pour les tests et le fichier de démonstration.
     pub fn en_memoire() -> ResultatStockage<Self> {
-        Self::preparer(Connection::open_in_memory()?, None, None, None)
+        Self::preparer(Connection::open_in_memory()?, None, None, None, None)
     }
 
     fn preparer(
@@ -178,6 +282,7 @@ impl Fichier {
         chemin: Option<&Path>,
         verrou: Option<Verrou>,
         occupant: Option<Occupant>,
+        cle: Option<&str>,
     ) -> ResultatStockage<Self> {
         connexion.execute_batch(
             "PRAGMA foreign_keys = ON;
@@ -192,6 +297,7 @@ impl Fichier {
             lot_ouvert: false,
             modifie: false,
             occupant,
+            cle: cle.map(str::to_owned),
         };
         let version = migrations::version(&fichier.connexion)?;
         let nouveau = version == 0;
@@ -207,6 +313,85 @@ impl Fichier {
         }
         journal::vider(&fichier.connexion)?;
         Ok(fichier)
+    }
+
+    /// Vrai si le fichier est protégé par un mot de passe (chiffré).
+    pub fn est_chiffre(&self) -> bool {
+        self.cle.is_some()
+    }
+
+    /// Le secret du fichier chiffré (pour rouvrir après une restauration).
+    pub fn mot_de_passe(&self) -> Option<&str> {
+        self.cle.as_deref()
+    }
+
+    /// Vrai si `mot_de_passe` est celui du fichier (pour confirmer avant de le changer).
+    pub fn verifier_mot_de_passe(&self, mot_de_passe: &str) -> bool {
+        self.cle.as_deref() == Some(mot_de_passe)
+    }
+
+    /// Protège le fichier par un mot de passe, le change, ou le retire (`None`). Le fichier
+    /// est réécrit chiffré (ou en clair) à sa place ; il reste ouvert. Les sauvegardes déjà
+    /// faites gardent le mot de passe qu'elles avaient. Ne s'annule pas par Ctrl+Z.
+    pub fn definir_mot_de_passe(&mut self, nouveau: Option<&str>) -> ResultatStockage<()> {
+        if self.lecture_seule {
+            return Err(ErreurStockage::LectureSeule);
+        }
+        let nouveau = valider_mot_de_passe(nouveau)?;
+        let Some(chemin) = self.chemin.clone() else {
+            return Err(ErreurStockage::DonneeInvalide(
+                "un fichier en mémoire n'a pas de mot de passe".into(),
+            ));
+        };
+        if nouveau == self.cle.as_deref() {
+            return Ok(());
+        }
+        self.connexion
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        if let (Some(_), Some(n)) = (&self.cle, nouveau) {
+            // Changement de mot de passe : SQLCipher rechiffre sur place.
+            self.connexion.pragma_update(None, "rekey", n)?;
+            self.cle = Some(n.to_owned());
+            return Ok(());
+        }
+        // Passage du clair au chiffré (ou l'inverse) : copie complète dans un fichier voisin
+        // (`sqlcipher_export`), qui remplace ensuite l'original.
+        let provisoire = chemin.with_extension("pointo-chiffrement");
+        let _ = std::fs::remove_file(&provisoire);
+        self.connexion.execute(
+            "ATTACH DATABASE ?1 AS cible KEY ?2",
+            params![provisoire.to_string_lossy(), nouveau.unwrap_or("")],
+        )?;
+        let version = migrations::version(&self.connexion)?;
+        let export = self
+            .connexion
+            .query_row("SELECT sqlcipher_export('cible')", [], |_| Ok(()))
+            .and_then(|()| {
+                self.connexion
+                    .execute_batch(&format!("PRAGMA cible.user_version = {version};"))
+            });
+        self.connexion.execute_batch("DETACH DATABASE cible;")?;
+        if let Err(e) = export {
+            let _ = std::fs::remove_file(&provisoire);
+            return Err(e.into());
+        }
+        // Ferme l'original, met la copie à sa place, rouvre.
+        let ancienne = std::mem::replace(&mut self.connexion, Connection::open_in_memory()?);
+        drop(ancienne);
+        for suffixe in ["-wal", "-shm"] {
+            let annexe = PathBuf::from(format!("{}{suffixe}", chemin.display()));
+            let _ = std::fs::remove_file(annexe);
+        }
+        std::fs::rename(&provisoire, &chemin)?;
+        let c = connexion_sur(&chemin, None, nouveau)?;
+        c.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = FULL;",
+        )?;
+        self.connexion = c;
+        self.cle = nouveau.map(str::to_owned);
+        Ok(())
     }
 
     /// Chemin du fichier (`None` pour un fichier en mémoire).

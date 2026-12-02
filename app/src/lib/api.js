@@ -37,6 +37,8 @@ class ErreurPointo extends Error {
 // et peut renvoyer null pour rester discrète (actualisation automatique des taux, par exemple).
 const LENTES = {
   nouveau_fichier: "Création du fichier de comptes…",
+  nouveau_fichier_guide: "Création du fichier de comptes…",
+  definir_chiffrement: "Chiffrement du fichier…",
   ouvrir_fichier: "Ouverture du fichier de comptes…",
   ouvrir_demo: "Ouverture du fichier de démonstration…",
   fermer_fichier: "Enregistrement et fermeture du fichier…",
@@ -269,6 +271,10 @@ const factice = {
     ],
     titres: [{ id: 2, nom: "Action Exemple", isin: "" }, { id: 1, nom: "Fonds Monde (factice)", isin: "LU0000000001" }] },
   ajouter_mouvement: 4,
+  etat_chiffrement: { chiffre: false, memorise: false, coffre_disponible: true, demo: false, lecture_seule: false },
+  definir_chiffrement: null,
+  creer_fichier_cle: null,
+  fichier_protege_en_attente: null,
   poser_question: { historique: [], reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.", outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
     operations: [
       { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Le Petit Bistrot", memo: "", montant: "-48,50 €" },
@@ -390,7 +396,24 @@ export const fichiersRecents = () => appeler("fichiers_recents");
 export const oublierFichierRecent = (chemin) => appeler("oublier_fichier_recent", { chemin });
 export const viderFichiersRecents = () => appeler("vider_fichiers_recents");
 export const nouveauFichier = (chemin) => appeler("nouveau_fichier", { chemin });
-export const ouvrirFichier = (chemin, forcer = false) => appeler("ouvrir_fichier", { chemin, forcer });
+export const ouvrirFichier = (chemin, forcer = false, secret = null) => appeler("ouvrir_fichier", { chemin, forcer, secret });
+// Assistant de nouveau fichier : { chemin, devise, methode, secret, comptes }.
+export const nouveauFichierGuide = (fichier) => appeler("nouveau_fichier_guide", { fichier });
+// Chiffrement du fichier ouvert (Gérer › Chiffrement).
+export const etatChiffrement = () => appeler("etat_chiffrement");
+export const definirChiffrement = (actuel, methode, nouveau) => appeler("definir_chiffrement", { actuel, methode, nouveau });
+export const creerFichierCle = (chemin) => appeler("creer_fichier_cle", { chemin });
+export const fichierProtegeEnAttente = () => appeler("fichier_protege_en_attente");
+/** Choisit un fichier-clé existant ; renvoie son chemin ou null. */
+export async function choisirFichierCle() {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.open({ title: "Choisir le fichier-clé", multiple: false });
+}
+/** Où créer un nouveau fichier-clé ; renvoie le chemin ou null. */
+export async function choisirNouveauFichierCle() {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({ title: "Créer un fichier-clé (sur une clé USB, par exemple)", defaultPath: "Pointo.cle" });
+}
 // Double-clic sur un fichier .pointo dans Windows : erreur éventuelle au lancement, puis
 // ouvertures suivantes relayées à la fenêtre déjà ouverte ({ etat, erreur }).
 export const erreurLancement = () => appeler("erreur_lancement");

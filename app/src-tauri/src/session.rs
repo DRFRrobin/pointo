@@ -18,6 +18,8 @@ pub struct Etat {
     /// Nom du fichier en cours d'ouverture en arrière-plan (double-clic dans Windows) : la
     /// fenêtre affiche « Ouverture de … » au lieu d'attendre sans rien dire.
     pub ouverture: std::sync::Mutex<Option<String>>,
+    /// Fichier passé au lancement (ou par Windows) qui attend son mot de passe.
+    pub protege_en_attente: std::sync::Mutex<Option<String>>,
 }
 
 impl Etat {
@@ -37,6 +39,9 @@ pub struct EtatFichier {
     /// « NOM-DU-PC depuis … » quand le fichier est occupé ailleurs.
     pub occupant: Option<String>,
     pub demo: bool,
+    /// Fichier protégé (chiffré).
+    #[serde(default)]
+    pub chiffre: bool,
 }
 
 #[derive(Default)]
@@ -84,6 +89,7 @@ impl Session {
                 lecture_seule: false,
                 occupant: None,
                 demo: false,
+                chiffre: false,
             },
             Some(f) => EtatFichier {
                 ouvert: true,
@@ -98,6 +104,7 @@ impl Session {
                     .occupant()
                     .map(|o| format!("{} depuis {}", o.machine, o.depuis)),
                 demo: self.demo,
+                chiffre: f.est_chiffre(),
             },
         }
     }
@@ -122,21 +129,44 @@ impl Session {
 
     /// Crée un fichier (un seul fichier ouvert à la fois : l'ancien est fermé d'abord).
     pub fn creer(&mut self, chemin: &str) -> Resultat<()> {
+        self.creer_protege(chemin, None)
+    }
+
+    /// Crée un fichier, chiffré par `phrase` s'il y en a une (voir `chiffrement`).
+    pub fn creer_protege(&mut self, chemin: &str, phrase: Option<&str>) -> Resultat<()> {
         let chemin = Self::avec_extension(chemin);
         self.fermer();
-        let f = Fichier::creer(&chemin).map_err(|e| e.to_string())?;
+        let f = Fichier::creer_avec_mot_de_passe(&chemin, phrase).map_err(|e| e.to_string())?;
         self.installer(f, &chemin);
         Ok(())
     }
 
     /// Ouvre un fichier ; `forcer` reprend un verrou resté après un plantage.
+    #[cfg(test)]
     pub fn ouvrir(&mut self, chemin: &str, forcer: bool) -> Resultat<()> {
+        self.ouvrir_protege(chemin, forcer, None)
+    }
+
+    /// Ouvre un fichier peut-être chiffré : avec `phrase`, sinon avec le secret mémorisé sur
+    /// ce PC s'il y en a un.
+    pub fn ouvrir_protege(
+        &mut self,
+        chemin: &str,
+        forcer: bool,
+        phrase: Option<&str>,
+    ) -> Resultat<()> {
         let chemin = PathBuf::from(chemin);
+        let memorisee = if phrase.is_none() {
+            crate::chiffrement::phrase_memorisee(&chemin)
+        } else {
+            None
+        };
+        let phrase = phrase.or(memorisee.as_deref());
         self.fermer();
         let ouvert = if forcer {
-            Fichier::ouvrir_en_forcant(&chemin)
+            Fichier::ouvrir_en_forcant_avec_mot_de_passe(&chemin, phrase)
         } else {
-            Fichier::ouvrir(&chemin)
+            Fichier::ouvrir_avec_mot_de_passe(&chemin, phrase)
         };
         match ouvert {
             Ok(f) => {
@@ -148,7 +178,7 @@ impl Session {
                     self.recents.retirer(&chemin.display().to_string());
                     self.enregistrer_recents();
                 }
-                Err(e.to_string())
+                Err(crate::chiffrement::message_ouverture(&e).unwrap_or_else(|| e.to_string()))
             }
         }
     }
@@ -230,7 +260,11 @@ pub fn nom_de(chemin: &Path) -> String {
 /// Ouvre un fichier **hors de la session** : l'ouverture (vérifications, migration et sa
 /// sauvegarde) peut être longue et ne doit bloquer ni la session ni la fenêtre.
 pub fn ouvrir_seul(chemin: &Path) -> Resultat<Fichier> {
-    Fichier::ouvrir(chemin).map_err(|e| format!("Impossible d'ouvrir « {} » : {e}", nom_de(chemin)))
+    let memorisee = crate::chiffrement::phrase_memorisee(chemin);
+    Fichier::ouvrir_avec_mot_de_passe(chemin, memorisee.as_deref()).map_err(|e| {
+        let detail = crate::chiffrement::message_ouverture(&e).unwrap_or_else(|| e.to_string());
+        format!("Impossible d'ouvrir « {} » : {detail}", nom_de(chemin))
+    })
 }
 
 fn meme_fichier(a: &Path, b: &Path) -> bool {

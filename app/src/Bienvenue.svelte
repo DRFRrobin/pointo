@@ -4,43 +4,51 @@
     fichiersRecents,
     oublierFichierRecent,
     viderFichiersRecents,
-    nouveauFichier,
     ouvrirFichier,
     ouvrirDemo,
-    choisirNouveauFichier,
     choisirFichierExistant,
+    fichierProtegeEnAttente,
   } from "./lib/api.js";
+  import NouveauFichier from "./NouveauFichier.svelte";
+  import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
+  import { erreurProtege } from "./lib/chiffrement.js";
 
   let { onouvert } = $props();
   let recents = $state([]);
   let erreur = $state("");
+  let assistant = $state(false);
+  // Fichier protégé dont on attend le mot de passe.
+  let protege = $state(null);
 
   onMount(async () => {
     recents = await fichiersRecents();
+    protege = (await fichierProtegeEnAttente().catch(() => null)) ?? null;
   });
 
-  async function essayer(action) {
+  async function essayer(action, chemin = null) {
     erreur = "";
     try {
       const etat = await action();
       if (etat) onouvert(etat);
     } catch (e) {
+      if (chemin && erreurProtege(e)) {
+        protege = chemin;
+        return;
+      }
       erreur = String(e);
       recents = await fichiersRecents();
     }
   }
 
-  const nouveau = () =>
-    essayer(async () => {
-      const chemin = await choisirNouveauFichier();
-      return chemin ? nouveauFichier(chemin) : null;
-    });
-  const ouvrir = () =>
-    essayer(async () => {
-      const chemin = await choisirFichierExistant();
-      return chemin ? ouvrirFichier(chemin) : null;
-    });
-  const ouvrirRecent = (chemin) => essayer(() => ouvrirFichier(chemin));
+  const nouveau = () => {
+    erreur = "";
+    assistant = true;
+  };
+  async function ouvrir() {
+    const chemin = await choisirFichierExistant();
+    if (chemin) await essayer(() => ouvrirFichier(chemin), chemin);
+  }
+  const ouvrirRecent = (chemin) => essayer(() => ouvrirFichier(chemin), chemin);
   const demo = () => essayer(ouvrirDemo);
 
   // La liste ne fait que mémoriser des chemins : la vider ne supprime aucun fichier.
@@ -64,6 +72,13 @@
   }
 </script>
 
+{#if protege}
+  <DemandeMotDePasse chemin={protege} onouvert={(e) => { protege = null; onouvert(e); }} onannuler={() => (protege = null)} />
+{/if}
+
+{#if assistant}
+  <NouveauFichier onouvert={onouvert} onannuler={() => (assistant = false)} />
+{:else}
 <section>
   <h2>Bienvenue dans Pointo</h2>
   <p>Tenez vos comptes, pointez, rapprochez. Tout reste sur votre PC, dans un seul fichier.</p>
@@ -106,6 +121,7 @@
     <p class="aide">✕ retire un fichier de cette liste seulement : il reste sur votre disque.</p>
   {/if}
 </section>
+{/if}
 
 <style>
   section {
