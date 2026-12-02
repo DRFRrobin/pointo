@@ -297,8 +297,19 @@ pub async fn lire_ticket(
     chemin: String,
 ) -> Resultat<LectureTicketDto> {
     let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    lire_ticket_octets(&etat, &ocr, &comptes, octets).await
+}
+
+/// Lecture d'un ticket (module local s'il est activé, sinon l'IA réglée) : écran de validation
+/// et ticket joint à une discussion de l'assistant.
+pub async fn lire_ticket_octets(
+    etat: &EtatIa,
+    ocr: &crate::ocr::EtatOcr,
+    comptes: &crate::session::Etat,
+    octets: Vec<u8>,
+) -> Resultat<LectureTicketDto> {
     // Module local activé : il lit le ticket sur le PC, sans IA (pointo-ocr).
-    if let Some(dto) = crate::ocr::lire_si_actif(&ocr, &comptes, octets.clone()).await? {
+    if let Some(dto) = crate::ocr::lire_si_actif(ocr, comptes, octets.clone()).await? {
         return Ok(dto);
     }
     let reglages = lire_reglages(etat.chemin.as_deref());

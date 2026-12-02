@@ -48,6 +48,26 @@ pub(crate) fn tracer(
 }
 
 impl Fichier {
+    /// Trace une modification faite par l'assistant (« IA : changer la catégorie »…), avec
+    /// l'état avant et après en JSON. Ne forme pas de lot d'annulation à elle seule.
+    pub fn tracer_action(
+        &mut self,
+        action: &str,
+        objet: &str,
+        avant: Option<&str>,
+        apres: Option<&str>,
+    ) -> ResultatStockage<()> {
+        if self.lecture_seule() {
+            return Err(crate::ErreurStockage::LectureSeule);
+        }
+        self.connexion.execute(
+            "INSERT INTO journal (date, action, objet, avant, apres)
+             VALUES (datetime('now', 'localtime'), ?1, ?2, ?3, ?4)",
+            rusqlite::params![action, objet, avant, apres],
+        )?;
+        Ok(())
+    }
+
     /// Les dernières entrées du journal d'audit, la plus récente d'abord.
     pub fn journal_audit(&self, limite: u32) -> ResultatStockage<Vec<EntreeAudit>> {
         let mut req = self.connexion.prepare(

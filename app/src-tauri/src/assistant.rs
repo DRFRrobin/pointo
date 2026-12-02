@@ -1,26 +1,98 @@
-//! Assistant de questions (étape 3, tâche 3.8) : la question part vers le modèle choisi dans
-//! les Paramètres (modèle local, service compatible OpenAI ou Claude), qui appelle les outils de calcul locaux
-//! (`pointo_mcp::appeler`) ; Pointo les fait tourner sur le fichier ouvert et renvoie au
-//! modèle les résultats, jusqu'à sa réponse. Les opérations trouvées par les outils sont
-//! renvoyées à l'écran pour être citées et ouvertes.
+//! Assistant de l'onglet « Questions » : une discussion en français avec le modèle choisi dans
+//! les Paramètres (modèle local, service compatible OpenAI ou Claude). Le modèle appelle les
+//! outils de calcul locaux (`pointo_mcp::appeler`) et, si l'utilisateur l'a permis, les
+//! actions qui modifient le fichier (`pointo_mcp::actions`) :
+//! - **automatique** : l'action vérifiée est appliquée tout de suite, annulable depuis l'écran ;
+//! - **manuel** : elle est présentée à l'utilisateur, qui l'applique ou la refuse ;
+//! - **désactivé** : le modèle répond seulement (une opération proposée va dans « À valider »).
+//!
+//! Chaque action appliquée forme un seul Ctrl+Z, est tracée dans le journal d'audit, et une
+//! sauvegarde du fichier est faite avant la première modification de chaque discussion.
+//!
+//! Les discussions sont enregistrées dans le fichier de comptes ouvert (table `discussion`) :
+//! la liste permet de les rouvrir, renommer ou supprimer. Un ticket de caisse peut être joint :
+//! Pointo le lit (module local ou IA) et transmet ce qu'il y a lu au modèle.
 
+use std::collections::HashSet;
 use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use pointo_core::date::{self, Date};
+use pointo_core::OperationId;
 use pointo_ia::assistant::{
-    lire_reponse_assistant, requete_assistant, DefinitionOutil, ResultatAppel, Tour, TOURS_MAX,
+    lire_reponse_assistant, requete_assistant, DefinitionOutil, ModeActions, ResultatAppel, Tour,
+    TOURS_MAX,
 };
 use pointo_ia::client::RequeteHttp;
 use pointo_ia::ReglagesIa;
-use serde::Serialize;
-use serde_json::Value;
+use pointo_mcp::actions::{self, ActionAppliquee, ActionPreparee, Annulation};
+use pointo_store::discussions::{nettoyer_titre, ResumeDiscussion};
+use pointo_store::Fichier;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tauri::Emitter;
 
 use crate::ia::{coffre, envoyer, lire_reglages, EtatIa};
 use crate::session::{Etat, Resultat};
 
-/// Une opération citée par la réponse (trouvée par un outil).
-#[derive(Debug, Clone, Serialize, PartialEq)]
+fn msg<E: ToString>(e: E) -> String {
+    e.to_string()
+}
+
+/// Sauvegardes déjà faites pendant cette session : (fichier, discussion).
+#[derive(Default)]
+pub struct EtatAssistant {
+    sauvegardes: Mutex<HashSet<(PathBuf, i64)>>,
+}
+
+// --- Réglage du mode ------------------------------------------------------------------------
+
+fn chemin_mode(etat: &EtatIa) -> Option<PathBuf> {
+    etat.chemin
+        .as_ref()
+        .map(|c| c.with_file_name("assistant.json"))
+}
+
+#[derive(Serialize, Deserialize)]
+struct ReglageAssistant {
+    mode: ModeActions,
+}
+
+pub fn lire_mode(chemin: Option<&Path>) -> ModeActions {
+    chemin
+        .and_then(|c| std::fs::read_to_string(c).ok())
+        .and_then(|t| serde_json::from_str::<ReglageAssistant>(&t).ok())
+        .map(|r| r.mode)
+        .unwrap_or_default()
+}
+
+fn ecrire_mode(chemin: Option<&Path>, mode: ModeActions) -> Resultat<()> {
+    let chemin = chemin.ok_or("dossier de données introuvable")?;
+    if let Some(d) = chemin.parent() {
+        std::fs::create_dir_all(d).map_err(msg)?;
+    }
+    let texte = serde_json::to_string_pretty(&ReglageAssistant { mode }).map_err(msg)?;
+    std::fs::write(chemin, texte).map_err(msg)
+}
+
+#[tauri::command]
+pub fn mode_assistant(etat_ia: tauri::State<'_, EtatIa>) -> ModeActions {
+    lire_mode(chemin_mode(&etat_ia).as_deref())
+}
+
+#[tauri::command]
+pub fn enregistrer_mode_assistant(
+    etat_ia: tauri::State<'_, EtatIa>,
+    mode: ModeActions,
+) -> Resultat<()> {
+    ecrire_mode(chemin_mode(&etat_ia).as_deref(), mode)
+}
+
+// --- Contenu d'une discussion -----------------------------------------------------------------
+
+/// Une opération citée par la réponse (trouvée par un outil, ou modifiée par une action).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct OperationCitee {
     pub id: i64,
     pub compte_id: i64,
@@ -31,16 +103,136 @@ pub struct OperationCitee {
     pub montant: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct ReponseAssistant {
-    /// Conversation à renvoyer avec la question suivante.
-    pub historique: Vec<Tour>,
+/// Ticket joint à une question.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TicketJoint {
+    pub chemin: String,
+    pub nom: String,
+    /// Ce que Pointo y a lu, tel que transmis au modèle.
+    pub lecture: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Statut {
+    /// En attente de la décision de l'utilisateur (mode manuel).
+    Proposee,
+    Appliquee,
+    Refusee,
+    Annulee,
+    Echec,
+}
+
+/// Une modification demandée par le modèle.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ActionIa {
+    /// Numéro dans la discussion (1, 2, …).
+    pub numero: usize,
+    pub preparee: ActionPreparee,
+    pub statut: Statut,
+    /// Message de réussite ou d'erreur.
+    pub detail: String,
+    pub appliquee: Option<ActionAppliquee>,
+    /// Opération créée ou modifiée, à ouvrir dans le registre.
+    pub operation: Option<OperationCitee>,
+    /// Le modèle connaît-il le dernier statut ? (sinon il l'apprend à la question suivante)
+    pub signalee: bool,
+}
+
+/// Une question et sa réponse, telles qu'affichées.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Message {
+    pub question: String,
+    pub ticket: Option<TicketJoint>,
     pub reponse: String,
     pub operations: Vec<OperationCitee>,
     /// Outils appelés, dans l'ordre (« total_operations », …).
     pub outils: Vec<String>,
     pub brouillon_ajoute: bool,
+    pub actions: Vec<ActionIa>,
 }
+
+#[derive(Debug, Default)]
+struct Conversation {
+    historique: Vec<Tour>,
+    messages: Vec<Message>,
+}
+
+impl Conversation {
+    fn charger(f: &Fichier, id: i64) -> Resultat<(String, Self)> {
+        let d = f.obtenir_discussion(id).map_err(msg)?;
+        Ok((
+            d.titre,
+            Conversation {
+                historique: serde_json::from_str(&d.historique).map_err(msg)?,
+                messages: serde_json::from_str(&d.messages).map_err(msg)?,
+            },
+        ))
+    }
+
+    fn enregistrer(&self, f: &mut Fichier, id: i64) -> Resultat<()> {
+        let historique = serde_json::to_string(&self.historique).map_err(msg)?;
+        let messages = serde_json::to_string(&self.messages).map_err(msg)?;
+        f.enregistrer_discussion(id, &historique, &messages)
+            .map_err(msg)
+    }
+
+    fn actions_mut(&mut self) -> impl Iterator<Item = &mut ActionIa> {
+        self.messages.iter_mut().flat_map(|m| m.actions.iter_mut())
+    }
+
+    fn nombre_actions(&self) -> usize {
+        self.messages.iter().map(|m| m.actions.len()).sum()
+    }
+
+    /// Dernier ticket joint (pour `joindre_ticket`).
+    fn dernier_ticket(&self) -> Option<String> {
+        self.messages
+            .iter()
+            .rev()
+            .find_map(|m| m.ticket.as_ref().map(|t| t.chemin.clone()))
+    }
+
+    /// Ce que le modèle ne sait pas encore : décisions de l'utilisateur, annulations.
+    fn notes_a_signaler(&mut self) -> Option<String> {
+        let mut notes = Vec::new();
+        for a in self.actions_mut().filter(|a| !a.signalee) {
+            a.signalee = true;
+            notes.push(match a.statut {
+                Statut::Appliquee => format!("action n°{} appliquée", a.numero),
+                Statut::Refusee => format!("action n°{} refusée par l'utilisateur", a.numero),
+                Statut::Annulee => format!("action n°{} annulée par l'utilisateur", a.numero),
+                Statut::Echec => format!("action n°{} en échec : {}", a.numero, a.detail),
+                Statut::Proposee => continue,
+            });
+        }
+        (!notes.is_empty())
+            .then(|| format!("(Depuis ta dernière réponse : {}.)", notes.join(" ; ")))
+    }
+}
+
+/// Ce que l'écran affiche d'une discussion.
+#[derive(Debug, Serialize)]
+pub struct VueDiscussion {
+    pub id: i64,
+    pub titre: String,
+    pub messages: Vec<Message>,
+    /// Le fichier a été modifié (registre et soldes à rafraîchir).
+    pub modifie: bool,
+    pub brouillon_ajoute: bool,
+}
+
+fn vue(id: i64, titre: String, c: Conversation, modifie: bool, brouillon: bool) -> VueDiscussion {
+    VueDiscussion {
+        id,
+        titre,
+        messages: c.messages,
+        modifie,
+        brouillon_ajoute: brouillon,
+    }
+}
+
+// --- Dialogue avec le modèle ---------------------------------------------------------------
 
 /// Opérations citées : celles que renvoient les outils, sans doublon, 30 au plus.
 fn citer(resultat: &Value, cites: &mut Vec<OperationCitee>) {
@@ -79,9 +271,42 @@ fn citer(resultat: &Value, cites: &mut Vec<OperationCitee>) {
     }
 }
 
-pub fn definitions() -> Vec<DefinitionOutil> {
-    pointo_mcp::definitions_outils()
+/// Une opération du fichier, pour la citer.
+fn operation_citee(f: &Fichier, id: i64) -> Option<OperationCitee> {
+    let op = f.obtenir_operation(OperationId(id)).ok()?;
+    let compte = f.obtenir_compte(op.compte_id).ok()?;
+    let tiers = op
+        .tiers_id
+        .and_then(|t| {
+            f.lister_tiers()
+                .ok()?
+                .into_iter()
+                .find(|x| x.id == t)
+                .map(|x| x.nom)
+        })
+        .unwrap_or_default();
+    Some(OperationCitee {
+        id,
+        compte_id: compte.id.0,
+        compte: compte.nom,
+        date: op.date.to_string(),
+        tiers,
+        memo: op.memo.clone(),
+        montant: op.montant.formater(compte.devise),
+    })
+}
+
+/// Outils proposés au modèle selon le mode : lecture seule et brouillons, ou lecture et
+/// actions (les brouillons font alors double emploi avec `ajouter_operation`).
+pub fn definitions(mode: ModeActions) -> Vec<DefinitionOutil> {
+    let lecture = pointo_mcp::definitions_outils()
         .into_iter()
+        .filter(|(nom, _, _)| mode == ModeActions::Desactive || *nom != "proposer_operation");
+    let actions = actions::definitions_actions()
+        .into_iter()
+        .filter(|_| mode != ModeActions::Desactive);
+    lecture
+        .chain(actions)
         .map(|(nom, description, schema)| DefinitionOutil {
             nom: nom.into(),
             description: description.into(),
@@ -90,14 +315,25 @@ pub fn definitions() -> Vec<DefinitionOutil> {
         .collect()
 }
 
+#[derive(Debug)]
+pub struct ReponseAssistant {
+    pub historique: Vec<Tour>,
+    pub reponse: String,
+    pub operations: Vec<OperationCitee>,
+    pub outils: Vec<String>,
+    pub brouillon_ajoute: bool,
+}
+
 /// La conversation : le modèle (`envoyer`) et les outils (`outil`) sont passés en paramètre,
 /// pour que les tests jouent un modèle factice.
+#[allow(clippy::too_many_arguments)]
 pub async fn dialoguer<E, F>(
     reglages: &ReglagesIa,
     cle: Option<&str>,
     mut historique: Vec<Tour>,
     question: &str,
     aujourd_hui: Date,
+    mode: ModeActions,
     mut envoyer: E,
     mut outil: impl FnMut(&str, &Value) -> Result<Value, String>,
 ) -> Resultat<ReponseAssistant>
@@ -112,15 +348,15 @@ where
     historique.push(Tour::Question {
         texte: question.to_owned(),
     });
-    let outils_def = definitions();
+    let outils_def = definitions(mode);
     let mut operations = Vec::new();
     let mut outils = Vec::new();
     let mut brouillon_ajoute = false;
     for _ in 0..=TOURS_MAX {
-        let requete = requete_assistant(reglages, cle, &historique, &outils_def, aujourd_hui)
-            .map_err(|e| e.to_string())?;
+        let requete = requete_assistant(reglages, cle, &historique, &outils_def, aujourd_hui, mode)
+            .map_err(msg)?;
         let (statut, corps) = envoyer(requete).await?;
-        let tour = lire_reponse_assistant(reglages, statut, &corps).map_err(|e| e.to_string())?;
+        let tour = lire_reponse_assistant(reglages, statut, &corps).map_err(msg)?;
         let Tour::Reponse { texte, appels, .. } = &tour else {
             return Err("réponse inattendue du modèle".into());
         };
@@ -167,111 +403,859 @@ where
     Err("Le modèle a enchaîné trop d'appels sans conclure ; reformulez la question.".into())
 }
 
+// --- Actions --------------------------------------------------------------------------------
+
+/// Sauvegarde du fichier avant la première modification de l'assistant dans une discussion
+/// (fichier enregistré sur le disque seulement).
+fn sauvegarder_avant(f: &Fichier, assistant: &EtatAssistant, discussion: i64) -> Resultat<()> {
+    let Some(chemin) = f.chemin().map(Path::to_path_buf) else {
+        return Ok(());
+    };
+    let mut faites = assistant.sauvegardes.lock().map_err(msg)?;
+    // Discussion pas encore enregistrée (0) : sauvegarde à chaque fois, par prudence.
+    if discussion != 0 && faites.contains(&(chemin.clone(), discussion)) {
+        return Ok(());
+    }
+    let dossier = pointo_store::sauvegarde::dossier_sauvegardes(&chemin);
+    f.sauvegarder(&dossier)
+        .map_err(|e| format!("sauvegarde avant modification impossible : {e}"))?;
+    faites.insert((chemin, discussion));
+    Ok(())
+}
+
+/// Applique une action vérifiée (photo du ticket lue sur le disque si besoin) et complète
+/// `action` avec le résultat.
+fn executer(f: &mut Fichier, action: &mut ActionIa) {
+    let piece = match &action.preparee.action {
+        actions::Action::AjouterOperation {
+            piece: Some(chemin),
+            ..
+        } => match std::fs::read(chemin) {
+            Ok(octets) => Some((nom_fichier(chemin), octets)),
+            Err(e) => {
+                action.statut = Statut::Echec;
+                action.detail = format!("photo du ticket illisible : {e}");
+                return;
+            }
+        },
+        _ => None,
+    };
+    let piece = piece.as_ref().map(|(n, o)| (n.as_str(), o.as_slice()));
+    match actions::appliquer(f, &action.preparee.action, piece) {
+        Ok(a) => {
+            action.statut = Statut::Appliquee;
+            action.detail = a.message.clone();
+            action.operation = a.operation_id.and_then(|id| operation_citee(f, id));
+            action.appliquee = Some(a);
+        }
+        Err(e) => {
+            action.statut = Statut::Echec;
+            action.detail = e;
+        }
+    }
+}
+
+fn nom_fichier(chemin: &str) -> String {
+    Path::new(chemin)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("ticket.jpg")
+        .to_owned()
+}
+
+/// Traite un outil d'action demandé par le modèle selon le mode. Renvoie ce que le modèle
+/// apprend ; l'action est ajoutée à `faites` pour l'écran.
+#[allow(clippy::too_many_arguments)]
+fn traiter_action(
+    f: &mut Fichier,
+    assistant: &EtatAssistant,
+    discussion: i64,
+    mode: ModeActions,
+    nom: &str,
+    args: &Value,
+    ticket: Option<&str>,
+    numero: usize,
+    faites: &mut Vec<ActionIa>,
+) -> Result<Value, String> {
+    if mode == ModeActions::Desactive {
+        return Err(
+            "les modifications par l'assistant sont désactivées dans les Paramètres".into(),
+        );
+    }
+    let preparee = actions::preparer(f, nom, args, ticket)?;
+    let mut action = ActionIa {
+        numero,
+        preparee,
+        statut: Statut::Proposee,
+        detail: String::new(),
+        appliquee: None,
+        operation: None,
+        signalee: true,
+    };
+    let retour = if mode == ModeActions::Manuel {
+        Ok(json!({
+            "numero": numero,
+            "statut": "en attente : l'utilisateur doit confirmer ou refuser cette modification \
+                       sur l'écran ; rien n'est encore fait",
+            "resume": action.preparee.resume,
+        }))
+    } else {
+        match sauvegarder_avant(f, assistant, discussion) {
+            Err(e) => {
+                action.statut = Statut::Echec;
+                action.detail = e;
+            }
+            Ok(()) => executer(f, &mut action),
+        }
+        if action.statut == Statut::Appliquee {
+            Ok(json!({
+                "numero": numero,
+                "statut": "appliquée (l'utilisateur peut l'annuler)",
+                "message": action.detail,
+            }))
+        } else {
+            Err(format!("échec : {}", action.detail))
+        }
+    };
+    faites.push(action);
+    retour
+}
+
+// --- Une question -----------------------------------------------------------------------------
+
+/// Répond à une question dans une discussion (créée à la première réponse si `discussion_id`
+/// est vide), puis l'enregistre dans le fichier.
+#[allow(clippy::too_many_arguments)]
+pub async fn repondre<E, F>(
+    comptes: &Etat,
+    assistant: &EtatAssistant,
+    reglages: &ReglagesIa,
+    cle: Option<&str>,
+    mode: ModeActions,
+    discussion_id: Option<i64>,
+    question: &str,
+    ticket: Option<TicketJoint>,
+    aujourd_hui: Date,
+    envoyer: E,
+) -> Resultat<VueDiscussion>
+where
+    E: FnMut(RequeteHttp) -> F,
+    F: Future<Output = Resultat<(u16, String)>>,
+{
+    let question = question.trim();
+    let question = if question.is_empty() && ticket.is_some() {
+        "Voici un ticket de caisse : ajoute-le à mes comptes."
+    } else {
+        question
+    };
+    if question.is_empty() {
+        return Err("Posez une question.".into());
+    }
+    let (titre, mut conv) = comptes.avec(|s| {
+        let f = s.fichier()?;
+        if f.lecture_seule() {
+            return Err(
+                "Le fichier est ouvert en lecture seule : l'assistant ne peut pas y \
+                        enregistrer la discussion."
+                    .into(),
+            );
+        }
+        match discussion_id {
+            Some(id) => Conversation::charger(f, id),
+            None => Ok((nettoyer_titre(question), Conversation::default())),
+        }
+    })?;
+    let mut texte = conv.notes_a_signaler().unwrap_or_default();
+    if !texte.is_empty() {
+        texte.push('\n');
+    }
+    texte.push_str(question);
+    if let Some(t) = &ticket {
+        texte.push_str("\n\n");
+        texte.push_str(&t.lecture);
+    }
+    let chemin_ticket = ticket
+        .as_ref()
+        .map(|t| t.chemin.clone())
+        .or_else(|| conv.dernier_ticket());
+    let mut faites = Vec::new();
+    let mut numero = conv.nombre_actions();
+    let r = dialoguer(
+        reglages,
+        cle,
+        conv.historique.clone(),
+        &texte,
+        aujourd_hui,
+        mode,
+        envoyer,
+        |nom, args| {
+            if actions::est_action(nom) {
+                numero += 1;
+                comptes.avec(|s| {
+                    Ok(traiter_action(
+                        s.fichier_mut()?,
+                        assistant,
+                        discussion_id.unwrap_or(0),
+                        mode,
+                        nom,
+                        args,
+                        chemin_ticket.as_deref(),
+                        numero,
+                        &mut faites,
+                    ))
+                })?
+            } else {
+                comptes.avec(|s| {
+                    pointo_mcp::appeler(s.fichier_mut()?, nom, args, aujourd_hui, "Assistant")
+                })
+            }
+        },
+    )
+    .await;
+    let modifie = faites.iter().any(|a| a.statut == Statut::Appliquee);
+    let message = match r {
+        Ok(r) => {
+            conv.historique = r.historique;
+            Message {
+                question: question.to_owned(),
+                ticket,
+                reponse: r.reponse,
+                operations: r.operations,
+                outils: r.outils,
+                brouillon_ajoute: r.brouillon_ajoute,
+                actions: faites,
+            }
+        }
+        // Le modèle n'a pas conclu, mais des modifications ont pu être faites : elles restent
+        // visibles (et annulables), et le modèle les apprendra à la question suivante.
+        Err(e) if !faites.is_empty() => Message {
+            question: question.to_owned(),
+            ticket,
+            reponse: format!("Le modèle n'a pas pu terminer sa réponse : {e}"),
+            operations: Vec::new(),
+            outils: Vec::new(),
+            brouillon_ajoute: false,
+            actions: faites
+                .into_iter()
+                .map(|mut a| {
+                    a.signalee = a.statut == Statut::Proposee;
+                    a
+                })
+                .collect(),
+        },
+        Err(e) => return Err(e),
+    };
+    let brouillon = message.brouillon_ajoute;
+    conv.messages.push(message);
+    let id = comptes.avec(|s| {
+        let f = s.fichier_mut()?;
+        let id = match discussion_id {
+            Some(id) => id,
+            None => f.creer_discussion(&titre).map_err(msg)?,
+        };
+        conv.enregistrer(f, id)?;
+        Ok(id)
+    })?;
+    // Une nouvelle discussion n'avait pas de numéro : sa sauvegarde vaut pour la suite.
+    if discussion_id.is_none() && modifie {
+        if let Some(chemin) = comptes.avec(|s| Ok(s.fichier()?.chemin().map(Path::to_path_buf)))? {
+            if let Ok(mut faites) = assistant.sauvegardes.lock() {
+                faites.insert((chemin, id));
+            }
+        }
+    }
+    Ok(vue(id, titre, conv, modifie, brouillon))
+}
+
+/// Ce que Pointo a lu sur le ticket, en texte pour le modèle.
+fn lecture_pour_modele(dto: &Value) -> String {
+    let t = |k: &str| dto.get(k).and_then(Value::as_str).map(str::to_owned);
+    let mut lignes = vec!["Ticket de caisse joint, lu par Pointo :".to_owned()];
+    lignes.push(format!(
+        "- commerçant : {}",
+        t("commercant").unwrap_or_else(|| "non lu".into())
+    ));
+    lignes.push(format!(
+        "- date : {}",
+        t("date").unwrap_or_else(|| "non lue".into())
+    ));
+    lignes.push(format!(
+        "- total : {} ({} centimes, {})",
+        t("total").unwrap_or_default(),
+        dto.get("total_centimes")
+            .and_then(Value::as_i64)
+            .unwrap_or_default(),
+        t("devise").unwrap_or_default()
+    ));
+    if let Some(m) = t("moyen_paiement") {
+        lignes.push(format!("- payé par : {m}"));
+    }
+    let articles = dto
+        .get("articles")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !articles.is_empty() {
+        lignes.push("- articles :".into());
+        for a in articles.iter().take(40) {
+            let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or_default();
+            let categorie = match s("categorie") {
+                "" => String::new(),
+                c => format!(" [{c}]"),
+            };
+            lignes.push(format!("  • {} : {}{categorie}", s("libelle"), s("prix")));
+        }
+    }
+    if let Some(c) = dto.get("categorie_id").and_then(Value::as_i64) {
+        lignes.push(format!("- catégorie suggérée par Pointo : numéro {c}"));
+    }
+    for a in dto
+        .get("alertes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(a) = a.as_str() {
+            lignes.push(format!("- attention : {a}"));
+        }
+    }
+    lignes.join("\n")
+}
+
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn poser_question(
     app: tauri::AppHandle,
     etat_ia: tauri::State<'_, EtatIa>,
+    ocr: tauri::State<'_, crate::ocr::EtatOcr>,
     comptes: tauri::State<'_, Etat>,
-    historique: Vec<Tour>,
+    assistant: tauri::State<'_, EtatAssistant>,
+    discussion_id: Option<i64>,
     question: String,
-) -> Resultat<ReponseAssistant> {
+    ticket: Option<String>,
+) -> Resultat<VueDiscussion> {
     let reglages = lire_reglages(etat_ia.chemin.as_deref());
     if reglages == ReglagesIa::Desactivee {
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     comptes.avec(|s| s.fichier().map(|_| ()))?;
+    let mode = lire_mode(chemin_mode(&etat_ia).as_deref());
+    let ticket = match ticket {
+        None => None,
+        Some(chemin) => {
+            let octets =
+                std::fs::read(&chemin).map_err(|e| format!("Photo du ticket illisible : {e}"))?;
+            let lecture =
+                match crate::ia::lire_ticket_octets(&etat_ia, &ocr, &comptes, octets).await {
+                    Ok(dto) => lecture_pour_modele(&serde_json::to_value(&dto).map_err(msg)?),
+                    Err(e) => format!(
+                        "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
+                         Demande les informations à l'utilisateur."
+                    ),
+                };
+            Some(TicketJoint {
+                nom: nom_fichier(&chemin),
+                chemin,
+                lecture,
+            })
+        }
+    };
     let cle = coffre::lire(&reglages);
-    let aujourd_hui = date::aujourd_hui();
-    let r = dialoguer(
+    let v = repondre(
+        &comptes,
+        &assistant,
         &reglages,
         cle.as_deref(),
-        historique,
+        mode,
+        discussion_id,
         &question,
-        aujourd_hui,
+        ticket,
+        date::aujourd_hui(),
         |requete| envoyer(requete, 180),
-        |nom, args| {
-            comptes.avec(|s| {
-                pointo_mcp::appeler(s.fichier_mut()?, nom, args, aujourd_hui, "Assistant")
-            })
-        },
     )
     .await?;
-    if r.brouillon_ajoute {
+    if v.brouillon_ajoute {
         let _ = app.emit("brouillons-modifies", ());
     }
-    Ok(r)
+    Ok(v)
+}
+
+// --- Liste et gestion des discussions --------------------------------------------------------
+
+#[tauri::command]
+pub fn lister_discussions(comptes: tauri::State<'_, Etat>) -> Resultat<Vec<ResumeDiscussion>> {
+    comptes.avec(|s| s.fichier()?.lister_discussions().map_err(msg))
+}
+
+#[tauri::command]
+pub fn ouvrir_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<VueDiscussion> {
+    comptes.avec(|s| {
+        let (titre, c) = Conversation::charger(s.fichier()?, id)?;
+        Ok(vue(id, titre, c, false, false))
+    })
+}
+
+#[tauri::command]
+pub fn renommer_discussion(
+    comptes: tauri::State<'_, Etat>,
+    id: i64,
+    titre: String,
+) -> Resultat<()> {
+    comptes.avec(|s| {
+        s.fichier_mut()?
+            .renommer_discussion(id, &titre)
+            .map_err(msg)
+    })
+}
+
+#[tauri::command]
+pub fn supprimer_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    comptes.avec(|s| s.fichier_mut()?.supprimer_discussion(id).map_err(msg))
+}
+
+/// Applique ou refuse une action proposée (mode manuel).
+pub fn decider_dans(
+    f: &mut Fichier,
+    assistant: &EtatAssistant,
+    id: i64,
+    numero: usize,
+    appliquer: bool,
+) -> Resultat<VueDiscussion> {
+    let (titre, mut c) = Conversation::charger(f, id)?;
+    let action = c
+        .actions_mut()
+        .find(|a| a.numero == numero)
+        .ok_or("action introuvable")?;
+    if action.statut != Statut::Proposee {
+        return Err("Cette action a déjà été traitée.".into());
+    }
+    action.signalee = false;
+    if appliquer {
+        match sauvegarder_avant(f, assistant, id) {
+            Ok(()) => executer(f, action),
+            Err(e) => {
+                action.statut = Statut::Echec;
+                action.detail = e;
+            }
+        }
+    } else {
+        action.statut = Statut::Refusee;
+    }
+    let modifie = action.statut == Statut::Appliquee;
+    c.enregistrer(f, id)?;
+    Ok(vue(id, titre, c, modifie, false))
+}
+
+/// Défait une action appliquée par l'assistant.
+pub fn annuler_dans(f: &mut Fichier, id: i64, numero: usize) -> Resultat<VueDiscussion> {
+    let (titre, mut c) = Conversation::charger(f, id)?;
+    let action = c
+        .actions_mut()
+        .find(|a| a.numero == numero)
+        .ok_or("action introuvable")?;
+    let annulation: Annulation = match (&action.statut, &action.appliquee) {
+        (Statut::Appliquee, Some(a)) => a.annulation.clone(),
+        _ => return Err("Cette action n'est pas appliquée.".into()),
+    };
+    action.detail = actions::annuler(f, &annulation)?;
+    action.statut = Statut::Annulee;
+    action.signalee = false;
+    c.enregistrer(f, id)?;
+    Ok(vue(id, titre, c, true, false))
+}
+
+#[tauri::command]
+pub fn decider_action(
+    comptes: tauri::State<'_, Etat>,
+    assistant: tauri::State<'_, EtatAssistant>,
+    discussion_id: i64,
+    numero: usize,
+    appliquer: bool,
+) -> Resultat<VueDiscussion> {
+    comptes.avec(|s| {
+        decider_dans(
+            s.fichier_mut()?,
+            &assistant,
+            discussion_id,
+            numero,
+            appliquer,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn annuler_action_assistant(
+    comptes: tauri::State<'_, Etat>,
+    discussion_id: i64,
+    numero: usize,
+) -> Resultat<VueDiscussion> {
+    comptes.avec(|s| annuler_dans(s.fichier_mut()?, discussion_id, numero))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pointo_store::Fichier;
-    use serde_json::json;
+    use crate::session::Session;
 
-    /// Modèle factice : demande `total_operations` sur « Boulangerie », puis répond avec le total.
-    #[test]
-    fn question_outil_reponse_et_operations_citees() {
-        let jour = date::nouvelle(2026, 11, 30).unwrap();
-        let mut f = Fichier::demonstration(jour).unwrap();
-        let reglages = ReglagesIa::LmStudio {
+    fn jour() -> Date {
+        date::nouvelle(2026, 11, 30).unwrap()
+    }
+
+    fn etat_demo() -> Etat {
+        let mut s = Session::nouvelle(None);
+        s.ouvrir_demo(Fichier::demonstration(jour()).unwrap());
+        Etat {
+            session: Mutex::new(s),
+            erreur_lancement: Mutex::new(None),
+            ouverture: Mutex::new(None),
+            protege_en_attente: Mutex::new(None),
+        }
+    }
+
+    fn lm() -> ReglagesIa {
+        ReglagesIa::LmStudio {
             adresse: "http://localhost:1234".into(),
             modele: "m".into(),
-        };
-        let mut envois = 0;
-        let r = tauri::async_runtime::block_on(dialoguer(
-            &reglages,
+        }
+    }
+
+    /// Réponse OpenAI factice : un appel d'outil, ou un texte final.
+    fn appel(nom: &str, args: Value) -> String {
+        json!({"choices": [{"message": {"role": "assistant", "content": "",
+            "tool_calls": [{"id": "a", "type": "function", "function": {
+                "name": nom, "arguments": args.to_string()}}]}}]})
+        .to_string()
+    }
+
+    fn texte(t: &str) -> String {
+        json!({"choices": [{"message": {"role": "assistant", "content": t}}]}).to_string()
+    }
+
+    /// Modèle factice qui joue une suite de réponses ; garde les requêtes reçues.
+    async fn jouer(
+        etat: &Etat,
+        assistant: &EtatAssistant,
+        mode: ModeActions,
+        discussion: Option<i64>,
+        question: &str,
+        reponses: Vec<String>,
+        requetes: &mut Vec<Value>,
+    ) -> Resultat<VueDiscussion> {
+        let mut reponses = reponses.into_iter();
+        repondre(
+            etat,
+            assistant,
+            &lm(),
             None,
-            Vec::new(),
-            "Combien à la boulangerie ?",
-            jour,
+            mode,
+            discussion,
+            question,
+            None,
+            jour(),
             |req: RequeteHttp| {
-                envois += 1;
-                let n = envois;
-                let corps = req.corps.unwrap();
-                async move {
-                    let reponse = if n == 1 {
-                        assert!(corps["tools"].as_array().unwrap().len() >= 5);
-                        json!({"choices": [{"message": {"role": "assistant", "content": "",
-                            "tool_calls": [{"id": "a", "type": "function", "function": {
-                                "name": "total_operations", "arguments": "{\"texte\":\"Boulangerie\"}"}}]}}]})
-                    } else {
-                        let m = corps["messages"].as_array().unwrap();
-                        let resultat: Value =
-                            serde_json::from_str(m.last().unwrap()["content"].as_str().unwrap())
-                                .unwrap();
-                        let total = resultat["depenses"]["texte"].as_str().unwrap().to_owned();
-                        json!({"choices": [{"message": {"role": "assistant",
-                            "content": format!("Vous avez payé {total} à la boulangerie.")}}]})
-                    };
-                    Ok((200, reponse.to_string()))
-                }
+                requetes.push(req.corps.unwrap());
+                let r = reponses.next().unwrap_or_else(|| texte("fin"));
+                async move { Ok((200, r)) }
             },
-            |nom, args| pointo_mcp::appeler(&mut f, nom, args, jour, "test"),
+        )
+        .await
+    }
+
+    fn premiere_operation(etat: &Etat) -> (i64, Option<i64>) {
+        etat.avec(|s| {
+            let f = s.fichier()?;
+            let c = f.lister_comptes().unwrap()[0].id;
+            let op = f
+                .operations_du_compte(c)
+                .unwrap()
+                .into_iter()
+                .find(|o| !o.est_ventilee() && !o.est_virement() && o.montant.est_debit());
+            let op = op.unwrap();
+            Ok((op.id.0, op.categorie_id.map(|c| c.0)))
+        })
+        .unwrap()
+    }
+
+    fn autre_categorie(etat: &Etat, sauf: Option<i64>) -> i64 {
+        etat.avec(|s| {
+            Ok(s.fichier()?
+                .libelles_categories()
+                .unwrap()
+                .into_keys()
+                .find(|id| Some(*id) != sauf)
+                .unwrap())
+        })
+        .unwrap()
+    }
+
+    fn categorie_de(etat: &Etat, op: i64) -> Option<i64> {
+        etat.avec(|s| {
+            Ok(s.fichier()?
+                .obtenir_operation(OperationId(op))
+                .unwrap()
+                .categorie_id
+                .map(|c| c.0))
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn question_outil_reponse_et_discussion_enregistree() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Desactive,
+            None,
+            "Combien à la boulangerie ?",
+            vec![
+                appel("total_operations", json!({"texte": "Boulangerie"})),
+                texte("Vous avez payé 12 € à la boulangerie."),
+            ],
+            &mut requetes,
         ))
         .unwrap();
-        assert_eq!(r.outils, vec!["total_operations"]);
-        assert!(r.reponse.starts_with("Vous avez payé"));
-        assert!(!r.operations.is_empty());
-        assert!(r.operations.iter().all(|o| o.tiers.contains("Boulangerie")));
-        // Question, réponse avec appel, résultat, réponse finale.
-        assert_eq!(r.historique.len(), 4);
-        assert!(!r.brouillon_ajoute);
+        // Sans actions : outils de lecture et brouillons seulement.
+        let noms: Vec<&str> = requetes[0]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
+        assert!(noms.contains(&"proposer_operation"));
+        assert!(!noms.contains(&"changer_categorie"));
+        assert_eq!(v.messages.len(), 1);
+        assert_eq!(v.messages[0].outils, vec!["total_operations"]);
+        assert!(v.messages[0]
+            .operations
+            .iter()
+            .all(|o| o.tiers.contains("Boulangerie")));
+        assert_eq!(v.titre, "Combien à la boulangerie ?");
+
+        // Enregistrée dans le fichier : la liste la montre, elle se rouvre et se poursuit.
+        let liste = etat
+            .avec(|s| Ok(s.fichier()?.lister_discussions().unwrap()))
+            .unwrap();
+        assert_eq!(liste.len(), 1);
+        let mut requetes = Vec::new();
+        let v2 = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Desactive,
+            Some(v.id),
+            "Et chez Carrefour ?",
+            vec![texte("Rien chez Carrefour.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert_eq!(v2.id, v.id);
+        assert_eq!(v2.messages.len(), 2);
+        // L'historique précédent est renvoyé au modèle.
+        assert!(requetes[0]["messages"].as_array().unwrap().len() >= 6);
+    }
+
+    #[test]
+    fn mode_manuel_propose_puis_l_utilisateur_applique_et_annule() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, avant) = premiere_operation(&etat);
+        let cible = autre_categorie(&etat, avant);
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Classe cette opération",
+            vec![
+                appel(
+                    "changer_categorie",
+                    json!({"operation_ids": [op], "categorie_id": cible}),
+                ),
+                texte("Je propose de la classer, à vous de confirmer."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        // Proposée seulement : rien n'a changé.
+        let a = &v.messages[0].actions[0];
+        assert_eq!((a.numero, a.statut), (1, Statut::Proposee));
+        assert!(!v.modifie);
+        assert_eq!(categorie_de(&etat, op), avant);
+        let noms: Vec<&str> = requetes[0]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
+        assert!(noms.contains(&"changer_categorie") && !noms.contains(&"proposer_operation"));
+        let retour = requetes[1]["messages"].as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(retour.contains("en attente"), "{retour}");
+
+        // L'utilisateur applique : la catégorie change.
+        let v = etat
+            .avec(|s| decider_dans(s.fichier_mut()?, &assistant, v.id, 1, true))
+            .unwrap();
+        assert!(v.modifie);
+        assert_eq!(v.messages[0].actions[0].statut, Statut::Appliquee);
+        assert_eq!(categorie_de(&etat, op), Some(cible));
+        assert!(etat
+            .avec(|s| decider_dans(s.fichier_mut()?, &assistant, v.id, 1, true))
+            .is_err());
+
+        // Puis l'annule depuis l'écran.
+        let v = etat
+            .avec(|s| annuler_dans(s.fichier_mut()?, v.id, 1))
+            .unwrap();
+        assert_eq!(v.messages[0].actions[0].statut, Statut::Annulee);
+        assert_eq!(categorie_de(&etat, op), avant);
+
+        // Le modèle l'apprend à la question suivante.
+        let mut requetes = Vec::new();
+        tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            Some(v.id),
+            "Merci",
+            vec![texte("De rien.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        let derniere = requetes[0]["messages"].as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(derniere.contains("action n°1 annulée"), "{derniere}");
+    }
+
+    #[test]
+    fn mode_automatique_applique_tout_de_suite() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, avant) = premiere_operation(&etat);
+        let cible = autre_categorie(&etat, avant);
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Automatique,
+            None,
+            "Classe cette opération",
+            vec![
+                appel(
+                    "changer_categorie",
+                    json!({"operation_ids": [op], "categorie_id": cible}),
+                ),
+                texte("C'est fait."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert!(v.modifie);
+        assert_eq!(v.messages[0].actions[0].statut, Statut::Appliquee);
+        assert_eq!(categorie_de(&etat, op), Some(cible));
+        // Tracé dans le journal d'audit.
+        let journal = etat
+            .avec(|s| Ok(s.fichier()?.journal_audit(5).unwrap()))
+            .unwrap();
+        assert!(journal
+            .iter()
+            .any(|e| e.action == "IA : changer la catégorie"));
+        // Un Ctrl+Z la défait aussi.
+        etat.avec(|s| Ok(s.fichier_mut()?.annuler().unwrap()))
+            .unwrap();
+        assert_eq!(categorie_de(&etat, op), avant);
+    }
+
+    #[test]
+    fn action_refusee_si_desactivee_ou_invalide() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Automatique,
+            None,
+            "Classe l'opération 999999",
+            vec![
+                appel(
+                    "changer_categorie",
+                    json!({"operation_ids": [999_999], "categorie_id": null}),
+                ),
+                texte("Je ne la trouve pas."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        // Refusée avant toute écriture : pas d'action à l'écran, l'erreur va au modèle.
+        assert!(v.messages[0].actions.is_empty());
+        assert!(!v.modifie);
+        let retour = &requetes[1]["messages"].as_array().unwrap().last().unwrap()["content"];
+        assert!(retour.as_str().unwrap().contains("introuvable"));
+
+        let mut faites = Vec::new();
+        let r = etat.avec(|s| {
+            Ok(traiter_action(
+                s.fichier_mut()?,
+                &assistant,
+                0,
+                ModeActions::Desactive,
+                "creer_categorie",
+                &json!({"nom": "X"}),
+                None,
+                1,
+                &mut faites,
+            ))
+        });
+        assert!(r.unwrap().is_err());
+        assert!(faites.is_empty());
+    }
+
+    #[test]
+    fn lecture_du_ticket_pour_le_modele() {
+        let t = lecture_pour_modele(&json!({
+            "commercant": "Carrefour", "date": "2026-11-28", "total": "61,50 €",
+            "total_centimes": 6150, "devise": "EUR", "moyen_paiement": "CB",
+            "articles": [{"libelle": "Pommes", "prix": "3,20 €", "categorie": "Alimentation"}],
+            "alertes": ["La date lue a plus d'un an."], "categorie_id": 4
+        }));
+        assert!(t.contains("commerçant : Carrefour"));
+        assert!(t.contains("6150 centimes"));
+        assert!(t.contains("Pommes : 3,20 € [Alimentation]"));
+        assert!(t.contains("attention : La date"));
+        assert!(t.contains("numéro 4"));
+    }
+
+    #[test]
+    fn mode_memorise_sur_le_pc() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("assistant.json");
+        assert_eq!(lire_mode(Some(&chemin)), ModeActions::Manuel);
+        ecrire_mode(Some(&chemin), ModeActions::Automatique).unwrap();
+        assert_eq!(lire_mode(Some(&chemin)), ModeActions::Automatique);
+        assert_eq!(lire_mode(None), ModeActions::Manuel);
     }
 
     #[test]
     fn question_vide_refusee() {
-        let reglages = ReglagesIa::LmStudio {
-            adresse: "x".into(),
-            modele: "m".into(),
-        };
-        let r = tauri::async_runtime::block_on(dialoguer(
-            &reglages,
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let r = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
             None,
-            Vec::new(),
             "  ",
-            date::nouvelle(2026, 1, 1).unwrap(),
-            |_req: RequeteHttp| async { Ok((200, String::new())) },
-            |_, _| Ok(Value::Null),
+            vec![],
+            &mut requetes,
         ));
         assert!(r.is_err());
     }
