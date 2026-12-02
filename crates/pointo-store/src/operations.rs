@@ -471,6 +471,14 @@ impl Fichier {
                 )));
             }
         }
+        // Changée de compte, l'opération perd son pointage : il valait pour le relevé de
+        // l'ancien compte, et fausserait le solde pointé et le rapprochement du nouveau.
+        let mut op = op.clone();
+        if avant.compte_id != op.compte_id {
+            op.etat = EtatPointage::NonPointe;
+            op.rapprochement_id = None;
+        }
+        let op = &op;
         let tx = self.connexion.transaction()?;
         mettre_a_jour_operation(&tx, op)?;
         if avant.etat == EtatPointage::Rapproche {
@@ -498,6 +506,9 @@ impl Fichier {
                  supprimez ou modifiez la ligne là-bas"
                     .into(),
             ));
+        }
+        if let Some(m) = crate::placements::mouvement_de(&self.connexion, id)? {
+            self.verifier_retrait_mouvement(op.compte_id, m)?;
         }
         let tx = self.connexion.transaction()?;
         if op.etat == EtatPointage::Rapproche {

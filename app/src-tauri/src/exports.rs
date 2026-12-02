@@ -154,13 +154,34 @@ pub fn restaurer_dans(s: &mut Session, sauvegarde: &str) -> Resultat<()> {
         return Err("Le fichier est ouvert en lecture seule : restauration impossible.".into());
     }
     let phrase = s.fichier()?.mot_de_passe().map(str::to_owned);
+    let sauvegarde = std::path::Path::new(sauvegarde);
+    // Une sauvegarde faite avant la protection du fichier (ou après son retrait) est en
+    // clair : elle se restaure sans secret, et le fichier rouvert l'est alors aussi.
+    let phrase_sauvegarde = if pointo_store::fichier_chiffre(sauvegarde) {
+        phrase.clone()
+    } else {
+        None
+    };
     s.fermer();
-    let resultat = restaurer(&chemin, std::path::Path::new(sauvegarde), phrase.as_deref()).map_err(|e| {
+    let resultat = restaurer(&chemin, sauvegarde, phrase_sauvegarde.as_deref()).map_err(|e| {
         crate::chiffrement::message_ouverture(&e)
-            .map(|m| format!("{m} La sauvegarde a peut-être un autre mot de passe que le fichier actuel."))
+            .map(|m| {
+                format!(
+                    "{m} La sauvegarde a peut-être un autre mot de passe que le fichier actuel."
+                )
+            })
             .unwrap_or_else(|| e.to_string())
     });
-    s.ouvrir_protege(&chemin.display().to_string(), false, phrase.as_deref())?;
+    let phrase_ouverture = if resultat.is_ok() {
+        phrase_sauvegarde
+    } else {
+        phrase
+    };
+    s.ouvrir_protege(
+        &chemin.display().to_string(),
+        false,
+        phrase_ouverture.as_deref(),
+    )?;
     resultat
 }
 
@@ -204,5 +225,24 @@ mod tests {
                 .is_empty());
         }
         assert!(exporter_compte(&f, c, "pdf", None, None).is_err());
+    }
+
+    #[test]
+    fn sauvegarde_en_clair_restauree_sur_un_fichier_chiffre() {
+        let d = tempfile::tempdir().unwrap();
+        let chemin = d.path().join("Famille.pointo");
+        let mut s = Session::nouvelle(None);
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        let dossier = pointo_store::sauvegarde::dossier_sauvegardes(&chemin);
+        let copie = s.fichier().unwrap().sauvegarder(&dossier).unwrap();
+        s.fichier_mut()
+            .unwrap()
+            .definir_mot_de_passe(Some("cheval-batterie"))
+            .unwrap();
+        // La sauvegarde d'avant la protection se restaure (avant : « mot de passe
+        // incorrect »), et le fichier rouvert est en clair comme elle.
+        restaurer_dans(&mut s, copie.to_str().unwrap()).unwrap();
+        assert!(s.etat().ouvert);
+        assert!(!s.fichier().unwrap().est_chiffre());
     }
 }

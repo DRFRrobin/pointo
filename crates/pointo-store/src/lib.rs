@@ -382,7 +382,22 @@ impl Fichier {
             let annexe = PathBuf::from(format!("{}{suffixe}", chemin.display()));
             let _ = std::fs::remove_file(annexe);
         }
-        std::fs::rename(&provisoire, &chemin)?;
+        if let Err(e) = std::fs::rename(&provisoire, &chemin) {
+            // Remplacement impossible (fichier tenu par un antivirus, un outil de
+            // synchronisation…) : l'original n'a pas bougé, on le rouvre tel qu'il était.
+            // Sans cela, la session continuerait sur une base vide en mémoire et tout ce qui
+            // serait saisi ensuite serait perdu à la fermeture.
+            let _ = std::fs::remove_file(&provisoire);
+            let ancienne_cle = self.cle.clone();
+            let c = connexion_sur(&chemin, None, ancienne_cle.as_deref())?;
+            c.execute_batch(
+                "PRAGMA foreign_keys = ON;
+                 PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = FULL;",
+            )?;
+            self.connexion = c;
+            return Err(e.into());
+        }
         let c = connexion_sur(&chemin, None, nouveau)?;
         c.execute_batch(
             "PRAGMA foreign_keys = ON;

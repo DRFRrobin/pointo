@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { listeComptes, typesDeCompte, enregistrerCompte, fermerCompte, supprimerCompte } from "./lib/api.js";
   import CompteFormulaire from "./CompteFormulaire.svelte";
+  import { iso } from "./lib/saisie.js";
   import { prendre, demande } from "./lib/compteActif.svelte.js";
 
   let { lectureSeule = false, onmodifie = () => {} } = $props();
@@ -26,7 +27,7 @@
   });
 
   function nouveau() {
-    const aujourdhui = new Date().toISOString().slice(0, 10);
+    const aujourdhui = iso(new Date());
     edition = {
       id: 0, nom: "", type_compte: "compte_courant", banque: "", numero: "", devise: "EUR",
       solde_ouverture: "0,00", date_ouverture: aujourdhui, taux_interet: "", plafond: "",

@@ -332,6 +332,28 @@ fn virement_deux_jambes_synchronisees() {
         (Montant::centimes(-25_000), Montant::centimes(25_000))
     );
 
+    // Une jambe pointée qui change de compte perd son pointage (il valait pour l'ancien
+    // compte) ; celle qui reste sur son compte le garde.
+    f.basculer_pointage(s2.id).unwrap();
+    f.basculer_pointage(e2.id).unwrap();
+    let joint = compte(&mut f, "Compte joint", 0, Devise::EUR);
+    f.modifier_virement(
+        v,
+        &DemandeVirement {
+            compte_source: joint,
+            montant_debite: Montant::centimes(25_000),
+            montant_credite: Montant::centimes(25_000),
+            ..demande.clone()
+        },
+        false,
+    )
+    .unwrap();
+    let (s3, e3) = f.obtenir_virement(v).unwrap();
+    assert_eq!(s3.compte_id, joint);
+    assert_eq!(s3.etat, EtatPointage::NonPointe);
+    assert_eq!(e3.etat, EtatPointage::Pointe);
+    f.annuler().unwrap();
+
     // Montants différents entre deux comptes de même devise : refusé.
     assert!(f
         .creer_virement(&DemandeVirement {
@@ -587,4 +609,23 @@ fn photo_reduite_a_environ_300_ko() {
     assert!(f
         .ajouter_piece_jointe(id, "x.txt", b"pas une image")
         .is_err());
+}
+
+#[test]
+fn operation_deplacee_vers_un_autre_compte_perd_son_pointage() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let courant = compte(&mut f, "Courant", 0, Devise::EUR);
+    let joint = compte(&mut f, "Compte joint", 0, Devise::EUR);
+    let mut o = op(courant, d(2026, 3, 5), -4_200);
+    o.etat = EtatPointage::Pointe;
+    let id = f.ajouter_operation(&o).unwrap();
+    let mut o = f.obtenir_operation(id).unwrap();
+    o.memo = "Pharmacie".into();
+    f.modifier_operation(&o, false).unwrap();
+    assert_eq!(f.obtenir_operation(id).unwrap().etat, EtatPointage::Pointe);
+    o.compte_id = joint;
+    f.modifier_operation(&o, false).unwrap();
+    let deplacee = f.obtenir_operation(id).unwrap();
+    assert_eq!(deplacee.compte_id, joint);
+    assert_eq!(deplacee.etat, EtatPointage::NonPointe);
 }

@@ -4,11 +4,12 @@
   // dividendes et cours saisis à la main. Chaque mouvement passe par une opération du compte.
   import { onMount } from "svelte";
   import { dateFr } from "./lib/format.js";
+  import { iso } from "./lib/saisie.js";
   import { listeComptes, placementsCompte, ajouterMouvement, supprimerMouvement, definirCours } from "./lib/api.js";
 
   let { params = null, lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
-  const aujourdhui = () => new Date().toISOString().slice(0, 10);
+  const aujourdhui = () => iso(new Date());
   const vierge = () => ({ titre_id: null, nom: "", isin: "", nature: "achat", date: aujourdhui(), quantite: "", montant: "" });
 
   let comptes = $state([]);

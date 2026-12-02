@@ -60,6 +60,22 @@ impl Methode {
             _ => Ok(()),
         }
     }
+
+    /// Ne garde du secret que ce que la méthode utilise : un mot de passe resté dans le
+    /// formulaire ne doit pas s'ajouter en silence à un fichier-clé (ni l'inverse), sinon le
+    /// fichier demanderait à l'ouverture un secret que l'utilisateur ne sait pas avoir donné.
+    pub fn restreindre(self, s: &Secret) -> Secret {
+        let mdp = !matches!(self, Methode::FichierCle);
+        let cle = matches!(self, Methode::FichierCle | Methode::MotDePasseEtFichierCle);
+        Secret {
+            mot_de_passe: if mdp {
+                s.mot_de_passe.clone()
+            } else {
+                String::new()
+            },
+            fichier_cle: if cle { s.fichier_cle.clone() } else { None },
+        }
+    }
 }
 
 fn empreinte_cle(chemin: &Path) -> Resultat<String> {
@@ -169,7 +185,11 @@ pub fn definir_dans(
         .ok_or("Le fichier de démonstration ne se chiffre pas.")?
         .to_path_buf();
     if f.est_chiffre() {
-        let donne = phrase(actuel)?;
+        // Secret mémorisé sur ce PC : l'écran ne le redemande pas, il vaut secret actuel.
+        let donne = match phrase(actuel)? {
+            Some(p) => Some(p),
+            None => phrase_memorisee(&chemin),
+        };
         let ok = donne.as_deref().is_some_and(|p| f.verifier_mot_de_passe(p));
         if !ok {
             return Err(
@@ -181,7 +201,7 @@ pub fn definir_dans(
         None => None,
         Some(m) => {
             m.verifier(nouveau)?;
-            phrase(nouveau)?
+            phrase(&m.restreindre(nouveau))?
         }
     };
     f.definir_mot_de_passe(nouvelle.as_deref())
