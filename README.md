@@ -4,21 +4,99 @@
 
 **Tenir ses comptes, pointer, rapprocher.** Pointo est un logiciel libre pour Windows, écrit en
 Rust, qui reprend la logique de Microsoft Money (comptes, opérations, pointage, rapprochement)
-dans un outil moderne, rapide et **entièrement local**. Une IA optionnelle pourra lire les
-tickets de caisse photographiés ; le logiciel reste complet sans elle.
+dans un outil moderne, rapide et **entièrement local**. Une IA optionnelle peut lire les
+tickets de caisse photographiés et répondre à vos questions ; le logiciel reste complet sans elle.
 
-> 🚧 **État : étapes 1a, 1b et 1c codées, 1d presque terminée, étape 2 commencée (v0.1.49).** On peut créer un fichier de comptes, saisir au
-> clavier un registre (catégories, ventilation, virements, devises, pièces jointes), annuler avec
-> Ctrl+Z et importer des relevés OFX, QIF, CSV ou XLSX sans doublon. Ces fonctions sont testées
-> automatiquement, **mais pas encore sur de vrais relevés ni lancées sur un Windows réel** : la
-> suite (échéances, pointage, rapprochement…) se code étape par étape selon le
-> [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md).
+<p align="center">
+  🌐 <strong>Site de Pointo : <a href="https://drfrrobin.github.io/pointo/">drfrrobin.github.io/pointo</a></strong>
+  &nbsp;·&nbsp;
+  ⬇️ <a href="https://github.com/DRFRrobin/pointo/releases/latest">Télécharger la dernière version</a>
+</p>
+
+> **État : v0.1.57, étapes 1 à 3 du [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md) codées.**
+> Le registre, l'import des relevés, le pointage, le rapprochement, les échéances, les rapports,
+> les budgets, les prêts, les placements, la lecture des tickets et la reprise des fichiers
+> Microsoft Money sont en place et testés automatiquement (Linux et Windows en CI). Pointo est
+> encore en **pré-version 0.1** : gardez une sauvegarde de vos données. Restent notamment la
+> signature de code Windows et les canaux de mise à jour Stable / Bêta.
+
+## Installer
+
+Chaque version est publiée sur la [page des releases](https://github.com/DRFRrobin/pointo/releases/latest)
+(Windows 10 ou 11, 64 bits) sous trois formes :
+
+| Fichier | Pour qui |
+|---|---|
+| `Pointo_<version>_x64-setup.exe` | Installateur classique (NSIS), conseillé |
+| `Pointo_<version>_x64_fr-FR.msi` | Installateur MSI, pour un déploiement géré |
+| `Pointo_<version>_x64_portable.exe` | Version portable : un seul fichier, sans installation (clé USB) |
+
+Les fichiers ne sont **pas encore signés** par un certificat de code : Windows SmartScreen peut
+afficher « Windows a protégé votre ordinateur » ; cliquez sur « Informations complémentaires »
+puis « Exécuter quand même ». WebView2 est requis (déjà présent sur Windows 10 à jour et
+Windows 11).
+
+**Mise à jour automatique** : au démarrage (et avec le bouton ⟳), Pointo vérifie s'il existe une
+version plus récente et propose de l'installer. Les mises à jour sont signées et vérifiées avant
+d'être lancées ; la version portable se remplace elle-même. Détails dans
+[docs/MISE_A_JOUR.md](docs/MISE_A_JOUR.md).
+
+## Ce que fait Pointo
+
+**Comptes et registre**
+- Un fichier `.pointo` par dossier de comptes, créé avec un **assistant** (emplacement et devise,
+  protection, premiers comptes avec leur solde d'ouverture). 19 types de comptes, devises ISO.
+- Registre au clavier façon Money : formulaire de saisie ancré (Dépense, Recette, Virement,
+  Ventilée), raccourcis de date, numéro de chèque suivant, petits calculs dans le montant,
+  catégorie choisie en tapant, ventilation (y compris vers un autre compte), virements liés,
+  pièces jointes. Ctrl+Z annule, et un journal garde l'historique des modifications.
+- Vues rapides et filtres mémorisés par compte, solde actuel, pointé et prévu en fin de mois,
+  courbe du solde prévu sur 60 jours.
+- Barre latérale avec tous les comptes et le patrimoine, Précédent / Suivant, recherche
+  universelle (Ctrl+K).
+
+**Import, pointage, rapprochement**
+- Import des relevés **OFX, QIF, CSV et XLSX** (profil de banque deviné, encodages) sans doublon,
+  catégorisation par règles ou par l'IA.
+- **Reprise directe d'un fichier Microsoft Money (.mny)**, mot de passe compris : comptes,
+  opérations, ventilations, virements et échéances. Le fichier Money n'est jamais modifié.
+- Pointage (C) et rapprochement (R) depuis le registre, pré-rempli d'après le dernier relevé
+  importé, avec aide à la recherche d'écart.
+
+**Échéances, budgets, rapports**
+- Échéancier (fréquences, dernier jour du mois, « 2e mardi », jours fériés) avec vue calendrier,
+  abonnements détectés.
+- Budgets mensuels ou annuels par catégorie, avec report et alertes.
+- Rapports : où va mon argent, évolution mois par mois, revenus et dépenses, qui je paie,
+  évolution du patrimoine, prévision de trésorerie jusqu'à 12 mois. Accueil en modules
+  personnalisables, avec les points à vérifier (montants inhabituels, frais nouveaux…).
+- **Prêts** : tableau d'amortissement, mensualités inscrites automatiquement et ventilées
+  (intérêts, assurance, capital). **Placements** titre par titre : PRU, plus-values, dividendes.
+
+**Tickets de caisse et IA (facultatifs)**
+- Lecture d'un ticket photographié, puis écran de validation : par l'IA (LM Studio sur le PC, ou
+  Claude) ou par un **module local sans IA** (PaddleOCR, téléchargé à la demande depuis les
+  Paramètres).
+- **Photos envoyées depuis le téléphone** : Pointo affiche un QR code, le téléphone (même en 4G)
+  envoie les photos chiffrées de bout en bout par une liaison directe, sans rien stocker en chemin
+  et sans ouvrir de port sur le PC. Page d'envoi : [drfrrobin.github.io/pointo/envoi](https://drfrrobin.github.io/pointo/envoi/).
+- **Questions sur vos comptes** en français (« Combien ai-je dépensé en restaurants cette
+  année ? ») : Pointo calcule et cite les opérations consultées.
+- Serveur **MCP** pour brancher un assistant : lecture des comptes, et propositions déposées dans
+  la boîte « À valider ». L'IA propose, vous validez : elle ne modifie jamais rien seule.
+
+**Sécurité et données**
+- **Chiffrement du fichier** (AES-256, SQLCipher), sauvegardes comprises : mot de passe, mot de
+  passe mémorisé sur ce PC (Gestionnaire d'identification de Windows), fichier-clé, ou les deux.
+- Sauvegardes automatiques, et exports CSV (Excel), XLSX, QIF, OFX, archive ZIP complète
+  (CSV et JSON) et PDF du récapitulatif.
 
 ## Principes
 
 - **Local d'abord** : un fichier `.pointo` sur votre PC, aucun compte en ligne, aucune télémétrie.
 - **IA optionnelle** : elle propose, vous validez. Tout se fait aussi sans elle.
-- **Données ouvertes** : tout s'exporte en CSV, JSON, QIF, OFX.
+- **Données ouvertes** : tout s'exporte en CSV, XLSX, JSON, QIF, OFX. Le format du fichier est
+  décrit dans [docs/FORMAT_FICHIER.md](docs/FORMAT_FICHIER.md).
 - **Montants exacts** : stockés en centimes (entiers), jamais en nombres à virgule.
 
 ## Architecture
@@ -29,34 +107,39 @@ le serveur MCP n'en sont que deux clients.
 ```
 pointo/
 ├── crates/
-│   ├── pointo-core     Modèle et règles métier : montants, comptes, opérations, catégories,
-│   │                   ventilation, échéances, virements, soldes, pointage, rapprochement
-│   ├── pointo-store    Fichier .pointo (SQLite) : schéma, migrations, transactions, sauvegardes
-│   ├── pointo-import   Relevés OFX / QIF / CSV, profils de banque, détection des doublons
-│   ├── pointo-export   CSV, XLSX, QIF, OFX, JSON, archive ZIP, PDF du récapitulatif
-│   ├── pointo-ia       Lecture de tickets via LM Studio (local) ou Claude (lot 2)
-│   ├── pointo-mcp      Serveur MCP : outils en lecture + brouillons (lot 2)
-│   ├── pointo-ocr      Lecture locale des tickets, sans IA (module téléchargeable)
+│   ├── pointo-core       Modèle et règles métier : montants, comptes, opérations, catégories,
+│   │                     ventilation, échéances, virements, soldes, pointage, rapprochement,
+│   │                     budgets, prévision, prêts, placements, anomalies, abonnements
+│   ├── pointo-store      Fichier .pointo (SQLite / SQLCipher) : schéma, migrations, journal,
+│   │                     annuler / rétablir, sauvegardes, reprise Money
+│   ├── pointo-import     Relevés OFX / QIF / CSV / XLSX, profils de banque, doublons
+│   ├── pointo-export     CSV, XLSX, QIF, OFX, JSON, archive ZIP, PDF du récapitulatif
+│   ├── pointo-ia         Tickets, catégorisation et questions via LM Studio (local) ou Claude
+│   ├── pointo-mcp        Serveur MCP : outils en lecture + brouillons « À valider »
+│   ├── pointo-ocr        Lecture locale des tickets, sans IA (module téléchargeable)
+│   ├── pointo-money      Lecture des fichiers Microsoft Money (.mny), en lecture seule
 │   └── pointo-telephone  Tickets envoyés depuis le téléphone : code, photos chiffrées,
-│                       vérification, file d'attente, QR code
+│                         vérification, file d'attente, QR code
 ├── app/
-│   ├── src-tauri       Application de bureau Tauri 2 (binaire `pointo`)
-│   └── (racine)        Interface web Svelte 5 + Vite : src/, public/, package.json
-├── site/               Site GitHub Pages : présentation et page « Envoyer des tickets »
-└── docs/               Plan de développement
+│   ├── src-tauri         Application de bureau Tauri 2 (binaire `pointo`)
+│   └── (racine)          Interface web Svelte 5 + Vite : src/, public/, package.json
+├── site/                 Site GitHub Pages : présentation et page « Envoyer des tickets »
+├── outils/               Construction du module OCR
+└── docs/                 Plan de développement, format du fichier, mise à jour automatique
 ```
 
-| Crate | Ce qui est déjà là | Étape qui le complète |
-|---|---|---|
-| `pointo-core` | Montants en centimes et format français, devises ISO, 19 types de comptes, états non pointé / pointé (C) / rapproché (R), ventilation, règles d'affectation, échéances (fréquences, dernier jour du mois, « 2e mardi », jours fériés), virements liés, soldes actuel / pointé / à venir, rapprochement et aide à l'écart | 1a, 1c |
-| `pointo-store` | Schéma SQLite (§ 10.2), migrations, verrou de fichier, comptes, registre filtré, catégories, tiers, règles, taux de change, virements, pièces jointes, annuler / rétablir, import en un lot, sauvegardes | 1c, 1d |
-| `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) | profil du vrai relevé |
-| `pointo-export` | Format CSV pour Excel français | 1d |
-| `pointo-ia` | Réglages, requêtes LM Studio et Claude (sans réseau), préparation de la photo (redressement, contraste, réduction), schéma d'un ticket extrait, contrôles de cohérence | 2 |
-| `pointo-mcp` | Protocole MCP (JSON-RPC) et 5 outils : comptes, catégories, recherche, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » | 2 |
-| `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR (détection + lecture latine) exécuté par ONNX Runtime chargé à l'activation, remise en lignes, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » | 2 |
-| `pointo-telephone` | Tickets envoyés depuis le téléphone (4G comprise) : code de 80 bits, clé AES-256-GCM et identifiant de mise en relation PeerJS dérivés par HKDF, déchiffrement et vérification des photos (JPEG/PNG lisibles), file `tickets-recus`, QR code SVG. La liaison WebRTC est ouverte par la fenêtre (`app/src/lib/telephone.svelte.js`) ; la page du téléphone est dans `site/envoi` | 2 |
-| `pointo-app` | Fenêtre Tauri : Accueil, Registre, Importer, Catégories, Règles, Taux de change, Comptes | 1c, 1d |
+| Crate | Contenu |
+|---|---|
+| `pointo-core` | Montants en centimes et format français, devises ISO, 19 types de comptes, états non pointé / pointé (C) / rapproché (R), ventilation, règles d'affectation, échéances, virements liés, soldes, rapprochement et aide à l'écart, budgets, prévision de trésorerie, amortissement des prêts (au centime, sans virgule flottante), placements (PRU, plus-values), anomalies et abonnements, taux BCE |
+| `pointo-store` | Schéma SQLite et migrations, chiffrement SQLCipher, verrou de fichier, registre filtré, catégories, tiers, règles, taux de change, virements, pièces jointes, journal des modifications, annuler / rétablir, import en un lot, sauvegardes, reprise d'un fichier Money |
+| `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) |
+| `pointo-export` | CSV pour Excel français, XLSX, QIF, OFX, archive ZIP (CSV et JSON), PDF du récapitulatif |
+| `pointo-ia` | Réglages, requêtes LM Studio et Claude, préparation de la photo (redressement, contraste, réduction), extraction d'un ticket et contrôles de cohérence, catégorisation des imports, assistant de questions |
+| `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » |
+| `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR exécuté par ONNX Runtime, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » |
+| `pointo-money` | Déchiffrement des bases MSISAM (MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule, vérifié sur un vrai fichier Money |
+| `pointo-telephone` | Code de 80 bits, clé AES-256-GCM et identifiant de mise en relation PeerJS dérivés par HKDF, déchiffrement et vérification des photos (JPEG/PNG), file `tickets-recus`, QR code SVG. La liaison WebRTC est ouverte par la fenêtre (`app/src/lib/telephone.svelte.js`) ; la page du téléphone est dans `site/envoi` |
+| `pointo-app` | Fenêtre Tauri : Accueil, registre, échéancier, rapports, budgets, import, rapprochements, placements, prêts, questions, catégories et tiers, règles, devises, exports, chiffrement, paramètres |
 
 ## Développer
 
@@ -76,6 +159,7 @@ cargo test                      # tests des bibliothèques (rapide)
 cargo clippy --workspace --all-targets
 cargo fmt --all
 cd app && npm ci                # une seule fois : dépendances de l'interface
+cd app && npm test              # tests de l'interface et vérification du CHANGELOG
 cd app && npm run build         # construit app/dist, requis avant de compiler pointo-app
 cargo tauri dev                 # lance l'application avec rechargement (depuis app/src-tauri)
 cargo tauri build               # installateurs MSI et NSIS (depuis app/src-tauri)
@@ -84,13 +168,19 @@ cargo tauri build               # installateurs MSI et NSIS (depuis app/src-taur
 `cargo test` et `cargo build` sans `-p` ne compilent que les bibliothèques, pour rester rapides ;
 l'application se construit avec `-p pointo-app`.
 
+### Versions et publication
+
+Chaque pull request incrémente la version de patch et ajoute sa section datée au
+[CHANGELOG](CHANGELOG.md), qui s'affiche aussi dans Paramètres › Journal des modifications.
+Quand la version de `Cargo.toml` change dans `main`, le workflow **Release** construit les
+installateurs et la version portable, les signe pour la mise à jour automatique et publie la
+release. Le site est publié par le workflow **Site**.
+
 ## Choix techniques retenus
 
-Ce sont les propositions par défaut du cahier des charges (§ 11.3), appliquées en attendant
-une décision contraire :
-
-- **Interface : Tauri 2** (cœur Rust + interface web dans WebView2). L'interface est en Svelte 5 + Vite (proposition par défaut, à confirmer).
-- **Stockage : SQLite** embarqué, un fichier `.pointo` par dossier de comptes.
+- **Interface : Tauri 2** (cœur Rust + interface web dans WebView2), en Svelte 5 + Vite.
+- **Stockage : SQLite** embarqué (SQLCipher quand le fichier est protégé), un fichier `.pointo`
+  par dossier de comptes.
 - **Licence : GPL-3.0** ou ultérieure.
 - **Lecture locale des tickets : PaddleOCR + ONNX Runtime** (Apache-2.0 et MIT), plutôt que
   Tesseract : bien meilleur sur des photos de tickets, et assez rapide sur un petit PC
