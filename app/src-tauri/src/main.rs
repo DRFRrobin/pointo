@@ -23,6 +23,7 @@ mod import;
 mod maj;
 mod mcp;
 mod ocr;
+mod previsionnel;
 mod rapprochement;
 mod recapitulatif;
 mod registre;
@@ -525,6 +526,7 @@ fn main() {
             abonnements::retablir_abonnements,
             anomalies::ecarter_anomalie,
             anomalies::retablir_anomalies,
+            previsionnel::previsionnel,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,
