@@ -32,6 +32,7 @@
   import BarreLaterale from "./BarreLaterale.svelte";
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
+  import { brancherAssistant } from "./lib/discussion.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
 
@@ -383,6 +384,10 @@
     }
   }
 
+  // L'assistant peut finir sa réponse sur un autre onglet : il prévient l'application quand il
+  // a modifié le fichier.
+  brancherAssistant({ onmodifie: () => modifie() });
+
   function modifie() {
     rafraichir += 1;
     majAnnuler();
@@ -673,7 +678,7 @@
   {:else if onglet === "chiffrement"}
     <Chiffrement onmodifie={modifie} />
   {:else if onglet === "assistant"}
-    <Assistant onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
+    <Assistant fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
   {:else if onglet === "placements"}
     <Placements {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "pret"}

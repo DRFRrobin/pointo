@@ -4,6 +4,7 @@
   // Réduite à des icônes (réglage ou fenêtre moyenne), elle se déplie au survol ; en fenêtre
   // étroite, elle s'ouvre en tiroir depuis le bouton menu de la barre du haut.
   import Icone from "./Icone.svelte";
+  import { chat } from "./lib/discussion.svelte.js";
 
   let {
     onglet,
@@ -40,6 +41,11 @@
         >
           <Icone nom={icone} />
           <span class="texte">{libelle}</span>
+          {#if code === "assistant" && chat.envoi}
+            <span class="ia-travail" title="Pointo prépare une réponse : vous pouvez continuer ailleurs" aria-label="Réponse en cours"></span>
+          {:else if code === "assistant" && chat.nonLue}
+            <span class="ia-point" title="Nouvelle réponse de Pointo" aria-label="Nouvelle réponse"></span>
+          {/if}
           {#if code === "echeances" && badge > 0}
             <span class="badge" class:retard={resume?.echeances_en_retard > 0} title="{badge} échéance{badge > 1 ? 's' : ''} à valider{resume?.echeances_en_retard ? `, dont ${resume.echeances_en_retard} en retard` : ''}">{badge}</span>
           {/if}
@@ -161,6 +167,14 @@
     background: var(--encre); color: var(--sur-encre); font-size: 0.72rem; font-weight: 700;
     display: inline-grid; place-items: center;
   }
+  .ia-travail {
+    width: 0.8rem; height: 0.8rem; box-sizing: border-box; border-radius: 50%; flex: none;
+    border: 2px solid color-mix(in srgb, var(--encre-texte) 25%, transparent); border-top-color: var(--encre-texte);
+    animation: ia-tourner 0.9s linear infinite;
+  }
+  .ia-point { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--encre-texte); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 18%, transparent); }
+  @keyframes ia-tourner { to { transform: rotate(360deg); } }
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) :is(.ia-travail, .ia-point) { position: absolute; margin-left: 0.9rem; margin-top: -0.9rem; }
   .badge.retard { background: var(--crayon); color: #fff; }
   .comptes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.1rem; align-content: start; flex: 1; }
   .groupe {
