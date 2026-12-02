@@ -7,6 +7,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.49] - 2026-12-02
+
+### Ajouté
+
+- **Reprise d'un fichier Microsoft Money (.mny)** (étape 2.7). Dans l'écran Import, « Reprendre un fichier Microsoft Money » lit directement le fichier Money, sans passer par un export QIF :
+  - le mot de passe du fichier est demandé s'il y en a un (il n'est jamais enregistré) ;
+  - la liste des comptes Money s'affiche avec leur type, leur nombre d'opérations, leur période et leur solde ; on coche ceux à reprendre ;
+  - sont repris : les comptes (solde d'ouverture, devise, comptes fermés), les opérations avec leur tiers, leur catégorie, leur numéro de chèque, leur mémo et leur état de pointage, les opérations ventilées, les virements entre comptes (reliés dans Pointo) et les échéances (en mode rappel) ;
+  - seuls les catégories et tiers utilisés sont créés ; ceux qui existent déjà sous le même nom sont réutilisés ;
+  - toute la reprise s'annule d'un seul Ctrl+Z, et une copie du fichier Pointo est faite avant.
+- Le fichier Money n'est jamais modifié : il est lu en mémoire.
+
+### Technique
+
+- Crate `pointo-money` : déchiffrement des bases MSISAM (mot de passe condensé en MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule (catalogue, définitions de tables, cartes de pages, lignes déplacées, mémos longs, texte compressé). Vérifié sur un vrai fichier Money : lecture identique, ligne à ligne, à celle de la bibliothèque de référence Jackcess.
+- Tests sur un faux fichier Money aux données inventées (`crates/pointo-money/tests/donnees/exemple.mny`), fabriqué par un programme fourni avec.
+
 ## [0.1.48] - 2026-12-01
 
 ### Ajouté

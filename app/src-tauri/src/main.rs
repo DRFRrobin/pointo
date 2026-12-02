@@ -22,6 +22,7 @@ mod icone_fichiers;
 mod import;
 mod maj;
 mod mcp;
+mod money;
 mod ocr;
 mod rapprochement;
 mod recapitulatif;
@@ -550,6 +551,8 @@ fn main() {
             import::valider_import,
             import::enregistrer_profil_import,
             import::supprimer_profil_import,
+            money::lire_money,
+            money::reprendre_money,
         ])
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Pointo")
