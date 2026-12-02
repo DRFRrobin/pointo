@@ -22,6 +22,18 @@ En-tête du registre fixe, barre latérale réparée et corrections de bugs.
 - Registre : une frappe rapide dans la recherche ou des changements de compte rapprochés n'affichent plus les lignes d'une réponse dépassée ; le registre ne se charge plus deux fois à l'ouverture.
 - Registre : en fenêtre moyenne, la colonne Catégorie ne s'affiche plus une lettre par ligne.
 - Import CSV : un relevé daté sur deux chiffres (25/11/26) n'est plus importé en l'an 26.
+## [0.1.53] - 2026-12-02
+
+Fin de l'étape 3 : mensualités de prêt inscrites façon Money, placements titre par titre et assistant de questions.
+
+### Ajouté
+
+- **Questions sur vos comptes** (nouvel écran « Questions » de la barre latérale) : posez une question en français, par exemple « Combien ai-je dépensé en restaurants cette année ? ». Le modèle choisi dans les Paramètres (LM Studio sur le PC, ou Claude) fait calculer Pointo sur votre fichier (recherche, total, récapitulatif par catégorie, soldes) et répond en citant les opérations consultées, que l'on ouvre d'un clic. Il ne modifie rien : une opération qu'il propose arrive dans la boîte « À valider ».
+- **Placements titre par titre** (bouton « Titres… » du registre d'un compte-titres, PEA ou assurance-vie, ou écran « Placements ») : achats (frais compris), ventes et dividendes, cours du jour saisi à la main ; pour chaque titre, quantité (fractions de parts acceptées), prix de revient moyen (PRU), valorisation, plus-value latente en euros et en %, plus-value réalisée et dividendes. Chaque mouvement passe par une opération du compte ; achats et ventes ne sont ni dépense ni revenu, les dividendes vont dans « Dividendes ». Le compte vaut son argent plus ses titres sur l'Accueil, dans la barre latérale et le rapport de patrimoine.
+- **Mensualités de prêt inscrites automatiquement** : dans le tableau d'amortissement, choisissez « Payé depuis » (le compte courant). Chaque mensualité est inscrite à sa date sur ce compte, en une seule ligne ventilée comme sur le relevé : intérêts (« Intérêts d'emprunt »), assurance (« Assurance emprunteur ») et capital versé au compte de prêt, dont le solde suit le tableau. Pour les échéances déjà passées : « Les inscrire » (un Ctrl+Z les retire) ou « Elles sont déjà dans mes comptes ».
+- **Une ligne de ventilation peut aller vers un autre compte** : dans la liste des catégories d'une ligne, choisissez « → nom du compte ». Exemple : une mensualité de prêt de 584,60 € ventilée en intérêts (catégorie), assurance (catégorie) et capital « → Prêt immobilier ». Le compte de destination reçoit automatiquement la ligne opposée, affichée « Ventilation de Compte courant ».
+- La ligne reçue suit l'opération d'origine : modifier le montant ou la date, retirer la ligne ou supprimer l'opération met l'autre compte à jour (son pointage est gardé), et Ctrl+Z défait les deux d'un coup. Elle ne se modifie pas de son côté (son mémo et son pointage, si).
+- Cette part ne compte ni en dépense ni en revenu : rapports, budgets et récapitulatif l'ignorent, comme un virement. Les deux comptes doivent avoir la même devise.
 
 ## [0.1.52] - 2026-12-02
 

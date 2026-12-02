@@ -393,6 +393,8 @@ impl Fichier {
                 Ok(n)
             })?;
         }
+        // Mensualités des prêts : une ligne ventilée sur le compte qui paie.
+        creees += self.inscrire_echeances_des_prets(aujourd_hui)?;
         let a_valider = self
             .echeances_dues(aujourd_hui)?
             .into_iter()

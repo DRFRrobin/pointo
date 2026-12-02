@@ -39,6 +39,12 @@ pub enum Erreur {
     #[error("échéance invalide : {0}")]
     EcheanceInvalide(String),
 
+    #[error("chaque ligne de ventilation va soit dans une catégorie, soit vers un compte")]
+    VentilationLigneInvalide,
+
     #[error("prêt invalide : {0}")]
     PretInvalide(String),
+
+    #[error("placement invalide : {0}")]
+    PlacementInvalide(String),
 }

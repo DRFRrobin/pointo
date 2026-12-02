@@ -57,3 +57,11 @@ identifiant!(
     /// Identifiant d'une pièce jointe (table `piece_jointe`).
     PieceJointeId
 );
+identifiant!(
+    /// Identifiant d'un titre de placement (table `titre`).
+    TitreId
+);
+identifiant!(
+    /// Identifiant d'un mouvement de titres (table `mouvement_titre`).
+    MouvementId
+);

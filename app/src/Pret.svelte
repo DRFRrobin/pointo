@@ -2,11 +2,12 @@
   // Tableau d'amortissement d'un compte de prêt (étape 3, tâche 3.9) : paramètres du prêt,
   // mensualité et coût total, capital restant dû, échéancier année par année (détail des mois
   // au clic). Le calcul se refait à chaque saisie ; « Enregistrer » garde les paramètres dans
-  // le fichier de comptes.
+  // le fichier de comptes. Avec « Payé depuis », chaque mensualité est inscrite à sa date sur
+  // ce compte, en une ligne ventilée (intérêts, assurance, capital → compte de prêt).
   import { onMount } from "svelte";
   import Courbe from "./Courbe.svelte";
   import { dateFr } from "./lib/format.js";
-  import { listeComptes, pretCompte, definirPret } from "./lib/api.js";
+  import { listeComptes, pretCompte, definirPret, inscrireEcheancesPret, ignorerEcheancesPret } from "./lib/api.js";
 
   let { params = null, lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
@@ -20,6 +21,8 @@
   let minuteur = null;
 
   const prets = $derived(comptes.filter((c) => c.groupe === "credits" && !c.ferme));
+  const devisePret = $derived(comptes.find((c) => c.id === compteId)?.devise ?? null);
+  const payeurs = $derived(comptes.filter((c) => c.groupe !== "credits" && !c.ferme && c.devise === devisePret));
   const r = $derived(vue?.resume ?? null);
   const annees = $derived(saisie ? Math.floor(Number(saisie.duree_mois) / 12) : 0);
   const moisEnPlus = $derived(saisie ? Number(saisie.duree_mois) % 12 : 0);
@@ -48,6 +51,23 @@
       await definirPret(compteId, { ...saisie, duree_mois: Number(saisie.duree_mois) });
       onmodifie();
       info = "Paramètres du prêt enregistrés.";
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  async function passees(inscrire) {
+    erreur = "";
+    try {
+      if (inscrire) {
+        const n = await inscrireEcheancesPret(compteId);
+        info = `${n} mensualité${n > 1 ? "s" : ""} inscrite${n > 1 ? "s" : ""} sur ${vue.payeur}.`;
+      } else {
+        await ignorerEcheancesPret(compteId);
+        info = "Les prochaines mensualités seront inscrites à leur date.";
+      }
+      onmodifie();
       await charger();
     } catch (e) {
       erreur = String(e);
@@ -108,10 +128,32 @@
       <label>{saisie.assurance_mode === "taux" ? "Taux d'assurance (%)" : "Assurance par mois"} <input bind:value={saisie.assurance_valeur} oninput={modifie} inputmode="decimal" disabled={lectureSeule} /></label>
     {/if}
     <label>Première échéance <input type="date" bind:value={saisie.premiere_echeance} oninput={modifie} disabled={lectureSeule} /></label>
+    <label>Payé depuis
+      <select bind:value={saisie.compte_payeur} disabled={lectureSeule} onchange={() => (info = "")}>
+        <option value={null}>Aucun (rien n'est inscrit)</option>
+        {#each payeurs as c}<option value={c.id}>{c.nom}</option>{/each}
+      </select>
+    </label>
     {#if !lectureSeule}
       <button class="primaire" onclick={enregistrer} disabled={!r}>{vue?.enregistre ? "Enregistrer" : "Enregistrer le prêt"}</button>
     {/if}
   </div>
+
+  {#if vue?.enregistre && vue.payeur}
+    {#if vue.en_attente > 0}
+      <div class="carte attente">
+        <p>{vue.en_attente} mensualité{vue.en_attente > 1 ? "s" : ""} passée{vue.en_attente > 1 ? "s" : ""} ne {vue.en_attente > 1 ? "sont" : "est"} pas inscrite{vue.en_attente > 1 ? "s" : ""} sur {vue.payeur}.</p>
+        {#if !lectureSeule}
+          <p class="actions">
+            <button class="primaire" onclick={() => passees(true)}>Les inscrire</button>
+            <button onclick={() => passees(false)}>Elles sont déjà dans mes comptes</button>
+          </p>
+        {/if}
+      </div>
+    {:else if vue.inscription_auto}
+      <p class="doux"><small>Chaque mensualité est inscrite à sa date sur {vue.payeur}, en une ligne ventilée : intérêts, assurance, et capital versé au compte de prêt ({vue.generees} inscrite{vue.generees > 1 ? "s" : ""}).</small></p>
+    {/if}
+  {/if}
 
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
   {#if info}<p class="info" role="status">{info}</p>{/if}
@@ -174,6 +216,8 @@
   .reglages { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
   .reglages label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .reglages input:not([type="date"]) { width: 9rem; }
+  .attente { border-left: 3px solid var(--crayon); }
+  .attente .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0 0; }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0.4rem 0; }
   .doux { color: var(--texte-doux); }
   .montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -49,7 +49,7 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
 }
 
 /// Coffre de la clé : gestionnaire d'identifiants de Windows.
-mod coffre {
+pub(crate) mod coffre {
     #[cfg(windows)]
     fn entree() -> Result<keyring::Entry, String> {
         keyring::Entry::new("Pointo", "cle-api-claude").map_err(|e| e.to_string())

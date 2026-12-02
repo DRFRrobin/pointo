@@ -17,7 +17,10 @@ use crate::{ErreurStockage, Fichier, ResultatStockage};
 
 const COLONNES: &str = "id, compte_id, date, date_valeur, tiers_id, montant, devise_origine,
     montant_origine, taux_micro, moyen_paiement, numero, memo, categorie_id, etat,
-    rapprochement_id, virement_id, echeance_id, import_id, id_bancaire, libelle_bancaire";
+    rapprochement_id, virement_id, echeance_id, import_id, id_bancaire, libelle_bancaire,
+    ventilation_source,
+    EXISTS (SELECT 1 FROM mouvement_titre m
+            WHERE m.operation_id = operation.id AND m.nature <> 'dividende')";
 
 fn date_depuis(texte: &str) -> ResultatStockage<Date> {
     texte
@@ -63,22 +66,29 @@ fn operation_depuis(r: &Row<'_>) -> ResultatStockage<Operation> {
     op.import_id = r.get::<_, Option<i64>>(17)?.map(pointo_core::ImportId);
     op.id_bancaire = r.get(18)?;
     op.libelle_bancaire = r.get(19)?;
+    op.ventilation_source = r.get::<_, Option<i64>>(20)?.map(OperationId);
+    op.placement = r.get(21)?;
     Ok(op)
+}
+
+/// Une ligne de ventilation lue depuis `categorie_id, montant, memo, article, compte_virement`
+/// à partir de la colonne `debut`.
+fn ligne_depuis(r: &Row<'_>, debut: usize) -> rusqlite::Result<LigneVentilation> {
+    Ok(LigneVentilation {
+        categorie_id: r.get::<_, Option<i64>>(debut)?.map(CategorieId),
+        montant: Montant::centimes(r.get(debut + 1)?),
+        memo: r.get(debut + 2)?,
+        article: r.get(debut + 3)?,
+        compte_virement: r.get::<_, Option<i64>>(debut + 4)?.map(CompteId),
+    })
 }
 
 fn lignes_de(c: &Connection, op: OperationId) -> ResultatStockage<Vec<LigneVentilation>> {
     let mut req = c.prepare(
-        "SELECT categorie_id, montant, memo, article FROM ligne_ventilation
+        "SELECT categorie_id, montant, memo, article, compte_virement FROM ligne_ventilation
          WHERE operation_id = ?1 ORDER BY id",
     )?;
-    let lignes = req.query_map([op.0], |r| {
-        Ok(LigneVentilation {
-            categorie_id: CategorieId(r.get(0)?),
-            montant: Montant::centimes(r.get(1)?),
-            memo: r.get(2)?,
-            article: r.get(3)?,
-        })
-    })?;
+    let lignes = req.query_map([op.0], |r| ligne_depuis(r, 0))?;
     Ok(lignes.collect::<Result<_, _>>()?)
 }
 
@@ -101,8 +111,8 @@ pub(crate) fn inserer_operation(c: &Connection, op: &Operation) -> ResultatStock
         "INSERT INTO operation (compte_id, date, date_valeur, tiers_id, montant, devise_origine,
                                 montant_origine, taux_micro, moyen_paiement, numero, memo,
                                 categorie_id, etat, rapprochement_id, virement_id, echeance_id,
-                                import_id, id_bancaire, libelle_bancaire)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
+                                import_id, id_bancaire, libelle_bancaire, ventilation_source)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
         params![
             op.compte_id.0,
             op.date.to_string(),
@@ -123,30 +133,105 @@ pub(crate) fn inserer_operation(c: &Connection, op: &Operation) -> ResultatStock
             op.import_id.map(|x| x.0),
             op.id_bancaire,
             op.libelle_bancaire,
+            op.ventilation_source.map(|x| x.0),
         ],
     )?;
     let id = OperationId(c.last_insert_rowid());
-    ecrire_ventilation(c, id, &op.ventilation)?;
+    let mut avec_id = op.clone();
+    avec_id.id = id;
+    ecrire_ventilation(c, &avec_id, Vec::new())?;
     Ok(id)
 }
 
+/// Opérations miroirs des lignes de virement d'une opération ventilée : (compte, opération).
+fn miroirs_de(c: &Connection, op: OperationId) -> ResultatStockage<Vec<(CompteId, OperationId)>> {
+    let mut req = c.prepare(
+        "SELECT compte_virement, operation_liee FROM ligne_ventilation
+         WHERE operation_id = ?1 AND operation_liee IS NOT NULL ORDER BY id",
+    )?;
+    let lignes = req.query_map([op.0], |r| {
+        Ok((CompteId(r.get(0)?), OperationId(r.get(1)?)))
+    })?;
+    Ok(lignes.collect::<Result<_, _>>()?)
+}
+
+/// Écrit les lignes de ventilation de `op` (celles d'avant ont été retirées). Une ligne de
+/// virement a son opération miroir sur l'autre compte, de montant opposé, à la même date :
+/// celle d'avant vers le même compte est mise à jour (son pointage est gardé), sinon une
+/// nouvelle est créée. Les miroirs d'avant qui ne servent plus sont supprimés.
 fn ecrire_ventilation(
     c: &Connection,
-    id: OperationId,
-    lignes: &[LigneVentilation],
+    op: &Operation,
+    mut anciens: Vec<(CompteId, OperationId)>,
 ) -> ResultatStockage<()> {
-    for l in lignes {
+    for l in &op.ventilation {
+        let liee = match l.compte_virement {
+            None => None,
+            Some(compte) => {
+                if compte == op.compte_id {
+                    return Err(ErreurStockage::DonneeInvalide(
+                        "une ligne de ventilation ne peut pas virer vers le compte lui-même".into(),
+                    ));
+                }
+                let devises: Vec<String> = {
+                    let mut req = c.prepare("SELECT devise FROM compte WHERE id IN (?1, ?2)")?;
+                    let d = req.query_map([op.compte_id.0, compte.0], |r| r.get(0))?;
+                    d.collect::<Result<_, _>>()?
+                };
+                if devises.len() == 2 && devises[0] != devises[1] {
+                    return Err(ErreurStockage::DonneeInvalide(
+                        "une ligne de virement relie deux comptes de même devise".into(),
+                    ));
+                }
+                let memo = if l.memo.is_empty() {
+                    op.memo.clone()
+                } else {
+                    l.memo.clone()
+                };
+                let reprise = anciens.iter().position(|(c, _)| *c == compte);
+                Some(match reprise.map(|i| anciens.remove(i)) {
+                    Some((_, miroir)) => {
+                        c.execute(
+                            "UPDATE operation SET date = ?2, montant = ?3, memo = ?4, tiers_id = ?5
+                             WHERE id = ?1",
+                            params![
+                                miroir.0,
+                                op.date.to_string(),
+                                (-l.montant).en_centimes(),
+                                memo,
+                                op.tiers_id.map(|t| t.0)
+                            ],
+                        )?;
+                        miroir
+                    }
+                    None => {
+                        let mut m =
+                            Operation::nouvelle(OperationId(0), compte, op.date, -l.montant);
+                        m.memo = memo;
+                        m.tiers_id = op.tiers_id;
+                        m.ventilation_source = Some(op.id);
+                        inserer_operation(c, &m)?
+                    }
+                })
+            }
+        };
         c.execute(
-            "INSERT INTO ligne_ventilation (operation_id, categorie_id, montant, memo, article)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO ligne_ventilation (operation_id, categorie_id, montant, memo, article,
+                                            compte_virement, operation_liee)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
-                id.0,
-                l.categorie_id.0,
+                op.id.0,
+                l.categorie_id.map(|x| x.0),
                 l.montant.en_centimes(),
                 l.memo,
-                l.article
+                l.article,
+                l.compte_virement.map(|x| x.0),
+                liee.map(|x| x.0),
             ],
         )?;
+    }
+    for (_, miroir) in anciens {
+        c.execute("DELETE FROM operation WHERE id = ?1", [miroir.0])?;
     }
     Ok(())
 }
@@ -158,7 +243,7 @@ pub(crate) fn mettre_a_jour_operation(c: &Connection, op: &Operation) -> Resulta
                 devise_origine=?7, montant_origine=?8, taux_micro=?9, moyen_paiement=?10,
                 numero=?11, memo=?12, categorie_id=?13, etat=?14, rapprochement_id=?15,
                 virement_id=?16, echeance_id=?17, import_id=?18, id_bancaire=?19,
-                libelle_bancaire=?20
+                libelle_bancaire=?20, ventilation_source=?21
          WHERE id=?1",
         params![
             op.id.0,
@@ -181,16 +266,18 @@ pub(crate) fn mettre_a_jour_operation(c: &Connection, op: &Operation) -> Resulta
             op.import_id.map(|x| x.0),
             op.id_bancaire,
             op.libelle_bancaire,
+            op.ventilation_source.map(|x| x.0),
         ],
     )?;
     if n == 0 {
         return Err(ErreurStockage::Introuvable(format!("opération {}", op.id)));
     }
+    let anciens = miroirs_de(c, op.id)?;
     c.execute(
         "DELETE FROM ligne_ventilation WHERE operation_id = ?1",
         [op.id.0],
     )?;
-    ecrire_ventilation(c, op.id, &op.ventilation)
+    ecrire_ventilation(c, op, anciens)
 }
 
 /// Filtres du registre (F-16). Tous les critères renseignés s'appliquent ensemble.
@@ -313,20 +400,12 @@ pub(crate) fn operations_du_compte_tx(
     }
     let mut par_op: HashMap<i64, Vec<LigneVentilation>> = HashMap::new();
     let mut req = c.prepare(
-        "SELECT l.operation_id, l.categorie_id, l.montant, l.memo, l.article
+        "SELECT l.operation_id, l.categorie_id, l.montant, l.memo, l.article, l.compte_virement
          FROM ligne_ventilation l JOIN operation o ON o.id = l.operation_id
          WHERE o.compte_id = ?1 ORDER BY l.id",
     )?;
     let lignes = req.query_map([compte.0], |r| {
-        Ok((
-            r.get::<_, i64>(0)?,
-            LigneVentilation {
-                categorie_id: CategorieId(r.get(1)?),
-                montant: Montant::centimes(r.get(2)?),
-                memo: r.get(3)?,
-                article: r.get(4)?,
-            },
-        ))
+        Ok((r.get::<_, i64>(0)?, ligne_depuis(r, 1)?))
     })?;
     for l in lignes {
         let (op, ligne) = l?;
@@ -361,6 +440,27 @@ impl Fichier {
         if avant.etat == EtatPointage::Rapproche && !confirme {
             return Err(Erreur::OperationRapprochee.into());
         }
+        if let Some(source) = avant.ventilation_source {
+            if avant.montant != op.montant
+                || avant.date != op.date
+                || avant.compte_id != op.compte_id
+                || op.ventilation_source != Some(source)
+            {
+                return Err(ErreurStockage::DonneeInvalide(
+                    "cette opération vient de la ventilation d'une opération d'un autre compte : \
+                     modifiez-la là-bas"
+                        .into(),
+                ));
+            }
+        }
+        if (avant.montant != op.montant || avant.date != op.date || avant.compte_id != op.compte_id)
+            && crate::placements::mouvement_de(&self.connexion, op.id)?.is_some()
+        {
+            return Err(ErreurStockage::DonneeInvalide(
+                "cette opération est un mouvement de titres : modifiez-le dans l'écran Placements"
+                    .into(),
+            ));
+        }
         if let Some(v) = avant.virement_id {
             if avant.montant != op.montant
                 || avant.date != op.date
@@ -392,13 +492,34 @@ impl Fichier {
         if op.etat == EtatPointage::Rapproche && !confirme {
             return Err(Erreur::OperationRapprochee.into());
         }
+        if op.ventilation_source.is_some() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "cette opération vient de la ventilation d'une opération d'un autre compte : \
+                 supprimez ou modifiez la ligne là-bas"
+                    .into(),
+            ));
+        }
         let tx = self.connexion.transaction()?;
         if op.etat == EtatPointage::Rapproche {
             crate::audit::tracer(&tx, "suppression d'une opération rapprochée", &op, None)?;
         }
+        // Un achat, une vente ou un dividende disparaît avec son opération.
+        tx.execute(
+            "DELETE FROM mouvement_titre WHERE operation_id = ?1",
+            [id.0],
+        )?;
         if let Some(v) = op.virement_id {
             crate::virements::supprimer_virement_tx(&tx, v)?;
         } else {
+            // Les lignes d'abord (elles désignent leurs miroirs), puis les miroirs.
+            let miroirs = miroirs_de(&tx, id)?;
+            tx.execute(
+                "DELETE FROM ligne_ventilation WHERE operation_id = ?1",
+                [id.0],
+            )?;
+            for (_, m) in miroirs {
+                tx.execute("DELETE FROM operation WHERE id = ?1", [m.0])?;
+            }
             tx.execute("DELETE FROM operation WHERE id = ?1", [id.0])?;
         }
         tx.commit()?;
@@ -444,20 +565,42 @@ impl Fichier {
             .map(|t| (t.id.0, t.nom))
             .collect();
         let libelles = self.libelles_categories()?;
-        let mut lignes: Vec<LigneRegistre> = ops
+        let noms_comptes: HashMap<i64, String> = self
+            .lister_comptes()?
             .into_iter()
-            .filter(|o| retenues.contains(&o.id.0))
-            .map(|o| LigneRegistre {
+            .map(|c| (c.id.0, c.nom))
+            .collect();
+        // Miroir d'une ventilation-virement : « Ventilation de <compte d'origine> ».
+        let compte_de = |op: OperationId| -> ResultatStockage<Option<String>> {
+            let id: Option<i64> = self
+                .connexion
+                .query_row(
+                    "SELECT compte_id FROM operation WHERE id = ?1",
+                    [op.0],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            Ok(id.and_then(|i| noms_comptes.get(&i).cloned()))
+        };
+        let mut lignes: Vec<LigneRegistre> = Vec::new();
+        for o in ops.into_iter().filter(|o| retenues.contains(&o.id.0)) {
+            let categorie = if let Some(source) = o.ventilation_source {
+                Some(match compte_de(source)? {
+                    Some(nom) => format!("Ventilation de {nom}"),
+                    None => "Ventilation".to_owned(),
+                })
+            } else if o.ventilation.is_empty() {
+                o.categorie_id.and_then(|c| libelles.get(&c.0).cloned())
+            } else {
+                Some("Ventilation".to_owned())
+            };
+            lignes.push(LigneRegistre {
                 solde_courant: soldes[&o.id],
                 tiers: o.tiers_id.and_then(|t| noms_tiers.get(&t.0).cloned()),
-                categorie: if o.ventilation.is_empty() {
-                    o.categorie_id.and_then(|c| libelles.get(&c.0).cloned())
-                } else {
-                    Some("Ventilation".to_owned())
-                },
+                categorie,
                 operation: o,
-            })
-            .collect();
+            });
+        }
         lignes.sort_by(|a, b| {
             let ordre = match tri {
                 ColonneTri::Date => {

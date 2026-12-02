@@ -15,6 +15,8 @@
   import Rapports from "./Rapports.svelte";
   import Budgets from "./Budgets.svelte";
   import Pret from "./Pret.svelte";
+  import Placements from "./Placements.svelte";
+  import Assistant from "./Assistant.svelte";
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
@@ -39,6 +41,8 @@
     ["echeances", "Échéancier", "echeancier"],
     ["rapports", "Rapports", "rapports"],
     ["budgets", "Budgets", "budgets"],
+    ["assistant", "Questions", "assistant"],
+    ["placements", "Placements", "placements"],
     ["import", "Importer un relevé", "import"],
     ["rapprochement", "Rapprochements", "rapprochement"],
   ].map(([c, l, i]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null]);
@@ -648,6 +652,10 @@
     <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
   {:else if onglet === "budgets"}
     <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "assistant"}
+    <Assistant onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
+  {:else if onglet === "placements"}
+    <Placements {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "pret"}
     <Pret {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "rapprochement"}

@@ -145,22 +145,25 @@ mod tests {
         let mut ticket = op(1, 5, -6_150, EtatPointage::NonPointe);
         ticket.ventilation = vec![
             LigneVentilation {
-                categorie_id: CategorieId(1),
+                categorie_id: Some(CategorieId(1)),
                 montant: Montant::centimes(-4_210),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
             LigneVentilation {
-                categorie_id: CategorieId(2),
+                categorie_id: Some(CategorieId(2)),
                 montant: Montant::centimes(-1_290),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
             LigneVentilation {
-                categorie_id: CategorieId(3),
+                categorie_id: Some(CategorieId(3)),
                 montant: Montant::centimes(-650),
                 memo: String::new(),
                 article: None,
+                compte_virement: None,
             },
         ];
         let mut virement = op(2, 5, -10_000, EtatPointage::NonPointe);

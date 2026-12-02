@@ -661,10 +661,11 @@ impl Fichier {
                     )));
                 };
                 op.ventilation.push(LigneVentilation {
-                    categorie_id: c,
+                    categorie_id: Some(c),
                     montant: part.montant,
                     memo: part.memo.clone(),
                     article: None,
+                    compte_virement: None,
                 });
             }
         }

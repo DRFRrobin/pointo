@@ -9,6 +9,7 @@
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
 //! - les contrôles de cohérence avant l'écran de validation ([`verifier_coherence`]).
 
+pub mod assistant;
 pub mod categorisation;
 pub mod client;
 pub mod photo;

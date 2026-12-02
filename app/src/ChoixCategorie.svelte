@@ -2,8 +2,12 @@
   // Choix d'une catégorie au clavier : on tape quelques lettres (« cour »), la liste se réduit
   // aux catégories qui les contiennent, les plus utilisées en tête ; flèches puis Entrée ou Tab.
   // Remplace la longue liste déroulante dans le registre, l'import, les tickets et les échéances.
+  // Avec `comptes` (lignes de ventilation), on peut aussi choisir « → compte » : la ligne vire
+  // alors sa part vers ce compte (`compte`), sans catégorie.
   let {
     categories = [],
+    comptes = [],
+    compte = $bindable(),
     value = $bindable(null),
     vide = "— sans catégorie —",
     placeholder = "Catégorie",
@@ -19,10 +23,13 @@
   let actif = $state(0);
   let saisi = $state(false); // l'utilisateur a tapé depuis l'ouverture
 
-  const libelleDe = (v) => categories.find((c) => c.id === v)?.libelle ?? "";
+  const versComptes = $derived(comptes.map((c) => ({ id: `compte:${c.id}`, compte: c.id, libelle: `→ ${c.nom}`, usages: 0 })));
+  const elements = $derived([...categories, ...versComptes]);
+  const cle = $derived(compte != null ? `compte:${compte}` : value);
+  const libelleDe = (v) => elements.find((c) => c.id === v)?.libelle ?? "";
   // Le champ affiche la catégorie choisie tant qu'on ne tape pas.
   $effect(() => {
-    if (!ouvert) texte = libelleDe(value);
+    if (!ouvert) texte = libelleDe(cle);
   });
 
   const normal = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -38,10 +45,11 @@
         { id: null, libelle: vide },
         ...populaires.map((c, i) => ({ ...c, groupe: i === 0 ? "Les plus utilisées" : null })),
         ...categories.filter((c) => !ids.has(c.id)).map((c, i) => ({ ...c, groupe: i === 0 && populaires.length ? "Toutes" : null })),
+        ...versComptes.map((c, i) => ({ ...c, groupe: i === 0 ? "Virement vers un compte" : null })),
       ];
     }
     const mots = q.split(/\s+/);
-    return categories
+    return elements
       .map((c) => {
         const l = normal(c.libelle);
         if (!mots.every((m) => l.includes(m))) return null;
@@ -80,7 +88,7 @@
     if (disabled || ouvert) return;
     ouvert = true;
     saisi = false;
-    const i = options.findIndex((o) => o.id === value);
+    const i = options.findIndex((o) => o.id === cle);
     actif = Math.max(0, i);
     champ?.select();
   }
@@ -88,13 +96,19 @@
   function fermer() {
     ouvert = false;
     saisi = false;
-    texte = libelleDe(value);
+    texte = libelleDe(cle);
   }
 
   function choisir(o) {
     if (!o) return;
-    const change = o.id !== value;
-    value = o.id;
+    const change = o.id !== cle;
+    if (o.compte != null) {
+      compte = o.compte;
+      value = null;
+    } else {
+      value = o.id;
+      compte = null;
+    }
     fermer();
     if (change) onchange(o.id);
   }
@@ -116,7 +130,7 @@
     } else if (e.key === "Enter") {
       if (!ouvert) return; // Entrée sans liste ouverte : laisse valider la ligne (registre).
       // Liste ouverte par le seul passage du curseur : Entrée garde la catégorie et valide la ligne.
-      if (!saisi && options[actif]?.id === value) return fermer();
+      if (!saisi && options[actif]?.id === cle) return fermer();
       e.preventDefault();
       e.stopPropagation();
       choisir(options[actif]);
@@ -162,7 +176,7 @@
           role="option"
           aria-selected={i === actif}
           class:actif={i === actif}
-          class:choisie={o.id === value}
+          class:choisie={o.id === cle}
           class:vide={o.id === null}
           onmousedown={(e) => { e.preventDefault(); choisir(o); }}
           onmousemove={() => (actif = i)}
