@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.52] - 2026-12-02
+
+Tableau d'amortissement des prêts (étape 3, tâche 3.9).
+
+### Ajouté
+
+- **Tableau d'amortissement** d'un compte de prêt, ouvert par « Tableau d'amortissement… » dans son registre : capital emprunté, taux annuel, durée en mois, assurance (aucune, % du capital par an ou montant par mois) et première échéance. Le tableau se recalcule à chaque saisie ; « Enregistrer » garde les paramètres dans le fichier (annulable avec Ctrl+Z).
+- Résumé : mensualité et assurance, coût total du crédit (intérêts et assurance), capital restant dû aujourd'hui, échéances passées et à venir, date de la dernière échéance, et écart avec le solde du compte s'il y en a un. Courbe du capital restant dû et tableau année par année, chaque année dépliable mois par mois.
+- La mensualité est calculée sans nombre à virgule, au centime près : 100 000 € à 3 % sur 20 ans donnent 554,60 €.
+
 ## [0.1.51] - 2026-12-02
 
 Le prévisionnel compte les budgets (étape 3, tâche 3.7).

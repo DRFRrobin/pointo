@@ -86,6 +86,16 @@ export const RUBRIQUES = [
     ],
   },
   {
+    id: "pret",
+    titre: "Tableau d'amortissement d'un prêt",
+    onglets: ["pret"],
+    texte: [
+      "Depuis le registre d'un compte de prêt, « Tableau d'amortissement… » ouvre l'échéancier du prêt. Saisissez le capital emprunté, le taux annuel, la durée en mois, l'assurance (aucune, un pourcentage du capital par an, ou un montant par mois) et la date de la première échéance : le tableau se recalcule à chaque saisie, « Enregistrer » le garde dans le fichier.",
+      "Vous voyez la mensualité (et l'assurance en plus), le coût total du crédit, le capital restant dû aujourd'hui et la date de la dernière échéance. La courbe suit le capital restant dû ; cliquez sur une année pour voir ses mois.",
+      "La mensualité est constante, les intérêts du mois sont calculés sur le capital restant dû et arrondis au centime ; la dernière échéance solde le capital, à quelques centimes près. Si le solde du compte ne correspond pas au capital restant dû, l'écart est indiqué.",
+    ],
+  },
+  {
     id: "budgets",
     titre: "Budgets mensuels",
     onglets: ["budgets"],

@@ -38,4 +38,7 @@ pub enum Erreur {
 
     #[error("échéance invalide : {0}")]
     EcheanceInvalide(String),
+
+    #[error("prêt invalide : {0}")]
+    PretInvalide(String),
 }

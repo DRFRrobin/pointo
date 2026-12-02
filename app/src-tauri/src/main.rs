@@ -26,6 +26,7 @@ mod mcp;
 mod money;
 mod navigation;
 mod ocr;
+mod prets;
 mod prevision;
 mod rapports;
 mod rapprochement;
@@ -548,6 +549,8 @@ fn main() {
             abonnements::retablir_abonnements,
             anomalies::ecarter_anomalie,
             anomalies::retablir_anomalies,
+            prets::pret_compte,
+            prets::definir_pret,
             recapitulatif::operations_recap,
             recapitulatif::exporter_recap_pdf,
             rapprochement::vue_rapprochement,
