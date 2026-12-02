@@ -95,8 +95,12 @@ pub fn avec_jour(date: Date, jour: u32) -> Option<Date> {
 }
 
 /// Lit une date selon un format `strftime` (`%d/%m/%Y`…), pour les profils CSV.
+///
+/// `%Y` accepterait « 25/11/26 » comme l'an 26 : une année de moins de quatre chiffres est
+/// refusée avec `%Y` (un relevé aux années sur deux chiffres se lit avec `%y`).
 pub fn analyser(texte: &str, format: &str) -> Option<Date> {
-    Date::strptime(format, texte).ok()
+    let date = Date::strptime(format, texte).ok()?;
+    (date.year() >= 1000 || !format.contains("%Y")).then_some(date)
 }
 
 /// Date formatée à la française : `29/11/2026`.
@@ -135,6 +139,8 @@ mod tests {
         let d = analyser("29/11/2026", "%d/%m/%Y").unwrap();
         assert_eq!(formater(d), "29/11/2026");
         assert!(analyser("32/13/2026", "%d/%m/%Y").is_none());
+        assert!(analyser("25/11/26", "%d/%m/%Y").is_none(), "pas l'an 26");
+        assert_eq!(analyser("25/11/26", "%d/%m/%y"), nouvelle(2026, 11, 25));
         assert_eq!(depuis_lundi(nouvelle(2026, 11, 29).unwrap().weekday()), 6); // dimanche
     }
 
