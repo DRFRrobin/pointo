@@ -30,6 +30,7 @@ format est dans `PRAGMA user_version`.
 | `brouillon` | Boîte « À valider » : opérations proposées par un assistant (serveur MCP), en attente ; `ventilation` en JSON. |
 | `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
 | `budget` | Budgets par catégorie de dépense et par devise : `montant` en centimes positifs, `periode` (`mensuel` ou `annuel`), `report` (1 : reste d'un mois reporté sur le suivant, depuis janvier). |
+| `pret` | Tableau d'amortissement d'un compte de prêt (`compte_id`) : `capital` en centimes, `taux_pb` en points de base (3 % = 300), `duree_mois`, `assurance_mode` (`aucune`, `taux` en points de base par an sur le capital, `mensuelle` en centimes par mois) et `assurance_valeur`, `premiere_echeance`, `generees` (échéances déjà inscrites). |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
 ## Fichiers à côté du fichier de comptes

@@ -629,6 +629,9 @@
         <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire">{infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
         <button onclick={photographie} title="Une ou plusieurs photos (20 au plus) : créer les opérations, ou joindre chaque photo à une opération existante">📷 Tickets…</button>
         <button onclick={() => onaller("import")} title="Importer un relevé OFX, QIF ou CSV">Importer…</button>
+        {#if compte?.groupe === "credits"}
+          <button onclick={() => onaller("pret", { compte_id: compteId })} title="Mensualité, coût du crédit, capital restant dû et échéancier du prêt">Tableau d'amortissement…</button>
+        {/if}
         {#if compte?.type_compte === "carte_debit_differe"}
           <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
         {/if}

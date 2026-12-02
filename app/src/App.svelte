@@ -14,6 +14,7 @@
   import Rapprochement from "./Rapprochement.svelte";
   import Rapports from "./Rapports.svelte";
   import Budgets from "./Budgets.svelte";
+  import Pret from "./Pret.svelte";
   import Exports from "./Exports.svelte";
   import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
@@ -647,6 +648,8 @@
     <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
   {:else if onglet === "budgets"}
     <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+  {:else if onglet === "pret"}
+    <Pret {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "rapprochement"}
     <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "echeances"}

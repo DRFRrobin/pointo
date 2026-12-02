@@ -96,6 +96,12 @@ const comptesFactices = [
     date_ouverture: "2026-11-01", taux_interet: "3,00", plafond: "", compte_lie: null,
     jour_prelevement: null, groupe: "epargne", couleur: "", notes: "", ferme: false,
   },
+  {
+    id: 3, nom: "Prêt immobilier (factice)", type_compte: "pret_immobilier", libelle_type: "Prêt immobilier",
+    banque: "", numero: "", numero_masque: "", devise: "EUR", solde_ouverture: "-100 000,00",
+    date_ouverture: "2024-01-10", taux_interet: "3,00", plafond: "", compte_lie: null,
+    jour_prelevement: null, groupe: "credits", couleur: "", notes: "", ferme: false,
+  },
 ];
 
 const factice = {
@@ -214,6 +220,35 @@ const factice = {
       const c = 950000 + i * 26000 + ((i * 53) % 7) * 4000;
       return { annee: 2026, mois: i + 1, libelle, total: `${(c / 100).toFixed(2).replace(".", ",")} €`, centimes: c, groupes: [] };
     }) },
+  // Prêt factice : 100 000 € à 3 % sur 20 ans (calcul approché, pour l'aperçu seulement).
+  pret_compte: (() => {
+    const fr = (c) => (c / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const lignes = [];
+    const points = [{ date: "2024-01-10", centimes: 10000000 }];
+    let reste = 10000000;
+    for (let n = 1; n <= 240; n++) {
+      const d = new Date(2024, n, 10);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-10`;
+      const interets = Math.round(reste * 0.0025);
+      const capital = n === 240 ? reste : 55460 - interets;
+      reste -= capital;
+      lignes.push({ numero: n, date, mensualite: fr(interets + capital), interets: fr(interets), capital: fr(capital), assurance: "30,00", restant_du: fr(reste), passee: date <= "2026-11-30" });
+      points.push({ date, centimes: reste });
+    }
+    const annees = [...new Set(lignes.map((l) => Number(l.date.slice(0, 4))))].map((annee) => {
+      const ls = lignes.filter((l) => l.date.startsWith(String(annee)));
+      const somme = (k) => fr(ls.reduce((t, l) => t + Math.round(Number(l[k].replace(/\s/g, "").replace(",", ".")) * 100), 0));
+      return { annee, echeances: ls.length, interets: somme("interets"), capital: somme("capital"), assurance: somme("assurance"), restant_du: ls[ls.length - 1].restant_du };
+    });
+    return {
+      compte_id: 3, compte: "Prêt immobilier (factice)", devise: "EUR", solde_compte: "-91 080,70 €", enregistre: true,
+      parametres: { capital: "100 000,00", taux: "3,00", duree_mois: 240, assurance_mode: "taux", assurance_valeur: "0,36", premiere_echeance: "2024-02-10" },
+      resume: { mensualite: "554,60 €", assurance: "30,00 €", total_mensuel: "584,60 €", interets_total: "33 103,91 €", assurance_total: "7 200,00 €", cout_total: "40 303,91 €",
+        restant_du: "91 080,70 €", restant_du_centimes: 9108070, echeances_payees: 34, echeances_restantes: 206, derniere_echeance: "2044-01-10", ecart: "0,00 €", ecart_centimes: 0 },
+      annees, lignes, points,
+    };
+  })(),
+  definir_pret: null,
   rapport_prevision: { devise: "EUR", comptes: ["Compte courant (factice)"], depart: "3 762,50 €", point_bas: { date: "2026-12-05", centimes: 289950 }, point_bas_texte: "2 899,50 €", solde_fin: "7 402,50 €",
     points: Array.from({ length: 61 }, (_, i) => {
       const d = new Date(2026, 10, 30 + i);
@@ -578,6 +613,8 @@ export const rapportTiers = (param) => appeler("rapport_tiers", { param });
 export const operationsRapport = (param, tiers_id) => appeler("operations_rapport", { param, tiersId: tiers_id });
 export const rapportPatrimoine = (param) => appeler("rapport_patrimoine", { param });
 export const rapportPrevision = (param) => appeler("rapport_prevision", { param });
+export const pretCompte = (compte_id, param = null) => appeler("pret_compte", { compteId: compte_id, param });
+export const definirPret = (compte_id, param) => appeler("definir_pret", { compteId: compte_id, param });
 export const rapportsFavoris = () => appeler("rapports_favoris");
 export const enregistrerRapportsFavoris = (favoris) => appeler("enregistrer_rapports_favoris", { favoris });
 export const listeTiers = () => appeler("liste_tiers");
