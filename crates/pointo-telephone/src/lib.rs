@@ -27,11 +27,12 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// Durée d'une session d'envoi.
-pub const DUREE_SECONDES: u64 = 30 * 60;
+pub const DUREE_SECONDES: u64 = 60 * 60;
 /// Nombre maximal de photos par session.
-pub const PHOTOS_MAX: u32 = 50;
-/// Taille maximale d'une photo chiffrée (le téléphone réduit d'abord la photo : ~0,5 Mo en général).
-pub const TAILLE_MAX: u64 = 10 * 1024 * 1024;
+pub const PHOTOS_MAX: u32 = 200;
+/// Taille maximale d'une photo chiffrée. Le téléphone réduit la photo (~1 à 3 Mo) sauf si l'on
+/// demande l'original ; elle passe par morceaux, donc la taille ne gêne pas la liaison.
+pub const TAILLE_MAX: u64 = 25 * 1024 * 1024;
 /// Page « Envoyer des tickets » du site de Pointo.
 pub const PAGE_DEFAUT: &str = "https://drfrrobin.github.io/pointo/envoi/";
 
@@ -64,7 +65,7 @@ impl fmt::Display for Refus {
                 )
             }
             Refus::Hasard => write!(f, "Impossible de tirer un code aléatoire."),
-            Refus::TropGrande => write!(f, "Photo trop volumineuse."),
+            Refus::TropGrande => write!(f, "Photo trop volumineuse (25 Mo au plus)."),
             Refus::Indechiffrable => write!(
                 f,
                 "Photo indéchiffrable : elle ne vient pas du téléphone de cette session."
@@ -72,7 +73,10 @@ impl fmt::Display for Refus {
             Refus::PasUneImage => write!(f, "Ce fichier n'est pas une photo JPEG ou PNG."),
             Refus::ImageIllisible => write!(f, "Photo illisible ou abîmée."),
             Refus::ImageTropPetite => write!(f, "Image trop petite pour être un ticket."),
-            Refus::ImageTropGrande => write!(f, "Image aux dimensions démesurées."),
+            Refus::ImageTropGrande => write!(
+                f,
+                "Image trop grande (100 millions de pixels au plus) : envoyez-la réduite."
+            ),
             Refus::Enregistrement(e) => write!(f, "Enregistrement de la photo impossible : {e}"),
         }
     }
@@ -172,6 +176,11 @@ impl Session {
             cle,
             pair,
         })
+    }
+
+    /// Code brut (16 caractères), pour reprendre la session après un redémarrage de Pointo.
+    pub fn code(&self) -> &str {
+        &self.code
     }
 
     /// Code affiché, par groupes de quatre : `K7QM-2XPA-9FDT-H4NC`.

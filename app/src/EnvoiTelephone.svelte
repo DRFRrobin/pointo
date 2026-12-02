@@ -5,7 +5,7 @@
   // continue fenêtre fermée (lib/telephone.svelte.js). `ontraiter(chemins)` lance la validation
   // des photos reçues dans le registre.
   import { onMount } from "svelte";
-  import { telephone, demarrer, arreter, actualiser, surChangement, enMarche } from "./lib/telephone.svelte.js";
+  import { telephone, demarrer, arreter, actualiser, surChangement, enMarche, reprendre } from "./lib/telephone.svelte.js";
 
   let { onferme, ontraiter } = $props();
 
@@ -48,8 +48,9 @@
     actualiser()
       .then((v) => {
         restant = v.restant_s;
-        // Une session encore ouverte mais sans liaison (Pointo relancé) : nouveau code.
-        if (!v.en_marche || !enMarche()) lancer(demarrer);
+        // Session encore ouverte (Pointo relancé) : elle reprend avec le même code.
+        if (!v.en_marche) lancer(demarrer);
+        else if (!enMarche()) reprendre();
       })
       .catch((e) => (erreur = String(e)));
     return () => {
@@ -89,13 +90,16 @@
           {/if}
           · encore {minutes} min
         </p>
+        {#if telephone.progression !== null}
+          <progress max="1" value={telephone.progression} aria-label="Photo en cours de réception"></progress>
+        {/if}
         <p class="compteur">
           <strong>{vue.recues}</strong> photo{vue.recues > 1 ? "s" : ""} reçue{vue.recues > 1 ? "s" : ""}{#if vue.refusees}, {vue.refusees} refusée{vue.refusees > 1 ? "s" : ""} (illisible ou d'un autre appareil){/if}
         </p>
         {#if telephone.erreur}<p class="alerte">{telephone.erreur}</p>{/if}
       </div>
     </div>
-    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos arrivent directement sur ce PC, chiffrées avec ce code ; rien n'est stocké en chemin. Ne montrez le code qu'à vos appareils. La réception continue si vous fermez cette fenêtre.</p>
+    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos arrivent directement sur ce PC, chiffrées avec ce code ; rien n'est stocké en chemin. Ne montrez le code qu'à vos appareils. La réception continue si vous fermez cette fenêtre, et reprend d'elle-même si Pointo redémarre : une photo coupée en route repart là où elle s'était arrêtée.</p>
   {:else if vue}
     <p>La réception est arrêtée. Cliquez sur « Nouveau code » pour envoyer d'autres photos.</p>
   {:else}
@@ -133,5 +137,6 @@
   .pastille.attend { background: #e0a100; }
   .note { color: var(--texte-doux); font-size: 0.92em; }
   .alerte { color: #b26a00; }
+  progress { width: 100%; height: 0.5rem; }
   .barre { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; margin-bottom: 0; }
 </style>

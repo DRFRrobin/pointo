@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  normaliserCode, lireFragment, deriverOctets, deriver, chiffrer, dechiffrer, lireReponse, messageErreur,
+  normaliserCode, lireFragment, deriverOctets, deriver, chiffrer, dechiffrer, messageErreur,
 } from "./envoi.js";
 
 const hex = (o) => Array.from(o, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -42,18 +42,6 @@ test("aller-retour et refus d'une autre clé", async () => {
   const c = await chiffrer(a.cle, new Uint8Array([1, 2, 3]));
   assert.deepEqual([...(await dechiffrer(a.cle, c))], [1, 2, 3]);
   assert.equal(await dechiffrer(b.cle, c), null);
-});
-
-test("réponses de Pointo vérifiées", () => {
-  assert.deepEqual(lireReponse({ t: "bienvenue", restant_s: 1700, restantes: 50, x: 1 }), { t: "bienvenue", restant_s: 1700, restantes: 50 });
-  assert.deepEqual(lireReponse({ t: "ok", n: 3 }), { t: "ok", n: 3 });
-  assert.equal(lireReponse({ t: "refus", n: 4, raison: "x".repeat(500) }).raison.length, 200);
-  assert.deepEqual(lireReponse({ t: "fin" }), { t: "fin" });
-  assert.equal(lireReponse({ t: "ok", n: -1 }), null);
-  assert.equal(lireReponse({ t: "bienvenue", restant_s: "1" }), null);
-  assert.equal(lireReponse({ t: "<script>" }), null);
-  assert.equal(lireReponse("ok"), null);
-  assert.equal(lireReponse(null), null);
 });
 
 test("erreurs lisibles", () => {
