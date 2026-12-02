@@ -1,6 +1,7 @@
-//! Réglages de l'IA (2.1, F-57 à F-59) : fournisseur choisi (désactivée, LM Studio ou
-//! Claude), mémorisé sur ce PC ; clé d'API Claude dans le gestionnaire d'identifiants de
-//! Windows, jamais dans un fichier ; bouton « Tester la connexion ».
+//! Réglages de l'IA (2.1, F-57 à F-59) : fournisseur choisi (désactivée, LM Studio, Ollama,
+//! Gemini, Groq, OpenRouter, autre service compatible OpenAI ou Claude), mémorisé sur ce PC ;
+//! clés d'API (une par service) dans le gestionnaire d'identifiants de Windows, jamais dans un
+//! fichier ; bouton « Tester la connexion ».
 
 use std::path::PathBuf;
 
@@ -9,10 +10,10 @@ use pointo_ia::categorisation::{
     LigneACategoriser, PropositionIa,
 };
 use pointo_ia::client::{
-    lire_reponse_test, lire_reponse_ticket, requete_modeles_openai, requete_test, requete_ticket,
-    RequeteHttp, ResultatTest,
+    format_refuse, lire_reponse_test, lire_reponse_ticket, requete_modeles_openai, requete_test,
+    requete_ticket, sans_schema_strict, RequeteHttp, ResultatTest,
 };
-use pointo_ia::{photo, verifier_coherence, ReglagesIa, TicketExtrait};
+use pointo_ia::{photo, verifier_coherence, ReglagesIa, Service, TicketExtrait, COFFRE_CLAUDE};
 use serde::Serialize;
 
 use crate::session::Resultat;
@@ -25,7 +26,9 @@ pub struct EtatIa {
 #[derive(Serialize)]
 pub struct VueIa {
     reglages: ReglagesIa,
-    cle_enregistree: bool,
+    /// Services dont la clé est enregistrée : « claude », « gemini », « groq », « openrouter »,
+    /// « autre ».
+    cles_enregistrees: Vec<&'static str>,
     /// Faux hors de Windows : la clé ne peut pas être rangée en lieu sûr.
     coffre_disponible: bool,
     /// Le module de lecture locale est installé et activé : il lit les tickets à la place de l'IA.
@@ -48,16 +51,13 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
     std::fs::write(chemin, texte).map_err(|e| e.to_string())
 }
 
-/// Coffre de la clé : gestionnaire d'identifiants de Windows.
+/// Coffre des clés : gestionnaire d'identifiants de Windows.
 pub(crate) mod coffre {
-    const CLE_API: &str = "cle-api-claude";
+    use pointo_ia::ReglagesIa;
 
-    pub fn lire() -> Option<String> {
-        lire_nom(CLE_API)
-    }
-
-    pub fn ecrire(cle: Option<&str>) -> Result<(), String> {
-        ecrire_nom(CLE_API, cle)
+    /// Clé d'API du fournisseur réglé (aucune pour un modèle local).
+    pub fn lire(reglages: &ReglagesIa) -> Option<String> {
+        lire_nom(reglages.nom_coffre()?)
     }
 
     #[cfg(windows)]
@@ -99,6 +99,27 @@ pub(crate) mod coffre {
     }
 }
 
+/// Nom court de chaque clé possible (pour l'interface) et son nom dans le coffre.
+fn cles_possibles() -> Vec<(&'static str, &'static str)> {
+    let mut cles = vec![("claude", COFFRE_CLAUDE)];
+    for s in Service::TOUS {
+        if let Some(nom) = s.nom_coffre() {
+            cles.push((nom_service(s), nom));
+        }
+    }
+    cles
+}
+
+fn nom_service(s: Service) -> &'static str {
+    match s {
+        Service::Ollama => "ollama",
+        Service::Gemini => "gemini",
+        Service::Groq => "groq",
+        Service::OpenRouter => "openrouter",
+        Service::Autre => "autre",
+    }
+}
+
 #[tauri::command]
 pub fn reglages_ia(
     etat: tauri::State<'_, EtatIa>,
@@ -107,7 +128,11 @@ pub fn reglages_ia(
     VueIa {
         ocr_actif: ocr.actif(),
         reglages: lire_reglages(etat.chemin.as_deref()),
-        cle_enregistree: coffre::lire().is_some(),
+        cles_enregistrees: cles_possibles()
+            .into_iter()
+            .filter(|(_, nom)| coffre::lire_nom(nom).is_some())
+            .map(|(court, _)| court)
+            .collect(),
         coffre_disponible: coffre::DISPONIBLE,
     }
 }
@@ -120,12 +145,21 @@ pub fn enregistrer_reglages_ia(
     ecrire_reglages(etat.chemin.as_deref(), &reglages)
 }
 
-/// Enregistre la clé d'API Claude, ou l'efface si elle est vide.
+/// Enregistre la clé d'API du fournisseur affiché, ou l'efface si elle est vide. Chaque
+/// service a la sienne : passer de Gemini à Groq ne mélange rien.
 #[tauri::command]
-pub fn enregistrer_cle_ia(cle: String) -> Resultat<()> {
+pub fn enregistrer_cle_ia(reglages: ReglagesIa, cle: String) -> Resultat<()> {
+    let nom = reglages
+        .nom_coffre()
+        .ok_or("ce fournisseur n'utilise pas de clé d'API")?;
     let cle = cle.trim();
-    coffre::ecrire((!cle.is_empty()).then_some(cle))
+    coffre::ecrire_nom(nom, (!cle.is_empty()).then_some(cle))
 }
+
+/// Message quand une fonction d'IA est demandée alors qu'elle est désactivée.
+pub const MESSAGE_DESACTIVEE: &str =
+    "L'IA est désactivée : choisissez un fournisseur (gratuit sur ce \
+     PC, gratuit en ligne ou Claude) dans les Paramètres, carte « Intelligence artificielle ».";
 
 /// Envoie une requête préparée par `pointo-ia` ; renvoie le statut et le corps.
 pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, String)> {
@@ -147,7 +181,9 @@ pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, Strin
     }
     let reponse = r.send().await.map_err(|e| {
         if e.is_connect() {
-            "service injoignable : LM Studio est-il lancé, avec le serveur local démarré ?".into()
+            "service injoignable : le logiciel local (LM Studio, Ollama) est-il lancé, ou la \
+             connexion Internet active ?"
+                .into()
         } else if e.is_timeout() {
             "le service n'a pas répondu à temps".into()
         } else {
@@ -158,10 +194,21 @@ pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, Strin
     Ok((statut, reponse.text().await.map_err(|e| e.to_string())?))
 }
 
+/// Envoie une requête de lecture (ticket, catégories) ; si le service refuse le schéma JSON
+/// strict, elle est rejouée avec le schéma dans la consigne.
+pub async fn envoyer_avec_repli(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, String)> {
+    let repli = sans_schema_strict(&requete);
+    let (statut, corps) = envoyer(requete, delai_s).await?;
+    match repli {
+        Some(r) if format_refuse(statut, &corps) => envoyer(r, delai_s).await,
+        _ => Ok((statut, corps)),
+    }
+}
+
 /// « Tester la connexion » avec les réglages affichés (pas forcément enregistrés).
 #[tauri::command]
 pub async fn tester_ia(reglages: ReglagesIa) -> Resultat<ResultatTest> {
-    let cle = coffre::lire();
+    let cle = coffre::lire(&reglages);
     let requete = requete_test(&reglages, cle.as_deref()).map_err(|e| e.to_string())?;
     let (mut statut, mut corps) = envoyer(requete, 15).await?;
     // Anciennes versions de LM Studio sans l'API native : on retombe sur /v1/models.
@@ -264,10 +311,10 @@ pub async fn lire_ticket(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    let cle = coffre::lire();
+    let cle = coffre::lire(&reglages);
     let requete = requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &exemples)
         .map_err(|e| e.to_string())?;
-    let (statut, corps) = envoyer(requete, 120).await?;
+    let (statut, corps) = envoyer_avec_repli(requete, 120).await?;
     let ticket = lire_reponse_ticket(&reglages, statut, &corps).map_err(|e| e.to_string())?;
     let mut dto = vers_dto(&ticket, pointo_core::date::aujourd_hui());
     dto.image = (photo.largeur, photo.hauteur);
@@ -352,13 +399,11 @@ pub async fn categoriser_import(
 ) -> Resultat<CategorisationDto> {
     let reglages = lire_reglages(etat.chemin.as_deref());
     if reglages == ReglagesIa::Desactivee {
-        return Err(
-            "L'IA est désactivée : choisissez LM Studio ou Claude dans les Paramètres.".into(),
-        );
+        return Err(MESSAGE_DESACTIVEE.into());
     }
     let contexte = comptes.avec(|s| contexte_dans(s.fichier()?))?;
     let noms: Vec<String> = contexte.categories.iter().map(|(l, _)| l.clone()).collect();
-    let cle = coffre::lire();
+    let cle = coffre::lire(&reglages);
     let debut = std::time::Instant::now();
     let mut propositions = Vec::new();
     let mut erreurs = Vec::new();
@@ -366,7 +411,7 @@ pub async fn categoriser_import(
         let requete =
             requete_categorisation(&reglages, cle.as_deref(), lot, &noms, &contexte.exemples)
                 .map_err(|e| e.to_string())?;
-        let lu = match envoyer(requete, 180).await {
+        let lu = match envoyer_avec_repli(requete, 180).await {
             Ok((statut, corps)) => {
                 lire_reponse_categorisation(&reglages, statut, &corps, lot, &noms)
                     .map_err(|e| e.to_string())
@@ -494,6 +539,15 @@ mod tests {
         // Jamais de clé dans le fichier.
         let texte = std::fs::read_to_string(&chemin).unwrap();
         assert!(!texte.contains("cle"));
+        let gemini = ReglagesIa::Compatible {
+            service: Service::Gemini,
+            adresse: Service::Gemini.adresse_par_defaut().into(),
+            modele: "gemini-flash-latest".into(),
+        };
+        ecrire_reglages(Some(&chemin), &gemini).unwrap();
+        assert_eq!(lire_reglages(Some(&chemin)), gemini);
+        let texte = std::fs::read_to_string(&chemin).unwrap();
+        assert!(!texte.contains("cle") && !texte.contains("Bearer"));
         std::fs::write(&chemin, "illisible").unwrap();
         assert_eq!(lire_reglages(Some(&chemin)), ReglagesIa::Desactivee);
     }

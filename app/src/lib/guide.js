@@ -125,9 +125,9 @@ export const RUBRIQUES = [
     titre: "Questions sur vos comptes",
     onglets: ["assistant"],
     texte: [
-      "L'écran Questions répond en français à des questions comme « Combien ai-je dépensé en restaurants cette année ? » ou « Quelles sont mes plus grosses dépenses du mois dernier ? ». Il utilise le modèle choisi dans les Paramètres, carte « Intelligence artificielle » : LM Studio (rien ne quitte le PC) ou Claude.",
+      "L'écran Questions répond en français à des questions comme « Combien ai-je dépensé en restaurants cette année ? » ou « Quelles sont mes plus grosses dépenses du mois dernier ? ». Il utilise le modèle choisi dans les Paramètres, carte « Intelligence artificielle » : LM Studio ou Ollama (rien ne quitte le PC), une offre gratuite en ligne (Gemini, Groq, OpenRouter) ou Claude.",
       "Le modèle ne lit pas vos comptes lui-même : il demande à Pointo des calculs (recherche d'opérations, total, récapitulatif par catégorie, soldes), Pointo les fait sur votre fichier et lui renvoie seulement les résultats. La réponse liste les opérations consultées ; un clic ouvre l'opération dans son registre.",
-      "L'assistant ne modifie rien. S'il vous propose de saisir une opération, elle arrive dans la boîte 📥 « À valider », où vous la validez ou la rejetez. Avec LM Studio, choisissez un modèle qui sait appeler des outils (Qwen, Llama 3.1 ou plus récent…).",
+      "L'assistant ne modifie rien. S'il vous propose de saisir une opération, elle arrive dans la boîte 📥 « À valider », où vous la validez ou la rejetez. Avec un modèle local, choisissez-en un qui sait appeler des outils (Qwen, Llama 3.1 ou plus récent…).",
     ],
   },
   {
@@ -232,8 +232,9 @@ export const RUBRIQUES = [
     titre: "Intelligence artificielle (facultative)",
     onglets: ["parametres"],
     texte: [
-      "Désactivée par défaut. Bouton ⚙, carte « Intelligence artificielle » : choisissez LM Studio (sur ce PC, rien ne quitte l'ordinateur) ou Claude (la photo est envoyée à Anthropic, avec votre clé d'API).",
-      "Avec LM Studio, démarrez son serveur local puis cliquez sur « Tester la connexion » : Pointo récupère les modèles disponibles et les propose dans une liste. Ceux qui lisent les images (nécessaires pour les tickets) viennent en premier et l'un d'eux est présélectionné ; « Autre (saisie manuelle)… » permet de taper un identifiant.",
+      "Désactivée par défaut. Bouton ⚙, carte « Intelligence artificielle ». Chaque choix dit en une ligne ce qui est gratuit et ce qui part sur Internet. Sur ce PC, gratuits et privés : LM Studio ou Ollama. En ligne avec une offre gratuite (clé gratuite, nombre de demandes limité) : Google Gemini, Groq ou OpenRouter ; leurs offres gratuites peuvent conserver et utiliser vos données. En ligne et payant : Claude, avec une clé d'API facturée à l'usage (non comprise dans un abonnement Claude). « Autre service compatible OpenAI » accepte toute adresse.",
+      "Les clés d'API, une par service, sont rangées dans le gestionnaire d'identifiants de Windows : jamais dans le fichier de comptes ni dans les réglages.",
+      "Avec LM Studio ou Ollama, démarrez-le puis cliquez sur « Tester la connexion » : Pointo récupère les modèles disponibles et les propose dans une liste. Ceux qui lisent les images (nécessaires pour les tickets) viennent en premier et l'un d'eux est présélectionné ; « Autre (saisie manuelle)… » permet de taper un identifiant.",
       "Dans le registre, « 📷 Tickets… » lit un ticket photographié et ouvre l'écran de validation. « Essayer sur une photo de ticket » (Paramètres) lit un ticket : commerçant, date, total et articles. La photo est d'abord remise à l'endroit, contrastée et réduite sur le PC. Les incohérences (somme des articles différente du total, date improbable) sont signalées en orange. Rien n'est enregistré : l'IA propose, vous décidez.",
       "À l'import d'un relevé, « ✨ Proposer tiers et catégories » demande à l'IA un nom lisible et une catégorie de votre liste pour les lignes encore sans catégorie. Gardez, corrigez ou écartez (✕) chaque proposition avant de valider : vos choix servent d'exemples pour les imports suivants. Seuls le libellé et le montant de ces lignes sont envoyés.",
     ],

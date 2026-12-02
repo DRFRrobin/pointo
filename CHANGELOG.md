@@ -7,6 +7,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.62] - 2026-12-02
+
+Une IA gratuite au choix : sur le PC ou en ligne, en plus de LM Studio et Claude.
+
+### Ajouté
+
+- **Nouveaux fournisseurs d'IA** (Paramètres › Intelligence artificielle), pour lire les tickets, proposer les catégories à l'import et répondre aux questions :
+  - **Ollama**, sur ce PC : gratuit, rien ne part sur Internet ;
+  - **Google Gemini**, **Groq** et **OpenRouter** (modèles « :free ») : offres gratuites en ligne avec une clé, nombre de demandes limité ;
+  - **Autre service compatible OpenAI** : adresse, modèle et clé facultative.
+- Les choix sont rangés en « Sur ce PC », « En ligne, offre gratuite » et « En ligne, payant », avec pour chacun une ligne qui dit ce qui est gratuit et ce qui est envoyé. Un avertissement rappelle ce qui part en ligne, et que les offres gratuites peuvent conserver et utiliser les données.
+- « Tester la connexion » liste les modèles de chaque service (pour OpenRouter, seulement les gratuits) et présélectionne le plus adapté.
+
+### Modifié
+
+- **Une clé d'API par service**, toujours dans le gestionnaire d'identifiants de Windows, jamais dans le fichier de comptes ni dans les réglages. La clé Claude déjà enregistrée est conservée.
+- Si un service refuse la réponse au format JSON strict, la demande est refaite automatiquement avec le format décrit dans la consigne.
+- La carte Claude précise que l'API est payante à l'usage et non comprise dans un abonnement Claude.
+
 ## [0.1.61] - 2026-12-02
 
 Envoi des tickets depuis le téléphone : fiable même quand la connexion coupe, et photos plus grandes.

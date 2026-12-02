@@ -1,6 +1,6 @@
 <script>
   // Assistant de questions (étape 3, tâche 3.8) : une question en français sur les comptes ;
-  // le modèle choisi dans les Paramètres (LM Studio sur le PC, ou Claude) fait calculer
+  // le modèle choisi dans les Paramètres (local, en ligne gratuit ou Claude) fait calculer
   // Pointo avec ses outils locaux, puis répond en citant les opérations trouvées. Rien n'est
   // modifié : une opération proposée arrive dans la boîte « À valider ».
   import { tick } from "svelte";
@@ -105,7 +105,7 @@
 
 {#if erreur}
   <p class="erreur" role="alert">{erreur}
-    {#if /désactivée|clé|LM Studio/.test(erreur)}<button class="lien" onclick={() => onaller("parametres")}>Ouvrir les Paramètres</button>{/if}
+    {#if /désactivée|clé|LM Studio|Ollama|Paramètres/.test(erreur)}<button class="lien" onclick={() => onaller("parametres")}>Ouvrir les Paramètres</button>{/if}
   </p>
 {/if}
 

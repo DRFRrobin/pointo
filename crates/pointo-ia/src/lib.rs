@@ -1,9 +1,10 @@
 //! # pointo-ia — étape 2
 //!
 //! L'IA est **optionnelle** et ne fait que **proposer** (§ 7). Ce crate contient :
-//! - [`client`] : les requêtes vers LM Studio (API compatible OpenAI, sur le PC) ou Claude
-//!   (API Anthropic, clé dans le gestionnaire d'identifiants Windows), sans réseau : c'est
-//!   l'application qui les envoie ;
+//! - [`client`] : les requêtes vers un modèle local (LM Studio, Ollama), un service compatible
+//!   OpenAI (Gemini, Groq, OpenRouter… avec leurs offres gratuites) ou Claude (API Anthropic),
+//!   sans réseau : c'est l'application qui les envoie. Les clés d'API restent dans le
+//!   gestionnaire d'identifiants de Windows ;
 //! - [`categorisation`] : tiers lisible et catégorie proposés pour les lignes importées ;
 //! - [`photo`] : la préparation de la photo (redressement, contraste, réduction) ;
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
@@ -28,6 +29,114 @@ pub enum ReglagesIa {
     LmStudio { adresse: String, modele: String },
     /// La photo est envoyée à Anthropic (F-58). La clé n'est jamais stockée ici.
     Claude { modele: String },
+    /// Un service à l'API compatible OpenAI (`/chat/completions`) : Ollama sur le PC, ou une
+    /// offre en ligne (Gemini, Groq, OpenRouter, autre). `adresse` est la racine de l'API
+    /// (`…/v1`). La clé éventuelle n'est jamais stockée ici.
+    Compatible {
+        service: Service,
+        adresse: String,
+        modele: String,
+    },
+}
+
+/// Services compatibles OpenAI proposés dans les Paramètres, avec leurs valeurs par défaut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Service {
+    /// Ollama, sur le PC : gratuit, rien ne quitte l'ordinateur.
+    Ollama,
+    /// Google Gemini (AI Studio), offre gratuite avec une clé.
+    Gemini,
+    /// Groq, offre gratuite avec une clé.
+    Groq,
+    /// OpenRouter, modèles « :free » gratuits avec une clé.
+    #[serde(rename = "openrouter")]
+    OpenRouter,
+    /// Toute autre API compatible OpenAI ; clé facultative.
+    Autre,
+}
+
+impl Service {
+    pub const TOUS: [Service; 5] = [
+        Service::Ollama,
+        Service::Gemini,
+        Service::Groq,
+        Service::OpenRouter,
+        Service::Autre,
+    ];
+
+    /// Nom affiché.
+    pub fn nom(self) -> &'static str {
+        match self {
+            Service::Ollama => "Ollama",
+            Service::Gemini => "Google Gemini",
+            Service::Groq => "Groq",
+            Service::OpenRouter => "OpenRouter",
+            Service::Autre => "le service",
+        }
+    }
+
+    /// Racine de l'API compatible OpenAI.
+    pub fn adresse_par_defaut(self) -> &'static str {
+        match self {
+            Service::Ollama => "http://localhost:11434/v1",
+            Service::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai",
+            Service::Groq => "https://api.groq.com/openai/v1",
+            Service::OpenRouter => "https://openrouter.ai/api/v1",
+            Service::Autre => "",
+        }
+    }
+
+    /// Modèle proposé tant que « Tester la connexion » n'a pas donné la liste.
+    pub fn modele_par_defaut(self) -> &'static str {
+        match self {
+            Service::Gemini => "gemini-flash-latest",
+            Service::Groq => "meta-llama/llama-4-scout-17b-16e-instruct",
+            Service::OpenRouter => "openrouter/free",
+            Service::Ollama | Service::Autre => "",
+        }
+    }
+
+    /// Une clé d'API est obligatoire (Ollama n'en a pas, elle est facultative pour « autre »).
+    pub fn cle_requise(self) -> bool {
+        matches!(self, Service::Gemini | Service::Groq | Service::OpenRouter)
+    }
+
+    /// Nom de la clé dans le gestionnaire d'identifiants de Windows.
+    pub fn nom_coffre(self) -> Option<&'static str> {
+        match self {
+            Service::Ollama => None,
+            Service::Gemini => Some("cle-api-gemini"),
+            Service::Groq => Some("cle-api-groq"),
+            Service::OpenRouter => Some("cle-api-openrouter"),
+            Service::Autre => Some("cle-api-compatible"),
+        }
+    }
+}
+
+/// Nom de la clé Claude dans le gestionnaire d'identifiants de Windows.
+pub const COFFRE_CLAUDE: &str = "cle-api-claude";
+
+impl ReglagesIa {
+    /// Nom de la clé d'API à lire dans le gestionnaire d'identifiants (aucune : modèle local).
+    pub fn nom_coffre(&self) -> Option<&'static str> {
+        match self {
+            ReglagesIa::Claude { .. } => Some(COFFRE_CLAUDE),
+            ReglagesIa::Compatible { service, .. } => service.nom_coffre(),
+            ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => None,
+        }
+    }
+
+    /// Les données restent sur le PC (modèle local).
+    pub fn local(&self) -> bool {
+        match self {
+            ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => true,
+            ReglagesIa::Claude { .. } => false,
+            ReglagesIa::Compatible {
+                service, adresse, ..
+            } => *service == Service::Ollama || client::adresse_locale(adresse),
+        }
+    }
 }
 
 /// Une ligne d'article lue sur le ticket.
@@ -167,5 +276,43 @@ mod tests {
         assert_eq!(ReglagesIa::default(), ReglagesIa::Desactivee);
         let json = serde_json::to_string(&ReglagesIa::default()).unwrap();
         assert_eq!(json, r#"{"fournisseur":"desactivee"}"#);
+    }
+
+    #[test]
+    fn reglages_compatibles_serialises_et_cles_separees() {
+        let r = ReglagesIa::Compatible {
+            service: Service::OpenRouter,
+            adresse: Service::OpenRouter.adresse_par_defaut().into(),
+            modele: "openrouter/free".into(),
+        };
+        let json = serde_json::to_string(&r).unwrap();
+        assert!(
+            json.contains(r#""fournisseur":"compatible","service":"openrouter""#),
+            "{json}"
+        );
+        assert_eq!(serde_json::from_str::<ReglagesIa>(&json).unwrap(), r);
+        assert_eq!(r.nom_coffre(), Some("cle-api-openrouter"));
+        assert!(!r.local());
+        let claude = ReglagesIa::Claude { modele: "x".into() };
+        assert_eq!(claude.nom_coffre(), Some(COFFRE_CLAUDE));
+        // Une clé par service, jamais partagée.
+        let noms: std::collections::HashSet<_> = Service::TOUS
+            .iter()
+            .filter_map(|s| s.nom_coffre())
+            .collect();
+        assert_eq!(noms.len(), 4);
+        assert!(!noms.contains(COFFRE_CLAUDE));
+        let ollama = ReglagesIa::Compatible {
+            service: Service::Ollama,
+            adresse: Service::Ollama.adresse_par_defaut().into(),
+            modele: String::new(),
+        };
+        assert!(ollama.local() && ollama.nom_coffre().is_none());
+        let autre_local = ReglagesIa::Compatible {
+            service: Service::Autre,
+            adresse: "http://127.0.0.1:8080".into(),
+            modele: String::new(),
+        };
+        assert!(autre_local.local());
     }
 }
