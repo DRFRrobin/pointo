@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.76] - 2026-12-03
+
+L'écran de démarrage n'a plus de halo noir.
+
+### Corrigé
+
+- Écran de démarrage : le halo noir autour de la carte et du logo animé a disparu (les ombres sombres s'affichaient en noir sur la fenêtre transparente de Windows). L'animation est inchangée.
+
 ## [0.1.75] - 2026-12-03
 
 Modifier une opération rapprochée est plus clair, et le focus se voit sur les boutons Débit / Crédit.
