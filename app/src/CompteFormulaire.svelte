@@ -1,5 +1,5 @@
 <script>
-  let { compte, types, courants, onenregistrer, onannuler } = $props();
+  let { compte, types, courants, rubriques = [], onenregistrer, onannuler } = $props();
   let f = $state({ ...compte });
 
   const estCarte = $derived(f.type_compte === "carte_debit_differe");
@@ -29,6 +29,15 @@
       {#each types as t}<option value={t.code}>{t.libelle}</option>{/each}
     </select>
   </label>
+
+  {#if rubriques.length}
+    <label>Catégorie dans la barre latérale
+      <select bind:value={f.rubrique_id}>
+        {#if !f.id}<option value={null}>Selon le type de compte</option>{/if}
+        {#each rubriques as r}<option value={r.id}>{r.nom}</option>{/each}
+      </select>
+    </label>
+  {/if}
 
   {#if estCarte}
     <label>Compte courant prélevé

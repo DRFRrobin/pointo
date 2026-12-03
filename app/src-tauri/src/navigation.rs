@@ -2,11 +2,12 @@
 //! globale (Ctrl+K). Rien n'est calculé ici qui ne le soit déjà ailleurs : soldes de
 //! `pointo_core::solde`, prévision de `crate::prevision`, recherche du registre.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use pointo_core::date::{self, Date};
-use pointo_core::{Compte, CompteId, GroupeCompte, ModeEcheance, Montant};
+use pointo_core::{Compte, CompteId, ModeEcheance, Montant};
 use pointo_store::operations::Filtre;
+use pointo_store::rangement::TriComptes;
 use pointo_store::Fichier;
 use serde::Serialize;
 
@@ -41,14 +42,17 @@ pub struct ResumeCompte {
 
 #[derive(Debug, Serialize)]
 pub struct GroupeResume {
-    pub code: GroupeCompte,
-    pub titre: &'static str,
+    /// Catégorie de comptes (Gérer › Comptes).
+    pub id: i64,
+    pub titre: String,
     pub comptes: Vec<ResumeCompte>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ResumeComptes {
+    /// Catégories non vides, dans l'ordre choisi ; comptes triés selon `tri`.
     pub groupes: Vec<GroupeResume>,
+    pub tri: TriComptes,
     /// Patrimoine converti dans la devise de référence ; `None` si un taux manque.
     pub patrimoine: Option<String>,
     pub patrimoine_centimes: Option<i64>,
@@ -59,7 +63,7 @@ pub struct ResumeComptes {
 }
 
 pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeComptes> {
-    let mut groupes: BTreeMap<GroupeCompte, Vec<ResumeCompte>> = BTreeMap::new();
+    let mut elements: Vec<(Compte, ResumeCompte)> = Vec::new();
     let mut patrimoine = Some(Montant::ZERO);
     for c in f.lister_comptes().map_err(msg)? {
         if c.ferme {
@@ -82,7 +86,7 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
             _ => None,
         };
         let historique = f.historique_rapprochements(c.id).map_err(msg)?;
-        groupes.entry(c.groupe).or_default().push(ResumeCompte {
+        let resume = ResumeCompte {
             id: c.id.0,
             nom: c.nom.clone(),
             type_compte: c.type_compte,
@@ -106,8 +110,19 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
                 .map(|r| r.date_releve)
                 .max()
                 .map(|d| d.to_string()),
-        });
+        };
+        elements.push((c, resume));
     }
+    let tri = f.tri_comptes().map_err(msg)?;
+    let groupes = crate::rangement::regrouper(f, elements, tri, |r| r.actuel_centimes)?
+        .into_iter()
+        .filter(|(_, comptes)| !comptes.is_empty())
+        .map(|(r, comptes)| GroupeResume {
+            id: r.id,
+            titre: r.nom,
+            comptes,
+        })
+        .collect();
     let reference = f.devise_reference().map_err(msg)?;
     let rappels: Vec<_> = f
         .echeances_dues(aujourd_hui)
@@ -116,14 +131,8 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
         .filter(|o| o.mode == ModeEcheance::Rappel)
         .collect();
     Ok(ResumeComptes {
-        groupes: groupes
-            .into_iter()
-            .map(|(code, comptes)| GroupeResume {
-                code,
-                titre: code.libelle(),
-                comptes,
-            })
-            .collect(),
+        groupes,
+        tri,
         patrimoine: patrimoine.map(|p| p.formater(reference)),
         patrimoine_centimes: patrimoine.map(Montant::en_centimes),
         echeances_en_retard: rappels.iter().filter(|o| o.date < aujourd_hui).count(),

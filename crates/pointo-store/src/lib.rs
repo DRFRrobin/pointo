@@ -24,6 +24,7 @@ pub mod operations;
 pub mod pieces;
 pub mod placements;
 pub mod prets;
+pub mod rangement;
 pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
@@ -564,7 +565,10 @@ impl Fichier {
                 compte.ferme,
             ],
         )?;
-        Ok(CompteId(self.connexion.last_insert_rowid()))
+        let id = CompteId(self.connexion.last_insert_rowid());
+        // Rangé à la fin de la catégorie de son groupe, dans la même commande (un Ctrl+Z).
+        self.ranger_nouveau_compte(id, compte.groupe, None)?;
+        Ok(id)
     }
 
     pub fn lister_comptes(&self) -> ResultatStockage<Vec<Compte>> {

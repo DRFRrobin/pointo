@@ -18,7 +18,47 @@
     oncompte = () => {},
     onnouveaucompte = () => {},
     onreduire = () => {},
+    ontri = () => {},
   } = $props();
+
+  // Tri des comptes dans chaque catégorie (enregistré dans le fichier).
+  const TRIS = [
+    ["manuel", "Ordre personnalisé", "L'ordre choisi dans Gérer › Comptes"],
+    ["nom", "Nom (A à Z)", ""],
+    ["solde", "Solde (du plus élevé au plus bas)", ""],
+    ["type", "Type de compte", ""],
+    ["activite", "Dernière opération", "Le compte utilisé le plus récemment en premier"],
+  ];
+  let triOuvert = $state(false);
+  let menuTri = $state(null);
+  let boutonTri = $state(null);
+  const triActuel = $derived(resume?.tri ?? "manuel");
+  const libelleTri = $derived(TRIS.find(([c]) => c === triActuel)?.[1] ?? "");
+  function ouvrirTri() {
+    triOuvert = !triOuvert;
+    if (triOuvert) queueMicrotask(() => menuTri?.querySelector('[aria-checked="true"]')?.focus());
+  }
+  function fermerTri(rendreFocus = true) {
+    triOuvert = false;
+    if (rendreFocus) boutonTri?.focus();
+  }
+  function choisirTri(code) {
+    fermerTri();
+    if (code !== triActuel) ontri(code);
+  }
+  function clavierTri(e) {
+    const items = [...menuTri.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); fermerTri(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+    else if (e.key === "Home") { e.preventDefault(); items[0]?.focus(); }
+    else if (e.key === "End") { e.preventDefault(); items.at(-1)?.focus(); }
+    else if (e.key === "Tab") fermerTri(false);
+  }
+  function clicDehors(e) {
+    if (triOuvert && !menuTri?.contains(e.target) && !boutonTri?.contains(e.target)) triOuvert = false;
+  }
 
   let gererOuvert = $state(false);
   const dansGerer = $derived(gerer.some(([c]) => c === onglet));
@@ -27,6 +67,8 @@
   });
   const badge = $derived(resume?.echeances_a_valider ?? 0);
 </script>
+
+<svelte:window onpointerdown={clicDehors} />
 
 <nav class="laterale" class:reduite class:tiroir aria-label="Navigation principale">
   <ul class="zones">
@@ -55,8 +97,40 @@
   </ul>
 
   <div class="comptes" aria-label="Comptes">
+    {#if resume?.groupes.length}
+      <div class="entete-comptes">
+        <span class="titre-groupe">Comptes</span>
+        <button
+          class="tri"
+          class:personnalise={triActuel !== "manuel"}
+          bind:this={boutonTri}
+          aria-haspopup="menu"
+          aria-expanded={triOuvert}
+          title="Trier les comptes : {libelleTri}"
+          aria-label="Trier les comptes (actuellement : {libelleTri})"
+          onclick={ouvrirTri}
+        ><Icone nom="trier" taille="0.95em" /><span class="texte-tri">{triActuel === "manuel" ? "Trier" : libelleTri.split(" (")[0]}</span></button>
+        {#if triOuvert}
+          <!-- svelte-ignore a11y_interactive_supports_focus -->
+          <div class="menu-tri" role="menu" aria-label="Trier les comptes" tabindex="-1" bind:this={menuTri} onkeydown={clavierTri}>
+            <p class="menu-titre" aria-hidden="true">Trier les comptes</p>
+            {#each TRIS as [code, libelle, aide]}
+              <button role="menuitemradio" aria-checked={triActuel === code} tabindex="-1" onclick={() => choisirTri(code)} title={aide || undefined}>
+                <span class="coche" aria-hidden="true">{#if triActuel === code}<Icone nom="coche" taille="1em" />{/if}</span>
+                <span>{libelle}</span>
+              </button>
+            {/each}
+            <hr />
+            <button role="menuitem" tabindex="-1" onclick={() => { fermerTri(false); onaller("comptes"); }}>
+              <span class="coche" aria-hidden="true"><Icone nom="gerer" taille="1em" /></span>
+              <span>Organiser les catégories…</span>
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/if}
     {#if resume}
-      {#each resume.groupes as g (g.code)}
+      {#each resume.groupes as g (g.id)}
         <div class="groupe">
           <span class="titre-groupe">{g.titre}</span>
           <button class="ajout" title="Nouveau compte" aria-label="Nouveau compte" onclick={onnouveaucompte}><Icone nom="plus" taille="0.95em" /></button>
@@ -183,6 +257,36 @@
     font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-doux);
   }
   .titre-groupe { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entete-comptes {
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+    margin-top: 0.3rem; padding: 0.35rem 0.6rem 0 0.9rem; border-top: 1px solid var(--bordure);
+    font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-doux);
+  }
+  button.tri {
+    display: inline-flex; align-items: center; gap: 0.3rem; max-width: 60%;
+    padding: 0.15rem 0.4rem; border: 1px solid transparent; border-radius: 6px; background: transparent;
+    color: var(--texte-doux); box-shadow: none; transform: none; font: inherit; font-size: 0.72rem;
+    letter-spacing: 0; text-transform: none; font-weight: 500; cursor: pointer;
+  }
+  button.tri:hover, button.tri[aria-expanded="true"] { background: color-mix(in srgb, var(--encre) 12%, transparent); color: var(--texte); }
+  button.tri.personnalise { color: var(--encre-texte); border-color: color-mix(in srgb, var(--encre) 35%, transparent); }
+  .texte-tri { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-tri {
+    position: absolute; top: calc(100% + 0.25rem); left: 0.5rem; right: 0.5rem; z-index: 40;
+    display: grid; padding: 0.3rem; border: 1px solid var(--bordure); border-radius: 10px;
+    background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+    text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 0.9rem; color: var(--texte);
+  }
+  .menu-titre { margin: 0.2rem 0.55rem 0.3rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-doux); }
+  .menu-tri button {
+    display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.4rem 0.55rem;
+    border: 0; border-radius: 6px; background: transparent; color: inherit; box-shadow: none; transform: none;
+    font: inherit; text-align: left; cursor: pointer; white-space: normal;
+  }
+  .menu-tri button:hover, .menu-tri button:focus-visible { background: color-mix(in srgb, var(--encre) 12%, transparent); outline: none; }
+  .menu-tri button[aria-checked="true"] { color: var(--encre-texte); font-weight: 600; }
+  .menu-tri .coche { width: 1rem; display: inline-grid; place-items: center; flex: none; }
+  .menu-tri hr { border: 0; border-top: 1px solid var(--bordure); margin: 0.3rem 0.2rem; }
   button.ajout {
     padding: 0.1rem 0.25rem; border: 0; background: transparent; color: var(--texte-doux); box-shadow: none;
     transform: none; border-radius: 4px; line-height: 1; opacity: 0.6;
@@ -219,6 +323,7 @@
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .patrimoine,
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .titre-groupe,
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .ajout,
+  .laterale.reduite:not(:hover):not(:has(:focus-visible)) .entete-comptes,
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .vide { display: none; }
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .initiale { display: inline-grid; }
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) .groupe { padding: 0.3rem 0; border-top: 1px solid var(--bordure); margin: 0.2rem 0.6rem; }
