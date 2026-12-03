@@ -11,6 +11,7 @@ pub mod abonnements;
 pub mod audit;
 pub mod brouillons;
 pub mod budgets;
+pub mod cles_api;
 mod conversion;
 pub mod demo;
 pub mod discussions;

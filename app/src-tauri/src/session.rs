@@ -224,7 +224,9 @@ impl Session {
         self.demo = false;
     }
 
-    fn installer(&mut self, f: Fichier, chemin: &Path) {
+    fn installer(&mut self, mut f: Fichier, chemin: &Path) {
+        // Clés d'API des versions précédentes (gestionnaire d'identifiants) : dans le fichier.
+        crate::ia::reprendre_cles_du_pc(&mut f);
         self.fichier = Some(f);
         self.demo = false;
         self.recents.ajouter(&chemin.display().to_string());

@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::Emitter;
 
-use crate::ia::{coffre, envoyer, lire_reglages, EtatIa};
+use crate::ia::{cle_du_fichier, envoyer, lire_reglages, EtatIa};
 use crate::session::{Etat, Resultat};
 
 fn msg<E: ToString>(e: E) -> String {
@@ -932,7 +932,7 @@ async fn lancer(
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     let mode = lire_mode(chemin_mode(etat_ia).as_deref());
-    let cle = coffre::lire(&reglages);
+    let cle = cle_du_fichier(comptes, &reglages);
     let v = repondre(
         comptes,
         assistant,

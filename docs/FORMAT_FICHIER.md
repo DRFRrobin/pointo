@@ -53,6 +53,7 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `mouvement_titre` | Achat, vente ou dividende d'un compte de placement : `compte_id`, `titre_id`, `date`, `nature` (`achat`, `vente`, `dividende`), `quantite` en dix-millièmes de part (0 pour un dividende), `montant` en centimes positifs (payé frais compris, ou reçu net), `operation_id` (l'opération du compte qui porte l'argent). |
 | `rubrique_compte` | Catégories de comptes de la barre latérale : `nom`, `position` (ordre d'affichage), `groupe` (groupe d'origine, `courants`, `epargne`…, où sont rangés les nouveaux comptes de ce groupe ; vide pour une catégorie créée par l'utilisateur). |
 | `compte_rangement` | Place de chaque compte : `compte_id`, `rubrique_id`, `position` dans la catégorie (ordre personnalisé). Le tri de la barre latérale est dans `parametre` (`tri_comptes` : `manuel`, `nom`, `solde`, `type`, `activite`). |
+| `cle_api` | Clés d'API des fournisseurs d'IA : `nom` (`cle-api-claude`, `cle-api-gemini`, `cle-api-groq`, `cle-api-openrouter`, `cle-api-autre`), `valeur`. Chiffrées avec le fichier s'il est protégé, en clair sinon. Hors de « annuler / rétablir » et jamais dans l'export complet. |
 | `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
 
 Les index (dont ceux ajoutés par la migration 12 pour la rapidité : tiers, catégorie, import,
