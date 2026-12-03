@@ -1,6 +1,8 @@
 <script>
+  import { indiceApresTab } from "./lib/choixCategorie.js";
   // Choix d'une catégorie au clavier : on tape quelques lettres (« cour »), la liste se réduit
-  // aux catégories qui les contiennent, les plus utilisées en tête ; flèches puis Entrée ou Tab.
+  // aux catégories qui les contiennent, les plus utilisées en tête ; flèches (ou Tab / Maj+Tab
+  // une fois la liste ouverte d'un clic ou parcourue) puis Entrée.
   // Remplace la longue liste déroulante dans le registre, l'import, les tickets et les échéances.
   // Avec `comptes` (lignes de ventilation), on peut aussi choisir « → compte » : la ligne vire
   // alors sa part vers ce compte (`compte`), sans catégorie.
@@ -22,6 +24,10 @@
   let ouvert = $state(false);
   let actif = $state(0);
   let saisi = $state(false); // l'utilisateur a tapé depuis l'ouverture
+  // La liste a été ouverte d'un clic, ou parcourue (frappe, flèches) : Tab s'y déplace alors au
+  // lieu de passer au champ suivant.
+  let parcours = $state(false);
+  let liste = $state();
 
   const versComptes = $derived(comptes.map((c) => ({ id: `compte:${c.id}`, compte: c.id, libelle: `→ ${c.nom}`, usages: 0 })));
   const elements = $derived([...categories, ...versComptes]);
@@ -88,6 +94,7 @@
     if (disabled || ouvert) return;
     ouvert = true;
     saisi = false;
+    parcours = false;
     const i = options.findIndex((o) => o.id === cle);
     actif = Math.max(0, i);
     champ?.select();
@@ -96,6 +103,7 @@
   function fermer() {
     ouvert = false;
     saisi = false;
+    parcours = false;
     texte = libelleDe(cle);
   }
 
@@ -113,9 +121,30 @@
     if (change) onchange(o.id);
   }
 
+  function montrerActif() {
+    document.getElementById(`${id}-${actif}`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  function clic() {
+    if (disabled) return;
+    ouvrir();
+    parcours = true;
+  }
+
+  // Un clic dans la liste (sur sa barre de défilement notamment) ne doit pas la fermer : la
+  // liste défilante peut prendre le focus, on le rend au champ.
+  function quitter(e) {
+    if (liste && e.relatedTarget && liste.contains(e.relatedTarget)) {
+      champ?.focus();
+      return;
+    }
+    setTimeout(() => { if (document.activeElement !== champ) fermer(); }, 0);
+  }
+
   function frappe() {
     if (!ouvert) ouvrir();
     saisi = true;
+    parcours = true;
     actif = 0;
   }
 
@@ -123,10 +152,11 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!ouvert) return ouvrir();
+      parcours = true;
       const n = options.length;
       if (!n) return;
       actif = (actif + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-      document.getElementById(`${id}-${actif}`)?.scrollIntoView({ block: "nearest" });
+      montrerActif();
     } else if (e.key === "Enter") {
       if (!ouvert) return; // Entrée sans liste ouverte : laisse valider la ligne (registre).
       // Liste ouverte par le seul passage du curseur : Entrée garde la catégorie et valide la ligne.
@@ -135,8 +165,14 @@
       e.stopPropagation();
       choisir(options[actif]);
     } else if (e.key === "Tab") {
-      if (ouvert && saisi && options[actif]) choisir(options[actif]);
-      else if (ouvert) fermer();
+      const i = indiceApresTab({ ouvert, parcours, actif, n: options.length, arriere: e.shiftKey });
+      if (i === null) {
+        if (ouvert) fermer(); // Tab passe au champ suivant, sans changer la catégorie.
+        return;
+      }
+      e.preventDefault();
+      actif = i;
+      montrerActif();
     } else if (e.key === "Escape") {
       if (ouvert) {
         e.preventDefault();
@@ -162,13 +198,21 @@
     autocomplete="off"
     spellcheck="false"
     onfocus={ouvrir}
-    onclick={ouvrir}
+    onclick={clic}
     oninput={frappe}
     onkeydown={touche}
-    onblur={() => setTimeout(() => { if (document.activeElement !== champ) fermer(); }, 0)}
+    onblur={quitter}
   />
   {#if ouvert}
-    <ul id="{id}-liste" role="listbox" aria-label={ariaLabel} style={place}>
+    <ul
+      bind:this={liste}
+      id="{id}-liste"
+      role="listbox"
+      aria-label={ariaLabel}
+      tabindex="-1"
+      style={place}
+      onmousedown={(e) => e.preventDefault()}
+    >
       {#each options as o, i (o.id ?? "vide")}
         {#if o.groupe}<li class="groupe" role="presentation">{o.groupe}</li>{/if}
         <li

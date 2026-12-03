@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.73] - 2026-12-03
+
+La liste des catégories se parcourt maintenant à la souris comme au clavier.
+
+### Corrigé
+
+- Cliquer sur la barre de défilement de la liste des catégories ne la ferme plus.
+
+### Amélioré
+
+- Dans la liste des catégories ouverte d'un clic (ou parcourue avec les flèches ou en tapant), Tab descend, Maj+Tab remonte et Entrée applique la catégorie surlignée. Ouverte en arrivant au clavier, Tab passe toujours au champ suivant.
+
 ## [0.1.72] - 2026-12-03
 
 Le registre s'ouvre avec les opérations les plus récentes en haut, et les échéances à venir restent visibles quel que soit le sens du tri par date.
