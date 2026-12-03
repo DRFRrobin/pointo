@@ -204,6 +204,30 @@ fn total_operations_hors_virements() {
     assert_eq!(definitions_outils().len(), OUTILS.len());
 }
 
+#[test]
+fn total_par_categorie_ne_compte_que_la_part_ventilee() {
+    let (mut f, c) = fichier();
+    let categories = f.lister_categories().unwrap();
+    let (alim, autre) = (categories[0].id, categories[1].id);
+    let mut op = Operation::nouvelle(OperationId(0), c, jour(11, 25), Montant::centimes(-5_000));
+    op.ventilation = vec![
+        pointo_core::LigneVentilation::categorie(alim, Montant::centimes(-3_000), ""),
+        pointo_core::LigneVentilation::categorie(autre, Montant::centimes(-2_000), ""),
+    ];
+    f.ajouter_operation(&op).unwrap();
+    let r = appeler(
+        &mut f,
+        "total_operations",
+        &json!({"categorie_id": alim.0}),
+        jour(11, 30),
+        "test",
+    )
+    .unwrap();
+    // Boulangerie 25 € + marché 40 € + la part « alimentation » du ticket ventilé (30 €).
+    assert_eq!(r["nombre"], 3);
+    assert_eq!(r["depenses"]["centimes"], -9_500);
+}
+
 fn noms_outils(mode: ModeEcriture) -> Vec<String> {
     outils_exposes(mode)
         .into_iter()

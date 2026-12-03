@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.70] - 2026-12-03
+
+Chasse aux bugs : six corrections dans l'import, l'assistant, la saisie et l'affichage.
+
+### Corrigé
+
+- **Import d'un tableur Excel** : un montant calculé par une formule (par exemple `=100-87,66`) est enregistré par Excel avec des restes de calcul (`12.340000000000003`) ; la ligne était refusée (« montant »). Elle est maintenant lue au centime.
+- **Questions et Claude Desktop, total par catégorie** : « combien en Alimentation ? » comptait le montant entier d'une opération ventilée (ticket de supermarché réparti sur plusieurs catégories). Seule la part de la catégorie demandée est maintenant additionnée.
+- **Calcul dans le montant** : `-0,05/2` donnait -0,02 alors que `0,05/2` donne 0,03. Une dépense s'arrondit désormais comme une recette (demi-centime arrondi loin de zéro).
+- **« À valider »** : une proposition déposée entre minuit et 1 h (2 h en été) affichait la date de la veille (heure UTC). Elle est maintenant datée à l'heure du PC.
+- **Import OFX** : un libellé contenant `&amp;lt;` était décodé deux fois (« < » au lieu de « &lt; »).
+- **Avertissements lisibles dans tous les thèmes** : les messages orange (IA en ligne, lecture de ticket, envoi depuis le téléphone) étaient trop pâles sur fond clair et trop sombres en thème sombre ou nuit. Ils utilisent une couleur adaptée à chaque thème.
+
 ## [0.1.69] - 2026-12-03
 
 Vous choisissez maintenant comment les comptes sont triés dans la barre latérale, et dans quelles catégories ils sont rangés.

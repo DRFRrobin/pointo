@@ -136,16 +136,19 @@ export function calculerMontant(texte) {
     }
     return nombre();
   };
+  // Arrondi au centime le plus proche, le demi-centime loin de zéro : une dépense
+  // (-0,05/2 = -0,03) s'arrondit comme la recette correspondante (0,05/2 = 0,03).
+  const arrondi = (x) => Math.sign(x) * Math.round(Math.abs(x));
   const produit = () => {
     let v = facteur();
     while (v !== null && (t[i] === "*" || t[i] === "/")) {
       const op = t[i++];
       const w = facteur();
       if (w === null) return null;
-      if (op === "*") v = Math.round((v * w) / 100);
+      if (op === "*") v = arrondi((v * w) / 100);
       else {
         if (w === 0) return null;
-        v = Math.round((v * 100) / w);
+        v = arrondi((v * 100) / w);
       }
     }
     return v;

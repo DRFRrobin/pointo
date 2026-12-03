@@ -355,9 +355,9 @@
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.6rem; margin: 0.5rem 0; }
   .grille label, .grille .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   .douteux input, .douteux select { border-color: #d97706; box-shadow: 0 0 0 1px #d97706; }
-  .douteux { color: #d97706; }
+  .douteux { color: var(--avertissement); }
   .statut { color: var(--texte-doux); margin: 0 0 0.4rem; display: flex; gap: 0.5rem; align-items: center; }
-  .alerte { color: #d97706; margin: 0.2rem 0; }
+  .alerte { color: var(--avertissement); margin: 0.2rem 0; }
   fieldset { border: 1px solid var(--bordure); border-radius: var(--rayon); margin: 0.6rem 0; display: grid; gap: 0.35rem; }
   .choix { display: block; cursor: pointer; }
   .position { color: var(--texte-doux); font-weight: normal; font-size: 0.8em; }
