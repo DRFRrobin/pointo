@@ -364,7 +364,10 @@ fn revenir_au_format_11(chemin: &std::path::Path, cle: Option<&str>) {
     for nom in INDEX_0012 {
         c.execute_batch(&format!("DROP INDEX {nom};")).unwrap();
     }
-    // Les tables des formats suivants (13 : discussions) n'existaient pas non plus.
+    // Les tables des formats suivants (13 : discussions, 14 : rangement des comptes)
+    // n'existaient pas non plus.
+    c.execute_batch(crate::rangement::tests::DEFAIRE_MIGRATION_14)
+        .unwrap();
     c.execute_batch("DROP TABLE IF EXISTS discussion; PRAGMA user_version = 11;")
         .unwrap();
 }

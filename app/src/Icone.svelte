@@ -50,6 +50,10 @@
     muet: "M4 5h16v11H9l-5 4zM4 4l16 16",
     "chevron-bas": "M6 9.5l6 6 6-6",
     oeil: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+    // Rangement des comptes (barre latérale, Gérer › Comptes).
+    trier: "M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5",
+    poignee: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
+    "chevron-haut": "M6 14.5l6-6 6 6",
     outil: "M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5zM14.5 6.5l3-3 3 3-3 3",
   };
 </script>

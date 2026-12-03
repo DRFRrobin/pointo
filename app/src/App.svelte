@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
@@ -130,6 +130,16 @@
     } catch {
       // La barre garde les derniers soldes connus.
     }
+  }
+  // Tri des comptes de la barre latérale : enregistré dans le fichier, il le suit d'un PC à l'autre.
+  async function changerTri(tri) {
+    if (resume) resume.tri = tri;
+    try {
+      await definirTriComptes(tri);
+    } catch {
+      // Fichier en lecture seule : le tri n'est pas enregistré, la barre revient à l'ancien.
+    }
+    modifie();
   }
   $effect(() => {
     rafraichir;
@@ -651,6 +661,7 @@
     oncompte={ouvrirCompte}
     onnouveaucompte={() => { demander("nouveau-compte"); aller("comptes"); }}
     onreduire={() => (reglages.barre = reglages.barre === "icones" ? "complete" : "icones")}
+    ontri={changerTri}
   />
 {/if}
 <main>
@@ -696,7 +707,7 @@
   {:else if onglet === "taux"}
     <Taux lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else}
-    <Comptes lectureSeule={fichier.lecture_seule} onmodifie={modifie} />
+    <Comptes lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {/if}
   </div>
   {/key}
