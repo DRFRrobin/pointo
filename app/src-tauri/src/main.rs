@@ -33,6 +33,7 @@ mod ocr;
 mod placements;
 mod prets;
 mod prevision;
+mod rangement;
 mod rapports;
 mod rapprochement;
 mod recapitulatif;
@@ -41,7 +42,6 @@ mod session;
 mod telephone;
 mod ticket;
 
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use comptes::CompteForm;
@@ -70,7 +70,7 @@ struct LigneAccueil {
 
 #[derive(Serialize)]
 struct GroupeAccueil {
-    titre: &'static str,
+    titre: String,
     comptes: Vec<LigneAccueil>,
 }
 
@@ -274,8 +274,19 @@ fn types_de_compte() -> Vec<TypeCompteDto> {
 #[tauri::command]
 fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
     etat.avec(|s| {
-        let comptes = s.fichier()?.lister_comptes().map_err(|e| e.to_string())?;
-        Ok(comptes.iter().map(CompteForm::depuis_compte).collect())
+        let f = s.fichier()?;
+        let comptes = f.lister_comptes().map_err(|e| e.to_string())?;
+        let rubriques = f.lister_rubriques().map_err(|e| e.to_string())?;
+        let places = f
+            .places_des_comptes(&comptes, &rubriques)
+            .map_err(|e| e.to_string())?;
+        Ok(comptes
+            .iter()
+            .map(|c| CompteForm {
+                rubrique_id: places.get(&c.id).map(|p| p.rubrique),
+                ..CompteForm::depuis_compte(c)
+            })
+            .collect())
     })
 }
 
@@ -283,16 +294,24 @@ fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
 #[tauri::command]
 fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resultat<i64> {
     etat.avec(|s| {
+        let rubrique = compte.rubrique_id;
         let compte = compte.vers_compte()?;
         let fichier = s.fichier_mut()?;
-        if compte.id.0 == 0 {
-            Ok(fichier.creer_compte(&compte).map_err(|e| e.to_string())?.0)
-        } else {
-            fichier
-                .modifier_compte(&compte)
-                .map_err(|e| e.to_string())?;
-            Ok(compte.id.0)
-        }
+        // Le compte et sa catégorie dans la barre latérale : une seule commande (un Ctrl+Z).
+        fichier
+            .en_un_lot(|f| {
+                let id = if compte.id.0 == 0 {
+                    f.creer_compte(&compte)?
+                } else {
+                    f.modifier_compte(&compte)?;
+                    compte.id
+                };
+                if let Some(r) = rubrique {
+                    f.changer_rubrique_du_compte(id, r)?;
+                }
+                Ok(id.0)
+            })
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -325,7 +344,7 @@ fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
 }
 
 fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil> {
-    let mut par_groupe: BTreeMap<GroupeCompte, Vec<LigneAccueil>> = BTreeMap::new();
+    let mut lignes: Vec<(pointo_core::Compte, LigneAccueil)> = Vec::new();
     let mut a_totaliser = Vec::new();
     let reference = fichier.devise_reference().map_err(|e| e.to_string())?;
     // Échéances des 30 prochains jours et rappels en attente : elles pèsent sur le solde prévu.
@@ -372,31 +391,32 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
                 sans_taux.insert(compte.devise.code().to_owned());
             }
         }
-        par_groupe
-            .entry(compte.groupe)
-            .or_default()
-            .push(LigneAccueil {
-                id: compte.id.0,
-                nom: compte.nom.clone(),
-                type_compte: compte.type_compte.libelle(),
-                devise: compte.devise.code().to_owned(),
-                solde_actuel: s.actuel.formater(compte.devise),
-                solde_pointe: s.pointe.formater(compte.devise),
-                solde_a_venir: s.a_venir.formater(compte.devise),
-                solde_prevu: (s.a_venir
-                    + a_venir
-                        .iter()
-                        .chain(&en_attente)
-                        .map(|o| echeances::impact_sur(o, compte.id))
-                        .fold(Montant::ZERO, |a, b| a + b))
-                .formater(compte.devise),
-                actuel_centimes: s.actuel.en_centimes(),
-            });
+        let ligne = LigneAccueil {
+            id: compte.id.0,
+            nom: compte.nom.clone(),
+            type_compte: compte.type_compte.libelle(),
+            devise: compte.devise.code().to_owned(),
+            solde_actuel: s.actuel.formater(compte.devise),
+            solde_pointe: s.pointe.formater(compte.devise),
+            solde_a_venir: s.a_venir.formater(compte.devise),
+            solde_prevu: (s.a_venir
+                + a_venir
+                    .iter()
+                    .chain(&en_attente)
+                    .map(|o| echeances::impact_sur(o, compte.id))
+                    .fold(Montant::ZERO, |a, b| a + b))
+            .formater(compte.devise),
+            actuel_centimes: s.actuel.en_centimes(),
+        };
+        lignes.push((compte, ligne));
     }
-    let groupes = par_groupe
+    // Mêmes catégories et même ordre que la barre latérale (Gérer › Comptes).
+    let tri = fichier.tri_comptes().map_err(|e| e.to_string())?;
+    let groupes = rangement::regrouper(fichier, lignes, tri, |l| l.actuel_centimes)?
         .into_iter()
-        .map(|(groupe, comptes)| GroupeAccueil {
-            titre: groupe.libelle(),
+        .filter(|(_, comptes)| !comptes.is_empty())
+        .map(|(r, comptes)| GroupeAccueil {
+            titre: r.nom,
             comptes,
         })
         .collect();
@@ -539,6 +559,12 @@ fn main() {
             registre::prochain_numero_cheque,
             navigation::resume_comptes,
             navigation::rechercher_operations,
+            rangement::rangement_comptes,
+            rangement::ranger_comptes,
+            rangement::creer_rubrique,
+            rangement::renommer_rubrique,
+            rangement::supprimer_rubrique,
+            rangement::definir_tri_comptes,
             prevision::prevision_compte,
             rapports::rapport_mensuel,
             rapports::rapport_tiers,
@@ -674,7 +700,7 @@ mod tests {
     fn accueil_de_demonstration() {
         let f = Fichier::demonstration(jour()).unwrap();
         let a = construire_accueil(&f, jour()).unwrap();
-        let titres: Vec<_> = a.groupes.iter().map(|g| g.titre).collect();
+        let titres: Vec<_> = a.groupes.iter().map(|g| g.titre.as_str()).collect();
         assert_eq!(
             titres,
             ["Comptes courants", "Épargne", "Placements", "Crédits"]

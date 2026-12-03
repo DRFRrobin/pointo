@@ -32,6 +32,8 @@ fn fichier_format_12(dossier: &std::path::Path, cle: Option<&str>) -> std::path:
     .unwrap();
     f.fermer();
     let c = crate::connexion_sur(&chemin, None, cle).unwrap();
+    c.execute_batch(crate::rangement::tests::DEFAIRE_MIGRATION_14)
+        .unwrap();
     c.execute_batch("DROP TABLE discussion; PRAGMA user_version = 12;")
         .unwrap();
     drop(c);

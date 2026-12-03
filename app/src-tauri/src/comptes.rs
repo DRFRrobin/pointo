@@ -33,6 +33,9 @@ pub struct CompteForm {
     pub numero_masque: String,
     #[serde(default)]
     pub libelle_type: String,
+    /// Catégorie de comptes où il est rangé (barre latérale) ; `None` : celle de son groupe.
+    #[serde(default)]
+    pub rubrique_id: Option<i64>,
 }
 
 fn vide_en_none(s: &str) -> Option<String> {
@@ -67,6 +70,7 @@ impl CompteForm {
             ferme: c.ferme,
             numero_masque: c.numero_masque().unwrap_or_default(),
             libelle_type: c.type_compte.libelle().to_owned(),
+            rubrique_id: None,
         }
     }
 
@@ -158,6 +162,7 @@ mod tests {
             ferme: false,
             numero_masque: String::new(),
             libelle_type: String::new(),
+            rubrique_id: None,
         }
     }
 
