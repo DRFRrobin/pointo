@@ -384,8 +384,10 @@ pub(crate) mod tests {
     use super::*;
     use crate::{migrations, sauvegarde};
 
-    /// Ramène un fichier au format 13 (avant le rangement des comptes).
+    /// Ramène un fichier au format 13 (avant le rangement des comptes et les clés d'API de la
+    /// migration 15).
     pub(crate) const DEFAIRE_MIGRATION_14: &str = "
+        DROP TABLE cle_api;
         DROP TABLE compte_rangement;
         DROP TABLE rubrique_compte;
         DELETE FROM parametre WHERE cle = 'tri_comptes';

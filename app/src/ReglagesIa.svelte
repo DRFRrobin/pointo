@@ -2,7 +2,7 @@
   // Réglages de l'IA (F-57 à F-59) : désactivée par défaut. Au choix, un modèle sur ce PC
   // (LM Studio, Ollama : gratuit, rien ne sort), une offre gratuite en ligne (Gemini, Groq,
   // OpenRouter), un autre service compatible OpenAI, ou Claude (payant à l'usage). Les clés
-  // d'API, une par service, sont rangées dans le gestionnaire d'identifiants de Windows.
+  // d'API, une par service, sont enregistrées dans le fichier de comptes ouvert.
   import { onMount } from "svelte";
   import { reglagesIa, enregistrerReglagesIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier } from "./lib/api.js";
 
@@ -66,7 +66,8 @@
   let adresses = $state(Object.fromEntries(Object.entries(DEFAUTS).map(([k, v]) => [k, v.adresse])));
   let modeles = $state(Object.fromEntries(Object.entries(DEFAUTS).map(([k, v]) => [k, v.modele])));
   let clesEnregistrees = $state([]);
-  let coffre = $state(true);
+  let fichierOuvert = $state(true);
+  let fichierProtege = $state(false);
   let cle = $state("");
   let message = $state(null); // { ok, texte }
   let enCours = $state(false);
@@ -98,7 +99,8 @@
       if (r.adresse) adresses[choix] = r.adresse;
       if (r.modele !== undefined && choix !== "desactivee") modeles[choix] = r.modele;
       clesEnregistrees = v.cles_enregistrees ?? [];
-      coffre = v.coffre_disponible;
+      fichierOuvert = v.fichier_ouvert;
+      fichierProtege = v.fichier_protege;
     } catch (e) {
       message = { ok: false, texte: String(e) };
     }
@@ -127,7 +129,7 @@
       const garde = clesEnregistrees.filter((c) => c !== choix);
       clesEnregistrees = valeur.trim() !== "" ? [...garde, choix] : garde;
       cle = "";
-      message = { ok: true, texte: valeur.trim() !== "" ? "Clé enregistrée dans le gestionnaire d'identifiants de Windows." : "Clé effacée." };
+      message = { ok: true, texte: valeur.trim() !== "" ? "Clé enregistrée dans le fichier de comptes." : "Clé effacée." };
     } catch (e) {
       message = { ok: false, texte: String(e) };
     }
@@ -235,7 +237,7 @@
             placeholder={DEFAUTS[choix].modele || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : "identifiant du modèle")} />
         </label>
       {/if}
-      {#if CLES[choix] && coffre}
+      {#if CLES[choix] && fichierOuvert}
         <label>
           Clé d'API
           <input type="password" bind:value={cle} autocomplete="off"
@@ -247,17 +249,23 @@
       <button class="mini" onclick={() => (saisieManuelle = false)}>← Revenir à la liste des modèles</button>
     {/if}
     {#if CLES[choix]}
-      {#if coffre}
+      {#if fichierOuvert}
         <div class="ligne">
           <button onclick={() => memoriserCle(cle)} disabled={!cle.trim()}>Enregistrer la clé</button>
           {#if cleEnregistree}<button class="mini danger" onclick={() => memoriserCle("")}>Effacer la clé</button>{/if}
         </div>
         <p class="aide">
-          {CLES[choix].ou} La clé est rangée dans le gestionnaire d'identifiants de Windows, jamais dans le fichier
-          de comptes ni dans les réglages.
+          {CLES[choix].ou} La clé est enregistrée dans ce fichier de comptes : elle le suit d'un PC à l'autre, mais
+          n'apparaît jamais dans l'export complet ni dans ce que lit Claude Desktop.
         </p>
+        {#if !fichierProtege}
+          <p class="avertissement">
+            ⚠ Ce fichier n'est pas protégé : la clé y est lisible et voyage avec lui (copie, envoi, clé USB,
+            sauvegardes). Pour la chiffrer, protégez le fichier dans Gérer › Chiffrement.
+          </p>
+        {/if}
       {:else}
-        <p class="aide">La clé ne peut être enregistrée que sous Windows.</p>
+        <p class="aide">Ouvrez votre fichier de comptes pour y enregistrer la clé d'API.</p>
       {/if}
     {/if}
     {#if choix === "lm_studio"}
