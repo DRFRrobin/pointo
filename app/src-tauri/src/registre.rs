@@ -408,6 +408,21 @@ pub fn supprimer_operation(etat: tauri::State<'_, Etat>, id: i64, confirme: bool
     })
 }
 
+/// Supprime les opérations sélectionnées dans le registre, en un seul Ctrl+Z.
+#[tauri::command]
+pub fn supprimer_operations(
+    etat: tauri::State<'_, Etat>,
+    ids: Vec<i64>,
+    confirme: bool,
+) -> Resultat<usize> {
+    let ids: Vec<OperationId> = ids.into_iter().map(OperationId).collect();
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .supprimer_operations(&ids, confirme)
+            .map_err(msg)
+    })
+}
+
 /// N° du prochain chèque du compte (touche « + » dans le champ N° du formulaire de saisie).
 #[tauri::command]
 pub fn prochain_numero_cheque(

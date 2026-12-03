@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.76] - 2026-12-03
+
+Plusieurs opérations sélectionnées se suppriment d'un coup.
+
+### Ajouté
+
+- **Supprimer plusieurs opérations** : avec plusieurs lignes sélectionnées (Maj+clic ou Ctrl+clic), le bouton « Supprimer… » de la barre de sélection, ou la touche Suppr, ouvre une confirmation qui indique le nombre de lignes et leur total. Si certaines sont rapprochées, il faut en plus cocher « Je confirme », comme pour modifier une opération rapprochée, et leur suppression entre au journal d'audit. Un seul Ctrl+Z rétablit toute la suppression. Si une ligne ne peut pas être supprimée (ligne venue d'une ventilation, titres d'un placement), rien n'est supprimé.
+
 ## [0.1.75] - 2026-12-03
 
 Modifier une opération rapprochée est plus clair, et le focus se voit sur les boutons Débit / Crédit.

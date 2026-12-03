@@ -555,6 +555,7 @@ fn main() {
             registre::detail_operation,
             registre::enregistrer_operation,
             registre::supprimer_operation,
+            registre::supprimer_operations,
             registre::suggestions_tiers,
             registre::prochain_numero_cheque,
             navigation::resume_comptes,

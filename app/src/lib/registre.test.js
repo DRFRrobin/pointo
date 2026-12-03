@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { indexPourDate, totalSelection, dansChamp } from "./registre.js";
+import { indexPourDate, totalSelection, dansChamp, resumeSuppression } from "./registre.js";
 
 const L = [
   { id: 1, date: "2026-11-02", centimes: -1250 },
@@ -89,4 +89,14 @@ test("largeur par caractères : chaque caractère mesuré une fois", () => {
   const l = [{ id: 1, date: "2026-11-11" }, { id: 2, date: "2026-08-08" }];
   const large = largeurParCaracteres((c) => (c === "8" ? 2 : 1));
   assert.deepEqual(lignesLarges(l, large, 1).map((x) => x.id).includes(2), true);
+});
+
+test("resumeSuppression : total et rapprochées des lignes à supprimer", () => {
+  const r = resumeSuppression([
+    { id: 1, centimes: -2559, etat: "rapproche" },
+    { id: 2, centimes: -7504, etat: "pointe" },
+    { id: 3, centimes: 20000, etat: "non_pointe" },
+  ]);
+  assert.deepEqual(r, { ids: [1, 2, 3], centimes: 9937, rapprochees: 1 });
+  assert.deepEqual(resumeSuppression([]), { ids: [], centimes: 0, rapprochees: 0 });
 });
