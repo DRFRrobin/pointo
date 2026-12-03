@@ -240,3 +240,59 @@ fn rapprochement_d_une_caisse_et_d_une_carte_differee() {
         assert_eq!(etat(&f, a), EtatPointage::Rapproche);
     }
 }
+
+#[test]
+fn suppression_en_lot_un_seul_annuler() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let garde = op(&mut f, c, 7, -700);
+    assert_eq!(f.supprimer_operations(&[a, b], false).unwrap(), 2);
+    assert!(f.obtenir_operation(a).is_err() && f.obtenir_operation(b).is_err());
+    assert!(f.obtenir_operation(garde).is_ok());
+    // Un seul Ctrl+Z rétablit tout le lot, un seul Ctrl+Y le refait.
+    assert!(f.annuler().unwrap());
+    assert!(f.obtenir_operation(a).is_ok() && f.obtenir_operation(b).is_ok());
+    assert!(f.refaire().unwrap());
+    assert!(f.obtenir_operation(a).is_err() && f.obtenir_operation(b).is_err());
+    assert!(f.annuler().unwrap());
+    // L'opération saisie avant le lot n'a pas bougé.
+    assert!(f.obtenir_operation(garde).is_ok());
+}
+
+#[test]
+fn suppression_en_lot_des_rapprochees_demande_confirmation_et_trace() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let r = rapprocher(&mut f, c, 97_500);
+    f.basculer_pointage(a).unwrap();
+    f.terminer_rapprochement(r, false, d(2026, 12, 1)).unwrap();
+    // Sans confirmation : refusé, et rien n'est supprimé (pas même la non rapprochée).
+    assert!(matches!(
+        f.supprimer_operations(&[b, a], false),
+        Err(ErreurStockage::Metier(Erreur::OperationRapprochee))
+    ));
+    assert!(f.obtenir_operation(a).is_ok() && f.obtenir_operation(b).is_ok());
+    assert!(f.journal_audit(10).unwrap().is_empty());
+    // Confirmé : supprimé, et la rapprochée entre au journal d'audit.
+    assert_eq!(f.supprimer_operations(&[b, a], true).unwrap(), 2);
+    let journal = f.journal_audit(10).unwrap();
+    assert_eq!(journal.len(), 1);
+    assert!(journal[0].action.contains("suppression"));
+    assert!(f.annuler().unwrap());
+    assert_eq!(etat(&f, a), EtatPointage::Rapproche);
+}
+
+#[test]
+fn suppression_en_lot_ignore_les_ids_deja_disparus() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    assert_eq!(f.supprimer_operations(&[a, a], false).unwrap(), 1);
+    assert!(f
+        .supprimer_operations(&[OperationId(9_999)], false)
+        .is_err());
+}

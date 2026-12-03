@@ -129,3 +129,17 @@ export function largeurParCaracteres(mesurer) {
     return total;
   };
 }
+
+/**
+ * Ce que montre la boîte « Supprimer N opérations ? » : identifiants, total des montants et
+ * nombre d'opérations rapprochées (qui demandent la case « Je confirme »).
+ */
+export function resumeSuppression(lignes) {
+  let centimes = 0;
+  let rapprochees = 0;
+  for (const l of lignes ?? []) {
+    centimes += l.centimes;
+    if (l.etat === "rapproche") rapprochees += 1;
+  }
+  return { ids: (lignes ?? []).map((l) => l.id), centimes, rapprochees };
+}

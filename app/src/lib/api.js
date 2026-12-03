@@ -305,6 +305,11 @@ const factice = {
     { id: 3, date: "2026-11-26", tiers: "SNCF", categorie: "Transports : Train", memo: "", montant: "-56,40", centimes: -5640, solde: "1 312,50", solde_centimes: 131250, etat: "non_pointe", symbole: "", moyen_paiement: "carte" },
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
   ],
+  // Aperçu navigateur : la suppression en lot retire les lignes du registre factice.
+  supprimer_operations: ({ ids }) => {
+    factice.registre = factice.registre.filter((l) => !ids.includes(l.id));
+    return ids.length;
+  },
   suggestions_tiers: [],
   prochain_numero_cheque: "2042",
   resume_comptes: () => resumeFactice(),
@@ -634,6 +639,7 @@ export const detailOperation = (id) => appeler("detail_operation", { id });
 export const enregistrerOperation = (operation, confirme = false) =>
   appeler("enregistrer_operation", { operation, confirme });
 export const supprimerOperation = (id, confirme = false) => appeler("supprimer_operation", { id, confirme });
+export const supprimerOperations = (ids, confirme = false) => appeler("supprimer_operations", { ids, confirme });
 export const suggestionsTiers = (saisie, compte_id) => appeler("suggestions_tiers", { saisie, compteId: compte_id });
 export const listeCategories = () => appeler("liste_categories");
 export const creerCategorie = (parent_id, nom, nature) => appeler("creer_categorie", { parentId: parent_id, nom, nature });

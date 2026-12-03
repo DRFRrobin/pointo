@@ -10,7 +10,7 @@
   import { tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
-    genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, choisirPhotos, lireTicket, reglagesIa,
+    genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, choisirPhotos, lireTicket, reglagesIa,
     resumeComptes, previsionCompte, etatFichier, validerOccurrence, ignorerOccurrence,
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
@@ -27,7 +27,7 @@
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
-  import { indexPourDate, totalSelection, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres } from "./lib/registre.js";
+  import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt } from "./lib/format.js";
 
@@ -789,6 +789,42 @@
     }
   }
 
+  // Suppression de plusieurs lignes : boîte de confirmation (nombre, total ; case d'approbation
+  // si certaines sont rapprochées). Un seul Ctrl+Z rétablit tout.
+  let suppression = $state(null); // null | { ids, centimes, rapprochees, confirme, erreur }
+  let boiteSuppression = $state();
+  let caseSuppression = $state();
+  async function demanderSuppression() {
+    const liste = visees();
+    if (liste.length < 2) return supprimerActive();
+    suppression = { ...resumeSuppression(liste), confirme: false, erreur: "" };
+    await tick();
+    boiteSuppression?.showModal();
+  }
+  async function confirmerSuppression() {
+    const s = suppression;
+    if (!s) return;
+    if (s.rapprochees && !s.confirme) {
+      s.erreur = `Cochez « Je confirme » pour supprimer ${s.rapprochees > 1 ? "les opérations rapprochées" : "l'opération rapprochée"}.`;
+      caseSuppression?.focus();
+      return;
+    }
+    try {
+      const n = await supprimerOperations(s.ids, s.rapprochees > 0);
+      boiteSuppression?.close();
+      suppression = null;
+      selection = new Set();
+      ligneFormulaire = null;
+      erreur = "";
+      info = `${n} opération${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}. Ctrl+Z pour les rétablir.`;
+      await recharger();
+      onmodifie();
+      corps?.focus({ preventScroll: true });
+    } catch (e) {
+      s.erreur = String(e);
+    }
+  }
+
   function toucheListe(e) {
     if (e.target !== corps) return;
     const page = 10;
@@ -801,7 +837,7 @@
       case "End": e.preventDefault(); activer(lignes.length - 1, e.shiftKey); break;
       case " ": e.preventDefault(); if (!lectureSeule) basculerVisees(); break;
       case "Enter": e.preventDefault(); if (lignes[curseur] && !lectureSeule) formulaire?.focaliser(); break;
-      case "Delete": e.preventDefault(); if (!lectureSeule) supprimerActive(); break;
+      case "Delete": e.preventDefault(); if (!lectureSeule) demanderSuppression(); break;
       case "Escape": selection = new Set(); ligneFormulaire = null; break;
       case "t":
       case "T":
@@ -819,7 +855,7 @@
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
   function raccourcis(e) {
-    if (edition !== null || virement || lot || dialogueRappro || fenetreTelephone) return;
+    if (edition !== null || virement || lot || dialogueRappro || suppression || fenetreTelephone) return;
     // Début / Fin sur le registre, hors d'un champ et hors de la liste (qui les gère elle-même) :
     // tout en haut ou tout en bas, comme les boutons de la barre « Aller à ».
     if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
@@ -1020,6 +1056,7 @@
       <span class="total-choisi" title="Somme des montants des lignes sélectionnées">Total : <b class:negatif={totalChoisi.centimes < 0}>{montantCourt(totalChoisi.centimes)}</b></span>
       <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
       <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
+      <button class="danger" onclick={demanderSuppression} title="Supprimer les lignes sélectionnées (Suppr)">Supprimer…</button>
       <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
     </div>
   {/if}
@@ -1261,6 +1298,25 @@
   </dialog>
 {/if}
 
+{#if suppression}
+  {@const s = suppression}
+  <dialog class="boite-rappro" bind:this={boiteSuppression} onclose={() => (suppression = null)} aria-labelledby="titre-boite-suppression">
+    <h3 id="titre-boite-suppression">Supprimer {s.ids.length} opérations ?</h3>
+    <p>Total des lignes supprimées : <strong class:negatif={s.centimes < 0}>{montantCourt(s.centimes)}</strong>. Le solde du compte change d'autant. Ctrl+Z les rétablit toutes d'un coup.</p>
+    {#if s.rapprochees}
+      <label class="confirme-rapproche" class:cochee={s.confirme}>
+        <input type="checkbox" bind:this={caseSuppression} bind:checked={s.confirme} />
+        <span><strong>{s.rapprochees > 1 ? `${s.rapprochees} opérations rapprochées.` : "1 opération rapprochée."}</strong> Je confirme vouloir {s.rapprochees > 1 ? "les" : "la"} supprimer (le rapprochement ne tombera plus juste).</span>
+      </label>
+    {/if}
+    {#if s.erreur}<p class="erreur" role="alert">{s.erreur}</p>{/if}
+    <div class="boutons">
+      <button onclick={() => boiteSuppression?.close()}>Annuler</button>
+      <button class="primaire danger-plein" onclick={confirmerSuppression}>Supprimer</button>
+    </div>
+  </dialog>
+{/if}
+
 {#if pdfVu}
   {@const p = pdfVu}
   <VisionneusePdf
@@ -1393,6 +1449,9 @@
   .boite-rappro { max-width: 32rem; border: 1px solid var(--bordure); border-radius: 14px; background: var(--surface); color: var(--texte); padding: 1rem 1.2rem; }
   .boite-rappro::backdrop { background: rgba(10, 14, 30, 0.35); }
   .boite-rappro h3 { margin-top: 0; }
+  .boite-rappro .negatif { color: var(--crayon); }
+  /* Rouge foncé fixe : texte blanc lisible en thème clair comme sombre. */
+  button.danger-plein { background: linear-gradient(180deg, #c62828, #a91f1f); border-color: #8e1919; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 0 #6d1414, var(--ombre); }
   .champs-rappro { display: flex; flex-wrap: wrap; gap: 0.8rem; }
   .champs-rappro label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .propose { color: var(--encre-texte); font-size: 0.9rem; }

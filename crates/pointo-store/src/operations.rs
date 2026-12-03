@@ -644,6 +644,56 @@ impl Fichier {
         Ok(())
     }
 
+    /// Supprime plusieurs opérations d'un coup (sélection du registre), en **un seul** Ctrl+Z.
+    /// Tout est vérifié avant la première suppression : une seule opération refusée (rapprochée
+    /// sans `confirme`, ligne venue d'une ventilation…) et rien n'est supprimé. Les identifiants
+    /// déjà disparus (autre jambe d'un virement sélectionnée aussi) sont ignorés. Retourne le
+    /// nombre d'opérations supprimées.
+    pub fn supprimer_operations(
+        &mut self,
+        ids: &[OperationId],
+        confirme: bool,
+    ) -> ResultatStockage<usize> {
+        if self.lecture_seule() {
+            return Err(ErreurStockage::LectureSeule);
+        }
+        for &id in ids {
+            let op = lire_operation(&self.connexion, id)?;
+            if op.etat == EtatPointage::Rapproche && !confirme {
+                return Err(Erreur::OperationRapprochee.into());
+            }
+            if op.ventilation_source.is_some() {
+                return Err(ErreurStockage::DonneeInvalide(
+                    "une opération vient de la ventilation d'une opération d'un autre compte : \
+                     supprimez ou modifiez la ligne là-bas"
+                        .into(),
+                ));
+            }
+            if let Some(m) = crate::placements::mouvement_de(&self.connexion, id)? {
+                self.verifier_retrait_mouvement(op.compte_id, m)?;
+            }
+        }
+        let mut n = 0;
+        let resultat = self.en_un_lot(|f| {
+            for &id in ids {
+                if lire_operation(&f.connexion, id).is_err() {
+                    continue;
+                }
+                f.supprimer_operation(id, confirme)?;
+                n += 1;
+            }
+            Ok(n)
+        });
+        // Refus en cours de route (titres d'un placement…) : on défait ce qui a déjà été
+        // supprimé, sans rien laisser à « rétablir » — tout ou rien.
+        if resultat.is_err() && n > 0 {
+            self.annuler()?;
+            self.connexion
+                .execute("DELETE FROM annuler_journal WHERE pile = 'refaire'", [])?;
+        }
+        resultat
+    }
+
     /// Toutes les opérations d'un compte, ventilation comprise, triées par date puis saisie.
     pub fn operations_du_compte(&self, compte: CompteId) -> ResultatStockage<Vec<Operation>> {
         operations_du_compte_tx(&self.connexion, compte)

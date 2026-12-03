@@ -509,9 +509,19 @@ mod tests {
         assert_eq!(f.mouvements_du_compte(cto).unwrap().len(), 4);
         assert!(f.operations_du_compte(cto).unwrap()[2].placement);
 
+        // Supprimer en lot les deux achats : chacun seul passerait, ensemble non. Refusé en
+        // cours de route, le lot est défait en entier et ne laisse rien à « rétablir ».
+        let mouvements = f.mouvements_du_compte(cto).unwrap();
+        let deux_achats = [
+            mouvements[0].operation_id.unwrap(),
+            mouvements[1].operation_id.unwrap(),
+        ];
+        assert!(f.supprimer_operations(&deux_achats, true).is_err());
+        assert_eq!(f.operations_du_compte(cto).unwrap().len(), 4);
+        assert!(!f.peut_refaire().unwrap());
+
         // Supprimer dans le registre l'opération du seul achat restant rendrait la vente
         // impossible : refusé, sinon la valeur du compte ne se calculerait plus.
-        let mouvements = f.mouvements_du_compte(cto).unwrap();
         f.supprimer_operation(mouvements[0].operation_id.unwrap(), false)
             .unwrap();
         let achat = &mouvements[1];
