@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.71] - 2026-12-03
+
+Les gros comptes s'ouvrent et défilent maintenant sans attendre, même avec des milliers d'opérations.
+
+### Amélioré
+
+- **Registre des gros comptes beaucoup plus rapide** : au-delà de 1 000 opérations, seules celles autour de l'écran sont dessinées, les autres le sont au fil du défilement. Avec 15 000 opérations, le registre s'ouvre en 0,3 s au lieu de 5,6 s, défile sans à-coups et changer de thème ne fige plus la fenêtre. L'affichage ne change pas : mêmes colonnes, même largeur, mêmes raccourcis (flèches, Début, Fin, « Aller à »).
+
 ## [0.1.68] - 2026-12-02
 
 Les factures et tickets en PDF s'affichent maintenant dans Pointo, sans ouvrir un autre programme.
