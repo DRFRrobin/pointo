@@ -311,6 +311,18 @@ fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     let devise = comptes
         .first()
         .map_or(pointo_core::Devise::EUR, |c| c.devise);
+    // Filtre par catégorie : une opération ventilée ne compte que pour ses lignes de cette
+    // catégorie (ou de ses sous-catégories), pas pour son montant entier.
+    let famille: Option<std::collections::HashSet<i64>> = match filtre.categorie {
+        Some(cat) => Some(
+            f.lister_categories()?
+                .into_iter()
+                .filter(|c| c.id == cat || c.parent_id == Some(cat))
+                .map(|c| c.id.0)
+                .collect(),
+        ),
+        None => None,
+    };
     let (mut nombre, mut depenses, mut recettes) = (0usize, Montant::ZERO, Montant::ZERO);
     for c in &comptes {
         for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
@@ -319,10 +331,21 @@ fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
                 continue;
             }
             nombre += 1;
-            if o.montant.est_debit() {
-                depenses += o.montant;
-            } else {
-                recettes += o.montant;
+            let parts: Vec<Montant> = match &famille {
+                Some(famille) if o.est_ventilee() => o
+                    .parts_par_categorie()
+                    .into_iter()
+                    .filter(|(cat, _)| cat.is_some_and(|c| famille.contains(&c.0)))
+                    .map(|(_, m)| m)
+                    .collect(),
+                _ => vec![o.montant],
+            };
+            for m in parts {
+                if m.est_debit() {
+                    depenses += m;
+                } else {
+                    recettes += m;
+                }
             }
         }
     }

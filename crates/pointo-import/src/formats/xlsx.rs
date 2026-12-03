@@ -26,11 +26,28 @@ fn texte_de(cellule: &Data) -> String {
     match cellule {
         Data::Empty => String::new(),
         Data::String(s) | Data::DateTimeIso(s) | Data::DurationIso(s) => s.trim().to_owned(),
-        Data::Float(f) => f.to_string(),
+        Data::Float(f) => nombre_de_tableur(*f),
         Data::Int(i) => i.to_string(),
         Data::Bool(b) => b.to_string(),
         Data::DateTime(d) => serie_vers_date(d.as_f64()).unwrap_or_default(),
         Data::Error(e) => format!("{e:?}"),
+    }
+}
+
+/// Nombre d'une cellule en texte, sans les restes de calcul en virgule flottante : Excel enregistre
+/// souvent `=A1-B1` ou `0,1+0,2` comme `0.30000000000000004`, que la lecture du montant refuserait
+/// (plus de deux décimales). On arrondit à 9 décimales, bien au-delà du centime.
+#[allow(clippy::float_arithmetic)] // mise en texte d'une cellule, avant la lecture du montant
+fn nombre_de_tableur(f: f64) -> String {
+    if !f.is_finite() {
+        return f.to_string();
+    }
+    let texte = format!("{f:.9}");
+    let texte = texte.trim_end_matches('0').trim_end_matches('.');
+    if texte == "-0" {
+        "0".to_owned()
+    } else {
+        texte.to_owned()
     }
 }
 
@@ -50,6 +67,20 @@ mod tests {
     fn numero_de_serie_excel() {
         assert_eq!(serie_vers_date(46_355.5).as_deref(), Some("29/11/2026"));
         assert_eq!(serie_vers_date(1.0).as_deref(), Some("31/12/1899"));
+    }
+
+    #[test]
+    fn nombres_sans_restes_de_virgule_flottante() {
+        assert_eq!(nombre_de_tableur(0.1 + 0.2), "0.3");
+        assert_eq!(nombre_de_tableur(-12.299_999_999_999_999), "-12.3");
+        assert_eq!(nombre_de_tableur(-42.1), "-42.1");
+        assert_eq!(nombre_de_tableur(1250.0), "1250");
+        assert_eq!(nombre_de_tableur(-0.000_000_000_1), "0");
+        let montant = crate::formats::texte::montant(
+            &nombre_de_tableur(100.0 - 87.66),
+            pointo_core::Devise::EUR,
+        );
+        assert_eq!(montant, Some(pointo_core::Montant::centimes(1234)));
     }
 
     #[test]

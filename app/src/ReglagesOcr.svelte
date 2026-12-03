@@ -285,5 +285,5 @@
   .lecture dt { color: var(--texte-doux); }
   .lecture dd { margin: 0; }
   .lecture pre { white-space: pre-wrap; font-size: 0.85rem; max-height: 16rem; overflow: auto; background: var(--brume); padding: 0.5rem; border-radius: 6px; }
-  .alerte { color: #d97706; margin: 0.3rem 0; }
+  .alerte { color: var(--avertissement); margin: 0.3rem 0; }
 </style>
