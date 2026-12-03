@@ -8,9 +8,17 @@ function memoire() {
 }
 const AUJ = "2026-12-02";
 
-test("sans mémoire : vue par défaut", () => {
+test("sans mémoire : vue par défaut, plus récentes en haut", () => {
   const v = lireFiltres(memoire(), cleCompte("a.pointo", 1), AUJ);
-  assert.deepEqual(v, { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: false });
+  assert.deepEqual(v, { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: true });
+});
+
+test("plus anciennes en haut : choix mémorisé", () => {
+  const s = memoire();
+  ecrireFiltres(s, "k", { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: false });
+  assert.equal(lireFiltres(s, "k", AUJ).decroissant, false);
+  ecrireFiltres(s, "k", { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: true });
+  assert.equal(s.m.get("pointo.registre.filtres"), "{}");
 });
 
 test("filtres mémorisés par compte et par fichier, recherche non gardée", () => {
@@ -43,19 +51,19 @@ test("vues relatives recalculées à la date du jour", () => {
 test("revenir à la vue par défaut efface l'entrée ; données abîmées ignorées", () => {
   const s = memoire();
   ecrireFiltres(s, "k", { vue: "mois", filtre: { ...FILTRE_VIDE }, tri: "tiers", decroissant: false });
-  ecrireFiltres(s, "k", { vue: "toutes", filtre: { ...FILTRE_VIDE, texte: "x" }, tri: "date", decroissant: false });
+  ecrireFiltres(s, "k", { vue: "toutes", filtre: { ...FILTRE_VIDE, texte: "x" }, tri: "date", decroissant: true });
   assert.equal(s.m.get("pointo.registre.filtres"), "{}");
   s.setItem("pointo.registre.filtres", '{"k":{"vue":"bizarre","tri":"drop table","filtre":{"etat":"x","categorie_id":"3"}}}');
-  assert.deepEqual(lireFiltres(s, "k", AUJ), { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: false });
+  assert.deepEqual(lireFiltres(s, "k", AUJ), { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: true });
   s.setItem("pointo.registre.filtres", "pas du json");
   assert.equal(lireFiltres(s, "k", AUJ).vue, "toutes");
   assert.equal(lireFiltres(null, "k", AUJ).vue, "toutes");
 });
 
 test("vue personnalisée détectée (la recherche seule ne compte pas)", () => {
-  const base = { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: false };
+  const base = { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: true };
   assert.equal(estPersonnalisee(base), false);
   assert.equal(estPersonnalisee({ ...base, filtre: { ...FILTRE_VIDE, texte: "x" } }), false);
-  assert.equal(estPersonnalisee({ ...base, decroissant: true }), true);
+  assert.equal(estPersonnalisee({ ...base, decroissant: false }), true);
   assert.equal(estPersonnalisee({ ...base, vue: "mois" }), true);
 });

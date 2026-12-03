@@ -8,7 +8,8 @@ import { decalerJours } from "./saisie.js";
 const CLE = "pointo.registre.filtres";
 
 export const FILTRE_VIDE = { texte: "", montant_min: "", montant_max: "", du: "", au: "", categorie_id: null, etat: null };
-export const VUE_PAR_DEFAUT = { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: false };
+export const VUE_PAR_DEFAUT = { vue: "toutes", filtre: { ...FILTRE_VIDE }, tri: "date", decroissant: true };
+// Par défaut, les opérations les plus récentes en haut.
 const TRIS = ["date", "tiers", "categorie", "montant", "etat"];
 const VUES = ["toutes", "60j", "mois", "non_pointees", null];
 
@@ -49,7 +50,7 @@ export function lireFiltres(stockage, cle, aujourdhui) {
     vue,
     filtre,
     tri: TRIS.includes(v.tri) ? v.tri : "date",
-    decroissant: v.decroissant === true,
+    decroissant: typeof v.decroissant === "boolean" ? v.decroissant : VUE_PAR_DEFAUT.decroissant,
   };
 }
 
@@ -58,7 +59,7 @@ export function ecrireFiltres(stockage, cle, { vue, filtre, tri, decroissant }) 
   const toutes = tout(stockage);
   const { texte: _texte, ...reste } = filtre;
   const parDefaut =
-    vue === "toutes" && tri === "date" && !decroissant &&
+    vue === "toutes" && tri === "date" && decroissant === VUE_PAR_DEFAUT.decroissant &&
     Object.entries(reste).every(([k, val]) => val === FILTRE_VIDE[k]);
   if (parDefaut) delete toutes[cle];
   else toutes[cle] = { vue, filtre: reste, tri, decroissant };
@@ -71,5 +72,5 @@ export function ecrireFiltres(stockage, cle, { vue, filtre, tri, decroissant }) 
 
 /** Vue d'un compte différente de la vue par défaut (pour proposer « Réinitialiser »). */
 export const estPersonnalisee = ({ vue, filtre, tri, decroissant }) =>
-  vue !== "toutes" || tri !== "date" || decroissant ||
+  vue !== "toutes" || tri !== "date" || decroissant !== VUE_PAR_DEFAUT.decroissant ||
   Object.entries(filtre).some(([k, val]) => k !== "texte" && val !== FILTRE_VIDE[k]);
