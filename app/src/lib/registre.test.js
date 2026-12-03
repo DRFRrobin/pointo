@@ -50,3 +50,43 @@ test("raccourcis ignorés dans les champs", () => {
   assert.equal(dansChamp({ tagName: "TBODY" }), false);
   assert.equal(dansChamp(null), false);
 });
+
+import { fenetrePour, lignesLarges, largeurParCaracteres, AVANT_FENETRE, MARGE_FENETRE } from "./registre.js";
+
+test("fenêtre : autour de l'écran, bornée à la liste", () => {
+  assert.deepEqual(fenetrePour(0, 0, 20), [0, 0]);
+  assert.deepEqual(fenetrePour(10_000, 0, 20), [0, 20 + 2 * AVANT_FENETRE]);
+  assert.deepEqual(fenetrePour(10_000, 5_000, 20), [5_000 - AVANT_FENETRE, 5_020 + AVANT_FENETRE]);
+  assert.deepEqual(fenetrePour(10_000, 9_999, 20), [10_000 - 20 - 2 * AVANT_FENETRE, 10_000]);
+  assert.deepEqual(fenetrePour(100, 50, 20), [0, 100]);
+});
+
+test("fenêtre : gardée tant que l'écran reste loin de ses bords", () => {
+  const f = fenetrePour(10_000, 5_000, 20);
+  assert.equal(fenetrePour(10_000, 5_000 + 10, 20, f), f);
+  assert.notEqual(fenetrePour(10_000, f[1] - 20 - MARGE_FENETRE + 1, 20, f), f);
+  assert.notEqual(fenetrePour(10_000, f[0] + MARGE_FENETRE - 1, 20, f), f);
+  const fin = fenetrePour(10_000, 9_990, 20);
+  assert.equal(fenetrePour(10_000, 9_980, 20, fin), fin); // au bord de la liste : pas de marge exigée
+});
+
+test("lignes larges : les textes les plus longs de chaque colonne", () => {
+  const l = Array.from({ length: 500 }, (_, i) => ({ id: i, tiers: "Tiers", memo: "", categorie: "Cat", montant: "-1,00", solde: "10,00" }));
+  l[42].tiers = "Un tiers au nom vraiment très long";
+  l[300].memo = "Mémo-sans-espace-très-long";
+  l[7].solde = "-1 234 567,89";
+  const ids = lignesLarges(l, undefined, 1).map((x) => x.id);
+  for (const id of [42, 300, 7]) assert.ok(ids.includes(id), `ligne ${id} gardée`);
+  assert.ok(ids.length <= 10);
+});
+
+test("largeur par caractères : chaque caractère mesuré une fois", () => {
+  const vus = [];
+  const largeur = largeurParCaracteres((c) => (vus.push(c), c === "W" ? 3 : 1));
+  assert.equal(largeur("WaW"), 7);
+  assert.equal(largeur("aaW"), 5);
+  assert.deepEqual(vus, ["W", "a"]);
+  const l = [{ id: 1, date: "2026-11-11" }, { id: 2, date: "2026-08-08" }];
+  const large = largeurParCaracteres((c) => (c === "8" ? 2 : 1));
+  assert.deepEqual(lignesLarges(l, large, 1).map((x) => x.id).includes(2), true);
+});

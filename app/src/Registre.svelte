@@ -27,7 +27,7 @@
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
-  import { indexPourDate, totalSelection, dansChamp } from "./lib/registre.js";
+  import { indexPourDate, totalSelection, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt } from "./lib/format.js";
 
@@ -36,7 +36,9 @@
   let comptes = $state([]);
   let categories = $state([]);
   let compteId = $state(null);
-  let toutes = $state([]); // lignes du registre (filtres appliqués)
+  // Lignes du registre (filtres appliqués). Toujours remplacées, jamais modifiées sur place :
+  // $state.raw évite d'envelopper chacune (des milliers sur un gros compte) dans un proxy réactif.
+  let toutes = $state.raw([]);
   let erreur = $state("");
   let info = $state("");
   let tri = $state("date");
@@ -408,18 +410,102 @@
     enHaut = d.scrollTop < 40;
     enBas = d.scrollHeight - d.clientHeight - d.scrollTop < 40;
   }
-  function defiler(versLeBas, doux = true) {
+  async function defiler(versLeBas, doux = true) {
+    // Gros registre : les lignes du bout visé sont mises en place avant de s'y rendre.
+    if (fenetre) {
+      placerFenetre(versLeBas ? lignes.length - 1 : 0);
+      await tick();
+      mesurerLignes();
+      await tick();
+    }
     const d = defileur();
+    const depart = d.scrollTop;
     d.scrollTo({ top: versLeBas ? d.scrollHeight : 0, behavior: doux ? "smooth" : "auto" });
+    // Les lignes réelles n'ont pas toutes la hauteur estimée : on finit bien au bout.
+    if (fenetre) {
+      const finir = () => {
+        if (versLeBas && fenetre?.[1] === lignes.length) d.scrollTo({ top: d.scrollHeight });
+        if (!versLeBas && fenetre?.[0] === 0) d.scrollTo({ top: 0 });
+      };
+      if (!doux) finir();
+      else if (Math.abs(d.scrollTop - depart) > 1 || Math.abs((versLeBas ? d.scrollHeight - d.clientHeight : 0) - depart) > 1) {
+        // Fin du défilement doux (au plus tard 2 s après, pour ne jamais rattraper un défilement de l'utilisateur).
+        const cible = d === document.scrollingElement ? window : d;
+        const fin = () => { clearTimeout(garde); finir(); };
+        const garde = setTimeout(() => cible.removeEventListener("scrollend", fin), 2000);
+        cible.addEventListener("scrollend", fin, { once: true });
+      }
+    }
+  }
+
+  // --- Gros registre : seules les lignes autour de l'écran sont dans la page (lib/registre.js) ---
+  let debutFenetre = $state(0);
+  let finFenetre = $state(0);
+  let hauteurLigne = $state(34); // hauteur moyenne mesurée d'une ligne, pour les espaces vides
+  const virtuel = $derived(lignes.length > SEUIL_FENETRE);
+  /** [début, fin) des lignes dans la page, ou null si toutes y sont. */
+  const fenetre = $derived.by(() => {
+    if (!virtuel) return null;
+    const n = lignes.length;
+    if (finFenetre === 0) return fenetrePour(n, recentesEnBas ? n - 1 : 0, 30);
+    const fin = Math.min(n, Math.max(finFenetre, 1));
+    return [Math.min(debutFenetre, fin - 1), fin];
+  });
+  const visibles = $derived(fenetre ? lignes.slice(fenetre[0], fenetre[1]) : lignes);
+  /** Lignes invisibles et sans hauteur qui fixent la largeur des colonnes (voir lignesLarges). */
+  const larges = $derived(virtuel ? lignesLarges(lignes, mesureTexte()) : []);
+  function mesureTexte() {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx || !tableau) return undefined;
+    ctx.font = getComputedStyle(tableau).font;
+    return largeurParCaracteres((c) => ctx.measureText(c).width);
+  }
+  function lignesDansEcran() {
+    return Math.ceil(window.innerHeight / Math.max(hauteurLigne, 16)) + 1;
+  }
+  function placerFenetre(index) {
+    [debutFenetre, finFenetre] = fenetrePour(lignes.length, index, lignesDansEcran());
+  }
+  /** Position des lignes affichées à l'écran ; met à jour la hauteur moyenne d'une ligne. */
+  function mesurerLignes() {
+    if (!fenetre || !corps) return null;
+    const [d, f] = fenetre;
+    const premiere = corps.rows[d > 0 ? 1 : 0];
+    const derniere = corps.rows[(d > 0 ? 1 : 0) + (f - d) - 1];
+    if (!premiere || !derniere) return null;
+    const haut = premiere.getBoundingClientRect().top;
+    const bas = derniere.getBoundingClientRect().bottom;
+    if (bas > haut) hauteurLigne = (bas - haut) / (f - d);
+    return { d, f, haut, bas };
+  }
+  /** Ligne du registre en haut de l'écran, estimée d'après les espaces vides et les lignes affichées. */
+  function majFenetre() {
+    const m = mesurerLignes();
+    if (!m) return;
+    const { d, f, haut, bas } = m;
+    // Haut de l'écran utile : sous la barre du haut et les titres collés.
+    const ecran = (tableau?.tHead?.getBoundingClientRect().bottom ?? 0) > 0 ? Math.max(0, tableau.tHead.getBoundingClientRect().bottom) : 0;
+    let index;
+    if (ecran < haut) index = d - (haut - ecran) / hauteurLigne;
+    else if (ecran <= bas) index = d + (ecran - haut) / ((bas - haut) / (f - d));
+    else index = f + (ecran - bas) / hauteurLigne;
+    const nouvelle = fenetrePour(lignes.length, index, lignesDansEcran(), fenetre);
+    if (nouvelle !== fenetre) [debutFenetre, finFenetre] = nouvelle;
+  }
+  let imageFenetre = 0;
+  function surDefilement() {
+    majPosition();
+    if (fenetre && !imageFenetre) imageFenetre = requestAnimationFrame(() => { imageFenetre = 0; majFenetre(); });
   }
   // Les opérations les plus récentes : en bas si la liste est triée par date croissante.
   const recentesEnBas = $derived(!(tri === "date" && decroissant));
   $effect(() => {
-    window.addEventListener("scroll", majPosition, true);
-    window.addEventListener("resize", majPosition);
+    window.addEventListener("scroll", surDefilement, true);
+    window.addEventListener("resize", surDefilement);
     return () => {
-      window.removeEventListener("scroll", majPosition, true);
-      window.removeEventListener("resize", majPosition);
+      window.removeEventListener("scroll", surDefilement, true);
+      window.removeEventListener("resize", surDefilement);
+      cancelAnimationFrame(imageFenetre);
     };
   });
 
@@ -451,9 +537,10 @@
       await tick();
       if (dernierCompteAffiche !== compteId) {
         dernierCompteAffiche = compteId;
-        if (tri === "date") defiler(recentesEnBas, false);
+        if (tri === "date") await defiler(recentesEnBas, false);
       }
       majPosition();
+      majFenetre();
     } catch (e) {
       if (lecture === derniereLecture) erreur = String(e);
     }
@@ -566,7 +653,15 @@
     }
     curseur = i;
     ligneFormulaire = selection.size === 1 ? lignes[i].id : null;
-    corps?.querySelectorAll("tr")[i]?.scrollIntoView({ block: centrer ? "center" : "nearest" });
+    montrerLigne(i, centrer);
+  }
+  async function montrerLigne(i, centrer) {
+    if (fenetre && (i < fenetre[0] || i >= fenetre[1])) {
+      placerFenetre(i - lignesDansEcran() / 2);
+      await tick();
+    }
+    const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
+    corps?.rows[i + decalage]?.scrollIntoView({ block: centrer ? "center" : "nearest" });
   }
 
   // --- Aller à : barre latérale de la liste (haut, aujourd'hui, une date, bas) -----------------
@@ -923,6 +1018,54 @@
     </div>
   {/if}
 
+  {#snippet ligne(l, i, mesure = false)}
+        <tr
+          class:active={!mesure && i === curseur}
+          class:choisie={!mesure && selection.has(l.id)}
+          class:futur={l.date > aujourd}
+          class:mesure
+          onclick={(e) => clicLigne(e, i)}
+          ondblclick={() => { if (!lectureSeule) formulaire?.focaliser(); }}
+          aria-selected={!mesure && selection.has(l.id)}
+        >
+          <td class="col-pointage">
+            <button
+              class="case"
+              class:cochee={l.etat !== "non_pointe"}
+              class:verrou={l.etat === "rapproche"}
+              tabindex="-1"
+              onclick={(e) => pointer(e, l, i)}
+              disabled={lectureSeule || l.etat === "rapproche"}
+              title={l.etat === "rapproche" ? "Rapprochée : verrouillée par un rapprochement terminé" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer (Maj+clic : toute une plage)" : "Non pointée : cliquer pour pointer (Maj+clic : toute une plage)"}
+              aria-label={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée" : "Non pointée"}
+              aria-pressed={l.etat !== "non_pointe"}
+            >{l.etat === "rapproche" ? "🔒" : l.etat === "pointe" ? "✓" : ""}</button>
+          </td>
+          <td class="date">{dateFr(l.date)}</td>
+          <td class="tiers">
+            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
+                class="trombone"
+                tabindex="-1"
+                onclick={(e) => voirPieces(e, l)}
+                title={l.pdf ? "Afficher le PDF joint" : `${l.pieces} pièce${l.pieces > 1 ? "s" : ""} jointe${l.pieces > 1 ? "s" : ""}`}
+                aria-label={l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes"}
+              ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
+            {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
+          </td>
+          <td>{l.categorie}</td>
+          {#if !reglages.memo_seconde_ligne}<td>{l.memo}</td>{/if}
+          {#if debitCredit}
+            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+          {:else}
+            <td class="montant" class:negatif={l.centimes < 0}>
+              {l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}
+            </td>
+          {/if}
+          <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
+          <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)} title="Devise étrangère, pièces jointes, suppression…">Plus…</button></td>
+        </tr>
+  {/snippet}
   <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
   <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
     <thead>
@@ -964,52 +1107,9 @@
       onkeydown={toucheListe}
       onfocus={focusListe}
     >
-      {#each lignes as l, i (l.id)}
-        <tr
-          class:active={i === curseur}
-          class:choisie={selection.has(l.id)}
-          class:futur={l.date > aujourd}
-          onclick={(e) => clicLigne(e, i)}
-          ondblclick={() => { if (!lectureSeule) formulaire?.focaliser(); }}
-          aria-selected={selection.has(l.id)}
-        >
-          <td class="col-pointage">
-            <button
-              class="case"
-              class:cochee={l.etat !== "non_pointe"}
-              class:verrou={l.etat === "rapproche"}
-              tabindex="-1"
-              onclick={(e) => pointer(e, l, i)}
-              disabled={lectureSeule || l.etat === "rapproche"}
-              title={l.etat === "rapproche" ? "Rapprochée : verrouillée par un rapprochement terminé" : l.etat === "pointe" ? "Pointée : cliquer pour dépointer (Maj+clic : toute une plage)" : "Non pointée : cliquer pour pointer (Maj+clic : toute une plage)"}
-              aria-label={l.etat === "rapproche" ? "Rapprochée" : l.etat === "pointe" ? "Pointée" : "Non pointée"}
-              aria-pressed={l.etat !== "non_pointe"}
-            >{l.etat === "rapproche" ? "🔒" : l.etat === "pointe" ? "✓" : ""}</button>
-          </td>
-          <td class="date">{dateFr(l.date)}</td>
-          <td class="tiers">
-            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
-                class="trombone"
-                tabindex="-1"
-                onclick={(e) => voirPieces(e, l)}
-                title={l.pdf ? "Afficher le PDF joint" : `${l.pieces} pièce${l.pieces > 1 ? "s" : ""} jointe${l.pieces > 1 ? "s" : ""}`}
-                aria-label={l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes"}
-              ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
-            {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
-          </td>
-          <td>{l.categorie}</td>
-          {#if !reglages.memo_seconde_ligne}<td>{l.memo}</td>{/if}
-          {#if debitCredit}
-            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
-            <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
-          {:else}
-            <td class="montant" class:negatif={l.centimes < 0}>
-              {l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}
-            </td>
-          {/if}
-          <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
-          <td class="col-action"><button class="mini" tabindex="-1" onclick={() => (edition = l.id)} title="Devise étrangère, pièces jointes, suppression…">Plus…</button></td>
-        </tr>
+      {#if fenetre && fenetre[0] > 0}<tr class="espace" aria-hidden="true"><td colspan={nbColonnes} style:height="{fenetre[0] * hauteurLigne}px"></td></tr>{/if}
+      {#each visibles as l, j (l.id)}
+        {@render ligne(l, (fenetre?.[0] ?? 0) + j)}
       {:else}
         <tr class="vide">
           <td colspan={nbColonnes}>
@@ -1028,7 +1128,13 @@
           </td>
         </tr>
       {/each}
+      {#if fenetre && fenetre[1] < lignes.length}<tr class="espace" aria-hidden="true"><td colspan={nbColonnes} style:height="{(lignes.length - fenetre[1]) * hauteurLigne}px"></td></tr>{/if}
     </tbody>
+    {#if larges.length}
+      <tbody class="mesure" aria-hidden="true" inert>
+        {#each larges as l (l.id)}{@render ligne(l, -1, true)}{/each}
+      </tbody>
+    {/if}
     {#if afficherPrevues}
       <tbody class="prevues" aria-label="Échéances à venir">
         <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
@@ -1262,6 +1368,11 @@
   .champs-rappro label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .propose { color: var(--encre-texte); font-size: 0.9rem; }
   .boutons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+  /* Gros registre (lib/registre.js) : espaces à la place des lignes loin de l'écran, et lignes
+     invisibles sans hauteur qui gardent aux colonnes leur largeur. */
+  tr.espace td { padding: 0; border: 0; }
+  tbody tr.espace:hover { background: none; }
+  tr.mesure { visibility: collapse; }
   tbody:focus { outline: none; }
   tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
   tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
