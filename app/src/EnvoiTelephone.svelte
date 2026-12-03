@@ -136,7 +136,7 @@
   .pastille.ok { background: #1fa363; }
   .pastille.attend { background: #e0a100; }
   .note { color: var(--texte-doux); font-size: 0.92em; }
-  .alerte { color: #b26a00; }
+  .alerte { color: var(--avertissement); }
   progress { width: 100%; height: 0.5rem; }
   .barre { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; margin-bottom: 0; }
 </style>

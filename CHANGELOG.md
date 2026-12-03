@@ -15,6 +15,35 @@ Les gros comptes s'ouvrent et défilent maintenant sans attendre, même avec des
 
 - **Registre des gros comptes beaucoup plus rapide** : au-delà de 1 000 opérations, seules celles autour de l'écran sont dessinées, les autres le sont au fil du défilement. Avec 15 000 opérations, le registre s'ouvre en 0,3 s au lieu de 5,6 s, défile sans à-coups et changer de thème ne fige plus la fenêtre. L'affichage ne change pas : mêmes colonnes, même largeur, mêmes raccourcis (flèches, Début, Fin, « Aller à »).
 
+## [0.1.70] - 2026-12-03
+
+Chasse aux bugs : six corrections dans l'import, l'assistant, la saisie et l'affichage.
+
+### Corrigé
+
+- **Import d'un tableur Excel** : un montant calculé par une formule (par exemple `=100-87,66`) est enregistré par Excel avec des restes de calcul (`12.340000000000003`) ; la ligne était refusée (« montant »). Elle est maintenant lue au centime.
+- **Questions et Claude Desktop, total par catégorie** : « combien en Alimentation ? » comptait le montant entier d'une opération ventilée (ticket de supermarché réparti sur plusieurs catégories). Seule la part de la catégorie demandée est maintenant additionnée.
+- **Calcul dans le montant** : `-0,05/2` donnait -0,02 alors que `0,05/2` donne 0,03. Une dépense s'arrondit désormais comme une recette (demi-centime arrondi loin de zéro).
+- **« À valider »** : une proposition déposée entre minuit et 1 h (2 h en été) affichait la date de la veille (heure UTC). Elle est maintenant datée à l'heure du PC.
+- **Import OFX** : un libellé contenant `&amp;lt;` était décodé deux fois (« < » au lieu de « &lt; »).
+- **Avertissements lisibles dans tous les thèmes** : les messages orange (IA en ligne, lecture de ticket, envoi depuis le téléphone) étaient trop pâles sur fond clair et trop sombres en thème sombre ou nuit. Ils utilisent une couleur adaptée à chaque thème.
+
+## [0.1.69] - 2026-12-03
+
+Vous choisissez maintenant comment les comptes sont triés dans la barre latérale, et dans quelles catégories ils sont rangés.
+
+### Ajouté
+
+- **Trier les comptes de la barre latérale** : bouton « Trier » au-dessus des comptes, avec « Ordre personnalisé », « Nom (A à Z) », « Solde (du plus élevé au plus bas) », « Type de compte » ou « Dernière opération ». Le tri s'applique dans chaque catégorie et se manie aussi au clavier (flèches, Entrée, Échap).
+- **Catégories de comptes personnalisables** (Gérer › Comptes) : les comptes y sont affichés par catégorie, comme dans la barre latérale. On peut créer une catégorie (« Cartes », « Comptes pro »…), la renommer d'un clic sur son nom, la monter ou la descendre, et la supprimer (ses comptes vont dans la catégorie de votre choix).
+- **Ranger les comptes** : faites glisser un compte ou une catégorie par sa poignée, ou utilisez les flèches haut et bas (au bord d'une catégorie, le compte passe dans la voisine). La liste de chaque compte permet aussi de changer sa catégorie, comme le formulaire du compte.
+- L'**Accueil** suit les mêmes catégories et le même ordre que la barre latérale.
+
+### Modifié
+
+- Les catégories, leur ordre, la place des comptes et le tri sont **enregistrés dans le fichier de comptes** : ils suivent le fichier d'un PC à l'autre. Un fichier existant est mis à jour automatiquement à l'ouverture (une sauvegarde est faite avant) : il garde les catégories d'avant (Comptes courants, Épargne, Placements, Crédits, Biens) et le même ordre.
+- Tout changement de catégorie ou d'ordre s'annule avec **Ctrl+Z**. Un nouveau compte se range à la fin de la catégorie de son type.
+
 ## [0.1.68] - 2026-12-02
 
 Les factures et tickets en PDF s'affichent maintenant dans Pointo, sans ouvrir un autre programme.

@@ -82,9 +82,12 @@ impl Fichier {
             .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))?;
         self.ecrire()?;
         self.connexion.execute(
-            "INSERT INTO brouillon (source, compte_id, date, montant, tiers, categorie_id, memo,
-                                    ventilation)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            // Heure locale, comme les discussions et le journal : la valeur par défaut de la
+            // table (`datetime('now')`) est en UTC, et « À valider » affichait la veille entre
+            // minuit et 1 h (2 h en été).
+            "INSERT INTO brouillon (cree_le, source, compte_id, date, montant, tiers, categorie_id,
+                                    memo, ventilation)
+             VALUES (datetime('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 b.source,
                 b.compte_id.0,
@@ -163,6 +166,24 @@ mod tests {
             memo: "courses".into(),
             ventilation: vec![],
         }
+    }
+
+    #[test]
+    fn brouillon_date_a_l_heure_locale() {
+        let (mut f, c) = fichier();
+        let heure = |f: &Fichier| -> String {
+            f.connexion
+                .query_row("SELECT datetime('now', 'localtime')", [], |r| r.get(0))
+                .unwrap()
+        };
+        let avant = heure(&f);
+        let id = f.ajouter_brouillon(&brouillon(c)).unwrap();
+        let apres = heure(&f);
+        let cree_le = f.obtenir_brouillon(id).unwrap().cree_le;
+        assert!(
+            avant <= cree_le && cree_le <= apres,
+            "{avant} ≤ {cree_le} ≤ {apres}"
+        );
     }
 
     #[test]

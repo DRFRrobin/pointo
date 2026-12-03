@@ -191,6 +191,62 @@ const comptesFactices = [
   },
 ];
 
+// Aperçu navigateur : rangement des comptes modifiable (catégories, ordre, tri), comme dans le fichier.
+const resumesFactices = {
+  1: { id: 1, nom: "Compte courant (factice)", type_compte: "compte_courant", libelle_type: "Compte courant", banque: "Banque Exemple", numero_masque: "•••• 4521", devise: "EUR",
+    solde_actuel: "3 762,50 €", actuel_centimes: 376250, solde_pointe: "1 457,90 €", solde_a_venir: "3 762,50 €", solde_fin_de_mois: "3 694,50 €", fin_de_mois_centimes: 369450,
+    dernier_import: "2026-11-28", rapprochement_en_cours: false, dernier_rapprochement: "2026-10-31", activite: "2026-11-28" },
+  2: { id: 2, nom: "Livret A (factice)", type_compte: "livret_a", libelle_type: "Livret A", banque: "Banque Exemple", numero_masque: "", devise: "EUR",
+    solde_actuel: "8 650,00 €", actuel_centimes: 865000, solde_pointe: "8 650,00 €", solde_a_venir: "8 650,00 €", solde_fin_de_mois: "8 650,00 €", fin_de_mois_centimes: 865000,
+    dernier_import: null, rapprochement_en_cours: false, dernier_rapprochement: null, activite: "2026-11-15" },
+  3: { id: 3, nom: "Prêt immobilier (factice)", type_compte: "pret_immobilier", libelle_type: "Prêt immobilier", banque: "Banque Exemple", numero_masque: "", devise: "EUR",
+    solde_actuel: "-98 420,00 €", actuel_centimes: -9842000, solde_pointe: "-98 420,00 €", solde_a_venir: "-98 420,00 €", solde_fin_de_mois: "-98 420,00 €", fin_de_mois_centimes: -9842000,
+    dernier_import: null, rapprochement_en_cours: false, dernier_rapprochement: null, activite: "2026-11-05" },
+  4: { id: 4, nom: "PEA (factice)", type_compte: "pea", libelle_type: "PEA", banque: "Banque Exemple", numero_masque: "", devise: "EUR",
+    solde_actuel: "9 120,00 €", actuel_centimes: 912000, solde_pointe: "9 120,00 €", solde_a_venir: "9 120,00 €", solde_fin_de_mois: "9 120,00 €", fin_de_mois_centimes: 912000,
+    dernier_import: null, rapprochement_en_cours: false, dernier_rapprochement: null, activite: "2026-10-02" },
+};
+const rangementFactice = {
+  tri: "manuel",
+  rubriques: [
+    { id: 1, nom: "Comptes courants", comptes: [1] },
+    { id: 2, nom: "Épargne", comptes: [2] },
+    { id: 3, nom: "Placements", comptes: [4] },
+    { id: 4, nom: "Crédits", comptes: [3] },
+    { id: 5, nom: "Biens", comptes: [] },
+  ],
+};
+const ORDRE_TYPES = ["compte_courant", "carte_debit_differe", "especes", "livret_a", "ldds", "lep", "livret_jeune", "compte_sur_livret", "pel", "cel", "assurance_vie", "pea", "compte_titres", "per", "pret_immobilier", "pret_consommation", "bien", "autre_actif", "autre_passif"];
+function vueRangementFactice() {
+  return structuredClone({
+    tri: rangementFactice.tri,
+    rubriques: rangementFactice.rubriques.map((r) => ({
+      id: r.id, nom: r.nom,
+      comptes: r.comptes.map((id) => ({ id, nom: resumesFactices[id].nom, libelle_type: resumesFactices[id].libelle_type, ferme: false })),
+    })),
+  });
+}
+function resumeFactice() {
+  const { tri } = rangementFactice;
+  const nom = (c) => c.nom.toLowerCase();
+  const trier = {
+    manuel: () => 0,
+    nom: (a, b) => nom(a).localeCompare(nom(b)),
+    solde: (a, b) => b.actuel_centimes - a.actuel_centimes,
+    type: (a, b) => ORDRE_TYPES.indexOf(a.type_compte) - ORDRE_TYPES.indexOf(b.type_compte) || nom(a).localeCompare(nom(b)),
+    activite: (a, b) => (b.activite ?? "").localeCompare(a.activite ?? ""),
+  }[tri];
+  const groupes = rangementFactice.rubriques
+    .filter((r) => r.comptes.length)
+    .map((r) => ({ id: r.id, titre: r.nom, comptes: r.comptes.map((id) => structuredClone(resumesFactices[id])).sort(trier) }));
+  const total = Object.values(resumesFactices).reduce((t, c) => t + c.actuel_centimes, 0);
+  return {
+    groupes, tri,
+    patrimoine: (total / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 }).replace(/\u202f|\u00a0/g, " ") + " €",
+    patrimoine_centimes: total, echeances_en_retard: 1, echeances_a_valider: 1,
+  };
+}
+
 const factice = {
   version: "dev",
   liste_echeances: [
@@ -251,21 +307,32 @@ const factice = {
   ],
   suggestions_tiers: [],
   prochain_numero_cheque: "2042",
-  resume_comptes: {
-    groupes: [
-      { code: "courants", titre: "Comptes courants", comptes: [
-        { id: 1, nom: "Compte courant (factice)", type_compte: "compte_courant", libelle_type: "Compte courant", banque: "Banque Exemple", numero_masque: "•••• 4521", devise: "EUR",
-          solde_actuel: "3 762,50 €", actuel_centimes: 376250, solde_pointe: "1 457,90 €", solde_a_venir: "3 762,50 €", solde_fin_de_mois: "3 694,50 €", fin_de_mois_centimes: 369450,
-          dernier_import: "2026-11-28", rapprochement_en_cours: false, dernier_rapprochement: "2026-10-31" },
-      ] },
-      { code: "epargne", titre: "Épargne", comptes: [
-        { id: 2, nom: "Livret A (factice)", type_compte: "livret_a", libelle_type: "Livret A", banque: "Banque Exemple", numero_masque: "", devise: "EUR",
-          solde_actuel: "8 650,00 €", actuel_centimes: 865000, solde_pointe: "8 650,00 €", solde_a_venir: "8 650,00 €", solde_fin_de_mois: "8 650,00 €", fin_de_mois_centimes: 865000,
-          dernier_import: null, rapprochement_en_cours: false, dernier_rapprochement: null },
-      ] },
-    ],
-    patrimoine: "12 412,50 €", patrimoine_centimes: 1241250, echeances_en_retard: 1, echeances_a_valider: 1,
+  resume_comptes: () => resumeFactice(),
+  rangement_comptes: () => vueRangementFactice(),
+  ranger_comptes: ({ plan }) => {
+    const parId = new Map(rangementFactice.rubriques.map((r) => [r.id, r]));
+    rangementFactice.rubriques = plan.map((p) => ({ ...parId.get(p.rubrique), comptes: [...p.comptes] }));
+    return vueRangementFactice();
   },
+  creer_rubrique: ({ nom }) => {
+    if (!nom.trim()) throw new ErreurPointo("donnée invalide dans le fichier : le nom de la catégorie est vide");
+    const id = Math.max(0, ...rangementFactice.rubriques.map((r) => r.id)) + 1;
+    rangementFactice.rubriques.push({ id, nom: nom.trim(), comptes: [] });
+    return vueRangementFactice();
+  },
+  renommer_rubrique: ({ id, nom }) => {
+    if (!nom.trim()) throw new ErreurPointo("donnée invalide dans le fichier : le nom de la catégorie est vide");
+    rangementFactice.rubriques.find((r) => r.id === id).nom = nom.trim();
+    return vueRangementFactice();
+  },
+  supprimer_rubrique: ({ id, destination }) => {
+    const r = rangementFactice.rubriques.find((x) => x.id === id);
+    if (rangementFactice.rubriques.length <= 1) throw new ErreurPointo("donnée invalide dans le fichier : il faut garder au moins une catégorie de comptes");
+    if (r.comptes.length) rangementFactice.rubriques.find((x) => x.id === destination).comptes.push(...r.comptes);
+    rangementFactice.rubriques = rangementFactice.rubriques.filter((x) => x.id !== id);
+    return vueRangementFactice();
+  },
+  definir_tri_comptes: ({ tri }) => { rangementFactice.tri = tri; },
   rechercher_operations: [
     { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
   ],
@@ -538,6 +605,13 @@ export const listeComptes = () => appeler("liste_comptes");
 export const enregistrerCompte = (compte) => appeler("enregistrer_compte", { compte });
 export const fermerCompte = (id, ferme) => appeler("fermer_compte", { id, ferme });
 export const supprimerCompte = (id) => appeler("supprimer_compte", { id });
+// Rangement des comptes : catégories (nom, ordre), place des comptes, tri de la barre latérale.
+export const rangementComptes = () => appeler("rangement_comptes");
+export const rangerComptes = (plan) => appeler("ranger_comptes", { plan });
+export const creerRubrique = (nom) => appeler("creer_rubrique", { nom });
+export const renommerRubrique = (id, nom) => appeler("renommer_rubrique", { id, nom });
+export const supprimerRubrique = (id, destination = null) => appeler("supprimer_rubrique", { id, destination });
+export const definirTriComptes = (tri) => appeler("definir_tri_comptes", { tri });
 
 const FILTRE = [{ name: "Fichier de comptes Pointo", extensions: ["pointo"] }];
 

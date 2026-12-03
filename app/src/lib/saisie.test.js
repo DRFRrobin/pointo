@@ -45,3 +45,11 @@ test("calculs dans le montant, au centime près", () => {
   assert.ok(estCalcul("12,50+3"));
   assert.ok(!estCalcul("-12,50"));
 });
+
+test("calcul négatif arrondi comme le positif (demi-centime loin de zéro)", () => {
+  assert.equal(calculerMontant("0,05/2"), 3);
+  assert.equal(calculerMontant("-0,05/2"), -3);
+  assert.equal(calculerMontant("-(0,05/2)"), -3);
+  assert.equal(calculerMontant("-0,25*0,5"), -13);
+  assert.equal(calculerMontant("0,25*0,5"), 13);
+});

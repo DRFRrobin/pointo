@@ -309,7 +309,7 @@
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
   h3 { margin-top: 0; }
   .groupe { margin: 0.6rem 0 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--texte-doux); }
-  .avertissement { color: #b45309; background: color-mix(in srgb, #d97706 10%, transparent); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
+  .avertissement { color: var(--avertissement); background: color-mix(in srgb, #d97706 10%, transparent); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.9rem; }
   .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
   .choix label {
     display: grid; gap: 0.2rem; cursor: pointer; padding: 0.6rem 0.75rem;
@@ -331,5 +331,5 @@
   .lecture dd { margin: 0; }
   .lecture small { color: var(--texte-doux); }
   .lecture table { width: 100%; }
-  .alerte { color: #d97706; margin: 0.3rem 0; }
+  .alerte { color: var(--avertissement); margin: 0.3rem 0; }
 </style>

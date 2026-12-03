@@ -186,13 +186,14 @@ fn balise(texte: &str, nom: &str) -> Option<String> {
     (!valeur.is_empty()).then(|| decoder_entites(valeur))
 }
 
+/// `&amp;` en dernier : sinon « &amp;lt; » (le texte « &lt; » écrit en XML) deviendrait « < ».
 fn decoder_entites(valeur: &str) -> String {
     valeur
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// `20261129`, `20261129120000`, `20261129120000.000[+1:CET]` → date.
@@ -212,6 +213,12 @@ fn date_ofx(texte: &str) -> Option<Date> {
 mod tests {
     use super::*;
     use pointo_core::Montant;
+
+    #[test]
+    fn entites_decodees_une_seule_fois() {
+        assert_eq!(decoder_entites("AT&amp;T"), "AT&T");
+        assert_eq!(decoder_entites("&amp;lt;3 &lt;b&gt;"), "&lt;3 <b>");
+    }
 
     /// Exemple fictif (aucune donnée réelle), à compléter par un export réel anonymisé (F-32).
     const SGML: &str = "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nCHARSET:1252\r\n\r\n\
