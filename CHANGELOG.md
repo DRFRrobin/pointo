@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.77] - 2026-12-03
+
+Les échéances à venir restent affichées avec les vues « Ce mois-ci » et « Non pointées ».
+
+### Amélioré
+
+- Registre : le bloc « À venir dans les 60 jours » reste visible avec « Ce mois-ci », « 60 derniers jours » et « Non pointées » (y compris les échéances du mois suivant). La recherche garde les échéances dont le libellé ou la catégorie correspond. Toujours une seule ligne par échéance : la prochaine à valider.
+
 ## [0.1.76] - 2026-12-03
 
 L'écran de démarrage n'a plus de halo noir.

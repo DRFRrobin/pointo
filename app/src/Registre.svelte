@@ -15,7 +15,7 @@
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
   import { suiteCompteActif } from "./lib/navigation.js";
-  import { FILTRE_VIDE, VUE_PAR_DEFAUT, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
+  import { FILTRE_VIDE, VUE_PAR_DEFAUT, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue, prevuesFiltrees } from "./lib/filtresRegistre.js";
   import TicketValidation from "./TicketValidation.svelte";
   import EnvoiTelephone from "./EnvoiTelephone.svelte";
   import { etatEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
@@ -258,12 +258,14 @@
     return ok;
   });
   // Les lignes prévues suivent les opérations quand la liste est dans l'ordre des dates (plus
-  // anciennes ou plus récentes en haut) et sans filtre.
-  const afficherPrevues = $derived(!rappro && tri === "date" && !filtresActifs.length && (prevision?.lignes.length ?? 0) > 0);
+  // anciennes ou plus récentes en haut). « Ce mois-ci », « 60 derniers jours », « Non pointées »
+  // et la recherche les gardent (voir prevuesFiltrees) ; les autres filtres les masquent.
+  const prevuesGardees = $derived(!rappro && tri === "date" ? prevuesFiltrees(prevision?.lignes, filtre, aujourdHui()) : []);
+  const afficherPrevues = $derived(prevuesGardees.length > 0);
   // Plus récentes en haut : la plus lointaine en premier, la plus proche contre les opérations.
-  const lignesPrevues = $derived(decroissant ? [...(prevision?.lignes ?? [])].reverse() : (prevision?.lignes ?? []));
+  const lignesPrevues = $derived(decroissant ? [...prevuesGardees].reverse() : prevuesGardees);
   // Échéances attendues mais masquées par un filtre ou un tri : on le dit, sinon on les croit perdues.
-  const prevuesMasquees = $derived(!rappro && !afficherPrevues ? (prevision?.lignes.length ?? 0) : 0);
+  const prevuesMasquees = $derived(!rappro ? (prevision?.lignes.length ?? 0) - prevuesGardees.length : 0);
   let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
   async function saisirPrevue(l) {
     erreur = "";
