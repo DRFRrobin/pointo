@@ -15,7 +15,7 @@
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
   import { suiteCompteActif } from "./lib/navigation.js";
-  import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
+  import { FILTRE_VIDE, VUE_PAR_DEFAUT, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue } from "./lib/filtresRegistre.js";
   import TicketValidation from "./TicketValidation.svelte";
   import EnvoiTelephone from "./EnvoiTelephone.svelte";
   import { etatEnvoiTelephone, retirerPhotoTelephone } from "./lib/api.js";
@@ -42,7 +42,7 @@
   let erreur = $state("");
   let info = $state("");
   let tri = $state("date");
-  let decroissant = $state(false);
+  let decroissant = $state(VUE_PAR_DEFAUT.decroissant);
   let filtre = $state({ ...FILTRE_VIDE });
   let filtresOuverts = $state(false);
   const ETATS = { non_pointe: "non pointées", pointe: "pointées", rapproche: "rapprochées" };
@@ -62,6 +62,16 @@
   });
   function retirerFiltre(remise) {
     Object.assign(filtre, remise);
+    recharger();
+  }
+  /** Retire filtres et recherche, et revient au tri par date (dans le sens choisi). */
+  function montrerPrevues() {
+    vueRapide = "toutes";
+    Object.assign(filtre, FILTRE_VIDE);
+    if (tri !== "date") {
+      tri = "date";
+      decroissant = VUE_PAR_DEFAUT.decroissant;
+    }
     recharger();
   }
   function effacerFiltres() {
@@ -223,7 +233,7 @@
     vueRapide = "toutes";
     Object.assign(filtre, FILTRE_VIDE);
     tri = "date";
-    decroissant = false;
+    decroissant = VUE_PAR_DEFAUT.decroissant;
     recharger();
   }
 
@@ -247,8 +257,13 @@
     }
     return ok;
   });
-  // Les lignes prévues suivent les opérations quand la liste est dans l'ordre des dates et sans filtre.
-  const afficherPrevues = $derived(!rappro && tri === "date" && !decroissant && !filtresActifs.length && (prevision?.lignes.length ?? 0) > 0);
+  // Les lignes prévues suivent les opérations quand la liste est dans l'ordre des dates (plus
+  // anciennes ou plus récentes en haut) et sans filtre.
+  const afficherPrevues = $derived(!rappro && tri === "date" && !filtresActifs.length && (prevision?.lignes.length ?? 0) > 0);
+  // Plus récentes en haut : la plus lointaine en premier, la plus proche contre les opérations.
+  const lignesPrevues = $derived(decroissant ? [...(prevision?.lignes ?? [])].reverse() : (prevision?.lignes ?? []));
+  // Échéances attendues mais masquées par un filtre ou un tri : on le dit, sinon on les croit perdues.
+  const prevuesMasquees = $derived(!rappro && !afficherPrevues ? (prevision?.lignes.length ?? 0) : 0);
   let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
   async function saisirPrevue(l) {
     erreur = "";
@@ -580,7 +595,8 @@
     if (tri === colonne) decroissant = !decroissant;
     else {
       tri = colonne;
-      decroissant = false;
+      // La date repart dans le sens par défaut (plus récentes en haut).
+      decroissant = colonne === "date" && VUE_PAR_DEFAUT.decroissant;
     }
     recharger();
   }
@@ -1067,6 +1083,48 @@
         </tr>
   {/snippet}
   <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
+  {#snippet prevues()}
+    <tbody class="prevues" aria-label="Échéances à venir">
+      <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
+      {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
+        {@const cle = `${l.echeance_id}:${l.date}`}
+        <tr class="prevue" class:retard={l.en_retard}>
+          <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
+          <td class="date">{dateFr(l.date)}</td>
+          <td class="tiers">
+            <span>{l.libelle}{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
+            <small class="memo">{l.en_retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
+          </td>
+          <td>{l.categorie}</td>
+          {#if !reglages.memo_seconde_ligne}<td></td>{/if}
+          {#if saisieMontant?.cle === cle}
+            <td class="montant" colspan={debitCredit ? 2 : 1}>
+              <input class="montant ajuste" bind:value={saisieMontant.montant} aria-label="Montant réel" size="9" onkeydown={(e) => { if (e.key === "Enter") saisirPrevue(l); if (e.key === "Escape") saisieMontant = null; }} />
+            </td>
+          {:else if debitCredit}
+            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}{l.montant}{/if}</td>
+          {:else}
+            <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
+          {/if}
+          <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
+          <td class="col-action prevue-actions">
+            {#if !lectureSeule}
+              {#if premieres.has(cle)}
+                {#if saisieMontant?.cle === cle}
+                  <button class="mini primaire" onclick={() => saisirPrevue(l)}>OK</button>
+                {:else}
+                  <button class="mini" onclick={() => saisirPrevue(l)} title="Créer l'opération maintenant, avec ce montant">Saisir</button>
+                  <button class="mini" onclick={() => (saisieMontant = { cle, montant: l.montant.replace(/^-/, "") })} title="Saisir avec un autre montant (facture variable)" aria-label="Saisir avec un autre montant">±</button>
+                {/if}
+                <button class="mini" onclick={() => ignorerPrevue(l)} title="Sauter cette occurrence">Ignorer</button>
+              {/if}
+            {/if}
+          </td>
+        </tr>
+      {/each}
+    </tbody>
+  {/snippet}
   <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
     <thead>
       <tr>
@@ -1100,6 +1158,9 @@
         <th><span class="visuellement-cache">Actions</span></th>
       </tr>
     </thead>
+    <!-- Plus récentes en haut : les échéances à venir passent au-dessus, la plus proche juste
+         au-dessus de la dernière opération. -->
+    {#if afficherPrevues && decroissant}{@render prevues()}{/if}
     <tbody
       bind:this={corps}
       tabindex="0"
@@ -1135,49 +1196,14 @@
         {#each larges as l (l.id)}{@render ligne(l, -1, true)}{/each}
       </tbody>
     {/if}
-    {#if afficherPrevues}
-      <tbody class="prevues" aria-label="Échéances à venir">
-        <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
-        {#each prevision.lignes as l (`${l.echeance_id}:${l.date}`)}
-          {@const cle = `${l.echeance_id}:${l.date}`}
-          <tr class="prevue" class:retard={l.en_retard}>
-            <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
-            <td class="date">{dateFr(l.date)}</td>
-            <td class="tiers">
-              <span>{l.libelle}{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
-              <small class="memo">{l.en_retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
-            </td>
-            <td>{l.categorie}</td>
-            {#if !reglages.memo_seconde_ligne}<td></td>{/if}
-            {#if saisieMontant?.cle === cle}
-              <td class="montant" colspan={debitCredit ? 2 : 1}>
-                <input class="montant ajuste" bind:value={saisieMontant.montant} aria-label="Montant réel" size="9" onkeydown={(e) => { if (e.key === "Enter") saisirPrevue(l); if (e.key === "Escape") saisieMontant = null; }} />
-              </td>
-            {:else if debitCredit}
-              <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{/if}</td>
-              <td class="montant">{#if l.centimes >= 0}{l.montant}{/if}</td>
-            {:else}
-              <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
-            {/if}
-            <td class="montant" class:negatif={l.solde_centimes < 0}>{l.solde}</td>
-            <td class="col-action prevue-actions">
-              {#if !lectureSeule}
-                {#if premieres.has(cle)}
-                  {#if saisieMontant?.cle === cle}
-                    <button class="mini primaire" onclick={() => saisirPrevue(l)}>OK</button>
-                  {:else}
-                    <button class="mini" onclick={() => saisirPrevue(l)} title="Créer l'opération maintenant, avec ce montant">Saisir</button>
-                    <button class="mini" onclick={() => (saisieMontant = { cle, montant: l.montant.replace(/^-/, "") })} title="Saisir avec un autre montant (facture variable)" aria-label="Saisir avec un autre montant">±</button>
-                  {/if}
-                  <button class="mini" onclick={() => ignorerPrevue(l)} title="Sauter cette occurrence">Ignorer</button>
-                {/if}
-              {/if}
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    {/if}
+    {#if afficherPrevues && !decroissant}{@render prevues()}{/if}
   </table>
+  {#if prevuesMasquees}
+    <p class="prevues-masquees doux">
+      {prevuesMasquees === 1 ? "1 échéance à venir est masquée" : `${prevuesMasquees} échéances à venir sont masquées`} par {filtresActifs.length ? "le filtre" : "le tri"}.
+      <button class="lien" onclick={montrerPrevues}>Les afficher</button>
+    </p>
+  {/if}
   {#if lignes.length}
     <!-- Barre « Aller à » sur le côté de la liste : elle suit le défilement, juste sous les titres
          de colonnes. Les opérations les plus récentes sont en bas, sauf en tri par date décroissant. -->
@@ -1341,6 +1367,7 @@
     background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--texte-doux) 9%, transparent) 0 6px, transparent 6px 12px);
   }
   tbody.prevues tr.retard td { color: var(--crayon); }
+  .prevues-masquees { font-size: 0.85rem; margin: 0.4rem 0.6rem; }
   tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
   .horloge { display: inline-grid; place-items: center; width: 1.35rem; font-weight: 700; }
   .prevue-actions { white-space: nowrap; }
