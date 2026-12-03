@@ -45,6 +45,8 @@
   let erreur = $state("");
   let suggestions = $state([]);
   let confirme = $state(false);
+  let caseRapproche = $state();
+  const MESSAGE_RAPPROCHE = "Cochez « Je confirme » ci-dessous pour modifier cette opération rapprochée.";
   let champDate = $state();
   let racine = $state();
   let chargee = $state(null); // id de l'opération chargée
@@ -199,6 +201,11 @@
 
   async function enregistrer() {
     erreur = "";
+    if (rapprochee && !confirme) {
+      erreur = MESSAGE_RAPPROCHE;
+      caseRapproche?.focus();
+      return;
+    }
     if (!lireDate()) return;
     finirMontant();
     if (centimes === null && mode !== "ventilee") {
@@ -364,7 +371,7 @@
         <input class="montant" bind:value={f.montant_credite} placeholder="0,00" />
       </label>
     {/if}
-    <button class="primaire enregistrer" onclick={enregistrer} title="Entrée">{enEdition ? "Enregistrer" : "Entrée ↵"}</button>
+    <button class="primaire enregistrer" onclick={enregistrer} title={rapprochee && !confirme ? MESSAGE_RAPPROCHE : "Entrée"}>{enEdition ? "Enregistrer" : "Entrée ↵"}</button>
   </div>
 
   <div class="champs second">
@@ -408,7 +415,10 @@
     <p class="confirme">Cette ligne vient de la ventilation d'une opération du compte « {f.ventilation_source} » : son montant et sa date se modifient là-bas.</p>
   {/if}
   {#if rapprochee}
-    <label class="confirme"><input type="checkbox" bind:checked={confirme} /> Cette opération est rapprochée : je confirme vouloir la modifier (le rapprochement ne tombera plus juste).</label>
+    <label class="confirme-rapproche" class:cochee={confirme}>
+        <input type="checkbox" bind:this={caseRapproche} bind:checked={confirme} />
+        <span><strong>Opération rapprochée.</strong> Je confirme vouloir la modifier (le rapprochement ne tombera plus juste).</span>
+      </label>
   {/if}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 </section>

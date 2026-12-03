@@ -162,6 +162,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 }
 :where(input, select, textarea):focus { outline: none; border-color: var(--encre); box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 22%, transparent); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--encre); }
+/* Confirmation demandée avant de modifier une opération rapprochée. */
+html label.confirme-rapproche {
+  display: flex; flex-direction: row; align-items: center; gap: 0.6rem; margin: 0.4rem 0; padding: 0.5rem 0.7rem;
+  font-size: 0.92rem; color: var(--texte); cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--crayon) 45%, transparent); border-radius: 8px;
+  background: color-mix(in srgb, var(--crayon) 8%, transparent);
+}
+html label.confirme-rapproche input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; cursor: pointer; }
+html label.confirme-rapproche.cochee { border-color: var(--bordure); background: transparent; }
+html label.confirme-rapproche strong { color: var(--crayon); }
+.bloque-rapproche { font-size: 0.85rem; color: var(--crayon); }
 
 :where(table) { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: var(--rayon); overflow: clip; box-shadow: var(--ombre); }
 :where(th, td) { padding: var(--esp-cellule); text-align: left; border-bottom: 1px solid var(--brume); }
