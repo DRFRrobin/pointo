@@ -1,12 +1,14 @@
 //! Export complet du fichier (F-48) : toutes les tables de données, sans les tables internes
-//! (annuler / rétablir) ni les paramètres techniques (clés commençant par `_`).
+//! (annuler / rétablir), ni les clés d'API (`cle_api`), ni les paramètres techniques (clés
+//! commençant par `_`).
 
 use pointo_export::archive::{archive_complete, Table, Valeur};
 use rusqlite::types::ValueRef;
 
 use crate::{Fichier, ResultatStockage};
 
-const TABLES_INTERNES: &[&str] = &["annuler_journal"];
+/// `cle_api` : les clés d'API ne sortent jamais du fichier.
+const TABLES_INTERNES: &[&str] = &["annuler_journal", "cle_api"];
 
 impl Fichier {
     /// Les tables de données du fichier, dans l'ordre alphabétique.

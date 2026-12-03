@@ -1,7 +1,7 @@
 //! Réglages de l'IA (2.1, F-57 à F-59) : fournisseur choisi (désactivée, LM Studio, Ollama,
 //! Gemini, Groq, OpenRouter, autre service compatible OpenAI ou Claude), mémorisé sur ce PC ;
-//! clés d'API (une par service) dans le gestionnaire d'identifiants de Windows, jamais dans un
-//! fichier ; bouton « Tester la connexion ».
+//! clés d'API (une par service) dans le fichier de comptes ouvert (table `cle_api`, chiffrée
+//! avec lui s'il est protégé), jamais dans les réglages du PC ; bouton « Tester la connexion ».
 
 use std::path::PathBuf;
 
@@ -81,8 +81,10 @@ pub struct VueIa {
     /// Services dont la clé est enregistrée : « claude », « gemini », « groq », « openrouter »,
     /// « autre ».
     cles_enregistrees: Vec<&'static str>,
-    /// Faux hors de Windows : la clé ne peut pas être rangée en lieu sûr.
-    coffre_disponible: bool,
+    /// Un vrai fichier de comptes est ouvert (pas la démonstration) : la clé peut y être rangée.
+    fichier_ouvert: bool,
+    /// Le fichier ouvert est protégé (chiffré) : la clé l'est avec lui.
+    fichier_protege: bool,
     /// Le module de lecture locale est installé et activé : il lit les tickets à la place de l'IA.
     ocr_actif: bool,
 }
@@ -103,15 +105,54 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
     std::fs::write(chemin, texte).map_err(|e| e.to_string())
 }
 
-/// Coffre des clés : gestionnaire d'identifiants de Windows.
-pub(crate) mod coffre {
-    use pointo_ia::ReglagesIa;
+/// Clé d'API du fournisseur réglé, lue dans le fichier de comptes ouvert (aucune pour un
+/// modèle local ou sans fichier ouvert).
+pub fn cle_du_fichier(comptes: &crate::session::Etat, reglages: &ReglagesIa) -> Option<String> {
+    let nom = reglages.nom_coffre()?;
+    comptes
+        .avec(|s| s.fichier()?.cle_api(nom).map_err(|e| e.to_string()))
+        .ok()
+        .flatten()
+}
 
-    /// Clé d'API du fournisseur réglé (aucune pour un modèle local).
-    pub fn lire(reglages: &ReglagesIa) -> Option<String> {
-        lire_nom(reglages.nom_coffre()?)
+/// Reprise des clés d'API des versions précédentes, rangées dans le gestionnaire d'identifiants
+/// de Windows : à l'ouverture d'un fichier modifiable, chacune est copiée dans le fichier (sauf
+/// s'il en a déjà une pour ce service), puis effacée du PC une fois en sécurité dans le fichier.
+/// Rien n'est effacé si l'écriture échoue. Renvoie le nombre de clés reprises.
+pub fn reprendre_cles_du_pc(f: &mut pointo_store::Fichier) -> usize {
+    reprendre_cles(f, coffre::lire_nom, |nom| coffre::ecrire_nom(nom, None))
+}
+
+fn reprendre_cles(
+    f: &mut pointo_store::Fichier,
+    lire: impl Fn(&str) -> Option<String>,
+    effacer: impl Fn(&str) -> Result<(), String>,
+) -> usize {
+    if f.lecture_seule() {
+        return 0;
     }
+    let mut reprises = 0;
+    for (_, nom) in cles_possibles() {
+        let Some(cle) = lire(nom) else { continue };
+        let dans_le_fichier = match f.cle_api(nom) {
+            Ok(Some(_)) => true,
+            Ok(None) => {
+                let ok = f.ecrire_cle_api(nom, Some(&cle)).is_ok();
+                reprises += usize::from(ok);
+                ok
+            }
+            Err(_) => false,
+        };
+        if dans_le_fichier {
+            let _ = effacer(nom);
+        }
+    }
+    reprises
+}
 
+/// Gestionnaire d'identifiants de Windows : mot de passe mémorisé d'un fichier protégé, et
+/// anciennes clés d'API à reprendre (voir [`reprendre_cles_du_pc`]).
+pub(crate) mod coffre {
     #[cfg(windows)]
     fn entree(nom: &str) -> Result<keyring::Entry, String> {
         keyring::Entry::new("Pointo", nom).map_err(|e| e.to_string())
@@ -176,16 +217,25 @@ fn nom_service(s: Service) -> &'static str {
 pub fn reglages_ia(
     etat: tauri::State<'_, EtatIa>,
     ocr: tauri::State<'_, crate::ocr::EtatOcr>,
+    comptes: tauri::State<'_, crate::session::Etat>,
 ) -> VueIa {
+    // Sans fichier ouvert : aucune clé, rien à enregistrer.
+    let (noms, fichier) = comptes
+        .avec(|s| {
+            let noms = s.fichier()?.noms_cles_api().map_err(|e| e.to_string())?;
+            Ok((noms, s.etat()))
+        })
+        .map_or((Vec::new(), None), |(n, e)| (n, Some(e)));
     VueIa {
         ocr_actif: ocr.actif(),
         reglages: lire_reglages(etat.chemin.as_deref()),
         cles_enregistrees: cles_possibles()
             .into_iter()
-            .filter(|(_, nom)| coffre::lire_nom(nom).is_some())
+            .filter(|(_, nom)| noms.iter().any(|n| n == nom))
             .map(|(court, _)| court)
             .collect(),
-        coffre_disponible: coffre::DISPONIBLE,
+        fichier_ouvert: fichier.as_ref().is_some_and(|e| !e.demo),
+        fichier_protege: fichier.is_some_and(|e| e.chiffre),
     }
 }
 
@@ -197,15 +247,36 @@ pub fn enregistrer_reglages_ia(
     ecrire_reglages(etat.chemin.as_deref(), &reglages)
 }
 
-/// Enregistre la clé d'API du fournisseur affiché, ou l'efface si elle est vide. Chaque
-/// service a la sienne : passer de Gemini à Groq ne mélange rien.
+/// Message quand une clé est enregistrée sans fichier de comptes ouvert.
+const SANS_FICHIER: &str = "Ouvrez votre fichier de comptes : la clé d'API y est enregistrée.";
+
+/// Enregistre la clé d'API du fournisseur affiché dans le fichier de comptes ouvert, ou
+/// l'efface si elle est vide. Chaque service a la sienne : passer de Gemini à Groq ne mélange
+/// rien.
 #[tauri::command]
-pub fn enregistrer_cle_ia(reglages: ReglagesIa, cle: String) -> Resultat<()> {
+pub fn enregistrer_cle_ia(
+    comptes: tauri::State<'_, crate::session::Etat>,
+    reglages: ReglagesIa,
+    cle: String,
+) -> Resultat<()> {
     let nom = reglages
         .nom_coffre()
         .ok_or("ce fournisseur n'utilise pas de clé d'API")?;
-    let cle = cle.trim();
-    coffre::ecrire_nom(nom, (!cle.is_empty()).then_some(cle))
+    comptes.avec(|s| {
+        if s.etat().demo {
+            return Err(SANS_FICHIER.into());
+        }
+        let f = s.fichier().map_err(|_| SANS_FICHIER.to_owned())?;
+        if f.lecture_seule() {
+            return Err(
+                "Le fichier est ouvert en lecture seule : la clé ne peut pas y être enregistrée."
+                    .into(),
+            );
+        }
+        s.fichier_mut()?
+            .ecrire_cle_api(nom, Some(cle.trim()))
+            .map_err(|e| e.to_string())
+    })
 }
 
 /// Message quand une fonction d'IA est demandée alors qu'elle est désactivée.
@@ -259,8 +330,11 @@ pub async fn envoyer_avec_repli(requete: RequeteHttp, delai_s: u64) -> Resultat<
 
 /// « Tester la connexion » avec les réglages affichés (pas forcément enregistrés).
 #[tauri::command]
-pub async fn tester_ia(reglages: ReglagesIa) -> Resultat<ResultatTest> {
-    let cle = coffre::lire(&reglages);
+pub async fn tester_ia(
+    comptes: tauri::State<'_, crate::session::Etat>,
+    reglages: ReglagesIa,
+) -> Resultat<ResultatTest> {
+    let cle = cle_du_fichier(&comptes, &reglages);
     let requete = requete_test(&reglages, cle.as_deref()).map_err(|e| e.to_string())?;
     let (mut statut, mut corps) = envoyer(requete, 15).await?;
     // Anciennes versions de LM Studio sans l'API native : on retombe sur /v1/models.
@@ -413,7 +487,7 @@ pub async fn lire_ticket_octets(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    let cle = coffre::lire(&reglages);
+    let cle = cle_du_fichier(comptes, &reglages);
     let requete = requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &exemples)
         .map_err(|e| e.to_string())?;
     let (statut, corps) = envoyer_avec_repli(requete, 120).await?;
@@ -505,7 +579,7 @@ pub async fn categoriser_import(
     }
     let contexte = comptes.avec(|s| contexte_dans(s.fichier()?))?;
     let noms: Vec<String> = contexte.categories.iter().map(|(l, _)| l.clone()).collect();
-    let cle = coffre::lire(&reglages);
+    let cle = cle_du_fichier(&comptes, &reglages);
     let debut = std::time::Instant::now();
     let mut propositions = Vec::new();
     let mut erreurs = Vec::new();
@@ -684,7 +758,7 @@ mod tests {
         };
         ecrire_reglages(Some(&chemin), &lm).unwrap();
         assert_eq!(lire_reglages(Some(&chemin)), lm);
-        // Jamais de clé dans le fichier.
+        // Jamais de clé dans les réglages du PC.
         let texte = std::fs::read_to_string(&chemin).unwrap();
         assert!(!texte.contains("cle"));
         let gemini = ReglagesIa::Compatible {
@@ -698,5 +772,84 @@ mod tests {
         assert!(!texte.contains("cle") && !texte.contains("Bearer"));
         std::fs::write(&chemin, "illisible").unwrap();
         assert_eq!(lire_reglages(Some(&chemin)), ReglagesIa::Desactivee);
+    }
+
+    #[test]
+    fn anciennes_cles_du_pc_reprises_dans_le_fichier_puis_effacees() {
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+        let pc = RefCell::new(HashMap::from([
+            ("cle-api-claude".to_owned(), "sk-ant-ancienne".to_owned()),
+            ("cle-api-groq".to_owned(), "gsk-ancienne".to_owned()),
+        ]));
+        let lire = |n: &str| pc.borrow().get(n).cloned();
+        let effacer = |n: &str| {
+            pc.borrow_mut().remove(n);
+            Ok(())
+        };
+        let mut f = pointo_store::Fichier::en_memoire().unwrap();
+        // Le fichier a déjà sa propre clé Groq : elle est gardée.
+        f.ecrire_cle_api("cle-api-groq", Some("gsk-du-fichier"))
+            .unwrap();
+        assert_eq!(reprendre_cles(&mut f, lire, effacer), 1);
+        assert_eq!(
+            f.cle_api("cle-api-claude").unwrap().as_deref(),
+            Some("sk-ant-ancienne")
+        );
+        assert_eq!(
+            f.cle_api("cle-api-groq").unwrap().as_deref(),
+            Some("gsk-du-fichier")
+        );
+        assert!(pc.borrow().is_empty(), "plus rien sur le PC");
+        // Deuxième ouverture : rien à reprendre.
+        assert_eq!(reprendre_cles(&mut f, lire, effacer), 0);
+    }
+
+    #[test]
+    fn rien_n_est_efface_du_pc_si_le_fichier_est_en_lecture_seule() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Comptes.pointo");
+        let _occupe = pointo_store::Fichier::creer(&chemin).unwrap();
+        let mut lecture = pointo_store::Fichier::ouvrir(&chemin).unwrap();
+        assert!(lecture.lecture_seule());
+        let efface = std::cell::Cell::new(false);
+        let n = reprendre_cles(
+            &mut lecture,
+            |_| Some("sk-ant-ancienne".to_owned()),
+            |_| {
+                efface.set(true);
+                Ok(())
+            },
+        );
+        assert_eq!(n, 0);
+        assert!(!efface.get());
+    }
+
+    #[test]
+    fn cle_lue_dans_le_fichier_ouvert() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Comptes.pointo");
+        use std::sync::Mutex;
+        let etat = crate::session::Etat {
+            session: Mutex::new(crate::session::Session::nouvelle(None)),
+            erreur_lancement: Mutex::new(None),
+            ouverture: Mutex::new(None),
+            protege_en_attente: Mutex::new(None),
+        };
+        let claude = ReglagesIa::Claude { modele: "m".into() };
+        assert_eq!(cle_du_fichier(&etat, &claude), None);
+        etat.avec(|s| s.creer(chemin.to_str().unwrap())).unwrap();
+        etat.avec(|s| {
+            s.fichier_mut()?
+                .ecrire_cle_api(COFFRE_CLAUDE, Some("sk-ant-1"))
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert_eq!(cle_du_fichier(&etat, &claude).as_deref(), Some("sk-ant-1"));
+        let lm = ReglagesIa::LmStudio {
+            adresse: "http://localhost:1234".into(),
+            modele: "m".into(),
+        };
+        assert_eq!(cle_du_fichier(&etat, &lm), None);
     }
 }
