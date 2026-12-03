@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee } from "./filtresRegistre.js";
+import { FILTRE_VIDE, cleCompte, lireFiltres, ecrireFiltres, estPersonnalisee, filtreDeVue, prevuesFiltrees } from "./filtresRegistre.js";
 
 function memoire() {
   const m = new Map();
@@ -66,4 +66,32 @@ test("vue personnalisée détectée (la recherche seule ne compte pas)", () => {
   assert.equal(estPersonnalisee({ ...base, filtre: { ...FILTRE_VIDE, texte: "x" } }), false);
   assert.equal(estPersonnalisee({ ...base, decroissant: false }), true);
   assert.equal(estPersonnalisee({ ...base, vue: "mois" }), true);
+});
+
+test("échéances à venir gardées avec « Ce mois-ci », « 60 derniers jours », « Non pointées »", () => {
+  const lignes = [
+    { echeance_id: 1, date: "2026-11-28", libelle: "Loyer", categorie: "Logement", en_retard: true },
+    { echeance_id: 2, date: "2026-12-14", libelle: "Apple Inc", categorie: "Loisirs : Abonnements" },
+    { echeance_id: 3, date: "2027-01-05", libelle: "Téléphone", categorie: "Télécom" },
+  ];
+  for (const vue of ["toutes", "mois", "60j", "non_pointees"]) {
+    const filtre = { ...FILTRE_VIDE, ...filtreDeVue(vue, AUJ) };
+    assert.deepEqual(prevuesFiltrees(lignes, filtre, AUJ).map((l) => l.echeance_id), [1, 2, 3], vue);
+  }
+  // Recherche : libellé ou catégorie, sans tenir compte des accents ni de la casse.
+  assert.deepEqual(prevuesFiltrees(lignes, { ...FILTRE_VIDE, texte: "apple" }, AUJ).map((l) => l.echeance_id), [2]);
+  assert.deepEqual(prevuesFiltrees(lignes, { ...FILTRE_VIDE, texte: "telecom" }, AUJ).map((l) => l.echeance_id), [3]);
+  // Avec « Ce mois-ci » et une recherche.
+  const mois = { ...FILTRE_VIDE, ...filtreDeVue("mois", AUJ), texte: "loyer" };
+  assert.deepEqual(prevuesFiltrees(lignes, mois, AUJ).map((l) => l.echeance_id), [1]);
+  // Début dans le futur : les échéances d'avant sont écartées.
+  assert.deepEqual(prevuesFiltrees(lignes, { ...FILTRE_VIDE, du: "2027-01-01" }, AUJ).map((l) => l.echeance_id), [3]);
+});
+
+test("échéances à venir masquées par les filtres qui ne peuvent pas les concerner", () => {
+  const lignes = [{ echeance_id: 1, date: "2026-12-14", libelle: "Apple Inc", categorie: "" }];
+  for (const f of [{ etat: "pointe" }, { etat: "rapproche" }, { au: "2026-12-31" }, { montant_min: "5" }, { montant_max: "5" }, { categorie_id: 3 }]) {
+    assert.deepEqual(prevuesFiltrees(lignes, { ...FILTRE_VIDE, ...f }, AUJ), [], JSON.stringify(f));
+  }
+  assert.deepEqual(prevuesFiltrees(undefined, { ...FILTRE_VIDE }, AUJ), []);
 });

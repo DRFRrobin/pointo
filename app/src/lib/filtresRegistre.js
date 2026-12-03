@@ -74,3 +74,25 @@ export function ecrireFiltres(stockage, cle, { vue, filtre, tri, decroissant }) 
 export const estPersonnalisee = ({ vue, filtre, tri, decroissant }) =>
   vue !== "toutes" || tri !== "date" || decroissant !== VUE_PAR_DEFAUT.decroissant ||
   Object.entries(filtre).some(([k, val]) => k !== "texte" && val !== FILTRE_VIDE[k]);
+
+const sansAccents = (t) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("fr");
+
+/**
+ * Échéances à venir encore affichées avec les filtres en cours (une ligne par échéance, déjà
+ * calculée par la prévision). Elles sont par nature non pointées et à venir : « Ce mois-ci »,
+ * « 60 derniers jours » et « Non pointées » les laissent toutes visibles (même celles du mois
+ * suivant). La recherche garde celles dont le libellé ou la catégorie correspond. Les autres
+ * filtres (pointées, rapprochées, montant, catégorie, date de fin) les masquent.
+ */
+export function prevuesFiltrees(lignes, filtre, aujourdhui) {
+  if (!lignes?.length) return [];
+  if (filtre.etat && filtre.etat !== "non_pointe") return [];
+  if (filtre.au || filtre.montant_min || filtre.montant_max || filtre.categorie_id !== null) return [];
+  const texte = sansAccents(filtre.texte.trim());
+  return lignes.filter(
+    (l) =>
+      // Une date de début dans le futur (vue personnalisée) écarte les échéances d'avant.
+      !(filtre.du > aujourdhui && l.date < filtre.du) &&
+      (!texte || sansAccents(`${l.libelle ?? ""} ${l.categorie ?? ""}`).includes(texte)),
+  );
+}
