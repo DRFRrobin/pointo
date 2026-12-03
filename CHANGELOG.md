@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.1.72] - 2026-12-03
+## [0.1.74] - 2026-12-03
 
 Les clés d'API de l'IA sont maintenant enregistrées dans le fichier de comptes : elles le suivent d'un PC à l'autre.
 
@@ -15,6 +15,35 @@ Les clés d'API de l'IA sont maintenant enregistrées dans le fichier de comptes
 
 - **Clés d'API dans le fichier de comptes** : la clé de Claude, Gemini, Groq, OpenRouter ou d'un autre service est enregistrée dans le fichier `.pointo` ouvert, et non plus dans le gestionnaire d'identifiants de Windows. Si le fichier est protégé par un mot de passe ou un fichier-clé, la clé est chiffrée avec lui ; sinon, Paramètres › Intelligence artificielle prévient qu'elle voyage en clair avec le fichier. Elle n'apparaît jamais dans l'export complet, dans « annuler / rétablir » ni dans ce que lit Claude Desktop.
 - **Reprise automatique** : les clés déjà enregistrées sur ce PC sont copiées dans le premier fichier ouvert (modifiable) après la mise à jour, puis effacées du gestionnaire d'identifiants. Un autre fichier de comptes demandera de saisir la clé à nouveau.
+
+## [0.1.73] - 2026-12-03
+
+La liste des catégories se parcourt maintenant à la souris comme au clavier.
+
+### Corrigé
+
+- Cliquer sur la barre de défilement de la liste des catégories ne la ferme plus.
+
+### Amélioré
+
+- Dans la liste des catégories ouverte d'un clic (ou parcourue avec les flèches ou en tapant), Tab descend, Maj+Tab remonte et Entrée applique la catégorie surlignée. Ouverte en arrivant au clavier, Tab passe toujours au champ suivant.
+
+## [0.1.72] - 2026-12-03
+
+Le registre s'ouvre avec les opérations les plus récentes en haut, et les échéances à venir restent visibles quel que soit le sens du tri par date.
+
+### Modifié
+
+- **Plus récentes en haut par défaut** : sans tri choisi, le registre est maintenant trié par date décroissante. Si vous préférez les plus anciennes en haut, cliquez sur « Date » : ce choix reste mémorisé pour le compte.
+
+### Corrigé
+
+- **Échéances à venir avec le tri « plus récentes en haut »** : le bloc grisé « À venir dans les 60 jours » disparaissait quand le registre était trié par date décroissante. Il s'affiche maintenant dans les deux sens : en bas avec les plus anciennes en haut, en haut avec les plus récentes en haut, la plus proche juste à côté de la dernière opération. Le tri choisi reste mémorisé pour chaque compte.
+- **Une seule ligne par échéance** : le bloc ne montre plus que la prochaine occurrence pas encore validée de chaque échéance (et non les deux ou trois suivantes). La courbe et le solde prévus comptent toujours toutes les occurrences des 60 jours.
+
+### Amélioré
+
+- Quand un filtre ou un tri par une autre colonne masque les échéances à venir, une ligne le signale sous la liste, avec un bouton « Les afficher ».
 
 ## [0.1.71] - 2026-12-03
 
