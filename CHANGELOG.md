@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.74] - 2026-12-03
+
+Modifier une opération rapprochée est plus clair, et le focus se voit sur les boutons Débit / Crédit.
+
+### Amélioré
+
+- Opération rapprochée : la case de confirmation est plus grande, dans un encadré avec un libellé clair, et se coche avec Espace. Enregistrer sans l'avoir cochée explique pourquoi et place le curseur sur la case.
+
+### Corrigé
+
+- Le contour de focus des boutons Débit / Crédit n'était pas visible en entier au clavier.
+
 ## [0.1.73] - 2026-12-03
 
 La liste des catégories se parcourt maintenant à la souris comme au clavier.

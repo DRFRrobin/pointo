@@ -112,5 +112,7 @@
   .sens button + button { border-left: 1px solid var(--bordure); }
   .sens button.debit.choisi { background: color-mix(in srgb, var(--crayon) 14%, transparent); color: var(--crayon); font-weight: 600; }
   .sens button.credit.choisi { background: color-mix(in srgb, var(--succes) 16%, transparent); color: var(--succes); font-weight: 600; }
+  /* Le groupe coupe ce qui dépasse (coins arrondis) : le contour de focus se dessine à l'intérieur. */
+  .sens button:focus-visible { outline-offset: -3px; border-radius: 4px; }
   .sens button:disabled { cursor: default; opacity: 0.6; }
 </style>

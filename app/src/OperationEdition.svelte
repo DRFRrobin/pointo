@@ -19,6 +19,15 @@
   let pieceVue = $state(null); // photo ou PDF joint affiché en grand
   const estPdf = (p) => p?.type_mime === "application/pdf";
   let confirmeRapproche = $state(false);
+  let caseRapproche = $state();
+  const MESSAGE_RAPPROCHE = "Cochez « Je confirme » ci-dessus pour modifier cette opération rapprochée.";
+  /** Opération rapprochée non confirmée : on le dit et on place le curseur sur la case. */
+  function bloqueParRapprochement() {
+    if (!rapprochee || confirmeRapproche) return false;
+    erreur = MESSAGE_RAPPROCHE;
+    caseRapproche?.focus();
+    return true;
+  }
   let suggestions = $state([]);
   let devise = $state(false);
   let comptes = $state([]);
@@ -77,6 +86,7 @@
 
   async function enregistrer() {
     erreur = "";
+    if (bloqueParRapprochement()) return;
     try {
       await enregistrerOperation(op, confirmeRapproche);
       onmodifie();
@@ -87,6 +97,7 @@
 
   async function supprimer() {
     erreur = "";
+    if (bloqueParRapprochement()) return;
     try {
       await supprimerOperation(op.id, confirmeRapproche);
       onmodifie();
@@ -136,10 +147,10 @@
       </p>
     {/if}
     {#if rapprochee}
-      <p class="erreur">
-        Opération rapprochée : la modifier demande une confirmation.
-        <label><input type="checkbox" bind:checked={confirmeRapproche} /> Je confirme</label>
-      </p>
+      <label class="confirme-rapproche" class:cochee={confirmeRapproche}>
+        <input type="checkbox" bind:this={caseRapproche} bind:checked={confirmeRapproche} />
+        <span><strong>Opération rapprochée.</strong> Je confirme vouloir la modifier (le rapprochement ne tombera plus juste).</span>
+      </label>
     {/if}
     <div class="grille">
       <label>Date <input type="date" bind:value={op.date} disabled={!!op.virement_id} /></label>
@@ -217,9 +228,10 @@
 
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
     <div class="barre">
-      {#if !lectureSeule}<button class="primaire" onclick={enregistrer}>Enregistrer</button>{/if}
+      {#if !lectureSeule}<button class="primaire" onclick={enregistrer} title={rapprochee && !confirmeRapproche ? MESSAGE_RAPPROCHE : undefined}>Enregistrer</button>{/if}
       {#if op.id && !lectureSeule}<button onclick={supprimer}>Supprimer</button>{/if}
       <button onclick={() => dialogue.close()}>Fermer</button>
+      {#if rapprochee && !confirmeRapproche && !lectureSeule && erreur !== MESSAGE_RAPPROCHE}<span class="bloque-rapproche">🔒 Cochez « Je confirme » pour enregistrer.</span>{/if}
     </div>
   {:else if erreur}
     <p class="erreur">{erreur}</p>
