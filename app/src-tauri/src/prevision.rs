@@ -133,7 +133,13 @@ pub fn construire(
     let mut occurrences = a.occurrences;
     occurrences.sort_by_key(|(o, _, _)| (o.date, o.echeance_id.0));
     let mut lignes = Vec::new();
+    // Une seule ligne par échéance : la prochaine occurrence pas encore validée (les suivantes
+    // restent comptées dans la courbe et le solde prévu).
+    let mut vues = std::collections::HashSet::new();
     for (o, effet, retard) in occurrences {
+        if !vues.insert(o.echeance_id) {
+            continue;
+        }
         cumul += effet;
         let categorie = f
             .obtenir_echeance(o.echeance_id)
@@ -220,5 +226,51 @@ mod tests {
                 .find(|x| x.date == "2026-11-30")
                 .map(|x| x.centimes)
         );
+    }
+
+    #[test]
+    fn une_seule_ligne_par_echeance_la_prochaine_non_validee() {
+        use pointo_core::{
+            Compte, Devise, Duree, Echeance, EcheanceId, Frequence, JourEcheance, TypeCompte,
+        };
+        let mut f = Fichier::en_memoire().unwrap();
+        let courant = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Courant",
+                TypeCompte::CompteCourant,
+                Devise::EUR,
+                Montant::centimes(10_000),
+                date::nouvelle(2026, 1, 1).unwrap(),
+            ))
+            .unwrap();
+        let mensuelle = |jour: u8, centimes: i64| Echeance {
+            id: EcheanceId(0),
+            compte_id: courant,
+            compte_destination: None,
+            tiers_id: None,
+            categorie_id: None,
+            ventilation: Vec::new(),
+            montant: Montant::centimes(centimes),
+            memo: format!("le {jour}"),
+            frequence: Frequence::MENSUELLE,
+            jour: JourEcheance::Fixe(jour),
+            date_debut: date::nouvelle(2026, 12, u32::from(jour)).unwrap(),
+            duree: Duree::SansFin,
+            mode: ModeEcheance::Rappel,
+            report_jour_ouvre: false,
+        };
+        f.creer_echeance(&mensuelle(14, -1_000)).unwrap();
+        f.creer_echeance(&mensuelle(20, -500)).unwrap();
+        let aujourd_hui = date::nouvelle(2026, 12, 3).unwrap();
+        let p = construire(&f, courant, aujourd_hui, 60).unwrap();
+        let lignes: Vec<(&str, i64)> = p
+            .lignes
+            .iter()
+            .map(|l| (l.date.as_str(), l.solde_centimes))
+            .collect();
+        assert_eq!(lignes, [("2026-12-14", 9_000), ("2026-12-20", 8_500)]);
+        // La courbe compte toujours les occurrences de janvier.
+        assert_eq!(p.solde_fin_centimes, 7_000);
     }
 }
