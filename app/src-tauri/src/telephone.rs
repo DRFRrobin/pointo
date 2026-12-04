@@ -236,22 +236,41 @@ fn identifiant_valide(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Corps brut : la photo chiffrée ; en-tête `x-photo` : son identifiant.
+/// Octets de la photo dans le corps de l'appel. D'ordinaire, le corps est brut ; mais si la
+/// fenêtre a dû se rabattre sur l'autre canal de Tauri (`postMessage`, quand le protocole `ipc:`
+/// est bloqué), le même `Uint8Array` arrive en tableau JSON de nombres : on l'accepte aussi,
+/// plutôt que de refuser toutes les photos.
+fn octets_du_corps(corps: &InvokeBody) -> Resultat<std::borrow::Cow<'_, [u8]>> {
+    match corps {
+        InvokeBody::Raw(octets) => Ok(std::borrow::Cow::Borrowed(octets)),
+        InvokeBody::Json(serde_json::Value::Array(valeurs))
+            if !valeurs.is_empty() && valeurs.len() as u64 <= pointo_telephone::TAILLE_MAX =>
+        {
+            valeurs
+                .iter()
+                .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+                .collect::<Option<Vec<u8>>>()
+                .map(std::borrow::Cow::Owned)
+                .ok_or_else(|| "Photo attendue en octets.".into())
+        }
+        _ => Err("Photo attendue en octets.".into()),
+    }
+}
+
+/// Corps : la photo chiffrée ; en-tête `x-photo` : son identifiant.
 #[tauri::command]
 pub async fn recevoir_photo_telephone(
     etat: tauri::State<'_, EtatTelephone>,
     requete: Request<'_>,
 ) -> Resultat<String> {
-    let InvokeBody::Raw(octets) = requete.body() else {
-        return Err("Photo attendue en octets.".into());
-    };
+    let octets = octets_du_corps(requete.body())?;
     let id = requete
         .headers()
         .get("x-photo")
         .and_then(|v| v.to_str().ok())
         .filter(|id| identifiant_valide(id))
         .ok_or("Identifiant de photo manquant.")?;
-    recevoir_dans(&etat, id, octets)
+    recevoir_dans(&etat, id, &octets)
 }
 
 /// Retire une photo de la file une fois validée (elle est désormais jointe à l'opération) ou
@@ -387,6 +406,64 @@ mod tests {
         // Une session expirée n'est pas reprise au redémarrage.
         etat.enregistrer(etat.en_cours.lock().unwrap().as_ref());
         assert!(!vue(&EtatTelephone::nouveau(Some(d.path()))).en_marche);
+    }
+
+    #[test]
+    fn corps_brut_ou_tableau_json() {
+        // Canal ordinaire : octets bruts, pris tels quels.
+        let brut = InvokeBody::Raw(vec![1, 2, 255]);
+        assert_eq!(&*octets_du_corps(&brut).unwrap(), &[1, 2, 255]);
+        // Canal de secours (postMessage) : le Uint8Array arrive en tableau JSON.
+        let json = InvokeBody::Json(serde_json::json!([1, 2, 255]));
+        assert_eq!(&*octets_du_corps(&json).unwrap(), &[1, 2, 255]);
+        // Tout le reste est refusé.
+        for v in [
+            serde_json::json!([]),
+            serde_json::json!([256]),
+            serde_json::json!([-1]),
+            serde_json::json!([1.5]),
+            serde_json::json!(["1"]),
+            serde_json::json!({ "octets": [1] }),
+            serde_json::json!(null),
+        ] {
+            assert!(octets_du_corps(&InvokeBody::Json(v)).is_err());
+        }
+    }
+
+    /// Photo d'origine d'environ 24 Mo (PNG de bruit, incompressible), chiffrée comme sur le
+    /// téléphone, passée par le canal de secours : déchiffrée, vérifiée et rangée.
+    #[test]
+    fn grosse_photo_par_le_canal_de_secours() {
+        let mut graine: u32 = 0x1234_5678;
+        let image = image::RgbImage::from_fn(2_800, 2_800, |_, _| {
+            let mut p = [0u8; 3];
+            for o in &mut p {
+                graine ^= graine << 13;
+                graine ^= graine >> 17;
+                graine ^= graine << 5;
+                *o = graine as u8;
+            }
+            image::Rgb(p)
+        });
+        let mut png = Vec::new();
+        image
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        assert!(png.len() > 22 * 1024 * 1024);
+        let code = "K7QM2XPA9FDTH4NC";
+        let (cle, _) = pointo_telephone::chiffrement::deriver(code);
+        let photo = pointo_telephone::chiffrement::chiffrer(&cle, &png).unwrap();
+        assert!(photo.len() as u64 <= pointo_telephone::TAILLE_MAX);
+        let json = InvokeBody::Json(serde_json::Value::Array(
+            photo.iter().map(|&o| o.into()).collect(),
+        ));
+        let octets = octets_du_corps(&json).unwrap();
+        assert_eq!(&*octets, &photo[..]);
+        let d = tempfile::tempdir().unwrap();
+        let etat = EtatTelephone::nouveau(Some(d.path()));
+        ouvrir(&etat, code);
+        let chemin = recevoir_dans(&etat, ID, &octets).unwrap();
+        assert_eq!(std::fs::read(chemin).unwrap(), png);
     }
 
     #[test]

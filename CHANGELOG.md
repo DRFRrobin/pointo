@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.79] - 2026-12-04
+
+Les photos envoyées depuis le téléphone arrivent de nouveau dans Pointo.
+
+### Corrigé
+
+- **Envoi de photos par QR code** : le téléphone affichait « Relié à votre PC », mais chaque photo était refusée avec « Photo attendue en octets. » et rien n'arrivait. La politique de sécurité de la fenêtre bloquait le canal par lequel Pointo passe la photo de la liaison à l'enregistrement ; il est autorisé, et Pointo accepte aussi la photo si elle arrive par le canal de secours. Photos d'origine jusqu'à 25 Mo comprises.
+
 ## [0.1.78] - 2026-12-03
 
 Plusieurs opérations sélectionnées se suppriment d'un coup.
