@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.80] - 2026-12-04
+
+Les échéances à venir du registre sont plus agréables à lire.
+
+### Modifié
+
+- **Échéances à venir dans le registre** : les grosses rayures grises sont remplacées par de fines hachures discrètes sur un fond à peine teinté. Les montants et libellés se lisent mieux, le motif ne se coupe plus entre les colonnes, et le survol de la ligne reste visible. Même rendu en thème clair, sombre, nuit et avec le thème de Noël.
+
 ## [0.1.79] - 2026-12-04
 
 Les photos envoyées depuis le téléphone arrivent de nouveau dans Pointo.

@@ -1419,11 +1419,16 @@
   td.date { white-space: nowrap; }
   .doux { color: var(--texte-doux); font-weight: 400; }
   tr.futur td { color: var(--texte-doux); }
-  /* Échéances à venir : hachurées, en gris, comme dans Money. */
-  tbody.prevues tr.prevue td {
-    color: var(--texte-doux);
-    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--texte-doux) 9%, transparent) 0 6px, transparent 6px 12px);
+  /* Échéances à venir : fines hachures discrètes sur un fond à peine teinté, texte en gris.
+     Le motif est posé sur la ligne (et non sur chaque cellule) pour rester continu d'une
+     colonne à l'autre ; les couleurs suivent le thème (clair, sombre, nuit). */
+  tbody.prevues tr.prevue {
+    --fond-prevue: color-mix(in srgb, var(--brume) 40%, var(--surface));
+    background-color: var(--fond-prevue);
+    background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--texte-doux) 13%, transparent) 0 1px, transparent 1px 8px);
   }
+  tbody.prevues tr.prevue:hover { background-color: color-mix(in srgb, var(--encre) 6%, var(--fond-prevue)); }
+  tbody.prevues tr.prevue td { color: var(--texte-doux); }
   tbody.prevues tr.retard td { color: var(--crayon); }
   .prevues-masquees { font-size: 0.85rem; margin: 0.4rem 0.6rem; }
   tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
