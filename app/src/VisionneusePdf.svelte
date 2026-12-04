@@ -114,6 +114,7 @@
             dessiner(n);
           } else {
             visibles.delete(n);
+            liberer(n);
           }
         }
       },
@@ -139,6 +140,20 @@
     } finally {
       if (taches.get(n) === tache) taches.delete(n);
     }
+  }
+
+  // Page sortie de la zone affichée (plus de 400 px hors écran) : son image est rendue à la
+  // mémoire (un A4 net occupe 10 à 60 Mo), elle sera redessinée en revenant à l'écran.
+  function liberer(n) {
+    taches.get(n)?.cancel();
+    taches.delete(n);
+    dessinees.delete(n);
+    const c = canevas.get(n);
+    if (c && c.width) {
+      c.width = 0;
+      c.height = 0;
+    }
+    pages[n - 1]?.page.cleanup();
   }
 
   function enregistrerCanevas(noeud, n) {

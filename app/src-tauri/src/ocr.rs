@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pointo_ocr::commerce::Genre;
 use pointo_ocr::module::{self, EtatModule, FichierModule, Manifeste, ReglagesOcr};
@@ -26,13 +26,39 @@ const PREMIERE_ATTENTE: Duration = Duration::from_secs(2);
 const PAS_PROGRESSION: u64 = 256 * 1024;
 /// Délai de la recherche de mise à jour : hors ligne, on abandonne vite et sans rien dire.
 const DELAI_RECHERCHE: Duration = Duration::from_secs(15);
+/// Moteur inutilisé depuis ce délai : ses deux réseaux sont retirés de la mémoire (plusieurs
+/// dizaines de Mo). Il se recharge tout seul, en une demi-seconde, au ticket suivant.
+pub const INACTIVITE_MOTEUR: Duration = Duration::from_secs(5 * 60);
+
+/// Moteur chargé, avec sa version et l'instant de sa dernière lecture.
+struct MoteurCharge {
+    version: u32,
+    moteur: Arc<Moteur>,
+    dernier_usage: Instant,
+}
+
+/// Le moteur peut quitter la mémoire : inutilisé depuis `delai`, et de la version en service.
+/// Après une mise à jour (versions différentes), il reste chargé : ONNX Runtime ne se charge
+/// qu'une fois par lancement, il ne pourrait pas démarrer la nouvelle version.
+fn liberable(
+    version: u32,
+    dernier_usage: Instant,
+    version_courante: u32,
+    maintenant: Instant,
+    delai: Duration,
+) -> bool {
+    version == version_courante && maintenant.saturating_duration_since(dernier_usage) >= delai
+}
 
 pub struct EtatOcr {
     donnees: Option<PathBuf>,
     /// Clé publique de la mise à jour de Pointo (base64), qui signe aussi le manifeste du
     /// module. Absente dans une version de développement : seule la version 1 est proposée.
     cle_publique: Option<String>,
-    moteur: Mutex<Option<(u32, Arc<Moteur>)>>,
+    moteur: Mutex<Option<MoteurCharge>>,
+    /// Version dont ONNX Runtime a été chargé (une seule fois par lancement), même si le
+    /// moteur a depuis quitté la mémoire.
+    runtime: Mutex<Option<u32>>,
     /// Mise à jour trouvée par la dernière recherche.
     maj: Mutex<Option<Manifeste>>,
     en_cours: AtomicBool,
@@ -57,6 +83,7 @@ impl EtatOcr {
             donnees,
             cle_publique,
             moteur: Mutex::new(None),
+            runtime: Mutex::new(None),
             maj: Mutex::new(None),
             en_cours: AtomicBool::new(false),
             annuler: AtomicBool::new(false),
@@ -116,11 +143,7 @@ impl EtatOcr {
             .courant()
             .map(|(_, _, m)| m.taille_totale())
             .unwrap_or_else(|| Manifeste::integre().taille_totale());
-        let charge = self
-            .moteur
-            .lock()
-            .ok()
-            .and_then(|m| m.as_ref().map(|(v, _)| *v));
+        let charge = self.runtime.lock().ok().and_then(|v| *v);
         VueOcr {
             module: self.etat_module(),
             actif: self.actif(),
@@ -141,8 +164,9 @@ impl EtatOcr {
     /// (ONNX Runtime ne peut être chargé qu'une fois).
     fn moteur(&self) -> Resultat<Arc<Moteur>> {
         let mut garde = self.moteur.lock().map_err(|_| "moteur bloqué".to_owned())?;
-        if let Some((_, m)) = garde.as_ref() {
-            return Ok(Arc::clone(m));
+        if let Some(c) = garde.as_mut() {
+            c.dernier_usage = Instant::now();
+            return Ok(Arc::clone(&c.moteur));
         }
         let (v, dossier, manifeste) = self
             .courant()
@@ -151,8 +175,37 @@ impl EtatOcr {
         let m = Arc::new(
             Moteur::charger(&dossier, &dossier.join(module::BIBLIOTHEQUE)).map_err(texte)?,
         );
-        *garde = Some((v, Arc::clone(&m)));
+        *garde = Some(MoteurCharge {
+            version: v,
+            moteur: Arc::clone(&m),
+            dernier_usage: Instant::now(),
+        });
+        if let Ok(mut r) = self.runtime.lock() {
+            r.get_or_insert(v);
+        }
         Ok(m)
+    }
+
+    /// Retire le moteur de la mémoire s'il n'a pas servi depuis `delai` (zéro : tout de suite,
+    /// fenêtre réduite). Une lecture en cours garde le sien jusqu'à la fin. Vrai si retiré.
+    pub fn liberer_si_inactif(&self, delai: Duration) -> bool {
+        let version_courante = self.reglages().version;
+        let Ok(mut garde) = self.moteur.lock() else {
+            return false;
+        };
+        let retirer = garde.as_ref().is_some_and(|c| {
+            liberable(
+                c.version,
+                c.dernier_usage,
+                version_courante,
+                Instant::now(),
+                delai,
+            )
+        });
+        if retirer {
+            *garde = None;
+        }
+        retirer
     }
 }
 
@@ -711,6 +764,25 @@ pub async fn lire_si_actif(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moteur_libere_apres_inactivite_et_garde_apres_mise_a_jour() {
+        let t0 = Instant::now();
+        let plus_tard = t0 + INACTIVITE_MOTEUR;
+        // Pas encore assez longtemps inutilisé.
+        assert!(!liberable(
+            2,
+            t0,
+            2,
+            t0 + Duration::from_secs(60),
+            INACTIVITE_MOTEUR
+        ));
+        assert!(liberable(2, t0, 2, plus_tard, INACTIVITE_MOTEUR));
+        // Fenêtre réduite : tout de suite.
+        assert!(liberable(2, t0, 2, t0, Duration::ZERO));
+        // Mise à jour installée : l'ancien moteur reste jusqu'au prochain lancement.
+        assert!(!liberable(2, t0, 3, plus_tard, INACTIVITE_MOTEUR));
+    }
     use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
     use pointo_core::{CategorieId, RegleId};
 

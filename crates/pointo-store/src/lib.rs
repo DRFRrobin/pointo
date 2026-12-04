@@ -525,6 +525,14 @@ impl Fichier {
         resultat
     }
 
+    /// Rend au système la mémoire du cache de pages (jusqu'à [`CACHE_KIO`]) et des tris : à
+    /// appeler quand la fenêtre est réduite. Rien n'est perdu, les pages seront relues (et
+    /// redéchiffrées) à la prochaine lecture.
+    pub fn liberer_memoire(&self) -> ResultatStockage<()> {
+        self.connexion.execute_batch("PRAGMA shrink_memory;")?;
+        Ok(())
+    }
+
     /// Version du format du fichier.
     pub fn version_format(&self) -> ResultatStockage<i64> {
         migrations::version(&self.connexion)
