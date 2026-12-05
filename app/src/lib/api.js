@@ -247,8 +247,29 @@ function resumeFactice() {
   };
 }
 
+function jetonFactice() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (o) => o.toString(16).padStart(2, "0")).join("");
+}
+const vueMcpFactice = {
+  reglages: { actif: true, port: 7311, mode: "confirmation" },
+  jeton: "3f9a1c7e5b2d48e6a0c4f1b9d7e2a5c83b6f0e1d9a4c7b2e5f8a1d3c6b9e0f27", fichier: "Comptes du foyer", jeton_absent: null,
+  en_marche: true, erreur: null, executable: "C:\\Program Files\\Pointo\\Pointo.exe", arguments: ["--mcp"],
+  claude_desktop: { installe: true, connecte: true, jeton_a_jour: true }, refus: 0, dernier_refus: null,
+};
+
 const factice = {
   version: "dev",
+  // Paramètres › assistants (MCP) : de quoi voir la carte dans l'aperçu navigateur.
+  reglages_mcp: () => structuredClone(vueMcpFactice),
+  enregistrer_reglages_mcp: ({ reglages }) => {
+    Object.assign(vueMcpFactice.reglages, reglages);
+    vueMcpFactice.en_marche = reglages.actif;
+    return structuredClone(vueMcpFactice);
+  },
+  regenerer_jeton_mcp: () => {
+    vueMcpFactice.jeton = jetonFactice();
+    return structuredClone(vueMcpFactice);
+  },
   liste_echeances: [
     {
       id: 1, compte_id: 1, compte_destination: null, tiers: "Propriétaire", categorie_id: null, montant: "-750,00",
@@ -858,6 +879,7 @@ export const enregistrerReglagesMcp = (reglages) => appeler("enregistrer_reglage
 // Claude Desktop : écrit (ou retire) Pointo dans sa configuration.
 export const connecterClaudeDesktop = () => appeler("connecter_claude_desktop");
 export const deconnecterClaudeDesktop = () => appeler("deconnecter_claude_desktop");
+export const regenererJetonMcp = () => appeler("regenerer_jeton_mcp");
 // Modifications demandées par un assistant MCP : confirmation et annulation.
 export const confirmationsMcp = () => appeler("confirmations_mcp");
 export const repondreConfirmationMcp = (numero, accepte) => appeler("repondre_confirmation_mcp", { numero, accepte });

@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.84] - 2026-12-05
+
+Le serveur MCP exige un jeton d'accès, propre à chaque fichier de comptes.
+
+### Sécurité
+
+- **Jeton d'accès sur le serveur MCP** : une fois le serveur activé (Paramètres › Claude Desktop et autres assistants), chaque requête doit porter le jeton secret du fichier de comptes ouvert. Un programme du PC qui ne le connaît pas est refusé : il ne peut plus lire vos comptes simplement en appelant l'adresse `127.0.0.1:7311`.
+- **Un jeton par fichier**, tiré au hasard et rangé dans le fichier lui-même : chiffré avec lui s'il est protégé, jamais dans l'export ni dans « annuler ». Sans fichier ouvert, tout est refusé.
+- La carte affiche le jeton du fichier ouvert (masqué par défaut, bouton « Afficher »), le copie et le **régénère** : l'ancien est alors refusé tout de suite. Elle signale aussi les connexions refusées depuis l'ouverture de Pointo.
+- **Claude Desktop** : « Connecter Claude Desktop » lui donne le jeton du fichier ouvert ; il n'accède qu'à ce fichier-là. Si Pointo est ouvert sur un autre fichier, la carte le dit et propose « Relier à ce fichier » (puis redémarrer Claude Desktop). **Si vous aviez déjà connecté Claude Desktop, cliquez une fois sur « Relier à ce fichier » après la mise à jour.**
+- **LM Studio** : la configuration à copier contient maintenant le jeton (`"headers": { "Authorization": "Bearer …" }`). Si vous aviez déjà branché LM Studio, recopiez-la dans son `mcp.json`.
+
 ## [0.1.83] - 2026-12-05
 
 Le champ Tiers propose les tiers déjà utilisés sur le compte.
