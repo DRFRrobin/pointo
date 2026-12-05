@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.81] - 2026-12-04
+
+Pointo occupe moins de mémoire, surtout avec les PDF et quand il est réduit.
+
+### Amélioré
+
+- **Visionneuse PDF** : seules les pages à l'écran (et juste autour) gardent leur image en mémoire ; les autres sont redessinées en y revenant. Pour un PDF de 40 pages parcouru jusqu'au bout, les images passent de près de 500 Mo à environ 30 Mo.
+- **Lecture locale des tickets** : le moteur de lecture quitte la mémoire après 5 minutes sans ticket, ou dès que la fenêtre est réduite. Il se recharge tout seul, en une demi-seconde, au ticket suivant.
+- **Fenêtre réduite** : Pointo rend aussi à Windows le cache du fichier de comptes (environ 16 Mo pour 100 000 opérations). Rien n'est perdu, il se remplit de nouveau à la prochaine lecture.
+
 ## [0.1.80] - 2026-12-04
 
 Les échéances à venir du registre sont plus agréables à lire.

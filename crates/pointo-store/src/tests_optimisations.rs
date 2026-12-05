@@ -489,3 +489,35 @@ fn les_requetes_frequentes_utilisent_les_index() {
         assert!(p.contains(index), "{sql} : {p}");
     }
 }
+
+#[test]
+fn memoire_rendue_sans_rien_perdre_meme_chiffre() {
+    let dossier = tempfile::tempdir().unwrap();
+    let chemin = dossier.path().join("Chiffre.pointo");
+    fichier_varie()
+        .connexion
+        .execute("VACUUM INTO ?1", [chemin.to_str().unwrap()])
+        .unwrap();
+    let mut f = Fichier::ouvrir(&chemin).unwrap();
+    f.definir_mot_de_passe(Some("un mot de passe solide"))
+        .unwrap();
+    let compte = f.lister_comptes().unwrap()[0].id;
+    let lire = |f: &Fichier| {
+        f.registre(compte, &Filtre::default(), ColonneTri::Date, true)
+            .unwrap()
+    };
+    let avant = lire(&f);
+    f.liberer_memoire().unwrap();
+    assert_eq!(lire(&f), avant);
+    // Une écriture après coup fonctionne aussi.
+    f.liberer_memoire().unwrap();
+    let mut op = Operation::nouvelle(
+        OperationId(0),
+        compte,
+        d(2026, 11, 21),
+        Montant::centimes(-100),
+    );
+    op.memo = "Après libération".into();
+    f.ajouter_operation(&op).unwrap();
+    assert_eq!(lire(&f).len(), avant.len() + 1);
+}

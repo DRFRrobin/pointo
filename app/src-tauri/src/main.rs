@@ -26,6 +26,7 @@ mod icone_fichiers;
 mod import;
 mod maj;
 mod mcp;
+mod memoire;
 mod money;
 mod navigation;
 mod nouveau_fichier;
@@ -495,6 +496,7 @@ fn main() {
             ));
             icone_fichiers::verifier(app.path().resource_dir().ok());
             mcp::brancher(app);
+            memoire::brancher(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
