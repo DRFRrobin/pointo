@@ -311,6 +311,20 @@ const factice = {
     return ids.length;
   },
   suggestions_tiers: [],
+  // Variantes regroupées comme le fait Pointo : « SOCIETE GENERALE » et « Societe generale »
+  // ne font qu'une entrée, « Société Générale ».
+  tiers_du_compte: [
+    { nom: "Carrefour Market", usages: 14, pointees: 12, variantes: ["CARREFOUR MARKET", "Carrefour market."], categorie_id: 1, montant: "-42,10", moyen_paiement: "carte" },
+    { nom: "EDF", usages: 11, pointees: 10, variantes: ["E.D.F."], categorie_id: null, montant: "-89,00", moyen_paiement: "prelevement" },
+    { nom: "Entreprise Exemple", usages: 11, pointees: 10, variantes: [], categorie_id: null, montant: "2 450,00", moyen_paiement: "virement" },
+    { nom: "Société Générale", usages: 9, pointees: 7, variantes: ["SOCIETE GENERALE", "Societe generale"], categorie_id: null, montant: "-7,50", moyen_paiement: "prelevement" },
+    { nom: "Boulangerie Paul", usages: 8, pointees: 5, variantes: [], categorie_id: 1, montant: "-4,20", moyen_paiement: "carte" },
+    { nom: "SNCF", usages: 4, pointees: 3, variantes: [], categorie_id: 11, montant: "-56,40", moyen_paiement: "carte" },
+    { nom: "Pharmacie de la Gare", usages: 3, pointees: 0, variantes: ["PHARMACIE DE LA GARE"], categorie_id: null, montant: "-12,90", moyen_paiement: "carte" },
+    { nom: "Amazon", usages: 2, pointees: 0, variantes: [], categorie_id: null, montant: "-23,99", moyen_paiement: "carte" },
+    { nom: "Garage Martin", usages: 0, pointees: 0, variantes: [], categorie_id: null, montant: "-310,00", moyen_paiement: "cheque" },
+    { nom: "Mutuelle Exemple", usages: 0, pointees: 0, variantes: [], categorie_id: null, montant: "35,00", moyen_paiement: "virement" },
+  ],
   prochain_numero_cheque: "2042",
   resume_comptes: () => resumeFactice(),
   rangement_comptes: () => vueRangementFactice(),
@@ -641,6 +655,7 @@ export const enregistrerOperation = (operation, confirme = false) =>
 export const supprimerOperation = (id, confirme = false) => appeler("supprimer_operation", { id, confirme });
 export const supprimerOperations = (ids, confirme = false) => appeler("supprimer_operations", { ids, confirme });
 export const suggestionsTiers = (saisie, compte_id) => appeler("suggestions_tiers", { saisie, compteId: compte_id });
+export const tiersDuCompte = (compte_id) => appeler("tiers_du_compte", { compteId: compte_id });
 export const listeCategories = () => appeler("liste_categories");
 export const creerCategorie = (parent_id, nom, nature) => appeler("creer_categorie", { parentId: parent_id, nom, nature });
 export const renommerCategorie = (id, nom) => appeler("renommer_categorie", { id, nom });

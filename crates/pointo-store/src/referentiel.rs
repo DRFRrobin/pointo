@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 
 use pointo_core::regle::{premiere_regle, Regle};
-use pointo_core::{CategorieId, Montant, MoyenPaiement, NatureCategorie, RegleId, Tiers, TiersId};
+use pointo_core::tiers::{regrouper_tiers, EmploiTiers, TiersPropose};
+use pointo_core::{
+    CategorieId, CompteId, Montant, MoyenPaiement, NatureCategorie, RegleId, Tiers, TiersId,
+};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
@@ -18,6 +21,14 @@ pub struct SuggestionTiers {
     pub derniere_categorie: Option<CategorieId>,
     pub dernier_montant: Option<Montant>,
     pub dernier_moyen: Option<MoyenPaiement>,
+}
+
+/// Dernière opération connue d'un tiers, pour préremplir la saisie.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct DerniereSaisie {
+    pub categorie: Option<CategorieId>,
+    pub montant: Option<Montant>,
+    pub moyen: Option<MoyenPaiement>,
 }
 
 /// Résultat de l'application des règles à un libellé.
@@ -434,6 +445,95 @@ impl Fichier {
             });
         }
         Ok(suggestions)
+    }
+
+    /// Tiers à proposer dans le champ Tiers d'un compte : ceux de ses opérations pointées
+    /// d'abord, puis ceux de ses autres opérations, puis les tiers des autres comptes. Les
+    /// écritures voisines (« Société Générale », « SOCIETE GENERALE ») ne font qu'une entrée.
+    pub fn tiers_du_compte(
+        &self,
+        compte: CompteId,
+    ) -> ResultatStockage<Vec<TiersPropose<DerniereSaisie>>> {
+        let mut req = self.connexion.prepare(
+            "WITH emplois AS (
+                 SELECT tiers_id, COUNT(*) AS n, SUM(etat <> 'non_pointe') AS p
+                 FROM operation WHERE compte_id = ?1 AND tiers_id IS NOT NULL GROUP BY tiers_id
+             ),
+             dernieres AS (
+                 SELECT tiers_id, categorie_id, montant, moyen_paiement, date,
+                        compte_id = ?1 AS ici,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY tiers_id ORDER BY compte_id = ?1 DESC, date DESC, id DESC
+                        ) AS rang
+                 FROM operation WHERE tiers_id IS NOT NULL
+             )
+             SELECT t.id, t.nom, t.categorie_par_defaut, COALESCE(e.n, 0), COALESCE(e.p, 0),
+                    d.rang IS NOT NULL, COALESCE(d.ici, 0), COALESCE(d.date, ''),
+                    d.categorie_id, d.montant, d.moyen_paiement
+             FROM tiers t
+             LEFT JOIN emplois e ON e.tiers_id = t.id
+             LEFT JOIN dernieres d ON d.tiers_id = t.id AND d.rang = 1",
+        )?;
+        type Ligne = (
+            i64,
+            String,
+            Option<i64>,
+            u32,
+            u32,
+            bool,
+            bool,
+            String,
+            Option<i64>,
+            Option<i64>,
+            Option<String>,
+        );
+        let lignes = req.query_map([compte.0], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+                r.get(10)?,
+            ))
+        })?;
+        let mut emplois = Vec::new();
+        for l in lignes {
+            let (id, nom, defaut, usages, pointees, connue, ici, date, cat, montant, moyen): Ligne =
+                l?;
+            let defaut = defaut.map(CategorieId);
+            let derniere = if connue {
+                DerniereSaisie {
+                    categorie: cat.map(CategorieId).or(defaut),
+                    montant: montant.map(Montant::centimes),
+                    moyen: moyen.as_deref().map(depuis_texte).transpose()?,
+                }
+            } else {
+                DerniereSaisie {
+                    categorie: defaut,
+                    montant: None,
+                    moyen: None,
+                }
+            };
+            emplois.push(EmploiTiers {
+                tiers: Tiers {
+                    id: TiersId(id),
+                    nom,
+                    categorie_par_defaut: defaut,
+                    libelles_bancaires: Vec::new(),
+                },
+                usages,
+                pointees,
+                derniere: Some(derniere),
+                recence: (ici, date),
+            });
+        }
+        Ok(regrouper_tiers(emplois))
     }
 
     // --- Règles --------------------------------------------------------------------------

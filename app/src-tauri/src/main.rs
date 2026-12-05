@@ -559,6 +559,7 @@ fn main() {
             registre::supprimer_operation,
             registre::supprimer_operations,
             registre::suggestions_tiers,
+            registre::tiers_du_compte,
             registre::prochain_numero_cheque,
             navigation::resume_comptes,
             navigation::rechercher_operations,
