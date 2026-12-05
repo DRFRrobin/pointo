@@ -43,6 +43,7 @@ const LENTES = {
   ouvrir_fichier: "Ouverture du fichier de comptes…",
   ouvrir_demo: "Ouverture du fichier de démonstration…",
   fermer_fichier: "Enregistrement et fermeture du fichier…",
+  enregistrer_fichier: "Enregistrement du fichier…",
   apercu_fichier: "Lecture du relevé…",
   analyser_import: "Analyse du relevé…",
   valider_import: "Import des opérations…",
@@ -640,6 +641,14 @@ export async function ecouterOuvertureExterne(rappel) {
 }
 export const ouvrirDemo = () => appeler("ouvrir_demo");
 export const fermerFichier = () => appeler("fermer_fichier");
+// Bouton « Enregistrer » (Ctrl+S) : tout est recopié dans le fichier .pointo lui-même.
+export const enregistrerFichier = () => appeler("enregistrer_fichier");
+// Mise à jour : le fichier a été enregistré et fermé juste avant l'installation.
+export function ecouterFermeturePourMaj(rappel) {
+  if (!dansTauri) return () => {};
+  const arret = window.__TAURI__.event.listen("fichier-ferme-pour-maj", () => rappel());
+  return () => arret.then((f) => f());
+}
 export const typesDeCompte = () => appeler("types_de_compte");
 export const listeComptes = () => appeler("liste_comptes");
 export const enregistrerCompte = (compte) => appeler("enregistrer_compte", { compte });

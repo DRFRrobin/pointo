@@ -20,6 +20,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
+use crate::session::{Etat, Reouverture};
+
 /// Vrai quand le plugin de mise à jour a été branché au démarrage.
 pub struct MiseAJourActive(pub bool);
 
@@ -189,10 +191,34 @@ pub async fn installer_mise_a_jour(app: AppHandle) -> Result<(), String> {
     let Some(maj) = updater.check().await.map_err(|e| e.to_string())? else {
         return Err("Aucune mise à jour à installer.".into());
     };
-    maj.download_and_install(suivi(&app), || {})
+    // Téléchargement d'abord (le fichier reste ouvert pendant ce temps), puis enregistrement
+    // et fermeture du fichier, enfin installation : l'installateur arrête Pointo sans lui
+    // laisser le temps de fermer quoi que ce soit.
+    let octets = maj
+        .download(suivi(&app), || {})
         .await
         .map_err(|e| e.to_string())?;
+    let reouverture = fermer_fichier_ouvert(&app)?;
+    if let Err(e) = maj.install(octets) {
+        rouvrir_apres_echec(&app, reouverture);
+        return Err(e.to_string());
+    }
     app.restart()
+}
+
+/// Enregistre puis ferme le fichier ouvert avant de remplacer Pointo. Si l'enregistrement
+/// échoue, rien n'est fermé et la mise à jour s'arrête là (message à l'utilisateur).
+fn fermer_fichier_ouvert(app: &AppHandle) -> Result<Option<Reouverture>, String> {
+    let r = app.state::<Etat>().avec(|s| s.fermer_pour_mise_a_jour())?;
+    let _ = app.emit("fichier-ferme-pour-maj", ());
+    Ok(r)
+}
+
+/// Installation échouée : le fichier fermé juste avant est rouvert comme il était.
+fn rouvrir_apres_echec(app: &AppHandle, reouverture: Option<Reouverture>) {
+    if let Some(r) = reouverture {
+        let _ = app.state::<Etat>().avec(|s| s.rouvrir(r));
+    }
 }
 
 /// Avancement du téléchargement, envoyé à l'interface (événement `maj-progression`) pour la barre
@@ -231,7 +257,12 @@ async fn installer_portable(app: &AppHandle) -> Result<(), String> {
         .download(suivi(app), || {})
         .await
         .map_err(|e| e.to_string())?;
-    remplacer_executable(&exe, &octets)?;
+    // Fichier enregistré et fermé avant tout remplacement : la nouvelle version le rouvre libre.
+    let reouverture = fermer_fichier_ouvert(app)?;
+    if let Err(e) = remplacer_executable(&exe, &octets) {
+        rouvrir_apres_echec(app, reouverture);
+        return Err(e);
+    }
     // On relance le chemin d'origine : après le renommage, `current_exe` peut désigner l'ancien fichier.
     std::process::Command::new(&exe)
         .spawn()

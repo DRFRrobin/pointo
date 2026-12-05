@@ -32,7 +32,7 @@
     {
       cibles: ['button[aria-label="Annuler"]'],
       titre: "Annuler, rétablir",
-      texte: "Chaque modification est enregistrée tout de suite. Une erreur ? Ctrl+Z l'annule, Ctrl+Y la rétablit.",
+      texte: "Chaque modification est enregistrée tout de suite. Une erreur ? Ctrl+Z l'annule, Ctrl+Y la rétablit. « Enregistrer » (Ctrl+S) met tout dans le fichier .pointo lui-même, avant de le copier sur une clé ou un autre PC.",
     },
     {
       cibles: ['button[aria-label="Paramètres"]'],

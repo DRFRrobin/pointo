@@ -10,7 +10,7 @@ export const RUBRIQUES = [
       "Pointo range tous vos comptes dans un seul fichier « .pointo », sur votre PC. Créez-en un avec « Nouveau fichier de comptes », ou essayez d'abord les données de démonstration : trois mois fictifs, que vous pouvez modifier sans risque.",
       "Dans Windows, un double-clic sur un fichier .pointo (reconnaissable à son icône, une page avec le logo de Pointo) l'ouvre directement dans Pointo.",
       "Pointo se rouvre comme vous l'avez quitté, agrandi ou à la même taille, toujours sur l'écran principal.",
-      "Chaque modification est enregistrée tout de suite : il n'y a pas de bouton « Enregistrer ». Ctrl+Z annule, Ctrl+Y rétablit.",
+      "Chaque modification est enregistrée sur le disque tout de suite. Ctrl+Z annule, Ctrl+Y rétablit. Le bouton « Enregistrer » de la barre du haut (Ctrl+S) recopie en plus tout dans le fichier .pointo lui-même : à faire avant de le copier sur une clé USB ou un autre PC alors que Pointo est ouvert. Avant d'installer une mise à jour de Pointo, le fichier est enregistré puis fermé automatiquement.",
       "Une sauvegarde horodatée est faite avant chaque import et à la fermeture d'un fichier modifié, dans le dossier « Sauvegardes » à côté du fichier ; les 10 plus récentes sont gardées (Gérer › Exports et sauvegardes).",
     ],
   },
@@ -267,7 +267,7 @@ export const RUBRIQUES = [
     onglets: [],
     texte: [
       "Ctrl+1 à Ctrl+7 : Accueil, Registre, Importer, Rapprochements, Échéancier, Rapports, Budgets. Ctrl+K : rechercher et aller à. Alt+← / Alt+→ : écran précédent / suivant.",
-      "F1 : ce guide. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide.",
+      "F1 : ce guide. Ctrl+S : enregistrer. Ctrl+Z : annuler. Ctrl+Y ou Ctrl+Maj+Z : rétablir. Échap : fermer un menu ou ce guide.",
       "Dans le registre : Ctrl+N nouvelle opération, Alt+D / Alt+R / Alt+V / Alt+E onglet Dépense, Recette, Virement, Ventilée ; dans la date + − T, Page préc. et Page suiv. ; « + » dans le N° pour le chèque suivant ; Entrée enregistre, Échap revient à une nouvelle saisie. Ctrl+F recherche, Ctrl+G va à une date, Début et Fin (ou Ctrl+Début et Ctrl+Fin) remontent tout en haut ou descendent tout en bas de la liste.",
       "Dans la liste : flèches, Début, Fin, Page préc. et Page suiv. pour se déplacer, Maj pour sélectionner, Ctrl+A pour tout sélectionner, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer, Échap pour désélectionner, T pour aller à aujourd'hui.",
     ],

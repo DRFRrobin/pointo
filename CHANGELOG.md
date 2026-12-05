@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.85] - 2026-12-05
+
+Un vrai bouton « Enregistrer », et le fichier est enregistré puis fermé avant chaque mise à jour.
+
+### Ajouté
+
+- **Bouton « Enregistrer »** dans la barre du haut, à côté de « Fermer le fichier » (aussi **Ctrl+S**, et dans le menu du clic droit). Vos saisies étaient déjà écrites sur le disque à chaque modification, mais une partie restait dans un petit fichier voisin (`.pointo-wal`) jusqu'à la fermeture. « Enregistrer » recopie tout dans le fichier `.pointo` lui-même : vous pouvez alors le copier seul sur une clé USB ou un autre PC, chiffré ou non, sans rien perdre, même avec Pointo ouvert. Le bouton affiche « Enregistré » une fois fini.
+
+### Corrigé
+
+- **Mise à jour de Pointo** : le fichier ouvert est maintenant enregistré puis fermé proprement (sauvegarde de fermeture faite, verrou libéré) juste avant l'installation, après le téléchargement. Auparavant, l'installateur arrêtait Pointo sans lui laisser le temps de fermer le fichier. Si l'enregistrement échoue, la mise à jour n'est pas lancée ; si l'installation échoue, le fichier est rouvert.
+
 ## [0.1.84] - 2026-12-05
 
 Le serveur MCP exige un jeton d'accès, propre à chaque fichier de comptes.
