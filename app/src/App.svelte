@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, ecouterFermeturePourMaj, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
@@ -252,12 +252,38 @@
     majEnCours = true;
     majMessage = "";
     try {
+      // Le fichier ouvert est enregistré puis fermé juste avant l'installation (maj.rs).
       await installerMiseAJour(); // l'application redémarre à la fin
     } catch (e) {
       majMessage = `Mise à jour impossible : ${e}`;
       majEnCours = false;
+      // Installation échouée après la fermeture : le fichier a été rouvert (ou non) côté Rust.
+      fichier = await etatFichier().catch(() => fichier);
     }
   }
+  onMount(() => ecouterFermeturePourMaj(() => (majMessage = "Fichier enregistré et fermé : installation de la mise à jour…")));
+
+  // Bouton « Enregistrer » (Ctrl+S) : chaque modification est déjà sur le disque, mais une
+  // partie attend dans le journal voisin (.pointo-wal) ; ceci la recopie dans le fichier.
+  let enregistre = $state(false);
+  let enregistrement = $state(false);
+  async function enregistrer() {
+    if (!fichier?.ouvert || fichier.lecture_seule || fichier.demo || enregistrement) return;
+    enregistrement = true;
+    try {
+      await enregistrerFichier();
+      enregistre = true;
+    } catch (e) {
+      majMessage = `Enregistrement impossible : ${e}`;
+    } finally {
+      enregistrement = false;
+    }
+  }
+  $effect(() => {
+    if (!enregistre) return;
+    const t = setTimeout(() => (enregistre = false), 2500);
+    return () => clearTimeout(t);
+  });
 
   // Module de lecture des tickets : recherche discrète au lancement (au plus une fois par jour,
   // silencieuse hors ligne), puis proposition de mise à jour.
@@ -469,6 +495,12 @@
       return;
     }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
+    // Ctrl+S : enregistrer, même depuis un champ (le navigateur proposerait « Enregistrer la page »).
+    if (!e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      enregistrer();
+      return;
+    }
     const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
     if (dansChamp) return;
     const k = e.key.toLowerCase();
@@ -502,6 +534,7 @@
       "-",
       modifiable && { libelle: "Annuler", icone: "annuler", raccourci: "Ctrl+Z", desactive: !peutAnnuler, action: () => defaire(annuler) },
       modifiable && { libelle: "Rétablir", icone: "regenerer", raccourci: "Ctrl+Y", desactive: !peutRefaire, action: () => defaire(refaire) },
+      modifiable && !fichier.demo && { libelle: "Enregistrer", icone: "enregistrer", raccourci: "Ctrl+S", action: enregistrer },
       "-",
       ouvert && { libelle: "Rechercher…", icone: "recherche", raccourci: "Ctrl+K", action: () => (paletteOuverte = true) },
       ouvert && { libelle: "Précédent", icone: "precedent", raccourci: "Alt+←", desactive: !peutReculer(historique), action: precedent },
@@ -589,6 +622,11 @@
     <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
     <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
     <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
+    {#if fichier?.ouvert && !fichier.lecture_seule && !fichier.demo}
+      <button class="fermer enregistrer" class:fait={enregistre} onclick={enregistrer} disabled={enregistrement} title="Enregistrer tout dans le fichier {fichier.nom}.pointo (Ctrl+S)" aria-label="Enregistrer">
+        <Icone nom={enregistre ? "coche" : "enregistrer"} taille="1.05em" /><span class="texte-enregistrer">{enregistre ? "Enregistré" : "Enregistrer"}</span>
+      </button>
+    {/if}
     {#if fichier?.ouvert}
       <button class="fermer" onclick={fermer}>Fermer le fichier</button>
     {/if}
@@ -872,6 +910,15 @@
     border-color: color-mix(in srgb, currentColor 45%, transparent);
     margin-left: 0.25rem;
   }
+  .enregistrer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 7.6rem;
+    justify-content: center;
+  }
+  .enregistrer:disabled { opacity: 0.7; cursor: progress; }
+  .enregistrer.fait { border-color: color-mix(in srgb, currentColor 70%, transparent); }
   .version {
     opacity: 0.7;
     font-size: 0.8rem;
@@ -908,6 +955,8 @@
       padding: 0.35rem 0.5rem;
       font-size: 0.85rem;
     }
+    .texte-enregistrer { display: none; }
+    .enregistrer { min-width: 0; }
   }
 
   .bandeau pre {

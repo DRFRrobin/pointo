@@ -252,6 +252,12 @@ fn ouverture_en_cours(etat: tauri::State<'_, Etat>) -> Option<String> {
     etat.ouverture.lock().ok()?.clone()
 }
 
+/// Bouton « Enregistrer » (Ctrl+S) : tout est recopié dans le fichier `.pointo` lui-même.
+#[tauri::command]
+fn enregistrer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<()> {
+    etat.avec(|s| s.enregistrer())
+}
+
 #[tauri::command]
 fn fermer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| {
@@ -548,6 +554,7 @@ fn main() {
             telephone::arreter_envoi_telephone,
             telephone::retirer_photo_telephone,
             telephone::recevoir_photo_telephone,
+            enregistrer_fichier,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

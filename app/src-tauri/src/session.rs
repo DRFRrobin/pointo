@@ -44,6 +44,12 @@ pub struct EtatFichier {
     pub chiffre: bool,
 }
 
+/// Fichier fermé pour une mise à jour, à rouvrir si elle échoue.
+pub struct Reouverture {
+    chemin: PathBuf,
+    phrase: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Session {
     fichier: Option<Fichier>,
@@ -215,6 +221,49 @@ impl Session {
         self.fermer();
         self.fichier = Some(fichier);
         self.demo = true;
+    }
+
+    /// Bouton « Enregistrer » (Ctrl+S) : tout ce qui a été saisi est recopié dans le fichier
+    /// `.pointo` lui-même, qui peut alors être copié seul sans rien perdre.
+    pub fn enregistrer(&mut self) -> Resultat<()> {
+        self.fichier_mut()?.enregistrer().map_err(|e| {
+            let texte = e.to_string();
+            let mut lettres = texte.chars();
+            lettres
+                .next()
+                .map(|p| p.to_uppercase().chain(lettres).collect::<String>() + ".")
+                .unwrap_or(texte)
+        })
+    }
+
+    /// Avant une mise à jour de Pointo : enregistre puis ferme le fichier (verrou libéré,
+    /// sauvegarde de fermeture faite), pour que la nouvelle version le trouve complet et libre.
+    /// Renvoie de quoi le rouvrir si l'installation échoue. Si l'enregistrement échoue, le
+    /// fichier reste ouvert et la mise à jour ne doit pas commencer.
+    pub fn fermer_pour_mise_a_jour(&mut self) -> Resultat<Option<Reouverture>> {
+        let Some(f) = self.fichier.as_mut() else {
+            return Ok(None);
+        };
+        f.enregistrer().map_err(|e| {
+            format!("Pointo n'a pas pu enregistrer le fichier avant la mise à jour ({e}). La mise à jour n'a pas été lancée.")
+        })?;
+        let reouverture = (!self.demo)
+            .then(|| f.chemin().map(Path::to_path_buf))
+            .flatten()
+            .map(|chemin| Reouverture {
+                chemin,
+                phrase: f.mot_de_passe().map(str::to_owned),
+            });
+        self.fermer();
+        Ok(reouverture)
+    }
+
+    /// Rouvre le fichier fermé par [`Session::fermer_pour_mise_a_jour`] (installation échouée).
+    pub fn rouvrir(&mut self, r: Reouverture) -> Resultat<()> {
+        let f = Fichier::ouvrir_avec_mot_de_passe(&r.chemin, r.phrase.as_deref())
+            .map_err(|e| e.to_string())?;
+        self.installer(f, &r.chemin);
+        Ok(())
     }
 
     pub fn fermer(&mut self) {
@@ -390,6 +439,32 @@ mod tests {
         assert!(s4.vider_recents().is_empty());
         assert!(Session::nouvelle(Some(recents)).recents().is_empty());
         assert!(fichier.exists());
+    }
+
+    #[test]
+    fn mise_a_jour_enregistre_ferme_puis_rouvre_si_echec() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Famille.pointo");
+        let mut s = Session::nouvelle(None);
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        s.enregistrer().unwrap();
+        let r = s
+            .fermer_pour_mise_a_jour()
+            .unwrap()
+            .expect("fichier à rouvrir");
+        assert!(!s.etat().ouvert);
+        let wal = PathBuf::from(format!("{}-wal", chemin.display()));
+        assert!(!wal.exists(), "fichier fermé : plus de journal à côté");
+        // Libre : une nouvelle version de Pointo l'ouvre en écriture.
+        let autre = Fichier::ouvrir(&chemin).unwrap();
+        assert!(!autre.lecture_seule());
+        autre.fermer();
+        s.rouvrir(r).unwrap();
+        assert!(s.etat().ouvert && !s.etat().lecture_seule);
+        // Sans fichier ouvert : rien à fermer, et « Enregistrer » le dit.
+        s.fermer();
+        assert!(s.fermer_pour_mise_a_jour().unwrap().is_none());
+        assert!(s.enregistrer().is_err());
     }
 
     #[test]

@@ -86,6 +86,9 @@ pub enum ErreurStockage {
 
     #[error("mot de passe incorrect")]
     MotDePasseIncorrect,
+
+    #[error("enregistrement incomplet : un autre programme lit le fichier en ce moment (sauvegarde, synchronisation…). Vos modifications sont en sécurité ; réessayez dans un instant")]
+    EnregistrementBloque,
 }
 
 pub type ResultatStockage<T> = Result<T, ErreurStockage>;
@@ -464,6 +467,30 @@ impl Fichier {
 
     /// Ferme le fichier et libère le verrou (`Drop` fait la même chose ; ceci le rend explicite).
     pub fn fermer(self) {}
+
+    /// Enregistre **tout** dans le fichier `.pointo` lui-même. Chaque modification est déjà
+    /// écrite sur le disque dès sa validation, mais d'abord dans le journal voisin
+    /// (`.pointo-wal`), recopié dans le fichier principal par paquets ou à la fermeture.
+    /// Ceci force la recopie complète et vide le journal : le fichier seul contient tout et
+    /// peut être copié (clé USB, autre PC) sans rien perdre, même Pointo ouvert.
+    ///
+    /// Sans effet pour un fichier en mémoire ou en lecture seule (rien à recopier ici).
+    pub fn enregistrer(&mut self) -> ResultatStockage<()> {
+        if self.chemin.is_none() || self.lecture_seule {
+            return Ok(());
+        }
+        // (bloqué, pages du journal, pages recopiées) : bloqué = 1 si un lecteur empêche
+        // de vider le journal (un autre programme lit le fichier à cet instant).
+        let (bloque, journal, recopiees): (i64, i64, i64) =
+            self.connexion
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?;
+        if bloque != 0 || recopiees < journal {
+            return Err(ErreurStockage::EnregistrementBloque);
+        }
+        Ok(())
+    }
 
     /// À appeler au début de toute commande qui modifie le fichier : refuse en lecture seule
     /// et ouvre un nouveau lot d'annulation (une commande = un Ctrl+Z).
@@ -950,6 +977,63 @@ mod tests {
         assert!(!f.lecture_seule());
         assert_eq!(f.lister_comptes().unwrap()[0].nom, "Courant");
         assert!(!f.lister_categories().unwrap().is_empty());
+    }
+
+    /// Copie le fichier `.pointo` **seul** (sans son journal `-wal` ni `-shm`), comme on le
+    /// ferait vers une clé USB ou un autre PC pendant que Pointo est ouvert.
+    fn copier_seul(chemin: &Path, dossier: &Path) -> PathBuf {
+        let copie = dossier.join("Copie.pointo");
+        std::fs::copy(chemin, &copie).unwrap();
+        copie
+    }
+
+    #[test]
+    fn enregistrer_met_tout_dans_le_fichier_seul() {
+        let dossier = tempfile::tempdir().unwrap();
+        let ailleurs = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Famille.pointo");
+        let mut f = Fichier::creer(&chemin).unwrap();
+        f.enregistrer().unwrap();
+        f.creer_compte(&compte_test("Courant")).unwrap();
+        f.enregistrer().unwrap();
+        let wal = PathBuf::from(format!("{}-wal", chemin.display()));
+        assert_eq!(
+            std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0),
+            0,
+            "le journal doit être vidé"
+        );
+        let copie = copier_seul(&chemin, ailleurs.path());
+        let g = Fichier::ouvrir(&copie).unwrap();
+        assert_eq!(g.lister_comptes().unwrap()[0].nom, "Courant");
+        // Le fichier d'origine continue de fonctionner après l'enregistrement.
+        f.creer_compte(&compte_test("Livret")).unwrap();
+        assert_eq!(f.lister_comptes().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn enregistrer_un_fichier_chiffre_puis_l_ouvrir_ailleurs() {
+        let dossier = tempfile::tempdir().unwrap();
+        let ailleurs = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Secret.pointo");
+        let mut f = Fichier::creer_avec_mot_de_passe(&chemin, Some("motdepasse")).unwrap();
+        f.creer_compte(&compte_test("Courant")).unwrap();
+        f.enregistrer().unwrap();
+        let copie = copier_seul(&chemin, ailleurs.path());
+        assert!(fichier_chiffre(&copie));
+        let g = Fichier::ouvrir_avec_mot_de_passe(&copie, Some("motdepasse")).unwrap();
+        assert_eq!(g.lister_comptes().unwrap()[0].nom, "Courant");
+    }
+
+    #[test]
+    fn enregistrer_sans_effet_en_memoire_et_en_lecture_seule() {
+        let mut m = Fichier::en_memoire().unwrap();
+        m.enregistrer().unwrap();
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Famille.pointo");
+        let _premier = Fichier::creer(&chemin).unwrap();
+        let mut second = Fichier::ouvrir(&chemin).unwrap();
+        assert!(second.lecture_seule());
+        second.enregistrer().unwrap();
     }
 
     #[test]
