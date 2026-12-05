@@ -1,5 +1,6 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import ChoixTiers from "./ChoixTiers.svelte";
   import MontantSens from "./MontantSens.svelte";
   import Visionneuse from "./Visionneuse.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
@@ -7,7 +8,7 @@
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
   import { onMount } from "svelte";
   import {
-    detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
+    detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, tiersDuCompte,
     listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece, listeComptes,
     contenuPiece, ouvrirPiece, enregistrerPieceSous,
   } from "./lib/api.js";
@@ -29,7 +30,7 @@
     caseRapproche?.focus();
     return true;
   }
-  let suggestions = $state([]);
+  let tiersCompte = $state([]);
   let devise = $state(false);
   let comptes = $state([]);
   let dialogue;
@@ -55,6 +56,7 @@
           };
       devise = !!op.origine_devise;
       comptes = await listeComptes().catch(() => []);
+      tiersCompte = await tiersDuCompte(op.compte_id).catch(() => []);
       if (id) pieces = await listePieces(id);
     } catch (e) {
       erreur = String(e);
@@ -81,8 +83,11 @@
     op.ventilation.push({ categorie_id: categories[0]?.id, montant: reste ? formater(reste) : "", memo: "" });
   }
 
-  async function chercherTiers() {
-    suggestions = op.tiers ? await suggestionsTiers(op.tiers, op.compte_id).catch(() => []) : [];
+  // Nouvelle opération : un tiers connu remplit la catégorie et le moyen de paiement vides.
+  function choisirTiers(t) {
+    if (op.id) return;
+    if (op.categorie_id === null && !op.ventilation.length && t.categorie_id) op.categorie_id = t.categorie_id;
+    if (!op.moyen_paiement && t.moyen_paiement) op.moyen_paiement = t.moyen_paiement;
   }
 
   async function enregistrer() {
@@ -167,8 +172,7 @@
     <div class="grille">
       <label>Date <input type="date" bind:value={op.date} disabled={!!op.virement_id} /></label>
       <label>Tiers
-        <input list="tiers-edition" bind:value={op.tiers} oninput={chercherTiers} />
-        <datalist id="tiers-edition">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
+        <ChoixTiers tiers={tiersCompte} bind:value={op.tiers} onchoix={choisirTiers} />
       </label>
       <div class="champ">Montant <MontantSens bind:value={op.montant} disabled={!!op.virement_id} /></div>
       <label>Moyen de paiement

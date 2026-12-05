@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.83] - 2026-12-05
+
+Le champ Tiers propose les tiers déjà utilisés sur le compte.
+
+### Ajouté
+
+- **Suggestions de tiers** : en cliquant dans « Payé à » / « Reçu de » (formulaire de saisie, fenêtre de modification d'une opération, validation d'un ticket), une liste s'ouvre comme celle des catégories : d'abord les tiers les plus utilisés sur ce compte (ceux des opérations pointées en tête), puis les autres tiers du compte, puis ceux des autres comptes. On tape quelques lettres pour la réduire (accents et majuscules ignorés : « societe » trouve « Société Générale »), flèches ou Tab pour s'y déplacer, Entrée pour choisir, Échap pour garder ce qu'on a tapé. Un nom nouveau reste possible : il apparaît en bas de la liste (« Nouveau tiers « … » »).
+- **Un tiers écrit de plusieurs façons n'apparaît qu'une fois** : « Société Générale », « SOCIETE GENERALE » et « Societe generale. » ne font qu'une entrée, sous la forme la mieux écrite (avec ses accents et ses minuscules ; à égalité, la plus utilisée). Taper l'une de ces variantes et quitter le champ la remplace par cette forme.
+- Choisir un tiers connu remplit, s'ils sont vides, la catégorie, le montant et le moyen de paiement de sa dernière opération sur ce compte.
+
 ## [0.1.82] - 2026-12-05
 
 Pointo se comporte davantage comme un logiciel que comme une page web.

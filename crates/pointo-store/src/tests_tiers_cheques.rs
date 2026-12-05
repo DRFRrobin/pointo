@@ -110,3 +110,51 @@ fn numero_de_cheque_suivant() {
         Some("0042")
     );
 }
+
+#[test]
+fn tiers_du_compte_pointes_en_tete_et_variantes_regroupees() {
+    use pointo_core::EtatPointage;
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f);
+    let autre = compte(&mut f);
+    let courses = f.categorie_par_nom("Alimentation : Courses").unwrap();
+    let ajouter = |f: &mut Fichier, compte, nom: &str, jour, centimes, pointee: bool| {
+        let t = f.tiers_ou_creer(nom).unwrap();
+        let mut o = Operation::nouvelle(
+            OperationId(0),
+            compte,
+            d(11, jour),
+            Montant::centimes(centimes),
+        );
+        o.tiers_id = Some(t);
+        o.categorie_id = courses;
+        o.moyen_paiement = Some(MoyenPaiement::Carte);
+        if pointee {
+            o.etat = EtatPointage::Pointe;
+        }
+        f.ajouter_operation(&o).unwrap();
+    };
+    ajouter(&mut f, c, "Amazon", 1, -1_000, false);
+    ajouter(&mut f, c, "Amazon", 2, -1_000, false);
+    ajouter(&mut f, c, "Société Générale", 3, -500, true);
+    ajouter(&mut f, c, "SOCIETE GENERALE", 4, -700, true);
+    ajouter(&mut f, c, "Societe generale", 5, -900, false);
+    ajouter(&mut f, autre, "Boulangerie", 6, -300, true);
+
+    let t = f.tiers_du_compte(c).unwrap();
+    let noms: Vec<_> = t.iter().map(|p| p.nom.as_str()).collect();
+    assert_eq!(noms, ["Société Générale", "Amazon", "Boulangerie"]);
+    assert_eq!((t[0].usages, t[0].pointees), (3, 2));
+    assert_eq!(
+        t[0].variantes,
+        ["SOCIETE GENERALE"],
+        "« Societe generale » est déjà ce tiers (casse)"
+    );
+    // Préremplissage : la plus récente des variantes sur ce compte.
+    let derniere = t[0].derniere.as_ref().unwrap();
+    assert_eq!(derniere.montant, Some(Montant::centimes(-900)));
+    assert_eq!(derniere.categorie, courses);
+    assert_eq!(derniere.moyen, Some(MoyenPaiement::Carte));
+    // Tiers d'un autre compte : proposé après, sans usage ici.
+    assert_eq!((t[2].usages, t[2].pointees), (0, 0));
+}

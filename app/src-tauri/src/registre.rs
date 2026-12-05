@@ -466,6 +466,47 @@ pub fn suggestions_tiers(
     })
 }
 
+/// Tiers proposé par le menu du champ Tiers (variantes d'écriture regroupées).
+#[derive(Debug, Serialize)]
+pub struct TiersProposeDto {
+    pub nom: String,
+    /// Opérations de ce compte avec ce tiers, dont pointées ou rapprochées.
+    pub usages: u32,
+    pub pointees: u32,
+    /// Autres écritures fusionnées dans cette entrée, pour la recherche.
+    pub variantes: Vec<String>,
+    pub categorie_id: Option<i64>,
+    pub montant: Option<String>,
+    pub moyen_paiement: Option<MoyenPaiement>,
+}
+
+#[tauri::command]
+pub fn tiers_du_compte(
+    etat: tauri::State<'_, Etat>,
+    compte_id: i64,
+) -> Resultat<Vec<TiersProposeDto>> {
+    etat.avec(|s| {
+        let f = s.fichier()?;
+        let devise = f.obtenir_compte(CompteId(compte_id)).map_err(msg)?.devise;
+        Ok(f.tiers_du_compte(CompteId(compte_id))
+            .map_err(msg)?
+            .into_iter()
+            .map(|t| {
+                let d = t.derniere.unwrap_or_default();
+                TiersProposeDto {
+                    nom: t.nom,
+                    usages: t.usages,
+                    pointees: t.pointees,
+                    variantes: t.variantes,
+                    categorie_id: d.categorie.map(|c| c.0),
+                    montant: d.montant.map(|m| m.formater_nombre(devise)),
+                    moyen_paiement: d.moyen,
+                }
+            })
+            .collect())
+    })
+}
+
 // --- Catégories -----------------------------------------------------------------------------
 
 #[derive(Debug, Serialize)]

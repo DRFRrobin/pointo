@@ -1,5 +1,6 @@
 <script>
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import ChoixTiers from "./ChoixTiers.svelte";
   import MontantSens from "./MontantSens.svelte";
   import Visionneuse from "./Visionneuse.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
@@ -10,7 +11,7 @@
   // échoue, le formulaire s'ouvre vide avec la photo.
   import { onMount, onDestroy } from "svelte";
   import {
-    apercuTicket, imageTicket, lireTicket, contenuPdf, arreterLectureTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, aujourdHui,
+    apercuTicket, imageTicket, lireTicket, contenuPdf, arreterLectureTicket, reglagesIa, candidatsTicket, validerTicket, suggestionsTiers, tiersDuCompte, aujourdHui,
   } from "./lib/api.js";
   import { normaliser } from "./lib/guide.js";
 
@@ -111,7 +112,9 @@
     if (rattacher !== null && !candidats.some((x) => x.id === rattacher)) rattacher = null;
   }
 
+  let tiersCompte = $state([]);
   onMount(async () => {
+    tiersDuCompte(compteId).then((t) => (tiersCompte = t)).catch(() => {});
     dialogue?.showModal();
     if (pdf) {
       contenuPdf(chemin)
@@ -242,7 +245,7 @@
           <MontantSens bind:value={op.montant} onchange={chercherCandidats} disabled={rattacher !== null} />
         </div>
         <label class:douteux={douteux("commercant")}>Tiers
-          <input bind:value={op.tiers} onchange={proposerCategorie} />
+          <ChoixTiers tiers={tiersCompte} bind:value={op.tiers} onchoix={proposerCategorie} onchange={proposerCategorie} />
         </label>
         <label>Catégorie
           <ChoixCategorie {categories} bind:value={op.categorie_id} />
@@ -302,7 +305,7 @@
     <p class="statut">Comparez avec {pdf ? "le PDF" : "la photo"} et corrigez ici : le formulaire du ticket suit.</p>
     <div class="grille une-colonne">
       <label class:douteux={douteux("commercant")}>Tiers
-        <input bind:value={op.tiers} onchange={proposerCategorie} />
+        <ChoixTiers tiers={tiersCompte} bind:value={op.tiers} onchoix={proposerCategorie} onchange={proposerCategorie} />
       </label>
       <label class:douteux={douteux("date")}>Date
         <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />

@@ -7,8 +7,9 @@
   // curseur revient sur la date.
   import { untrack } from "svelte";
   import ChoixCategorie from "./ChoixCategorie.svelte";
+  import ChoixTiers from "./ChoixTiers.svelte";
   import {
-    aujourdHui, detailOperation, detailVirement, enregistrerOperation, enregistrerVirement, suggestionsTiers,
+    aujourdHui, detailOperation, detailVirement, enregistrerOperation, enregistrerVirement, tiersDuCompte,
     prochainNumeroCheque,
   } from "./lib/api.js";
   import { versFr, interpreterDate, raccourciDate, calculerMontant, estCalcul, formaterCentimes } from "./lib/saisie.js";
@@ -43,7 +44,7 @@
   let f = $state(nouvelle());
   let texteDate = $state(versFr(aujourdHui()));
   let erreur = $state("");
-  let suggestions = $state([]);
+  let tiersCompte = $state([]); // tiers proposés dans « Payé à » / « Reçu de »
   let confirme = $state(false);
   let caseRapproche = $state();
   const MESSAGE_RAPPROCHE = "Cochez « Je confirme » ci-dessous pour modifier cette opération rapprochée.";
@@ -75,9 +76,16 @@
     const d = demandeMode;
     if (d?.mode) untrack(() => { reinitialiser(f.date); changerMode(d.mode); });
   });
+  // Tiers du compte, rechargés avec le compte et après chaque enregistrement.
+  async function chargerTiers() {
+    const id = compteId;
+    const t = await tiersDuCompte(id).catch(() => []);
+    if (id === compteId) tiersCompte = t;
+  }
   // Compte changé : nouvelle saisie.
   $effect(() => {
     compteId;
+    untrack(chargerTiers);
     untrack(() => {
       if (f.virement_id || f.id) reinitialiser(f.date);
       if (mode === "virement" && !f.compte_autre) f.compte_autre = autres[0]?.id ?? null;
@@ -90,7 +98,6 @@
     chargee = null;
     erreur = "";
     confirme = false;
-    suggestions = [];
     if (mode === "virement") f.compte_autre = autres[0]?.id ?? null;
     if (mode === "ventilee") mode = "depense";
   }
@@ -175,17 +182,16 @@
   }
 
   // --- Tiers ---
-  async function chercherTiers() {
-    suggestions = f.tiers.length >= 1 ? await suggestionsTiers(f.tiers, compteId).catch(() => []) : [];
-    const exacte = suggestions.find((s) => s.nom.toLowerCase() === f.tiers.toLowerCase());
-    if (exacte && !enEdition) {
-      if (f.categorie_id === null && exacte.categorie_id && mode !== "ventilee") f.categorie_id = exacte.categorie_id;
-      if (!f.montant && exacte.montant) {
-        f.montant = exacte.montant.replace(/^-/, "");
-        if (mode === "depense" || mode === "recette") mode = exacte.montant.startsWith("-") ? "depense" : "recette";
-      }
-      if (!f.moyen_paiement && exacte.moyen_paiement) f.moyen_paiement = exacte.moyen_paiement;
+  // Tiers connu choisi : sa dernière catégorie, son dernier montant et son moyen de paiement
+  // remplissent les champs encore vides (nouvelle saisie seulement).
+  function choisirTiers(t) {
+    if (enEdition) return;
+    if (f.categorie_id === null && t.categorie_id && mode !== "ventilee") f.categorie_id = t.categorie_id;
+    if (!f.montant && t.montant) {
+      f.montant = t.montant.replace(/^-/, "");
+      if (mode === "depense" || mode === "recette") mode = t.montant.startsWith("-") ? "depense" : "recette";
     }
+    if (!f.moyen_paiement && t.moyen_paiement) f.moyen_paiement = t.moyen_paiement;
   }
 
   // --- Montant : le calcul est fait en sortant du champ ---
@@ -251,6 +257,7 @@
       }
       const etaitEdition = enEdition;
       reinitialiser(date);
+      chargerTiers();
       onenregistre(`${etaitEdition ? "Opération modifiée" : "Opération enregistrée"}${resume ? ` (${resume})` : ""}.`, etaitEdition);
       champDate?.focus();
       champDate?.select();
@@ -334,8 +341,7 @@
         <input bind:value={f.numero} onkeydown={toucheNumero} placeholder="+" title="« + » : numéro de chèque suivant" size="6" />
       </label>
       <label class="tiers">{mode === "recette" ? "Reçu de" : "Payé à"}
-        <input list="formulaire-tiers" bind:value={f.tiers} oninput={chercherTiers} onchange={chercherTiers} autocomplete="off" />
-        <datalist id="formulaire-tiers">{#each suggestions as s}<option value={s.nom}></option>{/each}</datalist>
+        <ChoixTiers tiers={tiersCompte} bind:value={f.tiers} onchoix={choisirTiers} ariaLabel={mode === "recette" ? "Reçu de" : "Payé à"} />
       </label>
       {#if mode !== "ventilee"}
         <label class="categorie">Catégorie
