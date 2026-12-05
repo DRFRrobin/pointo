@@ -3,7 +3,8 @@
   // de l'élément choisi à droite : totaux du mois et de l'année, douze mois en barres, dernières
   // opérations (clic : ouvertes dans leur registre), budget. Les actions (renommer, fusionner,
   // catégorie par défaut d'un tiers, supprimer) se font depuis la fiche.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
   import Barres from "./Barres.svelte";
   import { dateFr } from "./lib/format.js";
   import {
@@ -116,7 +117,36 @@
     agir(() => definirCategorieTiers(choix, id), "Catégorie par défaut enregistrée : elle sera proposée à la saisie.");
   }
 
-  const supprimable = $derived(element && element.usages === 0 && (vue === "tiers" || !enfants(element.id).length));
+  const peutSupprimer = (x) => x.usages === 0 && (vue === "tiers" || !enfants(x.id).length);
+  const supprimable = $derived(element && peutSupprimer(element));
+
+  // Clic droit sur une catégorie ou un tiers : ses actions, sans passer par la fiche.
+  let champFusion = $state();
+  let champNouveau = $state();
+  async function choisirPuis(x, f) {
+    choix = x.id;
+    await tick();
+    f();
+  }
+  function menuElement(e, x) {
+    const categorie = vue === "categories";
+    ouvrirMenu(e, [
+      { libelle: "Afficher la fiche", icone: "oeil", action: () => (choix = x.id) },
+      "-",
+      !lectureSeule && { libelle: "Renommer…", icone: "crayon", action: () => choisirPuis(x, () => (renomme = x.nom)) },
+      !lectureSeule && { libelle: "Fusionner dans…", action: () => choisirPuis(x, () => champFusion?.focus()) },
+      !lectureSeule && categorie && x.parent_id === null && {
+        libelle: "Nouvelle sous-catégorie…", icone: "plus",
+        action: async () => { nouveau.parent = x.id; ajout = true; await tick(); champNouveau?.focus(); },
+      },
+      "-",
+      !lectureSeule && {
+        libelle: "Supprimer", icone: "corbeille", danger: true, desactive: !peutSupprimer(x),
+        aide: peutSupprimer(x) ? "" : "Encore utilisée : fusionnez-la dans une autre pour la faire disparaître",
+        action: () => choisirPuis(x, supprimer),
+      },
+    ], categorie ? x.libelle ?? x.nom : x.nom);
+  }
 </script>
 
 <h2>Catégories et tiers</h2>
@@ -137,7 +167,7 @@
     </div>
     {#if ajout && vue === "categories"}
       <div class="ajout">
-        <input placeholder="Nom de la catégorie" bind:value={nouveau.nom} />
+        <input placeholder="Nom de la catégorie" bind:value={nouveau.nom} bind:this={champNouveau} />
         <select bind:value={nouveau.parent} aria-label="Niveau">
           <option value={null}>Premier niveau</option>
           {#each racines as r}<option value={r.id}>Sous-catégorie de « {r.nom} »</option>{/each}
@@ -204,7 +234,7 @@
         <div class="carte actions">
           <button class="mini" onclick={() => (renomme = element.nom)}>Renommer</button>
           <span class="fusion">
-            <select bind:value={fusion} aria-label="Fusionner dans">
+            <select bind:value={fusion} aria-label="Fusionner dans" bind:this={champFusion}>
               <option value={null}>Fusionner dans…</option>
               {#if vue === "categories"}
                 {#each categories.filter((x) => x.id !== element.id) as x}<option value={x.id}>{x.libelle}</option>{/each}
@@ -254,7 +284,7 @@
 
 {#snippet ligne(x, sous)}
   <li>
-    <button class="element" class:sous class:actif={choix === x.id} aria-current={choix === x.id ? "true" : undefined} onclick={() => (choix = x.id)}>
+    <button class="element" class:sous class:actif={choix === x.id} aria-current={choix === x.id ? "true" : undefined} onclick={() => (choix = x.id)} oncontextmenu={(e) => menuElement(e, x)}>
       <span class="nom">{vue === "categories" ? x.nom : x.nom}{#if vue === "tiers" && x.categorie}<small>{x.categorie}</small>{/if}</span>
       <span class="usages" title="Nombre d'opérations">{x.usages}</span>
     </button>
@@ -272,7 +302,7 @@
   .outils { display: flex; gap: 0.4rem; margin: 0.5rem 0; }
   .outils input { flex: 1; min-width: 0; }
   .ajout { display: grid; gap: 0.35rem; margin-bottom: 0.5rem; }
-  .elements { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  .elements { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; flex: 1; }
   .element {
     width: 100%; display: flex; gap: 0.5rem; align-items: center; text-align: left; font: inherit; color: inherit;
     background: transparent; border: 0; box-shadow: none; transform: none; padding: 0.35rem 0.5rem; border-radius: 6px;

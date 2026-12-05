@@ -456,7 +456,7 @@
   .recherche { display: flex; align-items: center; gap: 0.4rem; padding: 0 0.55rem; border: 1px solid var(--bordure); border-radius: 9px; background: var(--surface); color: var(--texte-doux); }
   .recherche:focus-within { border-color: var(--encre); box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 22%, transparent); }
   .recherche input { border: 0; box-shadow: none; background: transparent; flex: 1; min-width: 0; padding: 0.4rem 0; }
-  .groupes { flex: 1; overflow-y: auto; scrollbar-width: thin; margin: 0 -0.3rem; padding: 0 0.3rem; }
+  .groupes { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 0 -0.3rem; padding: 0 0.3rem; }
   .groupes h3 { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texte-doux); margin: 0.9rem 0.5rem 0.25rem; }
   .groupes h3:first-child { margin-top: 0.3rem; }
   .groupes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -514,7 +514,7 @@
   .mode-texte { flex: 1; display: flex; flex-direction: column; gap: 0.1rem; }
   .mode-texte small { color: var(--texte-doux); line-height: 1.35; }
 
-  .fil { flex: 1; overflow-y: auto; scroll-behavior: smooth; scrollbar-width: thin; min-height: 0; }
+  .fil { flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: thin; min-height: 0; }
   .colonne { max-width: 48rem; margin: 0 auto; padding: 1.25rem 1.25rem 0.5rem; display: flex; flex-direction: column; gap: 1.1rem; }
   .tour { display: flex; flex-direction: column; gap: 0.9rem; }
 

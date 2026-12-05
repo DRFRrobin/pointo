@@ -7,6 +7,32 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.82] - 2026-12-05
+
+Pointo se comporte davantage comme un logiciel que comme une page web.
+
+### Ajouté
+
+- **Menu clic droit propre à Pointo** : le menu du navigateur (Précédent, Actualiser, « Enregistrer l'image sous… ») disparaît. Le clic droit propose les actions de ce qui est sous la souris :
+  - **une opération du registre** : Modifier, Détails et pièces jointes, Afficher le PDF joint, Pointer ou Dépointer, Copier le montant ou le tiers, Supprimer ;
+  - **plusieurs lignes sélectionnées** : Pointer, Dépointer, Copier le total, Supprimer les lignes ;
+  - **une échéance à venir** : Saisir maintenant, Saisir avec un autre montant, Ignorer cette occurrence ;
+  - **un compte** (barre latérale ou Gérer › Comptes) : Ouvrir le registre, Nouvelle opération, Rapprocher, Importer un relevé, Modifier, Monter, Descendre, Fermer, Supprimer ;
+  - **une catégorie ou un tiers** : Renommer, Fusionner dans, Nouvelle sous-catégorie, Supprimer ;
+  - **une pièce jointe, une photo ou un PDF affiché** : Afficher, Ouvrir avec l'application par défaut, Enregistrer sous, zoom, rotation ;
+  - **ailleurs** : Annuler, Rétablir, Rechercher, Précédent, Suivant, Guide, Paramètres.
+
+  Il s'utilise aussi au clavier (touche Menu ou Maj+F10, flèches, Entrée, Échap). Dans les champs de saisie, le menu Couper / Copier / Coller de Windows reste là.
+
+### Modifié
+
+- **Rapprochement** : les tableaux Débits et Crédits prennent le style du registre : vraies cases à cocher (au lieu des pastilles « C » et « ○ »), case d'en-tête pour pointer ou dépointer toute la colonne, compteur « 3 pointées sur 6 », mémo sous le tiers, et repères « écart ? » et « doublon ? » plus lisibles. Le clic droit sur une opération permet de l'ouvrir dans le registre.
+
+### Corrigé
+
+- **Pavé tactile** : en remontant tout en haut (ou en descendant tout en bas) d'une liste, toute la fenêtre ne « rebondit » plus avant de revenir d'un coup. Les listes intérieures (barre latérale, guide, catégories, recherche) ne font plus défiler la page une fois au bout.
+- Les images (logo, vignettes) ne se glissent plus hors de la fenêtre comme sur une page web.
+
 ## [0.1.81] - 2026-12-04
 
 Pointo occupe moins de mémoire, surtout avec les PDF et quand il est réduit.

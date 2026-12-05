@@ -5,6 +5,8 @@
   // étroite, elle s'ouvre en tiroir depuis le bouton menu de la barre du haut.
   import Icone from "./Icone.svelte";
   import { chat } from "./lib/discussion.svelte.js";
+  import { compteActif, demander } from "./lib/compteActif.svelte.js";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
 
   let {
     onglet,
@@ -19,7 +21,28 @@
     onnouveaucompte = () => {},
     onreduire = () => {},
     ontri = () => {},
+    lectureSeule = false,
   } = $props();
+
+  // Clic droit sur un compte : ses actions courantes sans passer par le registre.
+  function menuCompte(e, c) {
+    const ouvrir = (nom, valeur) => {
+      compteActif.id = c.id;
+      if (nom) demander(nom, valeur);
+      onaller("registre");
+    };
+    ouvrirMenu(e, [
+      { libelle: "Ouvrir le registre", icone: "registre", action: () => oncompte(c.id) },
+      "-",
+      !lectureSeule && { libelle: "Nouvelle opération", icone: "plus", action: () => ouvrir("saisie") },
+      !lectureSeule && { libelle: "Nouveau virement", action: () => ouvrir("saisie", "virement") },
+      !lectureSeule && { libelle: c.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…", icone: "rapprochement", action: () => ouvrir("rapprocher") },
+      !lectureSeule && { libelle: "Importer un relevé…", icone: "import", action: () => { compteActif.id = c.id; onaller("import"); } },
+      "-",
+      { libelle: "Gérer les comptes…", icone: "gerer", action: () => onaller("comptes") },
+      { libelle: "Trier les comptes…", icone: "trier", action: ouvrirTri },
+    ], c.nom);
+  }
 
   // Tri des comptes dans chaque catégorie (enregistré dans le fichier).
   const TRIS = [
@@ -144,6 +167,7 @@
                 aria-current={onglet === "registre" && compteId === c.id ? "page" : undefined}
                 title="Ouvrir le registre de {c.nom}"
                 onclick={() => oncompte(c.id)}
+                oncontextmenu={(e) => menuCompte(e, c)}
               >
                 <span class="initiale" aria-hidden="true">{c.nom.slice(0, 1).toUpperCase()}</span>
                 <span class="nom">{c.nom}{#if c.rapprochement_en_cours}<span class="pause" title="Rapprochement en pause"> ◔</span>{/if}</span>

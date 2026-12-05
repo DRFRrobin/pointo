@@ -4,6 +4,7 @@
   import Visionneuse from "./Visionneuse.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
   import MiniaturePdf from "./MiniaturePdf.svelte";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
   import { onMount } from "svelte";
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, suggestionsTiers,
@@ -129,6 +130,17 @@
   }
 
   const rapprochee = $derived(op?.etat === "rapproche");
+
+  // Clic droit sur une pièce jointe (photo ou PDF) : l'afficher, l'ouvrir, l'enregistrer, la retirer.
+  function menuPiece(e, p) {
+    ouvrirMenu(e, [
+      (p.miniature || estPdf(p)) && { libelle: estPdf(p) ? "Afficher le PDF" : "Voir en grand", icone: "oeil", action: () => (pieceVue = p) },
+      { libelle: "Ouvrir avec l'application par défaut", action: () => actionPiece(() => ouvrirPiece(p.id)) },
+      { libelle: "Enregistrer sous…", icone: "import", action: () => actionPiece(() => enregistrerPieceSous(p)) },
+      "-",
+      !lectureSeule && { libelle: "Retirer la pièce jointe", icone: "corbeille", danger: true, action: () => retirer(p.id) },
+    ], p.nom);
+  }
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme}>
@@ -206,7 +218,7 @@
       <h3>Pièces jointes</h3>
       <div class="barre">
         {#each pieces as p}
-          <figure>
+          <figure oncontextmenu={(e) => menuPiece(e, p)}>
             {#if p.miniature}
               <button class="vignette" onclick={() => (pieceVue = p)} title="Voir la photo en grand">
                 <img src={p.miniature} alt="{p.nom} (cliquer pour l'agrandir)" />

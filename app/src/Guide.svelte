@@ -86,6 +86,7 @@
   }
   .liste {
     overflow-y: auto;
+    overscroll-behavior: contain;
     flex: 1;
   }
   section {

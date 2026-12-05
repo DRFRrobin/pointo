@@ -3,6 +3,8 @@
 
 (() => {
   const racine = document.documentElement;
+  // Pas de menu du navigateur au clic droit sur l'écran de démarrage.
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
   let animations = true;
   let noel = "auto";
   try {

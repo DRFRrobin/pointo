@@ -7,6 +7,7 @@
   // (`children`) pour comparer avec les champs lus d'un ticket.
   import { onMount, onDestroy, tick } from "svelte";
   import { ouvrirPdf, dessinerPage, echelleAjustee, messagePdf } from "./lib/pdf.js";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
 
   // `charger` : fonction qui renvoie les octets du PDF (ArrayBuffer).
   let {
@@ -189,6 +190,25 @@
     zoomer(e.deltaY < 0 ? PAS : 1 / PAS);
   }
 
+  // Clic droit sur le document : zoom, pages et actions du PDF (au lieu du menu du navigateur).
+  function menuDocument(e) {
+    ouvrirMenu(e, [
+      { libelle: "Page précédente", icone: "precedent", desactive: courante <= 1, action: () => allerA(courante - 1) },
+      { libelle: "Page suivante", icone: "suivant", desactive: courante >= total, action: () => allerA(courante + 1) },
+      "-",
+      { libelle: "Agrandir", icone: "plus", raccourci: "+", desactive: !total || echelle >= ZOOM_MAX, action: () => zoomer(PAS) },
+      { libelle: "Réduire", raccourci: "−", desactive: !total || echelle <= ZOOM_MIN, action: () => zoomer(1 / PAS) },
+      { libelle: "Pleine largeur", coche: mode === "largeur", desactive: !total, action: () => ajuster("largeur") },
+      { libelle: "Page entière", coche: mode === "page", raccourci: "0", desactive: !total, action: () => ajuster("page") },
+      { libelle: "Tourner", icone: "regenerer", raccourci: "R", desactive: !total, action: tourner },
+      "-",
+      onouvrir && { libelle: "Ouvrir avec le lecteur PDF de Windows", action: onouvrir },
+      onenregistrer && { libelle: "Enregistrer une copie…", icone: "import", action: onenregistrer },
+      "-",
+      { libelle: "Fermer", icone: "fermer", raccourci: "Échap", action: fermer },
+    ], titre);
+  }
+
   function tourner() {
     rotation = (rotation + 90) % 360;
     if (mode !== "libre") ajuster(mode);
@@ -301,12 +321,14 @@
   </div>
 
   <div class="corps" class:avec-panneau={children && panneau}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="scene"
       bind:this={scene}
       bind:clientWidth={largeurScene}
       bind:clientHeight={hauteurScene}
       onscroll={defilement}
+      oncontextmenu={menuDocument}
       tabindex="-1"
     >
       {#if erreur}
