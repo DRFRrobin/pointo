@@ -3,11 +3,19 @@
 //! - **HTTP local** : quand l'option est cochée, Pointo écoute sur `127.0.0.1` (port 7311 par
 //!   défaut) et répond aux requêtes `POST /mcp` (transport « HTTP streamable » de MCP, réponses
 //!   JSON simples). Seules les connexions de ce PC sont acceptées, et une page web ne peut pas
-//!   s'y adresser (contrôle de l'en-tête `Origin`). LM Studio s'y branche par son adresse.
+//!   s'y adresser (contrôle de l'en-tête `Origin`). Chaque requête doit porter le jeton d'accès
+//!   du fichier de comptes ouvert (`Authorization: Bearer …`) : tiré au hasard, il est rangé
+//!   dans le fichier lui-même (table `cle_api`, chiffré avec lui s'il est protégé, hors de
+//!   l'export et d'« annuler »). Un programme du PC qui ne le connaît pas est refusé (401), et
+//!   sans fichier ouvert, tout est refusé. LM Studio s'y branche par son adresse, avec le jeton
+//!   dans ses en-têtes.
 //! - **Pont stdio** : `Pointo.exe --mcp` relaie l'entrée et la sortie standard vers ce serveur ;
-//!   c'est la forme qu'attend Claude Desktop. Pointo doit être ouvert sur un fichier : c'est lui
-//!   qui tient le verrou du fichier et en connaît le mot de passe, jamais le pont. Si Pointo est
-//!   fermé, le pont répond seul à la présentation et, au premier outil appelé, ouvre Pointo.
+//!   c'est la forme qu'attend Claude Desktop. Le bouton « Connecter Claude Desktop » écrit le
+//!   jeton du fichier ouvert dans sa configuration (variable `POINTO_JETON_MCP`), que le pont
+//!   joint à chaque requête : Claude Desktop n'accède qu'à ce fichier-là. Pointo doit être ouvert
+//!   sur un fichier : c'est lui qui tient le verrou du fichier et en connaît le mot de passe,
+//!   jamais le pont. Si Pointo est fermé, le pont répond seul à la présentation et, au premier
+//!   outil appelé, ouvre Pointo.
 //!
 //! Selon le réglage ([`ModeEcriture`]), l'assistant lit seulement, ou peut aussi modifier le
 //! fichier (catégoriser, ajouter une opération, créer ou renommer une catégorie) : chaque
@@ -93,7 +101,11 @@ pub struct EtatMcp {
     attentes: Mutex<HashMap<u64, (ConfirmationMcp, mpsc::Sender<bool>)>>,
     /// Modifications faites, de quoi les défaire.
     annulables: Mutex<Vec<(u64, Annulation)>>,
+    /// Requêtes refusées faute de bon jeton depuis le lancement, et heure de la dernière.
+    refus: Arc<RefusMcp>,
 }
+
+type RefusMcp = Mutex<(u64, Option<String>)>;
 
 impl EtatMcp {
     pub fn nouveau(chemin: Option<PathBuf>) -> Self {
@@ -105,6 +117,7 @@ impl EtatMcp {
             sauvegardes: Mutex::new(HashSet::new()),
             attentes: Mutex::new(HashMap::new()),
             annulables: Mutex::new(Vec::new()),
+            refus: Arc::new(Mutex::new((0, None))),
         }
     }
 
@@ -122,6 +135,60 @@ fn lire_reglages(chemin: Option<&std::path::Path>) -> ReglagesMcp {
         .and_then(|c| std::fs::read_to_string(c).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
+}
+
+/// Nouveau jeton d'accès : 32 octets aléatoires du système, en hexadécimal.
+fn nouveau_jeton() -> Result<String, String> {
+    let mut octets = [0u8; 32];
+    getrandom::fill(&mut octets).map_err(|e| format!("jeton impossible à créer ({e})"))?;
+    Ok(octets.iter().map(|o| format!("{o:02x}")).collect())
+}
+
+/// Nom du jeton dans la table `cle_api` du fichier de comptes.
+const NOM_JETON: &str = "jeton-mcp";
+/// Variable d'environnement par laquelle Claude Desktop passe le jeton au pont.
+pub const VARIABLE_JETON: &str = "POINTO_JETON_MCP";
+
+/// Jeton du fichier ouvert, s'il y en a un.
+fn jeton_du_fichier(comptes: &Etat) -> Option<String> {
+    comptes
+        .avec(|s| Ok(s.fichier()?.cle_api(NOM_JETON).ok().flatten()))
+        .ok()
+        .flatten()
+}
+
+/// Jeton du fichier ouvert, créé (et rangé dans le fichier) s'il n'en a pas encore.
+fn assurer_jeton(comptes: &Etat) -> Resultat<String> {
+    comptes.avec(|s| {
+        let f = s.fichier_mut()?;
+        if let Some(j) = f.cle_api(NOM_JETON).map_err(|e| e.to_string())? {
+            return Ok(j);
+        }
+        let j = nouveau_jeton()?;
+        f.ecrire_cle_api(NOM_JETON, Some(&j))
+            .map_err(|e| format!("jeton impossible à enregistrer dans le fichier ({e})"))?;
+        Ok(j)
+    })
+}
+
+/// Comparaison en temps constant : la durée de la réponse ne trahit pas le début du jeton.
+fn jeton_valide(recu: &str, attendu: &str) -> bool {
+    if attendu.is_empty() || recu.len() != attendu.len() {
+        return false;
+    }
+    recu.bytes()
+        .zip(attendu.bytes())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
+/// Jeton porté par la requête : `Authorization: Bearer <jeton>`.
+fn jeton_de(requete: &Requete) -> Option<&str> {
+    let valeur = requete.entete("authorization")?.trim();
+    let (schema, jeton) = valeur.split_once(' ')?;
+    schema
+        .eq_ignore_ascii_case("bearer")
+        .then_some(jeton.trim())
 }
 
 // --- HTTP minimal -------------------------------------------------------------------------
@@ -210,14 +277,26 @@ fn origine_acceptee(origine: Option<&str>) -> bool {
 pub type Reponse = (u16, &'static str, Vec<u8>);
 
 /// Aiguille une requête ; `traiter` reçoit le message JSON-RPC et renvoie la réponse, ou
-/// `None` pour une notification.
-pub fn repondre(requete: &Requete, traiter: impl FnOnce(&Value) -> Option<Value>) -> Reponse {
+/// `None` pour une notification. Sans le bon `jeton`, rien n'est lu ni traité.
+pub fn repondre(
+    requete: &Requete,
+    jeton: &str,
+    traiter: impl FnOnce(&Value) -> Option<Value>,
+) -> Reponse {
     let texte = |statut, t: &str| (statut, "text/plain; charset=utf-8", t.as_bytes().to_vec());
     if !origine_acceptee(requete.entete("origin")) {
         return texte(403, "origine refusée");
     }
     if requete.chemin.split('?').next() != Some("/mcp") {
         return texte(404, "Pointo : serveur MCP à l'adresse /mcp");
+    }
+    if !jeton_de(requete).is_some_and(|j| jeton_valide(j, jeton)) {
+        return texte(
+            401,
+            "jeton d'accès absent ou incorrect pour le fichier ouvert dans Pointo : copiez-le \
+             depuis Pointo › Paramètres › Claude Desktop et autres assistants (en-tête \
+             Authorization: Bearer …)",
+        );
     }
     if requete.methode != "POST" {
         return texte(405, "seul POST est accepté");
@@ -241,14 +320,20 @@ fn ecrire_reponse(flux: &mut impl Write, (statut, type_contenu, corps): Reponse)
         200 => "OK",
         202 => "Accepted",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         _ => "Method Not Allowed",
     };
+    let defi = if statut == 401 {
+        "WWW-Authenticate: Bearer realm=\"pointo\"\r\n"
+    } else {
+        ""
+    };
     let _ = write!(
         flux,
         "HTTP/1.1 {statut} {raison}\r\nContent-Type: {type_contenu}\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n",
+         {defi}Connection: close\r\n\r\n",
         corps.len()
     );
     let _ = flux.write_all(&corps);
@@ -403,16 +488,27 @@ fn executer_action(
     }))
 }
 
-fn servir(app: &AppHandle, mut flux: TcpStream) {
+fn servir(app: &AppHandle, refus: &RefusMcp, mut flux: TcpStream) {
     let _ = flux.set_read_timeout(Some(Duration::from_secs(10)));
+    let attendu = jeton_du_fichier(&app.state::<Etat>()).unwrap_or_default();
     let reponse = match lire_requete(&mut flux) {
-        Ok(requete) => repondre(&requete, |message| traiter_message(app, message)),
+        Ok(requete) => repondre(&requete, &attendu, |message| traiter_message(app, message)),
         Err(e) => (400, "text/plain; charset=utf-8", e.into_bytes()),
     };
+    if reponse.0 == 401 {
+        if let Ok(mut r) = refus.lock() {
+            r.0 += 1;
+            r.1 = Some(
+                jiff::ZonedDateTime::now()
+                    .strftime("%d/%m à %H:%M")
+                    .to_string(),
+            );
+        }
+    }
     ecrire_reponse(&mut flux, reponse);
 }
 
-fn demarrer(app: &AppHandle, port: u16) -> Result<Serveur, String> {
+fn demarrer(app: &AppHandle, port: u16, refus: Arc<RefusMcp>) -> Result<Serveur, String> {
     let ecoute = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("le port {port} est indisponible ({e})"))?;
     ecoute.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -424,7 +520,7 @@ fn demarrer(app: &AppHandle, port: u16) -> Result<Serveur, String> {
             match ecoute.accept() {
                 Ok((flux, _)) => {
                     let _ = flux.set_nonblocking(false);
-                    servir(&app, flux);
+                    servir(&app, &refus, flux);
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),
             }
@@ -441,7 +537,7 @@ fn appliquer(app: &AppHandle, etat: &EtatMcp, reglages: &ReglagesMcp) {
     }
     let mut erreur = None;
     if reglages.actif {
-        match demarrer(app, reglages.port) {
+        match demarrer(app, reglages.port, etat.refus.clone()) {
             Ok(s) => {
                 if let Ok(mut place) = etat.serveur.lock() {
                     *place = Some(s);
@@ -472,6 +568,17 @@ pub struct VueMcp {
     /// Arguments de la ligne de commande du pont (`--mcp`, et le port s'il a changé).
     arguments: Vec<String>,
     claude_desktop: EtatClaudeDesktop,
+    /// Requêtes refusées (jeton absent ou faux) depuis le lancement de Pointo.
+    refus: u64,
+    /// Date et heure de la dernière, « 05/12 à 17:02 ».
+    dernier_refus: Option<String>,
+    /// Jeton du fichier ouvert (créé à la première ouverture de la carte) ; `None` sans
+    /// fichier, ou si le fichier, en lecture seule, n'en a pas encore.
+    jeton: Option<String>,
+    /// Nom du fichier ouvert, auquel le jeton est rattaché.
+    fichier: Option<String>,
+    /// Pourquoi il n'y a pas de jeton.
+    jeton_absent: Option<String>,
 }
 
 fn executable() -> String {
@@ -488,12 +595,27 @@ fn arguments_pont(port: u16) -> Vec<String> {
     a
 }
 
-fn vue(etat: &EtatMcp) -> VueMcp {
+fn vue(etat: &EtatMcp, comptes: &Etat) -> VueMcp {
     let reglages = lire_reglages(etat.chemin.as_deref());
     let executable = executable();
+    let (refus, dernier_refus) = etat.refus.lock().map(|r| r.clone()).unwrap_or_default();
+    let (jeton, jeton_absent) = match assurer_jeton(comptes) {
+        Ok(j) => (Some(j), None),
+        Err(e) => (None, Some(e)),
+    };
+    let fichier = comptes
+        .avec(|s| Ok(s.etat()))
+        .ok()
+        .filter(|e| e.ouvert)
+        .map(|e| e.nom);
     VueMcp {
+        refus,
+        dernier_refus,
         arguments: arguments_pont(reglages.port),
-        claude_desktop: claude_desktop::etat(&executable),
+        claude_desktop: claude_desktop::etat(&executable, jeton.as_deref()),
+        jeton,
+        fichier,
+        jeton_absent,
         reglages,
         en_marche: etat.serveur.lock().map(|s| s.is_some()).unwrap_or(false),
         erreur: etat.erreur.lock().ok().and_then(|e| e.clone()),
@@ -502,27 +624,29 @@ fn vue(etat: &EtatMcp) -> VueMcp {
 }
 
 #[tauri::command]
-pub fn reglages_mcp(etat: tauri::State<'_, EtatMcp>) -> VueMcp {
-    vue(&etat)
+pub fn reglages_mcp(etat: tauri::State<'_, EtatMcp>, comptes: tauri::State<'_, Etat>) -> VueMcp {
+    vue(&etat, &comptes)
 }
 
 #[tauri::command]
 pub fn enregistrer_reglages_mcp(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
+    comptes: tauri::State<'_, Etat>,
     reglages: ReglagesMcp,
 ) -> Resultat<VueMcp> {
     ecrire_reglages(&etat, &reglages)?;
     let port_change = lire_port_en_marche(&etat) != Some(reglages.port);
-    if port_change || reglages.actif != vue(&etat).en_marche {
+    let en_marche = lire_port_en_marche(&etat).is_some();
+    if port_change || reglages.actif != en_marche {
         appliquer(&app, &etat, &reglages);
     }
-    // Claude Desktop lance le pont avec le port : sa configuration suit.
+    // Claude Desktop lance le pont avec le port : sa configuration suit (jeton inchangé).
     let executable = executable();
-    if claude_desktop::etat(&executable).connecte {
-        claude_desktop::connecter(&executable, &arguments_pont(reglages.port))?;
+    if claude_desktop::etat(&executable, None).connecte {
+        claude_desktop::connecter(&executable, &arguments_pont(reglages.port), None)?;
     }
-    Ok(vue(&etat))
+    Ok(vue(&etat, &comptes))
 }
 
 fn ecrire_reglages(etat: &EtatMcp, reglages: &ReglagesMcp) -> Resultat<()> {
@@ -550,22 +674,52 @@ fn lire_port_en_marche(etat: &EtatMcp) -> Option<u16> {
 pub fn connecter_claude_desktop(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
+    comptes: tauri::State<'_, Etat>,
 ) -> Resultat<VueMcp> {
+    let jeton = assurer_jeton(&comptes).map_err(|e| {
+        format!("ouvrez d'abord le fichier de comptes à relier à Claude Desktop ({e})")
+    })?;
     let mut reglages = lire_reglages(etat.chemin.as_deref());
-    claude_desktop::connecter(&executable(), &arguments_pont(reglages.port))?;
+    claude_desktop::connecter(&executable(), &arguments_pont(reglages.port), Some(&jeton))?;
     if !reglages.actif || lire_port_en_marche(&etat).is_none() {
         reglages.actif = true;
         ecrire_reglages(&etat, &reglages)?;
         appliquer(&app, &etat, &reglages);
     }
-    Ok(vue(&etat))
+    Ok(vue(&etat, &comptes))
+}
+
+/// Bouton « Régénérer » : un nouveau jeton remplace l'ancien dans le fichier ouvert, refusé dès
+/// maintenant. Si Claude Desktop était relié à ce fichier, sa configuration reçoit le nouveau
+/// (effectif à son prochain démarrage) ; LM Studio doit le recevoir à la main.
+#[tauri::command]
+pub fn regenerer_jeton_mcp(
+    etat: tauri::State<'_, EtatMcp>,
+    comptes: tauri::State<'_, Etat>,
+) -> Resultat<VueMcp> {
+    let ancien = jeton_du_fichier(&comptes);
+    let jeton = nouveau_jeton()?;
+    comptes.avec(|s| {
+        s.fichier_mut()?
+            .ecrire_cle_api(NOM_JETON, Some(&jeton))
+            .map_err(|e| format!("jeton impossible à enregistrer dans le fichier ({e})"))
+    })?;
+    let executable = executable();
+    if claude_desktop::etat(&executable, ancien.as_deref()).jeton_a_jour {
+        let port = lire_reglages(etat.chemin.as_deref()).port;
+        claude_desktop::connecter(&executable, &arguments_pont(port), Some(&jeton))?;
+    }
+    Ok(vue(&etat, &comptes))
 }
 
 /// Retire Pointo de la configuration de Claude Desktop.
 #[tauri::command]
-pub fn deconnecter_claude_desktop(etat: tauri::State<'_, EtatMcp>) -> Resultat<VueMcp> {
+pub fn deconnecter_claude_desktop(
+    etat: tauri::State<'_, EtatMcp>,
+    comptes: tauri::State<'_, Etat>,
+) -> Resultat<VueMcp> {
     claude_desktop::deconnecter()?;
-    Ok(vue(&etat))
+    Ok(vue(&etat, &comptes))
 }
 
 /// Confirmations en attente (fenêtre ouverte après l'annonce, par exemple).
@@ -624,14 +778,14 @@ pub fn annuler_action_mcp(
 
 // --- Pont stdio (Pointo.exe --mcp) ------------------------------------------------------------
 
-fn transmettre(port: u16, message: &str) -> Result<(u16, String), String> {
+fn transmettre(port: u16, jeton: &str, message: &str) -> Result<(u16, String), String> {
     let mut flux = TcpStream::connect(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     // Laisse le temps à l'utilisateur de confirmer une modification dans Pointo.
     let _ = flux.set_read_timeout(Some(Duration::from_secs(120)));
     write!(
         flux,
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
-         Accept: application/json, text/event-stream\r\nContent-Length: {}\r\n\
+         Authorization: Bearer {jeton}\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{message}",
         message.len()
     )
@@ -697,6 +851,17 @@ fn lancer_pointo() -> bool {
     commande.spawn().is_ok()
 }
 
+const JETON_REFUSE: &str = "Pointo a refusé l'accès : le fichier de comptes ouvert dans Pointo \
+                            n'est pas celui relié à Claude Desktop, ou il n'est pas encore \
+                            déverrouillé. Demandez à l'utilisateur d'ouvrir le bon fichier, ou, \
+                            dans Pointo › Paramètres › Claude Desktop et autres assistants, de \
+                            cliquer « Connecter Claude Desktop » puis de redémarrer Claude Desktop.";
+
+/// Jeton que Claude Desktop passe au pont (écrit dans sa configuration par Pointo).
+fn jeton_du_pont() -> String {
+    std::env::var(VARIABLE_JETON).unwrap_or_default()
+}
+
 const POINTO_INJOIGNABLE: &str = "Pointo n'est pas ouvert, ou son serveur MCP est désactivé \
                                   (Pointo › Paramètres › Assistants). Demandez à l'utilisateur \
                                   d'ouvrir Pointo sur son fichier de comptes, puis réessayez.";
@@ -712,8 +877,11 @@ fn sans_pointo(port: u16, message: &Value, ligne: &str) -> Option<String> {
             // Pointo s'ouvre : on attend son serveur (au plus 40 s).
             for _ in 0..80 {
                 std::thread::sleep(Duration::from_millis(500));
-                if let Ok(r) = transmettre(port, ligne) {
-                    return reponse_du_serveur(id, r);
+                // 401 : Pointo est ouvert mais le fichier pas encore (mot de passe à saisir).
+                if let Ok(r) = transmettre(port, &jeton_du_pont(), ligne) {
+                    if r.0 != 401 {
+                        return reponse_du_serveur(id, r);
+                    }
                 }
             }
         }
@@ -737,6 +905,11 @@ fn reponse_du_serveur(id: Option<Value>, (statut, corps): (u16, String)) -> Opti
     match statut {
         200 => Some(corps),
         202 => None,
+        401 => id.map(|id| {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32001,
+                   "message": JETON_REFUSE}})
+            .to_string()
+        }),
         _ => id.map(|id| {
             json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000,
                    "message": format!("Pointo a répondu {statut} : {corps}")}})
@@ -748,6 +921,7 @@ fn reponse_du_serveur(id: Option<Value>, (statut, corps): (u16, String)) -> Opti
 /// Relaie chaque message reçu sur l'entrée standard (une ligne JSON) vers Pointo, et écrit
 /// sa réponse sur la sortie standard. Renvoie le code de sortie du processus.
 pub fn pont(port: u16) -> i32 {
+    let jeton = jeton_du_pont();
     let entree = std::io::stdin();
     let mut sortie = std::io::stdout();
     for ligne in entree.lock().lines() {
@@ -766,7 +940,7 @@ pub fn pont(port: u16) -> i32 {
             }
         };
         let id = message.get("id").cloned();
-        let reponse = match transmettre(port, ligne) {
+        let reponse = match transmettre(port, &jeton, ligne) {
             Ok(r) => reponse_du_serveur(id, r),
             Err(_) => sans_pointo(port, &message, ligne),
         };
@@ -804,14 +978,57 @@ mod tests {
         lire_requete(&mut brut.as_bytes()).unwrap()
     }
 
-    fn post(corps: &str, origine: Option<&str>) -> String {
+    const JETON: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn post_avec(corps: &str, origine: Option<&str>, autorisation: Option<&str>) -> String {
         let origine = origine
             .map(|o| format!("Origin: {o}\r\n"))
             .unwrap_or_default();
+        let autorisation = autorisation
+            .map(|a| format!("Authorization: {a}\r\n"))
+            .unwrap_or_default();
         format!(
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n{origine}Content-Length: {}\r\n\r\n{corps}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n{origine}{autorisation}Content-Length: {}\r\n\r\n{corps}",
             corps.len()
         )
+    }
+
+    fn post(corps: &str, origine: Option<&str>) -> String {
+        post_avec(corps, origine, Some(&format!("Bearer {JETON}")))
+    }
+
+    fn repondre_t(r: &Requete, traiter: impl FnOnce(&Value) -> Option<Value>) -> Reponse {
+        repondre(r, JETON, traiter)
+    }
+
+    #[test]
+    fn jeton_exige() {
+        let echo = |v: &Value| Some(json!({"recu": v}));
+        let statut = |autorisation: Option<&str>| {
+            repondre_t(&requete(&post_avec("{}", None, autorisation)), echo).0
+        };
+        assert_eq!(statut(None), 401);
+        assert_eq!(statut(Some("Bearer ")), 401);
+        assert_eq!(statut(Some(&format!("Bearer {}", &JETON[1..]))), 401);
+        assert_eq!(statut(Some(&format!("Bearer {}0", &JETON[1..]))), 401);
+        assert_eq!(statut(Some(&format!("Basic {JETON}"))), 401);
+        assert_eq!(statut(Some(&format!("bearer {JETON}"))), 200);
+        // Un serveur sans jeton connu refuse tout.
+        let r = requete(&post_avec("{}", None, Some("Bearer ")));
+        assert_eq!(repondre(&r, "", echo).0, 401);
+        // Le message n'est jamais traité sans le bon jeton.
+        let r = requete(&post_avec("{}", None, None));
+        repondre(&r, JETON, |_| panic!("message traité sans jeton"));
+    }
+
+    #[test]
+    fn jetons_tires_au_hasard() {
+        let a = nouveau_jeton().unwrap();
+        let b = nouveau_jeton().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+        assert!(jeton_valide(&a, &a) && !jeton_valide(&a, &b) && !jeton_valide("", ""));
     }
 
     #[test]
@@ -825,25 +1042,37 @@ mod tests {
     #[test]
     fn aiguillage_et_protections() {
         let echo = |v: &Value| Some(json!({"recu": v}));
-        let r = repondre(&requete(&post(r#"{"id":1}"#, None)), echo);
+        let r = repondre_t(&requete(&post(r#"{"id":1}"#, None)), echo);
         assert_eq!(r.0, 200);
         assert_eq!(r.1, "application/json");
         // Notification : 202 sans corps.
-        assert_eq!(repondre(&requete(&post("{}", None)), |_| None).0, 202);
+        assert_eq!(repondre_t(&requete(&post("{}", None)), |_| None).0, 202);
         // Origines.
-        let local = repondre(&requete(&post("{}", Some("http://localhost:5173"))), echo);
+        let local = repondre_t(&requete(&post("{}", Some("http://localhost:5173"))), echo);
         assert_eq!(local.0, 200);
-        let page = repondre(&requete(&post("{}", Some("https://exemple.com"))), echo);
+        let page = repondre_t(&requete(&post("{}", Some("https://exemple.com"))), echo);
         assert_eq!(page.0, 403);
-        let piege = repondre(
+        let piege = repondre_t(
             &requete(&post("{}", Some("http://localhost.exemple.com"))),
             echo,
         );
         assert_eq!(piege.0, 403);
         // Mauvais chemin, mauvaise méthode, JSON illisible.
-        assert_eq!(repondre(&requete("GET / HTTP/1.1\r\n\r\n"), echo).0, 404);
-        assert_eq!(repondre(&requete("GET /mcp HTTP/1.1\r\n\r\n"), echo).0, 405);
-        assert_eq!(repondre(&requete(&post("pas du json", None)), echo).0, 400);
+        assert_eq!(repondre_t(&requete("GET / HTTP/1.1\r\n\r\n"), echo).0, 404);
+        assert_eq!(
+            repondre_t(
+                &requete(&format!(
+                    "GET /mcp HTTP/1.1\r\nAuthorization: Bearer {JETON}\r\n\r\n"
+                )),
+                echo
+            )
+            .0,
+            405
+        );
+        assert_eq!(
+            repondre_t(&requete(&post("pas du json", None)), echo).0,
+            400
+        );
     }
 
     #[test]
@@ -888,13 +1117,13 @@ mod tests {
         let fil = std::thread::spawn(move || {
             let (mut flux, _) = ecoute.accept().unwrap();
             let r = lire_requete(&mut flux).unwrap();
-            let rep = repondre(&r, |v| {
+            let rep = repondre(&r, JETON, |v| {
                 Some(json!({"jsonrpc": "2.0", "id": v["id"], "result": {}}))
             });
             ecrire_reponse(&mut flux, rep);
         });
         let (statut, corps) =
-            transmettre(port, r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).unwrap();
+            transmettre(port, JETON, r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).unwrap();
         fil.join().unwrap();
         assert_eq!(statut, 200);
         assert_eq!(serde_json::from_str::<Value>(&corps).unwrap()["id"], 5);

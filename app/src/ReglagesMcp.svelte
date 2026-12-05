@@ -2,7 +2,7 @@
   // Assistants branchés par MCP (2.5, F-64, F-65) : désactivé par défaut. Claude Desktop (ou LM Studio…)
   // peut alors lire vos comptes et, selon le réglage, les modifier (après confirmation ou tout de suite).
   import { onMount } from "svelte";
-  import { reglagesMcp, enregistrerReglagesMcp, connecterClaudeDesktop, deconnecterClaudeDesktop } from "./lib/api.js";
+  import { reglagesMcp, enregistrerReglagesMcp, connecterClaudeDesktop, deconnecterClaudeDesktop, regenererJetonMcp } from "./lib/api.js";
 
   const MODES = [
     { valeur: "lecture_seule", titre: "Lecture seule", aide: "L'assistant consulte vos comptes. Une opération qu'il propose arrive dans « À valider » 📥." },
@@ -18,6 +18,11 @@
   let info = $state("");
   let copie = $state("");
   let enCours = $state(false);
+  let jetonVisible = $state(false);
+  let confirmerRegeneration = $state(false);
+
+  const jeton = $derived(vue?.jeton ?? "");
+  const jetonMasque = $derived(jeton ? `${jeton.slice(0, 4)}${"•".repeat(20)}${jeton.slice(-4)}` : "");
 
   function charger(v) {
     vue = v;
@@ -56,6 +61,19 @@
     }
   }
 
+  async function regenerer() {
+    erreur = info = "";
+    try {
+      charger(await regenererJetonMcp());
+      confirmerRegeneration = false;
+      info = vue.claude_desktop.jeton_a_jour
+        ? "Nouveau jeton créé : l'ancien est refusé dès maintenant. Claude Desktop a reçu le nouveau : quittez-le complètement puis rouvrez-le. Recopiez aussi la configuration dans LM Studio si vous l'utilisez."
+        : "Nouveau jeton créé : l'ancien est refusé dès maintenant. Recopiez la configuration dans LM Studio si vous l'utilisez.";
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
   async function deconnecter() {
     erreur = info = "";
     try {
@@ -67,9 +85,15 @@
   }
 
   const configClaude = $derived(
-    JSON.stringify({ mcpServers: { pointo: { command: vue?.executable ?? "Pointo.exe", args: vue?.arguments ?? ["--mcp"] } } }, null, 2),
+    JSON.stringify(
+      { mcpServers: { pointo: { command: vue?.executable ?? "Pointo.exe", args: vue?.arguments ?? ["--mcp"], env: { POINTO_JETON_MCP: jeton } } } },
+      null,
+      2,
+    ),
   );
-  const configLm = $derived(JSON.stringify({ mcpServers: { pointo: { url: `http://127.0.0.1:${port}/mcp` } } }, null, 2));
+  const configLm = $derived(
+    JSON.stringify({ mcpServers: { pointo: { url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${jeton}` } } } }, null, 2),
+  );
 
   async function copier(texte, quoi) {
     try {
@@ -95,8 +119,12 @@
   </p>
 
   <div class="claude">
-    {#if vue?.claude_desktop.connecte}
-      <span class="succes">✓ Claude Desktop est connecté à Pointo</span>
+    {#if vue?.claude_desktop.connecte && (vue.claude_desktop.jeton_a_jour || !vue.fichier)}
+      <span class="succes">✓ Claude Desktop est connecté{vue.fichier ? ` à « ${vue.fichier} »` : " à Pointo"}</span>
+      <button class="mini" onclick={deconnecter}>Déconnecter</button>
+    {:else if vue?.claude_desktop.connecte}
+      <span class="attention">Claude Desktop est relié à un autre fichier de comptes (ou à une version sans jeton) : il ne peut pas lire « {vue.fichier} ».</span>
+      <button class="primaire" onclick={connecter} disabled={enCours}>Relier à ce fichier</button>
       <button class="mini" onclick={deconnecter}>Déconnecter</button>
     {:else}
       <button class="primaire" onclick={connecter} disabled={enCours}>Connecter Claude Desktop</button>
@@ -109,6 +137,7 @@
   <p class="aide">
     Pointo doit être ouvert sur votre fichier de comptes : c'est lui qui le déverrouille, le mot de passe n'est donc
     jamais confié à Claude Desktop ni enregistré. Si Pointo est fermé, il s'ouvre à la première question de Claude.
+    Claude Desktop n'accède qu'au fichier qui était ouvert quand vous l'avez connecté.
   </p>
 
   <fieldset class="modes">
@@ -133,7 +162,39 @@
       <span class={vue.en_marche ? "succes" : "doux"}>{vue.en_marche ? `● En marche sur 127.0.0.1:${vue.reglages.port}` : "○ Arrêté"}</span>
     {/if}
   </div>
-  <p class="aide">Seules les applications de ce PC peuvent s'y connecter.</p>
+  <p class="aide">Seules les applications de ce PC qui connaissent le jeton d'accès du fichier ouvert peuvent s'y connecter.</p>
+
+  <div class="jeton">
+    <span class="titre-jeton">Jeton d'accès{vue?.fichier ? ` de « ${vue.fichier} »` : ""}</span>
+    <code class="valeur" aria-label="Jeton d'accès">{jetonVisible ? jeton : jetonMasque}</code>
+    <button class="mini" onclick={() => (jetonVisible = !jetonVisible)} disabled={!jeton}>{jetonVisible ? "Masquer" : "Afficher"}</button>
+    <button class="mini" onclick={() => copier(jeton, "jeton")} disabled={!jeton}>{copie === "jeton" ? "Copié ✓" : "Copier"}</button>
+    {#if confirmerRegeneration}
+      <button class="mini danger" onclick={regenerer}>Confirmer</button>
+      <button class="mini" onclick={() => (confirmerRegeneration = false)}>Annuler</button>
+    {:else}
+      <button class="mini" onclick={() => (confirmerRegeneration = true)} disabled={!jeton}>Régénérer</button>
+    {/if}
+  </div>
+  {#if vue?.refus}
+    <p class="refus">
+      🛡️ {vue.refus === 1 ? "1 connexion refusée" : `${vue.refus} connexions refusées`} depuis l'ouverture de Pointo (la dernière le {vue.dernier_refus}) :
+      un programme a essayé de lire vos comptes sans le jeton. Si ce n'est pas LM Studio avant que vous l'ayez mis à jour, régénérez le jeton.
+    </p>
+  {/if}
+  <p class="aide">
+    {#if !vue?.fichier}
+      Ouvrez un fichier de comptes : chaque fichier a son propre jeton, rangé dans le fichier (chiffré avec lui s'il est protégé).
+    {:else if !jeton}
+      Pas encore de jeton pour ce fichier ({vue.jeton_absent}).
+    {:else if confirmerRegeneration}
+      L'ancien jeton cessera de marcher tout de suite. Claude Desktop recevra le nouveau (à redémarrer) ; LM Studio devra le recevoir à la main.
+    {:else}
+      Propre à ce fichier et rangé dedans (chiffré avec lui s'il est protégé) : un programme qui ne l'a pas est refusé.
+      « Connecter Claude Desktop » le lui donne ; pour LM Studio, il figure dans la configuration à copier.
+      Gardez-le pour vous, et régénérez-le si vous pensez qu'il a été vu.
+    {/if}
+  </p>
   {#if vue?.erreur}<p class="negatif">Démarrage impossible : {vue.erreur}. Essayez un autre port.</p>{/if}
   {#if erreur}<p class="negatif">{erreur}</p>{/if}
 
@@ -161,6 +222,11 @@
   .ligne { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.2rem; }
   .modes { border: 1px solid var(--bordure); border-radius: 8px; padding: 0.5rem 0.8rem; margin: 0.6rem 0; }
   .mode { display: flex; gap: 0.5rem; align-items: baseline; margin: 0.3rem 0; }
+  .jeton { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0 0; }
+  .titre-jeton { font-weight: 600; }
+  .valeur { background: var(--brume); padding: 0.2rem 0.5rem; border-radius: 6px; font-size: 0.82rem; word-break: break-all; max-width: 100%; }
+  .refus { font-size: 0.9rem; margin: 0.4rem 0; padding: 0.4rem 0.7rem; border-radius: 8px; background: color-mix(in srgb, var(--crayon, #c0392b) 12%, var(--surface)); }
+  .attention { color: var(--crayon); }
   .succes { color: var(--succes); }
   .doux { color: var(--texte-doux); }
   details { margin: 0.4rem 0; }

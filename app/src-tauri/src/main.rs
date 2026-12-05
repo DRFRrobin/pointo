@@ -531,6 +531,7 @@ fn main() {
             mcp::enregistrer_reglages_mcp,
             mcp::connecter_claude_desktop,
             mcp::deconnecter_claude_desktop,
+            mcp::regenerer_jeton_mcp,
             mcp::confirmations_mcp,
             mcp::repondre_confirmation_mcp,
             mcp::annuler_action_mcp,
