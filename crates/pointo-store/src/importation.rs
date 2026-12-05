@@ -549,8 +549,8 @@ impl Fichier {
         if self.lecture_seule {
             return Err(ErreurStockage::LectureSeule);
         }
-        if let Some(chemin) = self.chemin().map(std::path::Path::to_path_buf) {
-            self.sauvegarder(&crate::sauvegarde::dossier_sauvegardes(&chemin))?;
+        if self.chemin().is_some() {
+            self.sauvegarder_partout()?;
         }
         self.ecrire()?;
         // Tout l'import dans une seule transaction : une seule écriture sur le disque au lieu

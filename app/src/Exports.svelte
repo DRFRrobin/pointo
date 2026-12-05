@@ -4,6 +4,8 @@
     listeComptes, exporterOperations, exporterArchive, listeSauvegardes, restaurerSauvegarde,
     choisirEnregistrement, aujourdHui,
   } from "./lib/api.js";
+  import { erreurProtege } from "./lib/chiffrement.js";
+  import SaisieSecret from "./SaisieSecret.svelte";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
 
@@ -14,6 +16,8 @@
   let au = $state("");
   let sauvegardes = $state([]);
   let aRestaurer = $state(null); // sauvegarde choisie, en attente de confirmation
+  // Sauvegarde d'un ancien mot de passe : il est demandé (null tant que ce n'est pas le cas).
+  let secretSauvegarde = $state(null);
   let erreur = $state("");
   let info = $state("");
 
@@ -73,13 +77,19 @@
     erreur = "";
     info = "";
     try {
-      await restaurerSauvegarde(aRestaurer.chemin);
+      await restaurerSauvegarde(aRestaurer.chemin, secretSauvegarde);
       info = `Sauvegarde du ${aRestaurer.date} restaurée. L'état précédent a lui-même été sauvegardé.`;
       aRestaurer = null;
+      secretSauvegarde = null;
       await charger();
       onmodifie();
     } catch (e) {
-      erreur = String(e);
+      if ((erreurProtege(e) || /autre mot de passe/.test(String(e))) && !secretSauvegarde) {
+        // Sauvegarde d'un ancien mot de passe : le champ s'ouvre sous la confirmation.
+        secretSauvegarde = { mot_de_passe: "", fichier_cle: null };
+      } else {
+        erreur = String(e);
+      }
     }
   }
 </script>
@@ -114,8 +124,9 @@
 <h2>Sauvegardes</h2>
 <p>
   Pointo sauvegarde le fichier à sa fermeture (s'il a été modifié), avant chaque import et avant
-  une mise à jour du format. Les 10 plus récentes sont gardées dans le dossier
-  <code>Sauvegardes</code>, à côté du fichier.
+  une mise à jour du format, dans le dossier <code>Sauvegardes</code> à côté du fichier, et une
+  copie de secours sur ce PC. Sont gardées : les 10 plus récentes, la dernière de chaque jour
+  sur deux semaines et la dernière de chaque mois sur six mois.
 </p>
 {#if sauvegardes.length === 0}
   <p><em>Aucune sauvegarde pour l'instant.</em></p>
@@ -125,11 +136,11 @@
     <tbody>
       {#each sauvegardes as s (s.chemin)}
         <tr class:choisie={aRestaurer?.chemin === s.chemin}>
-          <td title={s.chemin}>{s.date}</td>
+          <td title={s.chemin}>{s.date}{#if s.secours} <span class="secours" title="Copie de secours rangée sur ce PC">copie de ce PC</span>{/if}</td>
           <td class="montant">{s.taille_ko} Ko</td>
           <td>
             {#if !lectureSeule}
-              <button class="mini" onclick={() => (aRestaurer = s)}>Restaurer…</button>
+              <button class="mini" onclick={() => { aRestaurer = s; secretSauvegarde = null; erreur = ""; }}>Restaurer…</button>
             {/if}
           </td>
         </tr>
@@ -141,14 +152,21 @@
   <div class="confirmation" role="alertdialog">
     <p>
       Remplacer le fichier actuel par la sauvegarde du <strong>{aRestaurer.date}</strong> ?
-      L'état actuel sera d'abord sauvegardé, vous pourrez y revenir.
+      L'état actuel sera d'abord sauvegardé, vous pourrez y revenir. Le fichier garde sa
+      protection actuelle (mot de passe ou fichier-clé).
     </p>
+    {#if secretSauvegarde}
+      <p role="alert">Cette sauvegarde date d'avant un changement de mot de passe : saisissez celui qu'avait le fichier à cette date.</p>
+      <SaisieSecret bind:secret={secretSauvegarde} avecCle={!!secretSauvegarde.fichier_cle} etiquette="Mot de passe de la sauvegarde" autofocus />
+    {/if}
     <button class="primaire" onclick={restaurer}>Restaurer</button>
-    <button class="mini" onclick={() => (aRestaurer = null)}>Annuler</button>
+    <button class="mini" onclick={() => { aRestaurer = null; secretSauvegarde = null; }}>Annuler</button>
   </div>
 {/if}
 
 <style>
   tr.choisie { background: rgba(58, 115, 198, 0.12); }
-  .confirmation { border-left: 3px solid #c62828; padding: 0.4rem 0.8rem; margin-top: 0.6rem; }
+  .confirmation { border-left: 3px solid #c62828; padding: 0.4rem 0.8rem; margin-top: 0.6rem; display: grid; gap: 0.5rem; justify-items: start; }
+  .confirmation p { margin: 0; }
+  .secours { font-size: 0.78rem; color: var(--texte-doux); border: 1px solid var(--bordure); border-radius: 999px; padding: 0 0.45rem; margin-left: 0.35rem; }
 </style>

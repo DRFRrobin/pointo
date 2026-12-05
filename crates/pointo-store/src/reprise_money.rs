@@ -121,8 +121,8 @@ impl Fichier {
                 "aucun compte Money choisi".into(),
             ));
         }
-        if let Some(chemin) = self.chemin().map(std::path::Path::to_path_buf) {
-            self.sauvegarder(&crate::sauvegarde::dossier_sauvegardes(&chemin))?;
+        if self.chemin().is_some() {
+            self.sauvegarder_partout()?;
         }
         self.en_un_lot(|f| {
             f.connexion.execute_batch("SAVEPOINT reprise_money")?;

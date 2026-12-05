@@ -193,11 +193,8 @@ fn enregistrer(w: &WebviewWindow) {
     let (Some(chemin), Ok(etat)) = (&suivi.chemin, suivi.etat.lock()) else {
         return;
     };
-    if let Some(dossier) = chemin.parent() {
-        let _ = std::fs::create_dir_all(dossier);
-    }
     if let Ok(json) = serde_json::to_string(&*etat) {
-        let _ = std::fs::write(chemin, json);
+        let _ = crate::session::ecrire_sans_risque(chemin, json.as_bytes());
     }
 }
 

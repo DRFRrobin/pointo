@@ -468,6 +468,7 @@ const factice = {
   etat_chiffrement: { chiffre: false, memorise: false, coffre_disponible: true, demo: false, lecture_seule: false },
   definir_chiffrement: null,
   creer_fichier_cle: null,
+  copier_fichier_cle: null,
   fichier_protege_en_attente: null,
   poser_question: ({ discussionId, question }) => {
     if (discussionId === 1) {
@@ -624,6 +625,12 @@ export async function choisirFichierCle() {
   return window.__TAURI__.dialog.open({ title: "Choisir le fichier-clé", multiple: false });
 }
 /** Où créer un nouveau fichier-clé ; renvoie le chemin ou null. */
+export const copierFichierCle = (source, cible) => appeler("copier_fichier_cle", { source, cible });
+/** Où enregistrer la copie de secours d'un fichier-clé ; renvoie le chemin ou null. */
+export async function choisirCopieFichierCle() {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({ title: "Copie de secours du fichier-clé (sur un autre support)", defaultPath: "Pointo-secours.cle" });
+}
 export async function choisirNouveauFichierCle() {
   if (!dansTauri) return null;
   return window.__TAURI__.dialog.save({ title: "Créer un fichier-clé (sur une clé USB, par exemple)", defaultPath: "Pointo.cle" });
@@ -647,6 +654,12 @@ export const enregistrerFichier = () => appeler("enregistrer_fichier");
 export function ecouterFermeturePourMaj(rappel) {
   if (!dansTauri) return () => {};
   const arret = window.__TAURI__.event.listen("fichier-ferme-pour-maj", () => rappel());
+  return () => arret.then((f) => f());
+}
+// Un autre PC a repris la main sur le fichier ouvert : il vient de passer en lecture seule.
+export function ecouterVerrouPerdu(rappel) {
+  if (!dansTauri) return () => {};
+  const arret = window.__TAURI__.event.listen("verrou-perdu", () => rappel());
   return () => arret.then((f) => f());
 }
 export const typesDeCompte = () => appeler("types_de_compte");
@@ -819,7 +832,8 @@ export const exporterOperations = (compte_id, format, chemin, du, au) =>
   appeler("exporter_operations", { compteId: compte_id, format, chemin, du, au });
 export const exporterArchive = (chemin) => appeler("exporter_archive", { chemin });
 export const listeSauvegardes = () => appeler("liste_sauvegardes");
-export const restaurerSauvegarde = (chemin) => appeler("restaurer_sauvegarde", { chemin });
+// `secret` : celui de la sauvegarde, quand elle date d'avant un changement de mot de passe.
+export const restaurerSauvegarde = (chemin, secret = null) => appeler("restaurer_sauvegarde", { chemin, secret });
 
 /** Boîte « Enregistrer sous » générique ; renvoie le chemin choisi ou null. */
 export async function choisirEnregistrement(titre, nomParDefaut, nomFiltre, extension) {

@@ -56,7 +56,7 @@ fn restaurer_remet_l_etat_sauvegarde_et_garde_l_actuel() {
     drop(f);
     std::thread::sleep(std::time::Duration::from_millis(1100));
 
-    restaurer(&chemin, &sauvegarde, None).unwrap();
+    restaurer(&chemin, &sauvegarde, None, None).unwrap();
     let f = Fichier::ouvrir(&chemin).unwrap();
     assert!(f.operations_du_compte(c).unwrap().is_empty());
     // L'état d'avant la restauration a été gardé.
@@ -75,7 +75,7 @@ fn restaurer_refuse_une_sauvegarde_endommagee() {
         b"ceci n'est pas une base SQLite, ceci n'est pas une base",
     )
     .unwrap();
-    assert!(restaurer(&chemin, &abimee, None).is_err());
+    assert!(restaurer(&chemin, &abimee, None, None).is_err());
     assert!(
         Fichier::ouvrir(&chemin).is_ok(),
         "le fichier d'origine est intact"
@@ -151,7 +151,9 @@ mod chiffrement {
         f.definir_mot_de_passe(Some("premier-mdp")).unwrap();
         assert!(f.est_chiffre());
         assert_eq!(nb_categories(&f), n);
-        let copie = f.sauvegarder(&d.join("sauvegardes")).unwrap();
+        // Hors du dossier « Sauvegardes » (Windows ne distingue pas les majuscules) : cette
+        // copie garde son mot de passe d'origine quand celui du fichier change.
+        let copie = f.sauvegarder(&d.join("copies-a-part")).unwrap();
         // La sauvegarde est chiffrée elle aussi, avec le même mot de passe.
         assert!(fichier_chiffre(&copie));
         f.definir_mot_de_passe(Some("second-mdp")).unwrap();
@@ -174,10 +176,10 @@ mod chiffrement {
 
         // Restaurer la sauvegarde chiffrée demande son mot de passe.
         assert!(matches!(
-            crate::sauvegarde::restaurer(&chemin, &copie, None).err(),
+            crate::sauvegarde::restaurer(&chemin, &copie, None, None).err(),
             Some(ErreurStockage::MotDePasseRequis)
         ));
-        crate::sauvegarde::restaurer(&chemin, &copie, Some("premier-mdp")).unwrap();
+        crate::sauvegarde::restaurer(&chemin, &copie, Some("premier-mdp"), None).unwrap();
         assert!(Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("premier-mdp")).is_ok());
     }
 }
