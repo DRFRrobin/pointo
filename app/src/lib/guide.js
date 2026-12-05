@@ -11,7 +11,7 @@ export const RUBRIQUES = [
       "Dans Windows, un double-clic sur un fichier .pointo (reconnaissable à son icône, une page avec le logo de Pointo) l'ouvre directement dans Pointo.",
       "Pointo se rouvre comme vous l'avez quitté, agrandi ou à la même taille, toujours sur l'écran principal.",
       "Chaque modification est enregistrée sur le disque tout de suite. Ctrl+Z annule, Ctrl+Y rétablit. Le bouton « Enregistrer » de la barre du haut (Ctrl+S) recopie en plus tout dans le fichier .pointo lui-même : à faire avant de le copier sur une clé USB ou un autre PC alors que Pointo est ouvert. Avant d'installer une mise à jour de Pointo, le fichier est enregistré puis fermé automatiquement.",
-      "Une sauvegarde horodatée est faite avant chaque import et à la fermeture d'un fichier modifié, dans le dossier « Sauvegardes » à côté du fichier ; les 10 plus récentes sont gardées (Gérer › Exports et sauvegardes).",
+      "Une sauvegarde horodatée est faite avant chaque import et à la fermeture d'un fichier modifié, dans le dossier « Sauvegardes » à côté du fichier, avec une copie de secours sur ce PC. Sont gardées les 10 plus récentes, la dernière de chaque jour sur deux semaines et celle de chaque mois sur six mois (Gérer › Exports et sauvegardes).",
     ],
   },
   {
@@ -258,7 +258,9 @@ export const RUBRIQUES = [
     onglets: [],
     texte: [
       "Le fichier peut vivre dans un dossier partagé (OneDrive, clé USB…). Quand il est ouvert sur un PC, il s'ouvre en lecture seule ailleurs, pour éviter que deux PC écrivent en même temps.",
-      "Si Pointo s'est mal fermé, « Reprendre la main » libère le fichier : à n'utiliser que si personne d'autre ne l'a ouvert.",
+      "Si Pointo s'est mal fermé, « Reprendre la main » libère le fichier : à n'utiliser que si personne d'autre ne l'a ouvert. Pointo dit quand l'autre PC ne donne plus signe de vie depuis plus d'une demi-heure. Pour un fichier protégé, le mot de passe déjà saisi sert à la reprise.",
+      "Si un autre PC reprend la main pendant que vous travaillez, le fichier passe en lecture seule ici : rien de ce que vous avez saisi n'est perdu.",
+      "Si OneDrive ou Google Drive a créé une copie en conflit (« Comptes-NOMDUPC.pointo », « Comptes (1).pointo »), Pointo la signale : elle peut contenir des saisies faites sur l'autre PC.",
     ],
   },
   {

@@ -1,5 +1,7 @@
-//! Fichier d'un ancien format ouvert alors qu'un verrou est présent : il est mis à jour
-//! automatiquement (sauvegarde avant), protégé ou non, au lieu de refuser de s'ouvrir.
+//! Fichier d'un ancien format ouvert alors qu'un verrou est présent : il s'ouvre en lecture
+//! seule, protégé ou non, au lieu de refuser de s'ouvrir. Depuis 0.1.86, c'est une copie
+//! temporaire mise au format courant qui est lue : l'original, que l'autre PC est en train
+//! d'écrire, n'est jamais modifié.
 
 use pointo_core::{Compte, CompteId, Devise, Montant, Operation, OperationId, TypeCompte};
 
@@ -72,16 +74,34 @@ fn ouvert_ailleurs(cle: Option<&str>) {
             machine: "AUTRE-PC-DE-TEST".into(),
             processus: 4242,
             depuis: "2026-12-02T20:00:00Z".into(),
+            vu: None,
         },
     );
-    // Avant : « le fichier est dans un ancien format (version 12) : ouvrez-le d'abord en
-    // écriture ». Maintenant : mis à jour, puis ouvert en lecture seule (l'autre PC écrit).
+    let avant = std::fs::read(&chemin).unwrap();
     let f = Fichier::ouvrir_avec_mot_de_passe(&chemin, cle).unwrap();
     assert!(f.lecture_seule());
     assert_eq!(f.est_chiffre(), cle.is_some());
-    verifier_migre(&f, &chemin);
-    // Le verrou de l'autre PC est intact.
+    assert_eq!(
+        f.chemin(),
+        Some(chemin.as_path()),
+        "le vrai fichier est affiché"
+    );
+    assert_eq!(f.version_format().unwrap(), migrations::VERSION_COURANTE);
+    assert!(f.lister_discussions().unwrap().is_empty());
+    let c = f.lister_comptes().unwrap()[0].id;
+    assert_eq!(f.operations_du_compte(c).unwrap().len(), 1);
+    // L'original n'a pas bougé d'un octet, aucune sauvegarde n'a été écrite à côté.
+    assert_eq!(std::fs::read(&chemin).unwrap(), avant);
+    assert!(sauvegarde::lister_sauvegardes(&chemin).unwrap().is_empty());
+    let original = crate::connexion_sur(&chemin, None, cle).unwrap();
+    assert_eq!(migrations::version(&original).unwrap(), 12);
+    drop(original);
+    // Le verrou de l'autre PC est intact ; la copie temporaire disparaît à la fermeture.
     assert!(chemin_verrou(&chemin).exists());
+    let copie = f._copie.as_ref().expect("copie de lecture").0.clone();
+    assert!(copie.exists());
+    drop(f);
+    assert!(!copie.exists());
 }
 
 #[test]
@@ -104,6 +124,7 @@ fn ancien_format_chiffre_mauvais_mot_de_passe_refuse() {
             machine: "AUTRE-PC-DE-TEST".into(),
             processus: 4242,
             depuis: String::new(),
+            vu: None,
         },
     );
     assert!(Fichier::ouvrir_avec_mot_de_passe(&chemin, Some("mauvaise-phrase-longue")).is_err());

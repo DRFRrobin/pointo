@@ -456,6 +456,24 @@ fn construire_accueil(fichier: &Fichier, aujourd_hui: Date) -> Resultat<Accueil>
     })
 }
 
+/// Donne régulièrement signe de vie dans le verrou du fichier ouvert : un autre PC voit
+/// ainsi si ce Pointo tourne encore. Si un autre PC a repris la main entre-temps, le fichier
+/// passe en lecture seule ici et l'interface est prévenue (`verrou-perdu`).
+fn signes_de_vie(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(
+            pointo_store::verrou::INTERVALLE_SIGNE_DE_VIE_SECONDES,
+        ));
+        let perdu = app
+            .state::<Etat>()
+            .avec(|s| Ok(s.signe_de_vie() == Some(false)))
+            .unwrap_or(false);
+        if perdu {
+            let _ = app.emit("verrou-perdu", ());
+        }
+    });
+}
+
 fn main() {
     // `Pointo.exe --mcp` : pont stdio pour Claude Desktop, sans fenêtre (2.5).
     if let Some(port) = mcp::port_du_pont(&std::env::args().collect::<Vec<_>>()) {
@@ -484,6 +502,7 @@ fn main() {
                 ouvrir_en_arriere_plan(app.handle(), chemin);
             }
             fenetre::brancher(app, donnees.as_deref());
+            signes_de_vie(app.handle().clone());
             demarrage::brancher(app);
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
@@ -653,6 +672,7 @@ fn main() {
             nouveau_fichier::nouveau_fichier_guide,
             chiffrement::definir_chiffrement,
             chiffrement::creer_fichier_cle,
+            chiffrement::copier_fichier_cle,
             placements::placements_compte,
             placements::ajouter_mouvement,
             placements::supprimer_mouvement,

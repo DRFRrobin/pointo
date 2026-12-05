@@ -98,7 +98,7 @@
         {/each}
       </div>
       <SaisieSecret bind:secret bind:confirmation avecMotDePasse={m.mdp} avecCle={m.cle} confirmer={m.mdp} creation etiquette="Nouveau mot de passe" />
-      <p class="avertissement">Aucun moyen de récupérer un mot de passe ou un fichier-clé perdu. Les sauvegardes déjà faites gardent la protection qu'elles avaient.</p>
+      <p class="avertissement">Aucun moyen de récupérer un mot de passe ou un fichier-clé perdu. Les sauvegardes du fichier (dossier « Sauvegardes » et copies de ce PC) prennent la même protection.</p>
       <div class="actions">
         <button class="primaire" onclick={() => appliquer(false)} disabled={enCours}>{etat.chiffre ? "Changer la protection" : "Chiffrer le fichier"}</button>
         {#if etat.chiffre}<button onclick={() => appliquer(true)} disabled={enCours}>Retirer la protection</button>{/if}

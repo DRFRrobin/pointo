@@ -7,6 +7,37 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.86] - 2026-12-05
+
+Fichier de comptes plus sûr : le `.pointo` est toujours complet, les sauvegardes ne se perdent plus, et deux PC ne peuvent plus écrire en même temps sans le savoir.
+
+### Corrigé
+
+- **Fichier protégé repris sur un second PC** : « Reprendre la main » réutilise le mot de passe déjà saisi (et le demande s'il manque) au lieu d'échouer et de fermer le fichier. Si la reprise échoue quand même, le fichier reste ouvert en lecture seule.
+- **Sauvegardes de deux fichiers aux noms proches** (« Comptes » et « Comptes_Pro » dans le même dossier) : les sauvegardes de l'un supprimaient celles de l'autre, au point de n'en laisser aucune. Chaque fichier ne compte plus que les siennes.
+- **Restaurer la plus ancienne sauvegarde** après avoir modifié le fichier la supprimait (la sauvegarde de fermeture faite juste avant prenait sa place) et la restauration échouait. Elle est maintenant mise de côté d'abord.
+- **« Reprendre la main » sur un autre PC** : quand le premier PC fermait Pointo, il effaçait le verrou du second, et un troisième pouvait alors écrire en même temps. Un verrou repris ailleurs n'est plus jamais effacé, et le premier PC passe aussitôt en lecture seule (bandeau « Un autre PC a repris la main »), sans rien perdre de ce qui était déjà saisi.
+- **Fichier toujours complet, même sans « Enregistrer »** : chaque modification est recopiée tout de suite dans le `.pointo` lui-même. Un plantage, une coupure de courant ou un arrêt de Windows ne laissent plus un fichier à moitié à jour sur OneDrive ou sur la clé USB.
+- **Fichier d'un ancien format ouvert sur un autre PC** : il n'est plus jamais modifié depuis ce PC (cela créait des conflits OneDrive). Une copie mise à jour est lue en lecture seule à la place.
+- **Restauration après un plantage** : les dernières saisies restées dans le journal du fichier sont gardées dans la copie « avant restauration » au lieu d'être effacées, et le fichier est remplacé d'un coup (plus de fichier à moitié copié en cas de coupure).
+- **Restaurer une sauvegarde garde la protection du fichier** : une sauvegarde d'avant le mot de passe ne rend plus le fichier lisible sans mot de passe. Une sauvegarde faite avec un ancien mot de passe se restaure : Pointo demande celui qu'avait le fichier à cette date.
+- **Mot de passe mémorisé sur ce PC** : il suit le fichier quand celui-ci est déplacé, renommé, ou que la clé USB change de lettre.
+- Une erreur interne inattendue ne bloque plus toutes les commandes suivantes (dont la fermeture et sa sauvegarde).
+
+### Ajouté
+
+- **Contrôle du fichier à l'ouverture** : un fichier abîmé est signalé (bandeau rouge, lien vers les sauvegardes) et ne produit plus de sauvegardes qui remplaceraient les bonnes.
+- **Copies en conflit OneDrive, Google Drive ou Dropbox** signalées à l'ouverture (« Comptes-NOMDUPC.pointo », « Comptes (1).pointo ») : elles peuvent contenir des saisies faites sur l'autre PC.
+- **Verrou qui donne signe de vie** : sur l'autre PC, « ouvert ailleurs » précise quand Pointo ne répond plus depuis plus d'une demi-heure (sans doute mal fermé), pour reprendre la main en confiance.
+- **Copie de secours des sauvegardes sur ce PC**, en plus du dossier « Sauvegardes » à côté du fichier : une clé USB perdue ou un dossier OneDrive supprimé n'emportent plus tout. Elles apparaissent dans la liste (« copie de ce PC »).
+- **Historique plus long** : en plus des 10 sauvegardes les plus récentes, la dernière de chaque jour sur deux semaines et celle de chaque mois sur six mois.
+- **Copie de secours du fichier-clé** proposée juste après sa création, vérifiée octet par octet.
+
+### Sécurité
+
+- **Protéger, changer ou retirer le mot de passe convertit aussi les sauvegardes** : plus aucune copie lisible sans mot de passe ne reste dans « Sauvegardes » (ni sur OneDrive) à côté d'un fichier protégé.
+- Une copie provisoire laissée par un changement de protection interrompu est supprimée à l'ouverture suivante, et les sauvegardes inachevées ne sont jamais prises pour des bonnes.
+
 ## [0.1.85] - 2026-12-05
 
 Un vrai bouton « Enregistrer », et le fichier est enregistré puis fermé avant chaque mise à jour.

@@ -3,7 +3,7 @@
   import SaisieSecret from "./SaisieSecret.svelte";
   import { ouvrirFichier } from "./lib/api.js";
 
-  let { chemin, onouvert = () => {}, onannuler = () => {} } = $props();
+  let { chemin, forcer = false, onouvert = () => {}, onannuler = () => {} } = $props();
 
   let secret = $state({ mot_de_passe: "", fichier_cle: null });
   let avecCle = $state(false);
@@ -16,7 +16,7 @@
     erreur = "";
     enCours = true;
     try {
-      onouvert(await ouvrirFichier(chemin, false, { mot_de_passe: secret.mot_de_passe, fichier_cle: avecCle ? secret.fichier_cle : null }));
+      onouvert(await ouvrirFichier(chemin, forcer, { mot_de_passe: secret.mot_de_passe, fichier_cle: avecCle ? secret.fichier_cle : null }));
     } catch (e) {
       erreur = String(e);
     } finally {

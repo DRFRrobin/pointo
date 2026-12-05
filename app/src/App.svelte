@@ -1,7 +1,8 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, ecouterFermeturePourMaj, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { erreurProtege } from "./lib/chiffrement.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
@@ -190,6 +191,8 @@
   let defile = $state(false);
   // Fichier protégé ouvert par Windows (double-clic) pendant qu'un autre est ouvert.
   let protegeExterne = $state(null);
+  // Le mot de passe demandé sert à reprendre la main sur un fichier occupé ailleurs.
+  let protegeForcer = $state(false);
   let boutonMenu = $state(null);
   // Boutons latéraux de la souris (3 = précédent, 4 = suivant).
   function boutonSouris(e) {
@@ -262,6 +265,15 @@
     }
   }
   onMount(() => ecouterFermeturePourMaj(() => (majMessage = "Fichier enregistré et fermé : installation de la mise à jour…")));
+  // Un autre PC a repris la main : plus aucune écriture ne part d'ici, l'interface le montre.
+  let verrouPerdu = $state(null); // chemin du fichier dont la main a été reprise ailleurs
+  onMount(() => ecouterVerrouPerdu(async () => {
+    fichier = await etatFichier().catch(() => fichier);
+    verrouPerdu = fichier?.chemin ?? null;
+  }));
+  // Copies de conflit déjà signalées et écartées pour ce fichier (le temps de la session).
+  let conflitsVus = $state("");
+  const cleConflits = $derived(fichier?.ouvert ? `${fichier.chemin}|${(fichier.copies_conflit ?? []).join("|")}` : "");
 
   // Bouton « Enregistrer » (Ctrl+S) : chaque modification est déjà sur le disque, mais une
   // partie attend dans le journal voisin (.pointo-wal) ; ceci la recopie dans le fichier.
@@ -576,16 +588,25 @@
 
   async function reprendreVerrou() {
     erreur = "";
+    const chemin = fichier.chemin;
     try {
-      fichier = await ouvrirFichier(fichier.chemin, true);
+      fichier = await ouvrirFichier(chemin, true);
+      verrouPerdu = null;
     } catch (e) {
-      erreur = String(e);
+      // L'essai a fermé le fichier : l'interface suit l'état réel.
+      fichier = await etatFichier().catch(() => fichier);
+      if (erreurProtege(e)) {
+        protegeForcer = true;
+        protegeExterne = chemin;
+      } else {
+        erreur = String(e);
+      }
     }
   }
 </script>
 
 {#if protegeExterne}
-  <DemandeMotDePasse chemin={protegeExterne} onouvert={(e) => { protegeExterne = null; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => (protegeExterne = null)} />
+  <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} onouvert={(e) => { protegeExterne = null; protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; }} />
 {/if}
 
 <svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} oncontextmenu={menuGeneral} />
@@ -702,10 +723,30 @@
   </div>
 {/if}
 
+{#if fichier?.ouvert && fichier.endommage}
+  <div class="bandeau grave" role="alert">
+    <strong>Fichier endommagé.</strong> Le contrôle fait à l'ouverture a trouvé des erreurs dans ce
+    fichier (copie interrompue, conflit de synchronisation…). Les sauvegardes automatiques sont
+    suspendues pour ne pas remplacer les bonnes copies.
+    <button onclick={() => aller("exports")}>Restaurer une sauvegarde…</button>
+  </div>
+{/if}
+
+{#if fichier?.ouvert && fichier.copies_conflit?.length && conflitsVus !== cleConflits}
+  <div class="bandeau" role="alert">
+    <span><strong>Copies en conflit à côté de ce fichier :</strong> {fichier.copies_conflit.join(", ")}.
+    Votre outil de synchronisation (OneDrive, Google Drive…) les a créées parce que deux PC ont
+    modifié le fichier sans se voir : elles peuvent contenir des saisies faites sur l'autre PC.
+    Ouvrez-les pour vérifier, reportez ce qui manque, puis supprimez-les.</span>
+    <button onclick={() => (conflitsVus = cleConflits)}>J'ai compris</button>
+  </div>
+{/if}
+
 {#if fichier?.ouvert && fichier.lecture_seule}
   <div class="bandeau" role="alert">
-    <strong>Lecture seule.</strong> Ce fichier est déjà ouvert ailleurs ({fichier.occupant}). Aucune
-    modification n'est possible.
+    {#if verrouPerdu && verrouPerdu === fichier.chemin}<strong>Un autre PC a repris la main.</strong> Vos saisies précédentes sont
+    enregistrées ; à partir de maintenant ce fichier est en lecture seule ici ({fichier.occupant}).{:else}<strong>Lecture seule.</strong> Ce fichier est déjà ouvert ailleurs ({fichier.occupant}). Aucune
+    modification n'est possible.{/if}
     {#if fichier.chemin}
       <button onclick={reprendreVerrou}>Reprendre la main</button>
       <small>À n'utiliser que si Pointo s'est mal fermé : sinon deux PC écriraient en même temps.</small>
@@ -959,6 +1000,10 @@
     .enregistrer { min-width: 0; }
   }
 
+  .bandeau.grave {
+    background: color-mix(in srgb, var(--crayon) 16%, var(--surface));
+    border-bottom-color: color-mix(in srgb, var(--crayon) 45%, transparent);
+  }
   .bandeau pre {
     white-space: pre-wrap;
     margin: 0.25rem 0 0;

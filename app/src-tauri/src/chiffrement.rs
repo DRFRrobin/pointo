@@ -106,19 +106,52 @@ pub fn phrase(s: &Secret) -> Resultat<Option<String>> {
     })
 }
 
-/// Nom du secret mémorisé d'un fichier dans le gestionnaire d'identifiants.
+/// Nom du secret mémorisé d'un fichier dans le gestionnaire d'identifiants, d'après son
+/// chemin (versions avant 0.1.86, et repli).
 fn nom_coffre(chemin: &Path) -> String {
     let absolu = std::fs::canonicalize(chemin).unwrap_or_else(|_| chemin.to_path_buf());
     format!("fichier:{}", absolu.display().to_string().to_lowercase())
 }
 
-/// Secret mémorisé sur ce PC pour ce fichier, s'il y en a un.
-pub fn phrase_memorisee(chemin: &Path) -> Option<String> {
-    coffre::lire_nom(&nom_coffre(chemin))
+/// Nom du secret mémorisé d'après le « sel » du fichier chiffré : ses 16 premiers octets,
+/// tirés au hasard par SQLCipher et propres à ce fichier. Il le suit quand le fichier est
+/// déplacé, renommé, ou que la clé USB change de lettre (E: puis F:). `None` pour un
+/// fichier en clair (son en-tête est le même pour tous).
+fn nom_coffre_sel(chemin: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut sel = [0u8; 16];
+    std::fs::File::open(chemin)
+        .ok()?
+        .read_exact(&mut sel)
+        .ok()?;
+    if &sel == b"SQLite format 3\0" {
+        return None;
+    }
+    Some(format!(
+        "fichier-sel:{}",
+        sel.iter().map(|o| format!("{o:02x}")).collect::<String>()
+    ))
 }
 
+fn noms_coffre(chemin: &Path) -> Vec<String> {
+    nom_coffre_sel(chemin)
+        .into_iter()
+        .chain([nom_coffre(chemin)])
+        .collect()
+}
+
+/// Secret mémorisé sur ce PC pour ce fichier, s'il y en a un.
+pub fn phrase_memorisee(chemin: &Path) -> Option<String> {
+    noms_coffre(chemin).iter().find_map(|n| coffre::lire_nom(n))
+}
+
+/// Mémorise (ou oublie, `None`) le secret du fichier sur ce PC, sous son sel et sous son
+/// chemin.
 pub fn memoriser(chemin: &Path, phrase: Option<&str>) -> Resultat<()> {
-    coffre::ecrire_nom(&nom_coffre(chemin), phrase)
+    for nom in noms_coffre(chemin) {
+        coffre::ecrire_nom(&nom, phrase)?;
+    }
+    Ok(())
 }
 
 /// Crée un fichier-clé de 64 octets aléatoires. Refuse d'écraser un fichier existant.
@@ -227,6 +260,30 @@ pub fn creer_fichier_cle(chemin: String) -> Resultat<()> {
     creer_cle(Path::new(&chemin))
 }
 
+/// Copie de secours d'un fichier-clé, vérifiée octet par octet : sans elle, la perte de la
+/// clé USB rend le fichier de comptes et toutes ses sauvegardes illisibles, sans recours.
+pub fn copier_cle(source: &Path, cible: &Path) -> Resultat<()> {
+    if cible.exists() {
+        return Err("Ce fichier existe déjà : choisissez un autre nom.".into());
+    }
+    let octets = std::fs::read(source)
+        .map_err(|_| format!("Fichier-clé introuvable : {}", source.display()))?;
+    std::fs::write(cible, &octets).map_err(|e| e.to_string())?;
+    if std::fs::read(cible).ok().as_deref() != Some(octets.as_slice()) {
+        let _ = std::fs::remove_file(cible);
+        return Err(
+            "La copie du fichier-clé n'a pas pu être vérifiée : essayez un autre emplacement."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn copier_fichier_cle(source: String, cible: String) -> Resultat<()> {
+    copier_cle(Path::new(&source), Path::new(&cible))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +297,13 @@ mod tests {
         creer_cle(&cle).unwrap();
         assert_eq!(std::fs::metadata(&cle).unwrap().len(), 64);
         assert!(creer_cle(&cle).is_err());
+        let secours = d.path().join("secours.cle");
+        copier_cle(&cle, &secours).unwrap();
+        assert_eq!(
+            std::fs::read(&cle).unwrap(),
+            std::fs::read(&secours).unwrap()
+        );
+        assert!(copier_cle(&cle, &secours).is_err(), "jamais écrasée");
 
         let mut f = Fichier::creer(&chemin).unwrap();
         let rien = Secret::default();

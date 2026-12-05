@@ -23,8 +23,15 @@ pub struct Etat {
 }
 
 impl Etat {
+    /// Exécute `f` sur la session. Si une commande précédente a planté en la tenant, la
+    /// session est reprise telle quelle au lieu de refuser toutes les commandes suivantes
+    /// (fermeture comprise : plus de sauvegarde, verrou jamais libéré). Le fichier, lui, n'a
+    /// rien perdu : chaque écriture se fait en transaction.
     pub fn avec<T>(&self, f: impl FnOnce(&mut Session) -> Resultat<T>) -> Resultat<T> {
-        let mut s = self.session.lock().map_err(|e| e.to_string())?;
+        let mut s = self
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&mut s)
     }
 }
@@ -42,6 +49,12 @@ pub struct EtatFichier {
     /// Fichier protégé (chiffré).
     #[serde(default)]
     pub chiffre: bool,
+    /// Le contrôle d'intégrité de l'ouverture a échoué : restaurer une sauvegarde.
+    #[serde(default)]
+    pub endommage: bool,
+    /// Copies de conflit (OneDrive, Google Drive, Dropbox) trouvées à côté du fichier.
+    #[serde(default)]
+    pub copies_conflit: Vec<String>,
 }
 
 /// Fichier fermé pour une mise à jour, à rouvrir si elle échoue.
@@ -56,6 +69,8 @@ pub struct Session {
     demo: bool,
     recents: Recents,
     recents_chemin: Option<PathBuf>,
+    /// Dossier des sauvegardes de secours, sur ce PC (une sous-dossier par fichier).
+    secours: Option<PathBuf>,
 }
 
 impl Session {
@@ -66,11 +81,17 @@ impl Session {
             .and_then(|c| std::fs::read_to_string(c).ok())
             .map(|t| Recents::depuis_json(&t))
             .unwrap_or_default();
+        // Les sauvegardes de secours vont dans le dossier de données de Pointo, sur ce PC.
+        let secours = recents_chemin
+            .as_ref()
+            .and_then(|c| c.parent())
+            .map(|d| d.join("Sauvegardes"));
         Session {
             fichier: None,
             demo: false,
             recents,
             recents_chemin,
+            secours,
         }
     }
 
@@ -96,6 +117,8 @@ impl Session {
                 occupant: None,
                 demo: false,
                 chiffre: false,
+                endommage: false,
+                copies_conflit: Vec::new(),
             },
             Some(f) => EtatFichier {
                 ouvert: true,
@@ -106,11 +129,17 @@ impl Session {
                     .unwrap_or_else(|| "Démonstration".to_owned()),
                 chemin: f.chemin().map(|c| c.display().to_string()),
                 lecture_seule: f.lecture_seule(),
-                occupant: f
-                    .occupant()
-                    .map(|o| format!("{} depuis {}", o.machine, o.depuis)),
+                occupant: f.occupant().map(decrire_occupant),
                 demo: self.demo,
                 chiffre: f.est_chiffre(),
+                endommage: f.endommage(),
+                copies_conflit: f
+                    .chemin()
+                    .map(pointo_store::copies_de_conflit)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|p| nom_de(p))
+                    .collect(),
             },
         }
     }
@@ -139,11 +168,12 @@ impl Session {
     }
 
     /// Crée un fichier, chiffré par `phrase` s'il y en a une (voir `chiffrement`).
+    /// Le fichier ouvert n'est fermé qu'une fois le nouveau créé : un nom déjà pris ne ferme
+    /// rien.
     pub fn creer_protege(&mut self, chemin: &str, phrase: Option<&str>) -> Resultat<()> {
         let chemin = Self::avec_extension(chemin);
-        self.fermer();
         let f = Fichier::creer_avec_mot_de_passe(&chemin, phrase).map_err(|e| e.to_string())?;
-        self.installer(f, &chemin);
+        self.remplacer(f, &chemin);
         Ok(())
     }
 
@@ -153,8 +183,10 @@ impl Session {
         self.ouvrir_protege(chemin, forcer, None)
     }
 
-    /// Ouvre un fichier peut-être chiffré : avec `phrase`, sinon avec le secret mémorisé sur
-    /// ce PC s'il y en a un.
+    /// Ouvre un fichier peut-être chiffré : avec `phrase`, sinon avec le secret du même
+    /// fichier déjà ouvert (« Reprendre la main » sur un fichier ouvert en lecture seule
+    /// parce qu'un autre PC l'occupe : le mot de passe vient d'être saisi, il ne doit pas
+    /// être redemandé), sinon avec le secret mémorisé sur ce PC s'il y en a un.
     pub fn ouvrir_protege(
         &mut self,
         chemin: &str,
@@ -162,21 +194,46 @@ impl Session {
         phrase: Option<&str>,
     ) -> Resultat<()> {
         let chemin = PathBuf::from(chemin);
-        let memorisee = if phrase.is_none() {
-            phrase_memorisee_utile(&chemin)
-        } else {
-            None
+        let connue = match phrase {
+            Some(_) => None,
+            None => self
+                .fichier
+                .as_ref()
+                .filter(|_| self.deja_ouvert(&chemin))
+                .and_then(|f| f.mot_de_passe().map(str::to_owned))
+                .or_else(|| phrase_memorisee_utile(&chemin)),
         };
-        let phrase = phrase.or(memorisee.as_deref());
-        self.fermer();
+        let phrase = phrase.or(connue.as_deref());
+        // Le même fichier se ferme d'abord (il faut libérer son verrou pour le reprendre).
+        // Un autre fichier ne remplace l'actuel qu'une fois ouvert : un mauvais mot de passe
+        // ou un fichier introuvable ne ferment plus rien.
+        let meme = self.deja_ouvert(&chemin);
+        // Secret avec lequel le même fichier était ouvert, pour le rouvrir si la reprise échoue.
+        let precedente = self
+            .fichier
+            .as_ref()
+            .filter(|_| meme)
+            .and_then(|f| f.mot_de_passe().map(str::to_owned));
+        if meme {
+            self.fermer();
+        }
         let ouvert = if forcer {
-            Fichier::ouvrir_en_forcant_avec_mot_de_passe(&chemin, phrase)
+            Fichier::ouvrir_en_forcant_avec_mot_de_passe(&chemin, phrase).inspect_err(|_| {
+                // Reprise impossible : le fichier revient tel qu'il était (lecture seule)
+                // plutôt que de laisser l'écran vide, et l'erreur est quand même dite.
+                if meme {
+                    let p = precedente.as_deref().or(phrase);
+                    if let Ok(f) = Fichier::ouvrir_avec_mot_de_passe(&chemin, p) {
+                        self.installer(f, &chemin);
+                    }
+                }
+            })
         } else {
             Fichier::ouvrir_avec_mot_de_passe(&chemin, phrase)
         };
         match ouvert {
             Ok(f) => {
-                self.installer(f, &chemin);
+                self.remplacer(f, &chemin);
                 Ok(())
             }
             Err(e) => {
@@ -273,9 +330,17 @@ impl Session {
         self.demo = false;
     }
 
+    /// Donne signe de vie dans le verrou du fichier ouvert (appelé régulièrement). `Some(false)`
+    /// si un autre PC a repris la main entre-temps : le fichier vient de passer en lecture
+    /// seule, l'interface doit le dire.
+    pub fn signe_de_vie(&mut self) -> Option<bool> {
+        self.fichier.as_mut()?.donner_signe_de_vie().ok()
+    }
+
     fn installer(&mut self, mut f: Fichier, chemin: &Path) {
         // Clés d'API des versions précédentes (gestionnaire d'identifiants) : dans le fichier.
         crate::ia::reprendre_cles_du_pc(&mut f);
+        f.definir_dossier_secours(self.secours.as_deref().map(|r| dossier_secours(r, chemin)));
         self.fichier = Some(f);
         self.demo = false;
         self.recents.ajouter(&chemin.display().to_string());
@@ -284,10 +349,7 @@ impl Session {
 
     fn enregistrer_recents(&self) {
         if let Some(chemin) = &self.recents_chemin {
-            if let Some(dossier) = chemin.parent() {
-                let _ = std::fs::create_dir_all(dossier);
-            }
-            let _ = std::fs::write(chemin, self.recents.vers_json());
+            let _ = ecrire_sans_risque(chemin, self.recents.vers_json().as_bytes());
         }
     }
 
@@ -298,6 +360,60 @@ impl Session {
         }
         p
     }
+}
+
+/// « NOM-DU-PC depuis … », avec un mot d'aide quand le verrou ne donne plus signe de vie
+/// (Pointo arrêté brutalement là-bas) ou qu'il est illisible.
+fn decrire_occupant(o: &pointo_store::verrou::Occupant) -> String {
+    if o.depuis.is_empty() {
+        return format!(
+            "{} (verrou illisible : si personne n'a le fichier ouvert, reprenez la main)",
+            o.machine
+        );
+    }
+    let mut texte = format!("{} depuis {}", o.machine, o.depuis);
+    if o.perime() {
+        let minutes = o.minutes_sans_signe_de_vie().unwrap_or_default();
+        let duree = if minutes >= 120 {
+            format!("{} h", minutes / 60)
+        } else {
+            format!("{minutes} min")
+        };
+        texte.push_str(&format!(
+            " (aucun signe de vie depuis {duree} : Pointo s'est sans doute mal fermé là-bas, vous pouvez reprendre la main)"
+        ));
+    }
+    texte
+}
+
+/// Dossier de secours d'un fichier : `racine/Nom-1a2b3c4d`, l'empreinte du chemin séparant
+/// deux fichiers de même nom rangés à des endroits différents.
+pub fn dossier_secours(racine: &Path, fichier: &Path) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let absolu = std::fs::canonicalize(fichier).unwrap_or_else(|_| fichier.to_path_buf());
+    let empreinte = Sha256::digest(absolu.display().to_string().to_lowercase().as_bytes());
+    let court: String = empreinte
+        .iter()
+        .take(4)
+        .map(|o| format!("{o:02x}"))
+        .collect();
+    let nom = fichier
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "comptes".into());
+    racine.join(format!("{nom}-{court}"))
+}
+
+/// Écrit un petit fichier de réglages d'un coup : dans un fichier provisoire, puis renommé.
+/// Une coupure au mauvais moment laisse l'ancienne version, jamais un fichier vide.
+pub fn ecrire_sans_risque(chemin: &Path, contenu: &[u8]) -> std::io::Result<()> {
+    if let Some(dossier) = chemin.parent() {
+        std::fs::create_dir_all(dossier)?;
+    }
+    let mut provisoire = chemin.as_os_str().to_owned();
+    provisoire.push(".provisoire");
+    std::fs::write(&provisoire, contenu)?;
+    std::fs::rename(&provisoire, chemin)
 }
 
 /// Nom affichable d'un fichier.
@@ -441,6 +557,54 @@ mod tests {
         assert!(fichier.exists());
     }
 
+    /// Fichier chiffré ouvert sur un second PC alors que le verrou du premier est encore là
+    /// (fichier synchronisé par OneDrive, Pointo resté ouvert ou mal fermé là-bas) : avec le
+    /// seul mot de passe, il s'ouvre en lecture seule, et « Reprendre la main » doit réussir
+    /// sans redemander le mot de passe ni dépendre d'un secret mémorisé sur l'autre PC.
+    #[test]
+    fn fichier_chiffre_occupe_par_un_autre_pc_repris_avec_le_seul_mot_de_passe() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("Famille.pointo");
+        let texte = chemin.to_str().unwrap();
+        let mut s = Session::nouvelle(None);
+        s.creer_protege(texte, Some("pomme-poire")).unwrap();
+        s.fermer();
+        let verrou = pointo_store::verrou::chemin_verrou(&chemin);
+        std::fs::write(
+            &verrou,
+            r#"{"machine":"PC-D-ORIGINE","processus":4242,"depuis":"2026-12-05T18:00:00Z"}"#,
+        )
+        .unwrap();
+
+        // Sans mot de passe : il est demandé.
+        let erreur = s.ouvrir(texte, false).unwrap_err();
+        assert!(erreur.contains("protégé par un mot de passe"), "{erreur}");
+
+        // Avec : lecture seule, l'autre PC est nommé.
+        s.ouvrir_protege(texte, false, Some("pomme-poire")).unwrap();
+        let etat = s.etat();
+        assert!(etat.lecture_seule && etat.chiffre);
+        assert!(etat.occupant.unwrap().starts_with("PC-D-ORIGINE"));
+
+        // « Reprendre la main » (l'interface ne renvoie pas le mot de passe) : en écriture.
+        s.ouvrir_protege(texte, true, None).unwrap();
+        let etat = s.etat();
+        assert!(etat.ouvert && !etat.lecture_seule && etat.chiffre);
+        s.fichier_mut()
+            .unwrap()
+            .ecrire_cle_api("cle-api-claude", Some("sk-ant-test"))
+            .unwrap();
+        s.fermer();
+        assert!(!verrou.exists());
+
+        // Le mot de passe d'un autre fichier n'est jamais réutilisé.
+        let autre = dossier.path().join("Autre.pointo");
+        s.creer_protege(autre.to_str().unwrap(), Some("autre-secret"))
+            .unwrap();
+        let erreur = s.ouvrir_protege(texte, true, None).unwrap_err();
+        assert!(erreur.contains("protégé par un mot de passe"), "{erreur}");
+    }
+
     #[test]
     fn mise_a_jour_enregistre_ferme_puis_rouvre_si_echec() {
         let dossier = tempfile::tempdir().unwrap();
@@ -465,6 +629,110 @@ mod tests {
         s.fermer();
         assert!(s.fermer_pour_mise_a_jour().unwrap().is_none());
         assert!(s.enregistrer().is_err());
+    }
+
+    #[test]
+    fn un_echec_d_ouverture_ou_de_creation_garde_le_fichier_ouvert() {
+        let d = tempfile::tempdir().unwrap();
+        let famille = d.path().join("Famille.pointo");
+        let protege = d.path().join("Protege.pointo");
+        let mut s = Session::nouvelle(None);
+        s.creer_protege(protege.to_str().unwrap(), Some("secret-long"))
+            .unwrap();
+        s.creer(famille.to_str().unwrap()).unwrap();
+        // Mauvais mot de passe, fichier introuvable, nom déjà pris : Famille reste ouvert.
+        assert!(s
+            .ouvrir_protege(protege.to_str().unwrap(), false, Some("faux-secret"))
+            .is_err());
+        assert!(s.ouvrir("/nulle/part/Absent.pointo", false).is_err());
+        assert!(s.creer(protege.to_str().unwrap()).is_err());
+        let etat = s.etat();
+        assert!(etat.ouvert && !etat.lecture_seule);
+        assert_eq!(etat.nom, "Famille");
+    }
+
+    #[test]
+    fn reprise_impossible_le_fichier_reste_ouvert_en_lecture_seule() {
+        let d = tempfile::tempdir().unwrap();
+        let chemin = d.path().join("Famille.pointo");
+        let texte = chemin.to_str().unwrap();
+        let mut s = Session::nouvelle(None);
+        s.creer_protege(texte, Some("pomme-poire")).unwrap();
+        s.fermer();
+        std::fs::write(
+            pointo_store::verrou::chemin_verrou(&chemin),
+            r#"{"machine":"PC-D-ORIGINE","processus":4242,"depuis":"2026-12-05T18:00:00Z"}"#,
+        )
+        .unwrap();
+        s.ouvrir_protege(texte, false, Some("pomme-poire")).unwrap();
+        // Un secret faux fourni à la reprise : refusée, mais le fichier n'est pas fermé.
+        assert!(s
+            .ouvrir_protege(texte, true, Some("mauvais-secret"))
+            .is_err());
+        let etat = s.etat();
+        assert!(etat.ouvert && etat.lecture_seule, "{etat:?}");
+    }
+
+    #[test]
+    fn etat_signale_copies_de_conflit_et_verrou_perime() {
+        let d = tempfile::tempdir().unwrap();
+        let chemin = d.path().join("Comptes.pointo");
+        let mut s = Session::nouvelle(None);
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        s.fermer();
+        std::fs::copy(&chemin, d.path().join("Comptes-PORTABLE.pointo")).unwrap();
+        std::fs::write(
+            pointo_store::verrou::chemin_verrou(&chemin),
+            r#"{"machine":"PORTABLE","processus":12,"depuis":"2026-01-02T08:00:00Z","vu":"2026-01-02T09:00:00Z"}"#,
+        )
+        .unwrap();
+        s.ouvrir(chemin.to_str().unwrap(), false).unwrap();
+        let etat = s.etat();
+        assert_eq!(etat.copies_conflit, ["Comptes-PORTABLE.pointo"]);
+        let occupant = etat.occupant.unwrap();
+        assert!(occupant.contains("aucun signe de vie"), "{occupant}");
+        assert!(!etat.endommage);
+    }
+
+    #[test]
+    fn session_reprise_apres_une_commande_qui_a_plante() {
+        let etat = Etat {
+            session: std::sync::Mutex::new(Session::nouvelle(None)),
+            erreur_lancement: std::sync::Mutex::new(None),
+            ouverture: std::sync::Mutex::new(None),
+            protege_en_attente: std::sync::Mutex::new(None),
+        };
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = etat.avec(|_| -> Resultat<()> { panic!("commande en échec") });
+        }));
+        assert!(etat.session.is_poisoned());
+        assert!(etat.avec(|s| Ok(s.etat().ouvert)).is_ok());
+    }
+
+    #[test]
+    fn sauvegardes_de_secours_sur_ce_pc() {
+        let d = tempfile::tempdir().unwrap();
+        let donnees = d.path().join("donnees");
+        let chemin = d.path().join("usb").join("Famille.pointo");
+        std::fs::create_dir_all(chemin.parent().unwrap()).unwrap();
+        let mut s = Session::nouvelle(Some(donnees.join("fichiers_recents.json")));
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        s.fichier_mut()
+            .unwrap()
+            .ecrire_cle_api("essai", Some("x"))
+            .unwrap();
+        s.fermer();
+        let secours = dossier_secours(&donnees.join("Sauvegardes"), &chemin);
+        assert!(secours.starts_with(&donnees));
+        assert_eq!(
+            pointo_store::sauvegarde::lister_sauvegardes_dans(&chemin, &secours)
+                .unwrap()
+                .len(),
+            1
+        );
+        // La liste des récents a été écrite sans fichier provisoire resté derrière.
+        assert!(donnees.join("fichiers_recents.json").exists());
+        assert!(!donnees.join("fichiers_recents.json.provisoire").exists());
     }
 
     #[test]

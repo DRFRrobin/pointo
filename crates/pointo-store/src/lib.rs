@@ -81,6 +81,9 @@ pub enum ErreurStockage {
     #[error("le fichier est dans un ancien format (version {trouve}) et n'a pas pu être mis à jour : vérifiez qu'il n'est pas en lecture seule sur le disque")]
     MigrationRequise { trouve: i64 },
 
+    #[error("ce fichier est ouvert sur « {machine} » avec une version plus ancienne de Pointo (format {trouve}). Fermez-le sur ce PC, ou mettez Pointo à jour là-bas, puis réessayez")]
+    AncienFormatOccupe { machine: String, trouve: i64 },
+
     #[error("ce fichier est protégé par un mot de passe")]
     MotDePasseRequis,
 
@@ -106,12 +109,31 @@ fn valider_mot_de_passe(m: Option<&str>) -> ResultatStockage<Option<&str>> {
     }
 }
 
+/// Copie de travail à supprimer quand le fichier est fermé (après sa connexion : les champs
+/// d'une structure sont libérés dans l'ordre de leur déclaration).
+struct CopieTemporaire(PathBuf);
+
+impl Drop for CopieTemporaire {
+    fn drop(&mut self) {
+        for suffixe in ["", "-wal", "-shm", "-journal"] {
+            let _ = std::fs::remove_file(format!("{}{suffixe}", self.0.display()));
+        }
+    }
+}
+
 /// Un fichier de comptes ouvert.
 pub struct Fichier {
     connexion: Connection,
+    /// Copie mise au format courant d'un fichier ancien occupé ailleurs (lecture seule).
+    _copie: Option<CopieTemporaire>,
     chemin: Option<PathBuf>,
     /// Verrou tenu tant que le fichier est ouvert en écriture (supprimé à la fermeture).
-    _verrou: Option<Verrou>,
+    verrou: Option<Verrou>,
+    /// Le contrôle d'intégrité de l'ouverture a échoué : plus de sauvegarde automatique
+    /// (elles remplaceraient peu à peu les bonnes copies par des copies abîmées).
+    endommage: bool,
+    /// Second dossier où copier chaque sauvegarde (sur le PC, hors du dossier du fichier).
+    secours: Option<PathBuf>,
     lecture_seule: bool,
     /// Vrai pendant [`Fichier::en_un_lot`] : les commandes imbriquées partagent le même lot.
     lot_ouvert: bool,
@@ -171,27 +193,122 @@ fn reglages_lecture(c: &Connection) -> ResultatStockage<()> {
 
 /// Réglages d'une connexion en écriture : clés étrangères, journal WAL, écriture sûre
 /// (`synchronous = FULL` : une modification confirmée survit à une coupure de courant).
+///
+/// `wal_autocheckpoint = 1` : chaque modification confirmée est aussitôt recopiée du journal
+/// (`-wal`) dans le fichier `.pointo` lui-même. Le `.pointo` seul est donc toujours complet,
+/// même si Pointo plante ou si Windows s'éteint sans le fermer, et une copie (clé USB,
+/// OneDrive) n'emporte jamais un fichier à moitié à jour.
 fn reglages_ecriture(c: &Connection) -> ResultatStockage<()> {
     c.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA journal_mode = WAL;
-         PRAGMA synchronous = FULL;",
+         PRAGMA synchronous = FULL;
+         PRAGMA wal_autocheckpoint = 1;",
     )?;
     reglages_lecture(c)
 }
 
-/// Met à jour le format d'un fichier qu'un autre Pointo tient ouvert (verrou présent) : une
-/// sauvegarde d'abord, puis les migrations, sans toucher au reste (journal d'annulation de
-/// l'autre session compris). Sans effet si le fichier est déjà au format courant.
-fn migrer_sans_verrou(chemin: &Path, cle: Option<&str>) -> ResultatStockage<()> {
-    let mut c = connexion_sur(chemin, None, cle)?;
-    reglages_ecriture(&c)?;
-    let version = migrations::version(&c)?;
+/// Fichier d'un ancien format qu'un autre Pointo tient ouvert (verrou présent) : il n'est
+/// **jamais** modifié (l'autre PC écrit dedans ; via OneDrive, deux versions modifiées en même
+/// temps finissent en copie de conflit). Une copie temporaire est mise au format courant et
+/// c'est elle qui s'ouvre, en lecture seule. `None` si le fichier est déjà au format courant.
+fn copie_au_format_courant(
+    chemin: &Path,
+    cle: Option<&str>,
+) -> ResultatStockage<Option<CopieTemporaire>> {
+    let source = connexion_sur(chemin, Some(OpenFlags::SQLITE_OPEN_READ_ONLY), cle)?;
+    let version = migrations::version(&source)?;
     if version == 0 || version >= migrations::VERSION_COURANTE {
-        return Ok(());
+        return Ok(None);
     }
-    sauvegarde::copier(&c, chemin, &sauvegarde::dossier_sauvegardes(chemin))?;
-    migrations::appliquer(&mut c)
+    static NUMERO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NUMERO.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let copie = CopieTemporaire(
+        std::env::temp_dir().join(format!("pointo-lecture-{}-{n}.pointo", std::process::id())),
+    );
+    drop(CopieTemporaire(copie.0.clone()));
+    source.execute("VACUUM INTO ?1", [copie.0.to_string_lossy().as_ref()])?;
+    drop(source);
+    let mut c = connexion_sur(&copie.0, None, cle)?;
+    c.execute_batch("PRAGMA foreign_keys = ON;")?;
+    migrations::appliquer(&mut c)?;
+    drop(c);
+    Ok(Some(copie))
+}
+
+/// Supprime une copie provisoire laissée par un changement de mot de passe interrompu
+/// (plantage) : une copie complète du fichier, peut-être en clair.
+fn nettoyer_restes(chemin: &Path) {
+    let _ = std::fs::remove_file(chemin.with_extension("pointo-chiffrement"));
+}
+
+/// Copies de conflit laissées à côté de `chemin` par un outil de synchronisation, quand deux
+/// PC ont modifié le fichier sans se voir (portable hors ligne, ouvertures trop rapprochées) :
+/// elles peuvent contenir des saisies faites sur l'autre PC. Formes reconnues, pour
+/// `Comptes.pointo` :
+///
+/// - OneDrive : `Comptes-NOMDUPC.pointo`, `Comptes-NOMDUPC-2.pointo` (nom de PC en majuscules) ;
+/// - Google Drive : `Comptes (1).pointo` ;
+/// - Dropbox : `Comptes (copie en conflit de …).pointo`, `Comptes (… conflicted copy …).pointo`.
+///
+/// `Comptes-2025.pointo` ou `Comptes-Pro.pointo` (des fichiers rangés exprès) ne comptent pas.
+pub fn copies_de_conflit(chemin: &Path) -> Vec<PathBuf> {
+    let (Some(dossier), Some(base)) =
+        (chemin.parent(), chemin.file_stem().and_then(|s| s.to_str()))
+    else {
+        return Vec::new();
+    };
+    let Ok(entrees) = std::fs::read_dir(dossier) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<PathBuf> = entrees
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+                && p.file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|nom| est_copie_de_conflit(base, nom))
+        })
+        .collect();
+    copies.sort();
+    copies
+}
+
+fn est_copie_de_conflit(base: &str, nom: &str) -> bool {
+    if let Some(suite) = nom.strip_prefix(base).and_then(|s| s.strip_prefix('-')) {
+        // Nom de PC Windows : majuscules, chiffres et tirets, au moins une lettre.
+        return !suite.is_empty()
+            && suite.bytes().any(|b| b.is_ascii_uppercase())
+            && suite
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-');
+    }
+    if let Some(suite) = nom.strip_prefix(base).and_then(|s| s.strip_prefix(" (")) {
+        let Some(interieur) = suite.strip_suffix(')') else {
+            return false;
+        };
+        let minuscules = interieur.to_lowercase();
+        return (!interieur.is_empty() && interieur.bytes().all(|b| b.is_ascii_digit()))
+            || minuscules.contains("conflit")
+            || minuscules.contains("conflicted");
+    }
+    false
+}
+
+/// Contrôle rapide de la structure du fichier (`PRAGMA quick_check`), fait à chaque ouverture.
+fn integre(c: &Connection) -> ResultatStockage<bool> {
+    match c.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)) {
+        Ok(resultat) => Ok(resultat == "ok"),
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if e.code == rusqlite::ErrorCode::DatabaseCorrupt =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Vrai si le fichier `chemin` (fermé ou non) demande un mot de passe.
@@ -256,12 +373,18 @@ impl Fichier {
             Prise::Occupe(occupant) => {
                 let occupant = occupant.unwrap_or(Occupant {
                     machine: "PC inconnu".into(),
-                    processus: 0,
-                    depuis: String::new(),
+                    ..Occupant::default()
                 });
-                // Ancien format : mis à jour quand même (sauvegarde avant), pour pouvoir le lire.
-                migrer_sans_verrou(chemin, cle)?;
-                Self::ouvrir_lecture_seule(chemin, occupant, cle)
+                // Ancien format : lu dans une copie mise à jour, l'original n'est pas touché.
+                let copie = copie_au_format_courant(chemin, cle)?;
+                let mut f = Self::ouvrir_lecture_seule(
+                    copie.as_ref().map_or(chemin, |c| c.0.as_path()),
+                    occupant,
+                    cle,
+                )?;
+                f.chemin = Some(chemin.to_path_buf());
+                f._copie = copie;
+                Ok(f)
             }
         }
     }
@@ -313,10 +436,14 @@ impl Fichier {
                 gere: migrations::VERSION_COURANTE,
             });
         }
+        let endommage = !integre(&connexion)?;
         Ok(Fichier {
             connexion,
+            _copie: None,
             chemin: Some(chemin.to_path_buf()),
-            _verrou: None,
+            verrou: None,
+            endommage,
+            secours: None,
             lecture_seule: true,
             lot_ouvert: false,
             modifie: false,
@@ -338,10 +465,16 @@ impl Fichier {
         cle: Option<&str>,
     ) -> ResultatStockage<Self> {
         reglages_ecriture(&connexion)?;
+        if let Some(c) = chemin {
+            nettoyer_restes(c);
+        }
         let mut fichier = Fichier {
             connexion,
+            _copie: None,
             chemin: chemin.map(Path::to_path_buf),
-            _verrou: verrou,
+            verrou,
+            endommage: false,
+            secours: None,
             lecture_seule: false,
             lot_ouvert: false,
             modifie: false,
@@ -350,10 +483,13 @@ impl Fichier {
         };
         let version = migrations::version(&fichier.connexion)?;
         let nouveau = version == 0;
+        if !nouveau && chemin.is_some() {
+            fichier.endommage = !integre(&fichier.connexion)?;
+        }
         if !nouveau && version < migrations::VERSION_COURANTE {
             // Sauvegarde avant migration d'un fichier existant (§ 9, F-82).
-            if let Some(c) = fichier.chemin.clone() {
-                fichier.sauvegarder(&sauvegarde::dossier_sauvegardes(&c))?;
+            if fichier.chemin.is_some() {
+                fichier.sauvegarder_partout()?;
             }
         }
         migrations::appliquer(&mut fichier.connexion)?;
@@ -380,9 +516,35 @@ impl Fichier {
     }
 
     /// Protège le fichier par un mot de passe, le change, ou le retire (`None`). Le fichier
-    /// est réécrit chiffré (ou en clair) à sa place ; il reste ouvert. Les sauvegardes déjà
-    /// faites gardent le mot de passe qu'elles avaient. Ne s'annule pas par Ctrl+Z.
-    pub fn definir_mot_de_passe(&mut self, nouveau: Option<&str>) -> ResultatStockage<()> {
+    /// est réécrit chiffré (ou en clair) à sa place ; il reste ouvert. Ne s'annule pas par
+    /// Ctrl+Z.
+    ///
+    /// Les sauvegardes du fichier (dossier `Sauvegardes` et second dossier) prennent la même
+    /// protection : aucune copie en clair ne reste à côté d'un fichier protégé, et une
+    /// sauvegarde se restaure toujours avec le secret actuel. Retourne le nombre de
+    /// sauvegardes qui n'ont pas pu être converties (illisibles, ou d'un autre secret).
+    pub fn definir_mot_de_passe(&mut self, nouveau: Option<&str>) -> ResultatStockage<usize> {
+        let ancienne = self.cle.clone();
+        self.changer_cle(nouveau)?;
+        if ancienne == self.cle {
+            return Ok(0);
+        }
+        let Some(chemin) = self.chemin.clone() else {
+            return Ok(0);
+        };
+        let mut echecs = 0;
+        for dossier in self.dossiers_sauvegardes(&chemin) {
+            echecs += sauvegarde::convertir_sauvegardes(
+                &chemin,
+                &dossier,
+                ancienne.as_deref(),
+                self.cle.as_deref(),
+            );
+        }
+        Ok(echecs)
+    }
+
+    fn changer_cle(&mut self, nouveau: Option<&str>) -> ResultatStockage<()> {
         if self.lecture_seule {
             return Err(ErreurStockage::LectureSeule);
         }
@@ -453,6 +615,50 @@ impl Fichier {
     /// Chemin du fichier (`None` pour un fichier en mémoire).
     pub fn chemin(&self) -> Option<&Path> {
         self.chemin.as_deref()
+    }
+
+    /// Vrai si le contrôle d'intégrité de l'ouverture a échoué (fichier abîmé) : il faut
+    /// restaurer une sauvegarde. Les sauvegardes automatiques sont alors suspendues.
+    pub fn endommage(&self) -> bool {
+        self.endommage
+    }
+
+    /// Second dossier où copier chaque sauvegarde (en plus de `Sauvegardes` à côté du
+    /// fichier), par exemple sur le disque du PC quand le fichier est sur une clé USB.
+    pub fn definir_dossier_secours(&mut self, dossier: Option<PathBuf>) {
+        self.secours = dossier;
+    }
+
+    /// Le second dossier de sauvegarde, s'il y en a un.
+    pub fn dossier_secours(&self) -> Option<&Path> {
+        self.secours.as_deref()
+    }
+
+    /// Dossiers où vont les sauvegardes de ce fichier : `Sauvegardes` puis le second dossier.
+    pub(crate) fn dossiers_sauvegardes(&self, chemin: &Path) -> Vec<PathBuf> {
+        let mut d = vec![sauvegarde::dossier_sauvegardes(chemin)];
+        d.extend(self.secours.clone());
+        d
+    }
+
+    /// Donne signe de vie dans le verrou (à appeler régulièrement, voir
+    /// [`verrou::INTERVALLE_SIGNE_DE_VIE_SECONDES`]). Si un autre PC a repris la main entre-
+    /// temps, le fichier passe en **lecture seule** (plus aucune écriture ne part d'ici) et
+    /// `Ok(false)` est rendu : l'interface doit le signaler.
+    pub fn donner_signe_de_vie(&mut self) -> ResultatStockage<bool> {
+        let Some(v) = self.verrou.as_mut() else {
+            return Ok(true);
+        };
+        if v.rafraichir()? {
+            return Ok(true);
+        }
+        let chemin = self.chemin.clone();
+        // Ce qui a été écrit jusqu'ici est déjà dans le fichier (voir `reglages_ecriture`).
+        self.verrou = None;
+        self.lecture_seule = true;
+        self.modifie = false;
+        self.occupant = chemin.as_deref().and_then(verrou::lire);
+        Ok(false)
     }
 
     /// Vrai si le fichier est occupé ailleurs : aucune écriture n'est permise.
@@ -833,6 +1039,8 @@ mod tests_optimisations;
 #[cfg(test)]
 mod tests_perf;
 #[cfg(test)]
+mod tests_risques;
+#[cfg(test)]
 mod tests_tiers_cheques;
 #[cfg(test)]
 mod tests_ventilation_virement;
@@ -985,6 +1193,39 @@ mod tests {
         let copie = dossier.join("Copie.pointo");
         std::fs::copy(chemin, &copie).unwrap();
         copie
+    }
+
+    #[test]
+    fn copies_de_conflit_reconnues() {
+        let d = tempfile::tempdir().unwrap();
+        for nom in [
+            "Comptes.pointo",
+            "Comptes-HPROBOOK1.pointo",
+            "Comptes-DESKTOP-AB12CD-2.pointo",
+            "Comptes (1).pointo",
+            "Comptes (copie en conflit de Damien 2026-12-05).pointo",
+            "Comptes-2025.pointo",
+            "Comptes-Pro.pointo",
+            "Comptes_Pro.pointo",
+            "Comptes (archive).pointo",
+            "Autre-HPROBOOK1.pointo",
+            "Comptes-HPROBOOK1.txt",
+        ] {
+            std::fs::write(d.path().join(nom), b"").unwrap();
+        }
+        let noms: Vec<String> = copies_de_conflit(&d.path().join("Comptes.pointo"))
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            noms,
+            [
+                "Comptes (1).pointo",
+                "Comptes (copie en conflit de Damien 2026-12-05).pointo",
+                "Comptes-DESKTOP-AB12CD-2.pointo",
+                "Comptes-HPROBOOK1.pointo",
+            ]
+        );
     }
 
     #[test]
