@@ -106,7 +106,14 @@
 :root[data-animations="non"] { --vitesse: 0ms; }
 @media (prefers-reduced-motion: reduce) { :root { --vitesse: 0ms; } }
 
-html { scroll-padding-top: calc(var(--hauteur-barre) + 1rem); }
+/* Comme un logiciel, pas comme une page web : au pavé tactile, arriver en haut ou en bas d'une
+   liste ne fait plus « rebondir » toute la fenêtre (effet élastique de WebView2), et une liste
+   intérieure (barre latérale, fenêtres, menus) ne fait pas défiler la page une fois au bout. */
+html { scroll-padding-top: calc(var(--hauteur-barre) + 1rem); overscroll-behavior: none; }
+body { overscroll-behavior: none; }
+:where(dialog, nav, [role="menu"], [role="listbox"], textarea) { overscroll-behavior: contain; }
+/* Les images ne se glissent pas hors de la fenêtre (vignette fantôme du navigateur). */
+img { -webkit-user-drag: none; user-select: none; }
 body { margin: 0; background: var(--papier); color: var(--texte); transition: background var(--vitesse), color var(--vitesse); }
 h2 { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.25rem; margin: var(--marge-titre); }
 h3 { font-size: 1.05rem; margin: var(--marge-sous-titre); }
@@ -147,8 +154,20 @@ button.primaire:not(:disabled):active { transform: translateY(1px); box-shadow: 
 /* Petits boutons d'action dans les tableaux et formulaires (Modifier, Annuler, Retour…). */
 button.mini { padding: var(--esp-bouton-mini); font-size: 0.88em; font-weight: 500; }
 :where(button.danger:not(:disabled)):hover { border-color: var(--crayon); color: var(--crayon); }
-/* Pastille de pointage : bouton rond. */
-button.etat { width: var(--taille-pastille); height: var(--taille-pastille); min-width: 0; padding: 0; border-radius: 50%; font-weight: 600; line-height: 1; }
+/* Case de pointage (registre, rapprochement) : grande, carrée, lisible ; cochée = pointée,
+   cadenas = rapprochée. */
+button.case {
+  width: 1.35rem; height: 1.35rem; min-width: 0; padding: 0; border-radius: 5px;
+  display: inline-grid; place-items: center; font-size: 0.9rem; font-weight: 700; line-height: 1;
+  border: 2px solid color-mix(in srgb, var(--texte-doux) 70%, transparent); background: var(--surface);
+  box-shadow: none; transform: none; position: relative;
+}
+/* Zone cliquable d'environ 30 px autour de la case. */
+button.case::before { content: ""; position: absolute; inset: -0.35rem; }
+button.case:not(:disabled):hover { border-color: var(--encre); transform: none; box-shadow: none; }
+button.case.cochee { background: var(--encre); border-color: var(--encre); color: var(--sur-encre); }
+button.case.partielle { border-color: var(--encre); color: var(--encre-texte); }
+button.case.verrou { background: var(--brume); border-color: var(--bordure); font-size: 0.7rem; opacity: 1; }
 /* Seuls les vrais liens (tri des colonnes, détail d'une ligne) gardent l'aspect texte. */
 button.lien { background: none; border: 0; color: var(--encre-texte); cursor: pointer; padding: 0.1rem 0.3rem; text-decoration: none; }
 button.lien:hover { text-decoration: underline; text-underline-offset: 2px; }

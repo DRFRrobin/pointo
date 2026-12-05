@@ -30,6 +30,7 @@
   import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt } from "./lib/format.js";
+  import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
 
@@ -102,7 +103,7 @@
 
   // Trombone d'une ligne : un PDF joint s'affiche directement, sinon le détail de l'opération.
   function voirPieces(e, l) {
-    e.stopPropagation();
+    e?.stopPropagation();
     if (!l.pdf) return (edition = l.id);
     pdfVu = { id: l.pdf, nom: `${l.tiers || "Opération"} du ${dateFr(l.date)}` };
     // Vrai nom du fichier (titre, « Enregistrer sous… »).
@@ -825,6 +826,59 @@
     }
   }
 
+  // --- Clic droit sur une ligne : les actions de la ligne (ou de la sélection) ----------------
+  function menuLigne(e, l, i) {
+    // Comme dans l'Explorateur : un clic droit hors de la sélection choisit cette ligne seule.
+    if (!selection.has(l.id)) activer(i);
+    else if (selection.size === 1) curseur = i;
+    corps?.focus({ preventScroll: true });
+    const liste = visees();
+    if (liste.length > 1) {
+      const pointables = liste.filter((x) => x.etat !== "rapproche");
+      return ouvrirMenu(e, [
+        !lectureSeule && { libelle: "Pointer", icone: "coche", raccourci: "Espace", desactive: !pointables.length, action: () => appliquerPointage(liste, true) },
+        !lectureSeule && { libelle: "Dépointer", desactive: !pointables.length, action: () => appliquerPointage(liste, false) },
+        "-",
+        { libelle: `Copier le total (${montantCourt(totalChoisi.centimes)})`, icone: "copier", action: () => copierTexte(montantCourt(totalChoisi.centimes)) },
+        { libelle: "Désélectionner", raccourci: "Échap", action: () => { selection = new Set(); ligneFormulaire = null; } },
+        "-",
+        !lectureSeule && { libelle: `Supprimer les ${liste.length} lignes…`, icone: "corbeille", raccourci: "Suppr", danger: true, action: demanderSuppression },
+      ], `${liste.length} lignes sélectionnées`);
+    }
+    const rapprochee = l.etat === "rapproche";
+    ouvrirMenu(e, [
+      !lectureSeule && { libelle: "Modifier", icone: "crayon", raccourci: "Entrée", action: () => formulaire?.focaliser() },
+      { libelle: "Détails et pièces jointes…", icone: "oeil", action: () => (edition = l.id) },
+      l.pieces && { libelle: l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes", icone: "trombone", action: () => voirPieces(null, l) },
+      "-",
+      !lectureSeule && !rapprochee && (l.etat === "pointe"
+        ? { libelle: "Dépointer", icone: "coche", raccourci: "Espace", action: () => appliquerPointage([l], false) }
+        : { libelle: "Pointer", icone: "coche", raccourci: "Espace", action: () => appliquerPointage([l], true) }),
+      rapprochee && { libelle: "Rapprochée : verrouillée", icone: "cadenas", desactive: true },
+      "-",
+      { libelle: "Copier le montant", icone: "copier", action: () => copierTexte(l.montant) },
+      l.tiers && { libelle: "Copier le tiers", action: () => copierTexte(l.tiers) },
+      "-",
+      !lectureSeule && {
+        libelle: "Supprimer", icone: "corbeille", raccourci: "Suppr", danger: true, desactive: rapprochee,
+        aide: rapprochee ? "Opération rapprochée : ouvrez ses détails pour la supprimer" : "", action: supprimerActive,
+      },
+    ], l.tiers || l.memo || dateFr(l.date));
+  }
+
+  function menuPrevue(e, l) {
+    const cle = `${l.echeance_id}:${l.date}`;
+    const suivante = !premieres.has(cle);
+    const aide = suivante ? "Saisissez d'abord l'occurrence précédente de cette échéance" : "";
+    ouvrirMenu(e, [
+      !lectureSeule && { libelle: "Saisir maintenant", icone: "coche", desactive: suivante, aide, action: () => saisirPrevue(l) },
+      !lectureSeule && { libelle: "Saisir avec un autre montant…", desactive: suivante, aide, action: () => (saisieMontant = { cle, montant: l.montant.replace(/^-/, "") }) },
+      !lectureSeule && { libelle: "Ignorer cette occurrence", icone: "fermer", desactive: suivante, aide, action: () => ignorerPrevue(l) },
+      "-",
+      { libelle: "Ouvrir l'échéancier", icone: "echeancier", action: () => onaller("echeances") },
+    ], `${l.libelle} · ${dateFr(l.date)}`);
+  }
+
   function toucheListe(e) {
     if (e.target !== corps) return;
     const page = 10;
@@ -1080,6 +1134,7 @@
           class:futur={l.date > aujourd}
           class:mesure
           onclick={(e) => clicLigne(e, i)}
+          oncontextmenu={(e) => { if (!mesure) menuLigne(e, l, i); }}
           ondblclick={() => { if (!lectureSeule) formulaire?.focaliser(); }}
           aria-selected={!mesure && selection.has(l.id)}
         >
@@ -1127,7 +1182,7 @@
       <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
       {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
         {@const cle = `${l.echeance_id}:${l.date}`}
-        <tr class="prevue" class:retard={l.en_retard}>
+        <tr class="prevue" class:retard={l.en_retard} oncontextmenu={(e) => menuPrevue(e, l)}>
           <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
@@ -1206,6 +1261,13 @@
       aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
       onkeydown={toucheListe}
       onfocus={focusListe}
+      oncontextmenu={(e) => {
+        // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
+        if (e.target !== corps || curseur < 0 || !lignes[curseur]) return;
+        const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
+        const r = corps.rows[curseur + decalage]?.getBoundingClientRect();
+        menuLigne({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r ? r.left + 40 : 0, clientY: r ? r.bottom : 0, target: e.target }, lignes[curseur], curseur);
+      }}
     >
       {#if fenetre && fenetre[0] > 0}<tr class="espace" aria-hidden="true"><td colspan={nbColonnes} style:height="{fenetre[0] * hauteurLigne}px"></td></tr>{/if}
       {#each visibles as l, j (l.id)}
@@ -1476,19 +1538,6 @@
   tr:hover td.col-action button, tr.active td.col-action button, tr.choisie td.col-action button { visibility: visible; }
   th.col-pointage, td.col-pointage { width: 1%; white-space: nowrap; text-align: center; }
   .tete-pointage { display: inline-flex; align-items: center; gap: 0.15rem; }
-  /* Case de pointage : grande, carrée, lisible ; cochée = pointée, cadenas = rapprochée. */
-  button.case {
-    width: 1.35rem; height: 1.35rem; min-width: 0; padding: 0; border-radius: 5px;
-    display: inline-grid; place-items: center; font-size: 0.9rem; font-weight: 700; line-height: 1;
-    border: 2px solid color-mix(in srgb, var(--texte-doux) 70%, transparent); background: var(--surface);
-    box-shadow: none; transform: none; position: relative;
-  }
-  /* Zone cliquable d'environ 30 px autour de la case. */
-  button.case::before { content: ""; position: absolute; inset: -0.35rem; }
-  button.case:not(:disabled):hover { border-color: var(--encre); transform: none; box-shadow: none; }
-  button.case.cochee { background: var(--encre); border-color: var(--encre); color: var(--sur-encre); }
-  button.case.partielle { border-color: var(--encre); color: var(--encre-texte); }
-  button.case.verrou { background: var(--brume); border-color: var(--bordure); font-size: 0.7rem; opacity: 1; }
   .selection {
     padding: 0.3rem 0.6rem;
     background: var(--surface); border: 1px solid var(--encre); border-radius: var(--rayon); box-shadow: var(--ombre);

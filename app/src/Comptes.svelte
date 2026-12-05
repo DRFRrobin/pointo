@@ -10,9 +10,26 @@
   import CompteFormulaire from "./CompteFormulaire.svelte";
   import Icone from "./Icone.svelte";
   import { iso } from "./lib/saisie.js";
-  import { prendre, demande } from "./lib/compteActif.svelte.js";
+  import { prendre, demande, compteActif } from "./lib/compteActif.svelte.js";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
 
-  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
+
+  // Clic droit sur un compte de la liste : les mêmes actions que ses boutons, et son registre.
+  function menuCompte(e, r, i, k, c) {
+    const detail = parId.get(c.id);
+    const n = rangement.rubriques.length;
+    ouvrirMenu(e, [
+      { libelle: "Ouvrir le registre", icone: "registre", action: () => { compteActif.id = c.id; onaller("registre"); } },
+      "-",
+      !lectureSeule && { libelle: "Modifier…", icone: "crayon", desactive: !detail, action: () => (edition = { ...detail, rubrique_id: r.id }) },
+      !lectureSeule && { libelle: "Monter", icone: "chevron-haut", desactive: i === 0 && k === 0, action: () => decalerCompte(r, k, -1) },
+      !lectureSeule && { libelle: "Descendre", icone: "chevron-bas", desactive: i === n - 1 && k === r.comptes.length - 1, action: () => decalerCompte(r, k, 1) },
+      "-",
+      !lectureSeule && { libelle: c.ferme ? "Rouvrir le compte" : "Fermer le compte", action: () => basculerFerme(c) },
+      !lectureSeule && { libelle: "Supprimer", icone: "corbeille", danger: true, action: () => supprimer(c) },
+    ], c.nom);
+  }
   let comptes = $state([]);
   let types = $state([]);
   let rangement = $state({ tri: "manuel", rubriques: [] });
@@ -367,6 +384,7 @@
                 class:avant={cible?.type === "compte" && cible.id === c.id && !cible.apres}
                 class:apres={cible?.type === "compte" && cible.id === c.id && cible.apres}
                 ondragover={(e) => survolCompte(e, c)}
+                oncontextmenu={(e) => { if (!e.target.closest("select")) menuCompte(e, r, i, k, c); }}
               >
                 <span
                   class="poignee"

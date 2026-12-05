@@ -4,6 +4,7 @@
   // fermer. À droite, facultatif, un panneau (`children`) pour comparer avec les champs lus et les
   // corriger sans fermer la photo.
   import { onMount } from "svelte";
+  import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
 
   // `charger` : fonction qui renvoie l'URL de l'image en grand ; `src` : image déjà prête,
   // affichée en attendant (ou seule si `charger` manque).
@@ -50,6 +51,21 @@
         });
     }
   });
+
+  // Clic droit sur la photo : zoom et rotation (au lieu de « Enregistrer l'image sous… »).
+  function menuPhoto(e) {
+    ouvrirMenu(e, [
+      { libelle: "Agrandir", icone: "plus", raccourci: "+", desactive: echelle >= ZOOM_MAX, action: () => zoomer(PAS) },
+      { libelle: "Réduire", raccourci: "−", desactive: echelle <= ZOOM_MIN, action: () => zoomer(1 / PAS) },
+      { libelle: "Ajuster à la fenêtre", raccourci: "0", action: ajuster },
+      { libelle: "Taille d'origine", raccourci: "1", action: taille100 },
+      "-",
+      { libelle: "Tourner à droite", icone: "regenerer", raccourci: "R", action: () => tourner(1) },
+      { libelle: "Tourner à gauche", raccourci: "Maj+R", action: () => tourner(-1) },
+      "-",
+      { libelle: "Fermer", icone: "fermer", raccourci: "Échap", action: () => dialogue.close() },
+    ], titre);
+  }
 
   function charge(e) {
     const img = e.currentTarget;
@@ -196,6 +212,7 @@
       onpointerup={relache}
       onpointercancel={relache}
       ondblclick={doubleClic}
+      oncontextmenu={menuPhoto}
     >
       {#if erreur}
         <p class="message">{erreur}</p>

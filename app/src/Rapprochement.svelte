@@ -1,11 +1,12 @@
 <script>
   import { dateFr } from "./lib/format.js";
-  import { compteActif, choisirCompte } from "./lib/compteActif.svelte.js";
+  import { compteActif, choisirCompte, demander } from "./lib/compteActif.svelte.js";
+  import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { onMount } from "svelte";
   import {
     listeComptes, vueRapprochement, demarrerRapprochement, modifierRapprochement,
     abandonnerRapprochement, terminerRapprochement, annulerDernierRapprochement,
-    basculerPointage, journalAudit, aujourdHui,
+    basculerPointage, pointerOperations, journalAudit, aujourdHui,
   } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
@@ -74,6 +75,27 @@
   }
 
   const pointer = (o) => action(() => basculerPointage(o.id));
+  /** Case d'en-tête : pointe toute la colonne, ou la dépointe si tout y est déjà pointé. */
+  const pointerListe = (liste) => {
+    const toutes = liste.length > 0 && liste.every((o) => o.pointee);
+    return action(() => pointerOperations(liste.map((o) => o.id), !toutes));
+  };
+
+  /** Ouvre l'opération dans le registre du compte. */
+  function voirDansRegistre(o) {
+    compteActif.id = compteId;
+    demander("operation", o.id);
+    onaller("registre");
+  }
+
+  function menuOperation(e, o) {
+    ouvrirMenu(e, [
+      !lectureSeule && { libelle: o.pointee ? "Dépointer" : "Pointer", icone: "coche", action: () => pointer(o) },
+      "-",
+      { libelle: "Voir dans le registre", icone: "registre", action: () => voirDansRegistre(o) },
+      { libelle: "Copier le montant", icone: "copier", action: () => copierTexte(o.montant) },
+    ], o.tiers || o.memo || dateFr(o.date));
+  }
 
   const abandonner = () =>
     action(async () => {
@@ -164,10 +186,10 @@
           <h3>Aide à la recherche de l'écart ({r.ecart} {vue.devise})</h3>
           <ul>
             {#if suspectes.length}
-              <li>{suspectes.length} opération(s) ont un montant égal à l'écart ou à sa moitié (signe inversé) : repérées ⚠ ci-dessous.</li>
+              <li>{suspectes.length} opération(s) ont un montant égal à l'écart ou à sa moitié (signe inversé) : repérées « écart ? » ci-dessous.</li>
             {/if}
             {#if doublons.length}
-              <li>{doublons.length} opération(s) ressemblent à un doublon (même montant et même tiers à quelques jours) : repérées ⧉.</li>
+              <li>{doublons.length} opération(s) ressemblent à un doublon (même montant et même tiers à quelques jours) : repérées « doublon ? ».</li>
             {/if}
             {#if !suspectes.length && !doublons.length}
               <li>Aucune opération évidente. Vérifiez les opérations absentes du registre ou pointées par erreur.</li>
@@ -185,27 +207,60 @@
 
       <div class="colonnes">
         {#each [["Débits", debits], ["Crédits", credits]] as [titre, liste]}
-          <div>
-            <h3>{titre}</h3>
-            <table>
-              <thead><tr><th>É</th><th>Date</th><th>Tiers</th><th class="montant">Montant</th></tr></thead>
+          {@const pointees = liste.filter((o) => o.pointee).length}
+          {@const toutes = liste.length > 0 && pointees === liste.length}
+          <section class="colonne" aria-label={titre}>
+            <h3>{titre} <small>{pointees} pointée{pointees > 1 ? "s" : ""} sur {liste.length}</small></h3>
+            <table class="liste-rappro">
+              <thead>
+                <tr>
+                  <th class="col-pointage">
+                    {#if !lectureSeule}
+                      <button
+                        class="case"
+                        class:cochee={toutes}
+                        class:partielle={!toutes && pointees > 0}
+                        disabled={!liste.length}
+                        onclick={() => pointerListe(liste)}
+                        title={toutes ? `Dépointer tous les ${titre.toLowerCase()}` : `Pointer tous les ${titre.toLowerCase()}`}
+                        aria-label={toutes ? `Dépointer tous les ${titre.toLowerCase()}` : `Pointer tous les ${titre.toLowerCase()}`}
+                      >{toutes ? "✓" : pointees > 0 ? "–" : ""}</button>
+                    {:else}
+                      <span class="visuellement-cache">Pointé</span>
+                    {/if}
+                  </th>
+                  <th>Date</th>
+                  <th>Tiers <small class="doux">et mémo</small></th>
+                  <th class="montant">Montant</th>
+                </tr>
+              </thead>
               <tbody>
                 {#each liste as o (o.id)}
-                  <tr class:suspecte={o.suspecte} class:doublon={o.doublon}>
-                    <td>
-                      <button class="etat" disabled={lectureSeule} onclick={() => pointer(o)}
-                        aria-label={o.pointee ? "Pointée" : "Non pointée"}>{o.pointee ? "C" : "○"}</button>
+                  <tr class:suspecte={o.suspecte} class:doublon={o.doublon} class:pointee={o.pointee} oncontextmenu={(e) => menuOperation(e, o)}>
+                    <td class="col-pointage">
+                      <button
+                        class="case"
+                        class:cochee={o.pointee}
+                        disabled={lectureSeule}
+                        onclick={() => pointer(o)}
+                        title={o.pointee ? "Pointée : cliquer pour dépointer" : "Non pointée : cliquer pour pointer"}
+                        aria-label={o.pointee ? "Pointée" : "Non pointée"}
+                        aria-pressed={o.pointee}
+                      >{o.pointee ? "✓" : ""}</button>
                     </td>
-                    <td>{dateFr(o.date)}</td>
-                    <td>{o.tiers || o.memo}{#if o.suspecte} <span title="Montant lié à l'écart">⚠</span>{/if}{#if o.doublon} <span title="Doublon probable">⧉</span>{/if}</td>
+                    <td class="date">{dateFr(o.date)}</td>
+                    <td class="tiers">
+                      <span>{o.tiers || o.memo}{#if o.suspecte}{" "}<span class="indice ecart" title="Montant égal à l'écart, ou à sa moitié avec le signe inversé">écart ?</span>{/if}{#if o.doublon}{" "}<span class="indice double" title="Même montant et même tiers à quelques jours d'écart">doublon ?</span>{/if}</span>
+                      {#if o.tiers && o.memo}<small class="memo">{o.memo}</small>{/if}
+                    </td>
                     <td class="montant" class:negatif={o.centimes < 0}>{o.montant}</td>
                   </tr>
                 {:else}
-                  <tr><td colspan="4"><em>Aucune opération.</em></td></tr>
+                  <tr class="vide"><td colspan="4">Aucune opération.</td></tr>
                 {/each}
               </tbody>
             </table>
-          </div>
+          </section>
         {/each}
       </div>
     {/if}
@@ -257,12 +312,36 @@
 {/if}
 
 <style>
-  .bandeau { display: flex; gap: 2rem; padding: 0.6rem 1rem; border: 1px solid var(--bordure, #ccc); border-radius: 6px; margin-bottom: 0.6rem; }
-  .bandeau.nul { border-color: #2e7d32; }
-  .colonnes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  .aide { border-left: 3px solid #f9a825; padding-left: 0.8rem; margin: 0.6rem 0; }
-  tr.suspecte { background: rgba(249, 168, 37, 0.15); }
-  tr.doublon { outline: 1px dashed #c62828; }
-  td button.etat { min-width: 1.6rem; text-align: center; }
+  .bandeau {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 2rem; padding: 0.55rem 1rem; margin-bottom: 0.6rem;
+    border-radius: var(--rayon); box-shadow: var(--ombre); color: var(--texte-doux); font-size: 0.9rem;
+    background: color-mix(in srgb, #ffb703 18%, var(--surface)); border: 1px solid color-mix(in srgb, #ffb703 55%, var(--bordure));
+  }
+  .bandeau strong { color: var(--texte); font-variant-numeric: tabular-nums; }
+  .bandeau strong.negatif { color: var(--crayon); }
+  .bandeau.nul { background: color-mix(in srgb, var(--succes) 14%, var(--surface)); border-color: var(--succes); }
+  .colonnes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+  .colonne h3 { display: flex; align-items: baseline; gap: 0.6rem; }
+  .colonne h3 small, .doux { color: var(--texte-doux); font-weight: 400; font-size: 0.82rem; }
+  .aide { border-left: 3px solid var(--avertissement); padding-left: 0.8rem; margin: 0.6rem 0; }
+  th.col-pointage, td.col-pointage { width: 1%; white-space: nowrap; text-align: center; }
+  td.date { white-space: nowrap; }
+  td.tiers span { display: block; }
+  td.tiers .memo { display: block; color: var(--texte-doux); font-size: 0.82rem; }
+  .liste-rappro tbody tr { cursor: default; }
+  /* Opérations à regarder en premier : liseré et fond légers, couleurs du thème. */
+  tr.suspecte td { background: color-mix(in srgb, var(--avertissement) 10%, transparent); }
+  tr.suspecte td:first-child { box-shadow: inset 3px 0 0 var(--avertissement); }
+  tr.doublon td { background: color-mix(in srgb, var(--crayon) 8%, transparent); }
+  tr.doublon td:first-child { box-shadow: inset 3px 0 0 var(--crayon); }
+  .indice {
+    display: inline-block; padding: 0 0.45rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.5;
+    vertical-align: 0.05em; white-space: nowrap;
+  }
+  .indice.ecart { color: var(--avertissement); background: color-mix(in srgb, var(--avertissement) 14%, transparent); }
+  .indice.double { color: var(--crayon); background: color-mix(in srgb, var(--crayon) 12%, transparent); }
+  td.tiers .indice { display: inline-block; }
+  tr.vide td { padding: 1rem 0.8rem; color: var(--texte-doux); text-align: center; }
+  .visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 900px) { .colonnes { grid-template-columns: 1fr; } }
 </style>

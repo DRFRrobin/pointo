@@ -32,6 +32,8 @@
   import BarreLaterale from "./BarreLaterale.svelte";
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
+  import { ouvrirMenu, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
+  import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant } from "./lib/discussion.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
@@ -483,6 +485,33 @@
     if (fichier?.ouvert) majAnnuler();
   });
 
+  // Clic droit hors des lignes (qui ont leur propre menu) : menu général de Pointo à la place de
+  // celui du navigateur (Précédent, Actualiser, Enregistrer l'image sous…). Les champs de saisie
+  // gardent le menu du système (Couper, Copier, Coller).
+  function menuGeneral(e) {
+    if (e.defaultPrevented) return;
+    if (champEditable(e.target) && !e.target.disabled) return;
+    const texte = texteSelectionne();
+    const copier = texte && { libelle: "Copier", icone: "copier", raccourci: "Ctrl+C", action: () => copierTexte(texte) };
+    // Dans une fenêtre (dialogue), seules les actions de la fenêtre comptent.
+    if (e.target.closest?.("dialog, [role=dialog], .visionneuse")) return ouvrirMenu(e, [copier]);
+    const ouvert = !!fichier?.ouvert;
+    const modifiable = ouvert && !fichier.lecture_seule;
+    ouvrirMenu(e, [
+      copier,
+      "-",
+      modifiable && { libelle: "Annuler", icone: "annuler", raccourci: "Ctrl+Z", desactive: !peutAnnuler, action: () => defaire(annuler) },
+      modifiable && { libelle: "Rétablir", icone: "regenerer", raccourci: "Ctrl+Y", desactive: !peutRefaire, action: () => defaire(refaire) },
+      "-",
+      ouvert && { libelle: "Rechercher…", icone: "recherche", raccourci: "Ctrl+K", action: () => (paletteOuverte = true) },
+      ouvert && { libelle: "Précédent", icone: "precedent", raccourci: "Alt+←", desactive: !peutReculer(historique), action: precedent },
+      ouvert && { libelle: "Suivant", icone: "suivant", raccourci: "Alt+→", desactive: !peutAvancer(historique), action: suivant },
+      "-",
+      { libelle: "Guide", raccourci: "F1", action: () => (guideOuvert = true) },
+      { libelle: "Paramètres", icone: "outil", action: () => aller("parametres") },
+    ]);
+  }
+
   // À l'ouverture d'un fichier : création des échéances automatiques échues, rappels à valider.
   let echeancesInfo = $state(null);
   let fichierTraite = "";
@@ -526,7 +555,7 @@
   <DemandeMotDePasse chemin={protegeExterne} onouvert={(e) => { protegeExterne = null; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => (protegeExterne = null)} />
 {/if}
 
-<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} />
+<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} oncontextmenu={menuGeneral} />
 
 <header class:defile>
   {#if fichier?.ouvert && etroite}
@@ -662,6 +691,7 @@
     onnouveaucompte={() => { demander("nouveau-compte"); aller("comptes"); }}
     onreduire={() => (reglages.barre = reglages.barre === "icones" ? "complete" : "icones")}
     ontri={changerTri}
+    lectureSeule={fichier.lecture_seule}
   />
 {/if}
 <main>
@@ -707,7 +737,7 @@
   {:else if onglet === "taux"}
     <Taux lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else}
-    <Comptes lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
+    <Comptes lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {/if}
   </div>
   {/key}

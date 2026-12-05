@@ -155,7 +155,7 @@
   dialog::backdrop { background: rgba(10, 14, 30, 0.35); }
   .saisie { display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--bordure); color: var(--texte-doux); }
   .saisie input { flex: 1; border: 0; background: transparent; font-size: 1.05rem; color: var(--texte); outline: none; box-shadow: none; padding: 0.2rem 0; }
-  ul { list-style: none; margin: 0; padding: 0.35rem; overflow-y: auto; flex: 1; }
+  ul { list-style: none; margin: 0; padding: 0.35rem; overflow-y: auto; overscroll-behavior: contain; flex: 1; }
   li[role="option"] {
     display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.7rem; border-radius: 8px; cursor: pointer;
   }
