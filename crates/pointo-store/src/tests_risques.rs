@@ -161,7 +161,13 @@ fn restauration_apres_plantage_garde_le_journal_dans_la_copie_de_l_etat_actuel()
     f.creer_compte(&compte("Dernière saisie")).unwrap();
     let wal = PathBuf::from(format!("{}-wal", p.display()));
     assert!(std::fs::metadata(&wal).unwrap().len() > 0);
-    std::mem::forget(f);
+    // État après le plantage : le fichier et son journal, tels quels, sans Pointo pour les
+    // tenir ouverts (Windows refuserait sinon de remplacer le fichier).
+    let d2 = tempfile::tempdir().unwrap();
+    let p = d2.path().join("F.pointo");
+    std::fs::copy(&wal, format!("{}-wal", p.display())).unwrap();
+    std::fs::copy(f.chemin().unwrap(), &p).unwrap();
+    drop(f);
 
     sauvegarde::restaurer(&p, &ancienne, None, None).unwrap();
     assert_eq!(nb_comptes(&p, None), 0, "sauvegarde restaurée");

@@ -151,7 +151,9 @@ mod chiffrement {
         f.definir_mot_de_passe(Some("premier-mdp")).unwrap();
         assert!(f.est_chiffre());
         assert_eq!(nb_categories(&f), n);
-        let copie = f.sauvegarder(&d.join("sauvegardes")).unwrap();
+        // Hors du dossier « Sauvegardes » (Windows ne distingue pas les majuscules) : cette
+        // copie garde son mot de passe d'origine quand celui du fichier change.
+        let copie = f.sauvegarder(&d.join("copies-a-part")).unwrap();
         // La sauvegarde est chiffrée elle aussi, avec le même mot de passe.
         assert!(fichier_chiffre(&copie));
         f.definir_mot_de_passe(Some("second-mdp")).unwrap();
