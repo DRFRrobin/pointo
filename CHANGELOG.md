@@ -19,6 +19,16 @@ Formulaire de saisie allégé : le champ « N° » disparaît.
 
 - Les numéros déjà présents (opérations importées de Money, QIF ou OFX, ou saisies avant cette version) restent dans le fichier : ils s'affichent toujours dans le registre (« n° 1234 » à côté du tiers), dans la fiche « Plus… » en lecture seule, sont trouvés par la recherche et repartent dans les exports. Corriger une opération ne les efface pas.
 
+## [0.1.87] - 2026-12-06
+
+Un bouton « Fichier » remplace « Enregistrer » et « Fermer le fichier », avec « Enregistrer sous… » et « Enregistrer et quitter ».
+
+### Ajouté
+
+- **Menu « Fichier »** dans la barre du haut, à la place des boutons « Enregistrer » et « Fermer le fichier » : Enregistrer (**Ctrl+S**), Enregistrer sous… (**Ctrl+Maj+S**), Fermer le fichier, Enregistrer et quitter. Le bouton affiche toujours « Enregistré ✓ » une fois l'enregistrement fini.
+- **Enregistrer sous…** : enregistre une copie complète du fichier ailleurs (clé USB, autre dossier, autre nom), avec le même mot de passe ou le même fichier-clé. Pointo reste sur le fichier ouvert : vos saisies suivantes continuent d'aller dans celui-ci. La copie ne peut pas remplacer le fichier ouvert ni un fichier de comptes ouvert en ce moment, ici ou sur un autre PC.
+- **Enregistrer et quitter** : enregistre le fichier, le ferme (sauvegarde de fermeture faite, verrou libéré), puis ferme Pointo. Si l'enregistrement échoue, Pointo reste ouvert et le dit. Pas de « Quitter sans enregistrer » : chaque saisie est déjà écrite dans le fichier.
+
 ## [0.1.86] - 2026-12-05
 
 Fichier de comptes plus sûr : le `.pointo` est toujours complet, les sauvegardes ne se perdent plus, et deux PC ne peuvent plus écrire en même temps sans le savoir.

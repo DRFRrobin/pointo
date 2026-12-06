@@ -284,6 +284,71 @@ impl Fichier {
     }
 }
 
+impl Fichier {
+    /// « Enregistrer sous… » : copie complète et cohérente du fichier ouvert (`VACUUM INTO`)
+    /// vers `cible`, avec la même protection (mot de passe ou fichier-clé). Le fichier ouvert ne
+    /// change pas : Pointo continue de travailler dessus. La copie est écrite sous un nom
+    /// provisoire puis renommée une fois complète, et remplace `cible` si elle existe (la boîte
+    /// « Enregistrer sous » a déjà demandé confirmation).
+    ///
+    /// Refusé si `cible` est le fichier ouvert lui-même, ou un fichier de comptes ouvert en ce
+    /// moment (verrou ou journal `-wal` à côté) : le remplacer l'abîmerait.
+    pub fn enregistrer_copie(&self, cible: &Path) -> ResultatStockage<()> {
+        if let Some(chemin) = self.chemin() {
+            if meme_fichier(chemin, cible) {
+                return Err(ErreurStockage::CopieRefusee(
+                    "c'est le fichier ouvert lui-même : choisissez un autre nom ou un autre dossier".into(),
+                ));
+            }
+        }
+        let voisin = |suffixe: &str| {
+            let mut nom = cible.as_os_str().to_owned();
+            nom.push(suffixe);
+            PathBuf::from(nom)
+        };
+        if crate::verrou::chemin_verrou(cible).exists() || voisin("-wal").exists() {
+            return Err(ErreurStockage::CopieRefusee(
+                "ce fichier de comptes est ouvert en ce moment (ici ou sur un autre PC) : fermez-le, ou choisissez un autre nom".into(),
+            ));
+        }
+        let provisoire = cible.with_extension(EXTENSION_PARTIELLE);
+        let _ = std::fs::remove_file(&provisoire);
+        if let Err(e) = self
+            .connexion
+            .execute("VACUUM INTO ?1", [provisoire.to_string_lossy().as_ref()])
+        {
+            let _ = std::fs::remove_file(&provisoire);
+            return Err(e.into());
+        }
+        // Un ancien `-shm` resté à côté de la cible ne doit pas être pris pour celui de la copie.
+        let _ = std::fs::remove_file(voisin("-shm"));
+        if let Err(e) = std::fs::rename(&provisoire, cible) {
+            let _ = std::fs::remove_file(&provisoire);
+            return Err(e.into());
+        }
+        Ok(())
+    }
+}
+
+/// Vrai si `a` et `b` désignent le même fichier (casse ignorée sous Windows, liens résolus).
+fn meme_fichier(a: &Path, b: &Path) -> bool {
+    let normaliser = |p: &Path| {
+        let p = match (
+            p.parent().and_then(|d| d.canonicalize().ok()),
+            p.file_name(),
+        ) {
+            (Some(d), Some(n)) => d.join(n),
+            _ => p.to_path_buf(),
+        };
+        if cfg!(windows) {
+            p.to_string_lossy().to_lowercase()
+        } else {
+            p.to_string_lossy().into_owned()
+        }
+    };
+    normaliser(a) == normaliser(b)
+}
+
 /// Copie cohérente (`VACUUM INTO`) de la base ouverte sur `connexion` (le fichier `chemin`)
 /// dans `dossier`, puis élagage. La copie est écrite sous un nom provisoire et renommée une
 /// fois complète : une sauvegarde interrompue (Windows qui s'éteint) n'est jamais prise

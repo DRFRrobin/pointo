@@ -258,6 +258,38 @@ fn enregistrer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<()> {
     etat.avec(|s| s.enregistrer())
 }
 
+/// Menu Fichier › « Enregistrer sous… » : copie complète du fichier ouvert (même protection)
+/// vers `chemin` ; Pointo reste sur le fichier ouvert.
+#[tauri::command]
+fn enregistrer_copie(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<()> {
+    etat.avec(|s| s.enregistrer_copie(&chemin))
+}
+
+/// Menu Fichier › « Enregistrer et quitter » : enregistre, ferme le fichier (sauvegarde de
+/// fermeture, verrou libéré), puis ferme la fenêtre, ce qui quitte Pointo. Si l'enregistrement échoue, rien n'est fermé
+/// et Pointo reste ouvert (message à l'utilisateur).
+#[tauri::command]
+fn enregistrer_et_quitter(
+    fenetre: tauri::WebviewWindow,
+    etat: tauri::State<'_, Etat>,
+) -> Resultat<()> {
+    etat.avec(|s| {
+        if s.fichier().is_ok() {
+            s.enregistrer()?;
+        }
+        s.fermer();
+        Ok(())
+    })?;
+    // Fermer les fenêtres (et non `exit`) : la taille et la position de la fenêtre principale
+    // sont retenues comme d'habitude, et Pointo s'arrête avec la dernière.
+    for (etiquette, w) in fenetre.app_handle().webview_windows() {
+        if etiquette != fenetre.label() {
+            let _ = w.close();
+        }
+    }
+    fenetre.close().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn fermer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| {
@@ -574,6 +606,8 @@ fn main() {
             telephone::retirer_photo_telephone,
             telephone::recevoir_photo_telephone,
             enregistrer_fichier,
+            enregistrer_copie,
+            enregistrer_et_quitter,
             fermer_fichier,
             types_de_compte,
             liste_comptes,

@@ -44,6 +44,8 @@ const LENTES = {
   ouvrir_demo: "Ouverture du fichier de démonstration…",
   fermer_fichier: "Enregistrement et fermeture du fichier…",
   enregistrer_fichier: "Enregistrement du fichier…",
+  enregistrer_copie: "Enregistrement de la copie…",
+  enregistrer_et_quitter: "Enregistrement du fichier avant de quitter…",
   apercu_fichier: "Lecture du relevé…",
   analyser_import: "Analyse du relevé…",
   valider_import: "Import des opérations…",
@@ -649,6 +651,16 @@ export const ouvrirDemo = () => appeler("ouvrir_demo");
 export const fermerFichier = () => appeler("fermer_fichier");
 // Bouton « Enregistrer » (Ctrl+S) : tout est recopié dans le fichier .pointo lui-même.
 export const enregistrerFichier = () => appeler("enregistrer_fichier");
+// Menu Fichier › « Enregistrer sous… » : copie complète du fichier ouvert (même protection) ;
+// Pointo reste sur le fichier ouvert.
+export const enregistrerCopie = (chemin) => appeler("enregistrer_copie", { chemin });
+/** Boîte « Enregistrer sous » pour la copie ; renvoie le chemin choisi ou null. */
+export async function choisirCopieFichier(nom) {
+  if (!dansTauri) return null;
+  return window.__TAURI__.dialog.save({ title: "Enregistrer une copie du fichier de comptes", defaultPath: `${nom} (copie).pointo`, filters: FILTRE });
+}
+// Menu Fichier › « Enregistrer et quitter » : enregistre, ferme le fichier puis quitte Pointo.
+export const enregistrerEtQuitter = () => appeler("enregistrer_et_quitter");
 // Mise à jour : le fichier a été enregistré et fermé juste avant l'installation.
 export function ecouterFermeturePourMaj(rappel) {
   if (!dansTauri) return () => {};
