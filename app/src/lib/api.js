@@ -347,7 +347,6 @@ const factice = {
     { nom: "Garage Martin", usages: 0, pointees: 0, variantes: [], categorie_id: null, montant: "-310,00", moyen_paiement: "cheque" },
     { nom: "Mutuelle Exemple", usages: 0, pointees: 0, variantes: [], categorie_id: null, montant: "35,00", moyen_paiement: "virement" },
   ],
-  prochain_numero_cheque: "2042",
   resume_comptes: () => resumeFactice(),
   rangement_comptes: () => vueRangementFactice(),
   ranger_comptes: ({ plan }) => {
@@ -961,7 +960,6 @@ export const resumeComptes = () => appeler("resume_comptes");
 export const rechercherOperations = (texte) => appeler("rechercher_operations", { texte });
 /** Échéances attendues d'un compte (lignes grises du registre) et courbe de prévision. */
 export const previsionCompte = (compte_id, jours = 60) => appeler("prevision_compte", { compteId: compte_id, jours });
-export const prochainNumeroCheque = (compte_id) => appeler("prochain_numero_cheque", { compteId: compte_id });
 export const rapportMensuel = (param) => appeler("rapport_mensuel", { param });
 export const rapportTiers = (param) => appeler("rapport_tiers", { param });
 export const operationsRapport = (param, tiers_id) => appeler("operations_rapport", { param, tiersId: tiers_id });

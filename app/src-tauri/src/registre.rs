@@ -423,19 +423,6 @@ pub fn supprimer_operations(
     })
 }
 
-/// N° du prochain chèque du compte (touche « + » dans le champ N° du formulaire de saisie).
-#[tauri::command]
-pub fn prochain_numero_cheque(
-    etat: tauri::State<'_, Etat>,
-    compte_id: i64,
-) -> Resultat<Option<String>> {
-    etat.avec(|s| {
-        s.fichier()?
-            .prochain_numero_cheque(CompteId(compte_id))
-            .map_err(msg)
-    })
-}
-
 #[derive(Debug, Serialize)]
 pub struct SuggestionDto {
     pub nom: String,
