@@ -2,15 +2,15 @@
   // Formulaire de saisie ancré sous le registre, comme dans Money : des onglets Dépense,
   // Recette, Virement, Ventilée (Alt+D / Alt+R / Alt+V / Alt+E), une ligne de champs, Entrée pour
   // enregistrer. Une ligne choisie dans le registre s'y charge pour être corrigée ; Échap revient à
-  // une nouvelle saisie. Raccourcis : + / − / T et Page préc. / suiv. dans la date, « + » dans le
-  // numéro (chèque suivant), petits calculs dans le montant (« 12,50+3,20 »). Après Entrée, le
-  // curseur revient sur la date.
+  // une nouvelle saisie. Raccourcis : + / − / T et Page préc. / suiv. dans la date, petits calculs
+  // dans le montant (« 12,50+3,20 »). Après Entrée, le curseur revient sur la date.
+  // Pas de champ N° (numéro de chèque) : le numéro d'une opération importée ou saisie avant la
+  // v0.1.88 reste dans f.numero et est renvoyé tel quel à l'enregistrement.
   import { untrack } from "svelte";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
   import {
     aujourdHui, detailOperation, detailVirement, enregistrerOperation, enregistrerVirement, tiersDuCompte,
-    prochainNumeroCheque,
   } from "./lib/api.js";
   import { versFr, interpreterDate, raccourciDate, calculerMontant, estCalcul, formaterCentimes } from "./lib/saisie.js";
 
@@ -169,18 +169,6 @@
     return d;
   }
 
-  // --- Numéro de chèque ---
-  async function toucheNumero(e) {
-    if (e.key === "+" && !e.ctrlKey && !e.altKey) {
-      e.preventDefault();
-      const n = await prochainNumeroCheque(compteId).catch(() => null);
-      if (n) {
-        f.numero = n;
-        f.moyen_paiement = "cheque";
-      }
-    }
-  }
-
   // --- Tiers ---
   // Tiers connu choisi : sa dernière catégorie, son dernier montant et son moyen de paiement
   // remplissent les champs encore vides (nouvelle saisie seulement).
@@ -337,9 +325,6 @@
       <input bind:this={champDate} bind:value={texteDate} onkeydown={toucheDate} onblur={lireDate} title="+ / − : jour suivant / précédent · T : aujourd'hui · Page préc. / suiv. : ± 1 mois" autocomplete="off" />
     </label>
     {#if mode !== "virement"}
-      <label class="numero">N°
-        <input bind:value={f.numero} onkeydown={toucheNumero} placeholder="+" title="« + » : numéro de chèque suivant" size="6" />
-      </label>
       <label class="tiers">{mode === "recette" ? "Reçu de" : "Payé à"}
         <ChoixTiers tiers={tiersCompte} bind:value={f.tiers} onchoix={choisirTiers} ariaLabel={mode === "recette" ? "Reçu de" : "Payé à"} />
       </label>
@@ -445,7 +430,7 @@
   .onglets button.actif { border-bottom-color: var(--encre); color: var(--encre-texte); font-weight: 600; background: color-mix(in srgb, var(--encre) 9%, transparent); }
   .etat { font-size: 0.88rem; color: var(--texte-doux); display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
   .cadenas { color: var(--texte); }
-  .champs { display: grid; grid-template-columns: 7.5rem 5rem minmax(9rem, 1.3fr) minmax(10rem, 1.2fr) 8.5rem auto; gap: 0.5rem; align-items: end; }
+  .champs { display: grid; grid-template-columns: 7.5rem minmax(9rem, 1.3fr) minmax(10rem, 1.2fr) 8.5rem auto; gap: 0.5rem; align-items: end; }
   .champs.virement { grid-template-columns: 7.5rem 6rem minmax(10rem, 1.5fr) 8.5rem auto auto; }
   .champs.second { grid-template-columns: 9rem minmax(0, 1fr) auto; margin-top: 0.35rem; }
   label { display: grid; gap: 0.1rem; font-size: 0.78rem; color: var(--texte-doux); min-width: 0; position: relative; }

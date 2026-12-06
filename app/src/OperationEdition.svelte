@@ -181,7 +181,7 @@
           {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
         </select>
       </label>
-      {#if op.moyen_paiement === "cheque"}<label>N° de chèque <input bind:value={op.numero} /></label>{/if}
+      {#if op.numero}<div class="champ">N° de chèque <span class="lecture" title="Numéro repris de l'import ou d'une saisie antérieure">{op.numero}</span></div>{/if}
       <label>Mémo <input bind:value={op.memo} /></label>
       {#if !op.ventilation.length}
         <label>Catégorie
@@ -272,6 +272,7 @@
 <style>
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
+  .lecture { font-size: 0.95rem; color: var(--texte); padding: 0.35rem 0; font-variant-numeric: tabular-nums; }
   label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
   figure { margin: 0; max-width: 9rem; font-size: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
   figure img { max-width: 100%; border-radius: 4px; display: block; }

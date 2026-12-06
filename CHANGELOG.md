@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.88] - 2026-12-06
+
+Formulaire de saisie allégé : le champ « N° » disparaît.
+
+### Retiré
+
+- **Champ « N° » du formulaire de saisie** (et la touche « + » qui y mettait le numéro de chèque suivant), pour tous les types d'opération. Le champ « N° de chèque » de la fiche « Plus… » n'est plus modifiable non plus.
+
+### Inchangé
+
+- Les numéros déjà présents (opérations importées de Money, QIF ou OFX, ou saisies avant cette version) restent dans le fichier : ils s'affichent toujours dans le registre (« n° 1234 » à côté du tiers), dans la fiche « Plus… » en lecture seule, sont trouvés par la recherche et repartent dans les exports. Corriger une opération ne les efface pas.
+
 ## [0.1.86] - 2026-12-05
 
 Fichier de comptes plus sûr : le `.pointo` est toujours complet, les sauvegardes ne se perdent plus, et deux PC ne peuvent plus écrire en même temps sans le savoir.
