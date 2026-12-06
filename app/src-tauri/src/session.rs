@@ -283,14 +283,18 @@ impl Session {
     /// Bouton « Enregistrer » (Ctrl+S) : tout ce qui a été saisi est recopié dans le fichier
     /// `.pointo` lui-même, qui peut alors être copié seul sans rien perdre.
     pub fn enregistrer(&mut self) -> Resultat<()> {
-        self.fichier_mut()?.enregistrer().map_err(|e| {
-            let texte = e.to_string();
-            let mut lettres = texte.chars();
-            lettres
-                .next()
-                .map(|p| p.to_uppercase().chain(lettres).collect::<String>() + ".")
-                .unwrap_or(texte)
-        })
+        self.fichier_mut()?
+            .enregistrer()
+            .map_err(|e| phrase(e.to_string()))
+    }
+
+    /// « Enregistrer sous… » : copie complète du fichier ouvert vers `cible`, avec la même
+    /// protection. Pointo reste sur le fichier ouvert.
+    pub fn enregistrer_copie(&mut self, cible: &str) -> Resultat<()> {
+        let cible = Self::avec_extension(cible);
+        self.fichier()?
+            .enregistrer_copie(&cible)
+            .map_err(|e| phrase(e.to_string()))
     }
 
     /// Avant une mise à jour de Pointo : enregistre puis ferme le fichier (verrou libéré,
@@ -360,6 +364,15 @@ impl Session {
         }
         p
     }
+}
+
+/// Message d'erreur du stockage en phrase : majuscule au début, point à la fin.
+fn phrase(texte: String) -> String {
+    let mut lettres = texte.chars();
+    lettres
+        .next()
+        .map(|p| p.to_uppercase().chain(lettres).collect::<String>() + ".")
+        .unwrap_or(texte)
 }
 
 /// « NOM-DU-PC depuis … », avec un mot d'aide quand le verrou ne donne plus signe de vie
