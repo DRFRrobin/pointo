@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
   import { erreurProtege } from "./lib/chiffrement.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
@@ -33,7 +33,7 @@
   import BarreLaterale from "./BarreLaterale.svelte";
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
-  import { ouvrirMenu, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
+  import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant } from "./lib/discussion.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
@@ -297,6 +297,63 @@
     return () => clearTimeout(t);
   });
 
+  // Menu Fichier › « Enregistrer sous… » (Ctrl+Maj+S) : copie complète du fichier, avec la même
+  // protection, ailleurs (clé USB, autre dossier). Pointo reste sur le fichier ouvert : chaque
+  // saisie continue d'aller dans celui-ci, jamais dans la copie.
+  async function enregistrerSous() {
+    if (!fichier?.ouvert || fichier.demo || enregistrement) return;
+    const cible = await choisirCopieFichier(fichier.nom);
+    if (!cible) return;
+    enregistrement = true;
+    try {
+      await enregistrerCopie(cible);
+      majMessage = `Copie enregistrée : ${cible}. Pointo reste sur ${fichier.nom}.pointo.`;
+    } catch (e) {
+      majMessage = `Copie impossible : ${e}`;
+    } finally {
+      enregistrement = false;
+    }
+  }
+
+  // Menu Fichier › « Enregistrer et quitter » : le fichier est enregistré et fermé (sauvegarde
+  // de fermeture, verrou libéré), puis Pointo se ferme. Si l'enregistrement échoue, rien ne ferme.
+  async function enregistrerQuitter() {
+    if (enregistrement) return;
+    enregistrement = true;
+    try {
+      await enregistrerEtQuitter();
+    } catch (e) {
+      majMessage = `Pointo n'a pas quitté : ${e}`;
+      enregistrement = false;
+    }
+  }
+
+  // Bouton « Fichier » de la barre du haut : son menu s'ouvre juste en dessous. Un second clic
+  // le referme (le clic ailleurs le fermerait, puis le rouvrirait aussitôt).
+  let boutonFichier = $state(null);
+  let menuFichierOuvert = $derived(menuContextuel.ouvert && menuContextuel.titre === "Fichier");
+  let fermerAuClic = false;
+  function entreesFichier() {
+    const modifiable = !fichier.lecture_seule && !fichier.demo;
+    const raison = fichier.demo ? "Fichier de démonstration : rien à enregistrer." : "Fichier en lecture seule ici : il est enregistré par le PC qui l'a ouvert.";
+    return [
+      { libelle: "Enregistrer", icone: "enregistrer", raccourci: "Ctrl+S", desactive: !modifiable, aide: modifiable ? `Tout recopier dans ${fichier.nom}.pointo` : raison, action: enregistrer },
+      { libelle: "Enregistrer sous…", icone: "copier", raccourci: "Ctrl+Maj+S", desactive: fichier.demo, aide: "Enregistrer une copie complète ailleurs (clé USB, autre dossier), avec la même protection. Pointo reste sur le fichier ouvert.", action: enregistrerSous },
+      "-",
+      { libelle: "Fermer le fichier", icone: "fermer", action: fermer },
+      { libelle: modifiable ? "Enregistrer et quitter" : "Quitter Pointo", icone: "quitter", aide: "Fermer le fichier, puis Pointo", action: enregistrerQuitter },
+    ];
+  }
+  function ouvrirMenuFichier() {
+    if (fermerAuClic) {
+      fermerAuClic = false;
+      return fermerMenu(true);
+    }
+    const r = boutonFichier.getBoundingClientRect();
+    const e = { preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4, target: boutonFichier };
+    ouvrirMenu(e, entreesFichier(), "Fichier");
+  }
+
   // Module de lecture des tickets : recherche discrète au lancement (au plus une fois par jour,
   // silencieuse hors ligne), puis proposition de mise à jour.
   let majOcr = $state(null); // { version, taille } ou null
@@ -508,9 +565,10 @@
     }
     if (!fichier?.ouvert || fichier.lecture_seule || !(e.ctrlKey || e.metaKey)) return;
     // Ctrl+S : enregistrer, même depuis un champ (le navigateur proposerait « Enregistrer la page »).
-    if (!e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+    if (!e.altKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      enregistrer();
+      if (e.shiftKey) enregistrerSous();
+      else enregistrer();
       return;
     }
     const dansChamp = ["INPUT", "TEXTAREA", "SELECT"].includes(e.target?.tagName);
@@ -643,13 +701,21 @@
     <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
     <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
     <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
-    {#if fichier?.ouvert && !fichier.lecture_seule && !fichier.demo}
-      <button class="fermer enregistrer" class:fait={enregistre} onclick={enregistrer} disabled={enregistrement} title="Enregistrer tout dans le fichier {fichier.nom}.pointo (Ctrl+S)" aria-label="Enregistrer">
-        <Icone nom={enregistre ? "coche" : "enregistrer"} taille="1.05em" /><span class="texte-enregistrer">{enregistre ? "Enregistré" : "Enregistrer"}</span>
-      </button>
-    {/if}
     {#if fichier?.ouvert}
-      <button class="fermer" onclick={fermer}>Fermer le fichier</button>
+      <button
+        class="fermer fichier-menu"
+        class:fait={enregistre}
+        class:ouvert={menuFichierOuvert}
+        bind:this={boutonFichier}
+        onpointerdown={() => (fermerAuClic = menuFichierOuvert)}
+        onclick={ouvrirMenuFichier}
+        disabled={enregistrement}
+        aria-haspopup="menu"
+        aria-expanded={menuFichierOuvert}
+        title={enregistre ? `Tout est enregistré dans ${fichier.nom}.pointo` : "Enregistrer, enregistrer sous, fermer le fichier, quitter"}
+      >
+        <Icone nom={enregistre ? "coche" : "enregistrer"} taille="1.05em" /><span class="texte-fichier">{enregistre ? "Enregistré" : "Fichier"}</span><Icone nom="chevron" taille="0.95em" />
+      </button>
     {/if}
     <span class="version">v{numero}</span>
   </div>
@@ -951,15 +1017,17 @@
     border-color: color-mix(in srgb, currentColor 45%, transparent);
     margin-left: 0.25rem;
   }
-  .enregistrer {
+  .fichier-menu {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
     min-width: 7.6rem;
     justify-content: center;
   }
-  .enregistrer:disabled { opacity: 0.7; cursor: progress; }
-  .enregistrer.fait { border-color: color-mix(in srgb, currentColor 70%, transparent); }
+  .fichier-menu:disabled { opacity: 0.7; cursor: progress; }
+  .fichier-menu.fait { border-color: color-mix(in srgb, currentColor 70%, transparent); }
+  .fichier-menu.ouvert { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .fichier-menu :global(svg:last-child) { opacity: 0.8; margin-left: -0.1rem; }
   .version {
     opacity: 0.7;
     font-size: 0.8rem;
@@ -996,8 +1064,7 @@
       padding: 0.35rem 0.5rem;
       font-size: 0.85rem;
     }
-    .texte-enregistrer { display: none; }
-    .enregistrer { min-width: 0; }
+    .fichier-menu { min-width: 0; }
   }
 
   .bandeau.grave {

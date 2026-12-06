@@ -92,6 +92,9 @@ pub enum ErreurStockage {
 
     #[error("enregistrement incomplet : un autre programme lit le fichier en ce moment (sauvegarde, synchronisation…). Vos modifications sont en sécurité ; réessayez dans un instant")]
     EnregistrementBloque,
+
+    #[error("{0}")]
+    CopieRefusee(String),
 }
 
 pub type ResultatStockage<T> = Result<T, ErreurStockage>;
@@ -1032,6 +1035,8 @@ mod tests_1c_pointage;
 mod tests_1d;
 #[cfg(test)]
 mod tests_bancs;
+#[cfg(test)]
+mod tests_enregistrer_sous;
 #[cfg(test)]
 mod tests_migration_verrou;
 #[cfg(test)]

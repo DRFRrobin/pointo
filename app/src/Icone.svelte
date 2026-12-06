@@ -28,6 +28,8 @@
     exports: "M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v6h14v-6",
     fermer: "M6 6l12 12M18 6 6 18",
     enregistrer: "M5 4h11.5L20 7.5V20H5zM8.5 4v4.5h6.5V4M8 20v-6h8v6",
+    chevron: "M7 10l5 5 5-5",
+    quitter: "M14 4H5v16h9M10 12h10M16.5 8.5 20 12l-3.5 3.5",
     "tout-en-haut": "M5 4.5h14M12 20V9M7 13.5 12 8.5l5 5",
     "tout-en-bas": "M5 19.5h14M12 4v11M7 10.5l5 5 5-5",
     aujourdhui: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
