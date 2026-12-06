@@ -47,7 +47,7 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
 - Un fichier `.pointo` par dossier de comptes, créé avec un **assistant** (emplacement et devise,
   protection, premiers comptes avec leur solde d'ouverture). 19 types de comptes, devises ISO.
 - Registre au clavier façon Money : formulaire de saisie ancré (Dépense, Recette, Virement,
-  Ventilée), raccourcis de date, numéro de chèque suivant, petits calculs dans le montant,
+  Ventilée), raccourcis de date, petits calculs dans le montant,
   catégorie choisie en tapant, ventilation (y compris vers un autre compte), virements liés,
   pièces jointes. Ctrl+Z annule, et un journal garde l'historique des modifications.
 - Vues rapides et filtres mémorisés par compte, solde actuel, pointé et prévu en fin de mois,
