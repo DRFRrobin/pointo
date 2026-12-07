@@ -4,6 +4,7 @@
   import ReglagesAssistant from "./ReglagesAssistant.svelte";
   import ReglagesOcr from "./ReglagesOcr.svelte";
   import ReglagesMcp from "./ReglagesMcp.svelte";
+  import ReglagesFichiers from "./ReglagesFichiers.svelte";
   import Journal from "./Journal.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
 
@@ -150,6 +151,7 @@
 <ReglagesAssistant />
 <ReglagesOcr />
 <ReglagesMcp />
+<ReglagesFichiers />
 
 <section class="carte">
   <h3>Mises à jour</h3>
