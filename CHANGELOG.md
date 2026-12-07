@@ -14,6 +14,7 @@ Des Paramètres rangés en pages, et une IA de secours si la première ne répon
 ### Ajouté
 
 - **IA par défaut et IA de secours** (Paramètres › Intelligence artificielle › Ordre d'utilisation) : rangez vos IA dans l'ordre (↑ ↓) ; la première sert par défaut. Avec « Si une IA ne répond pas, basculer tout de suite sur la suivante », Pointo essaie l'IA suivante quand celle en cours est injoignable, trop lente, refuse la clé, a atteint son quota, n'a pas le modèle ou renvoie une réponse illisible. Cela vaut pour la lecture des tickets, le classement des imports et l'onglet Questions. Pointo dit alors quelle IA a répondu et pourquoi (« Réponse de Google Gemini : LM Studio n'a pas répondu… »). Il ne bascule jamais si vous annulez, et l'assistant ne change d'IA qu'avant sa première réponse, pour ne pas refaire deux fois une modification.
+- **L'agent ACP (Claude)** peut lui aussi servir d'IA par défaut ou de secours.
 - **Avertissement** quand une IA de secours est en ligne alors que la première est sur le PC : si celle-ci ne répond pas, les données peuvent partir sur Internet.
 - **« Tester toutes les IA »** vérifie la liste d'un coup ; chaque IA affiche « Répond » ou « Ne répond pas ».
 - **Recherche dans les Paramètres** : « Chercher un réglage » trouve un réglage par son nom ou un mot proche (« thème », « clé », « port », « secours »…), ouvre sa page et l'entoure quelques secondes.
@@ -26,6 +27,17 @@ Des Paramètres rangés en pages, et une IA de secours si la première ne répon
 - **« Rétablir par défaut » par page** (Apparence, Registre), avec confirmation : il ne remet que les réglages de la page. Les modules de l'Accueil ne sont plus remis à zéro.
 - **Données et sauvegardes** : raccourcis vers Exports et sauvegardes et vers Chiffrement, à côté de l'ouverture des fichiers .pointo.
 - Les réglages déjà enregistrés sont repris tels quels : rien à refaire après la mise à jour. Les IA de secours sont rangées à part (`ia-secours.json`) ; une version précédente de Pointo continue d'utiliser l'IA par défaut.
+
+## [0.1.93] - 2026-12-07
+
+Un nouveau fournisseur d'IA : l'agent Claude par l'Agent Client Protocol.
+
+### Ajouté
+
+- **Paramètres › Intelligence artificielle › « Agent ACP (Claude) »** : Pointo lance sur le PC l'adaptateur Claude de l'Agent Client Protocol (commande `npx`, Node.js requis) et lui transmet la lecture des tickets, la proposition de catégories à l'import et les questions de l'écran Questions. Il utilise la même clé d'API que le fournisseur Claude (payant à l'usage).
+- **« Tester la connexion »** démarre l'adaptateur, vérifie qu'il répond et que la clé est acceptée, puis propose la liste de ses modèles.
+- **Sécurité** : la clé n'est passée qu'à l'adaptateur, par son environnement, jamais dans une ligne de commande, un message ou un export. L'agent n'a accès ni à vos fichiers ni au terminal : Pointo refuse toute demande d'outil, et les calculs sur vos comptes restent faits par Pointo, avec les mêmes confirmations qu'avant.
+- **Pannes expliquées** : Node.js absent, adaptateur arrêté, pas de réponse ou délai dépassé donnent un message clair ; l'application n'est jamais bloquée et « Arrêter » interrompt la demande. L'adaptateur s'arrête seul après 5 minutes sans demande.
 
 ## [0.1.92] - 2026-12-07
 

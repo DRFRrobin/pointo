@@ -342,7 +342,11 @@ const factice = {
     vueIaFactice.secours = reglages;
     sauverIaFactice();
   },
-  tester_ia: {
+  tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" ? {
+    message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et la clé Claude est acceptée.",
+    modeles: ["default", "opus", "sonnet", "haiku"].map((id) => ({ id, vision: null, charge: null })),
+    modele_propose: reglages.modele || "default",
+  } : {
     message: "LM Studio répond : 3 modèles disponibles, dont 2 qui lisent les images.",
     modeles: [
       { id: "qwen2.5-vl-7b-instruct", vision: true, charge: true },
@@ -350,7 +354,7 @@ const factice = {
       { id: "llama-3.2-3b-instruct", vision: false, charge: true },
     ],
     modele_propose: "qwen2.5-vl-7b-instruct",
-  },
+  }),
   liste_comptes: comptesFactices,
   liste_categories: [
     { id: 1, parent_id: null, nom: "Boulangerie", nature: "depense", libelle: "Alimentation : Boulangerie", usages: 4 },

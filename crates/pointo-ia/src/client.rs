@@ -211,7 +211,9 @@ pub(crate) fn cible_openai(
                 entetes,
             })
         }
-        ReglagesIa::Desactivee | ReglagesIa::Claude { .. } => Err(ErreurIa::Desactivee),
+        ReglagesIa::Desactivee | ReglagesIa::Claude { .. } | ReglagesIa::AgentAcp { .. } => {
+            Err(ErreurIa::Desactivee)
+        }
     }
 }
 
@@ -316,7 +318,25 @@ pub fn requete_ticket(
                 })),
             })
         }
+        ReglagesIa::AgentAcp { modele } => crate::acp::requete(
+            cle,
+            modele,
+            &consigne_json(&consigne(exemples), &schema_ticket()),
+            vec![
+                crate::acp::bloc_image_jpeg(&image),
+                crate::acp::bloc_texte("Voici le ticket."),
+            ],
+        ),
     }
+}
+
+/// Consigne pour un modèle sans schéma imposé (agent ACP) : le schéma passe dans le texte, et
+/// la réponse est lue avec la même tolérance que [`sans_schema_strict`].
+pub(crate) fn consigne_json(consigne: &str, schema: &Value) -> String {
+    format!(
+        "{consigne}\n\nRéponds uniquement par un objet JSON, sans texte autour, conforme à ce \
+         schéma : {schema}"
+    )
 }
 
 /// Requête « Tester la connexion » : liste des modèles (LM Studio et services compatibles) ou
@@ -364,6 +384,7 @@ pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteH
             entetes: entetes_anthropic(cle)?,
             corps: None,
         }),
+        ReglagesIa::AgentAcp { modele } => crate::acp::requete_test(cle, modele),
     }
 }
 
@@ -637,7 +658,54 @@ pub fn lire_reponse_test(
             modeles: Vec::new(),
             modele_propose: None,
         }),
+        ReglagesIa::AgentAcp { modele } => resultat_test_acp(modele, corps),
     }
+}
+
+/// « Tester la connexion » de l'agent ACP : l'adaptateur a démarré, ouvert une session et
+/// répondu ; la liste des modèles vient de la session.
+fn resultat_test_acp(modele: &str, corps: &str) -> Result<ResultatTest, ErreurIa> {
+    crate::acp::texte_du_corps(corps)?;
+    let v: Value =
+        serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
+    let champ = |c: &str| {
+        v.get(c)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (agent, version) = (champ("agent"), champ("version"));
+    let qui = match (agent.is_empty(), version.is_empty()) {
+        (true, _) => "l'adaptateur".to_owned(),
+        (false, true) => agent,
+        (false, false) => format!("{agent} {version}"),
+    };
+    let modeles: Vec<ModeleDisponible> = v
+        .get("modeles")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|id| ModeleDisponible {
+            id: id.to_owned(),
+            vision: None,
+            charge: None,
+        })
+        .collect();
+    let modele = modele.trim();
+    let modele_propose = if modele.is_empty() {
+        modeles.first().map(|m| m.id.clone())
+    } else {
+        modeles
+            .iter()
+            .find(|m| m.id == modele)
+            .map(|m| m.id.clone())
+    };
+    Ok(ResultatTest {
+        message: format!("L'agent ACP répond ({qui}) et la clé Claude est acceptée."),
+        modeles,
+        modele_propose,
+    })
 }
 
 #[derive(Deserialize)]
@@ -726,10 +794,14 @@ pub(crate) fn texte_de_reponse(
     if !(200..300).contains(&statut) {
         return Err(erreur_http(statut, corps));
     }
+    if let ReglagesIa::AgentAcp { .. } = reglages {
+        return crate::acp::texte_du_corps(corps);
+    }
     let v: Value =
         serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
     match reglages {
-        ReglagesIa::Desactivee => return Err(ErreurIa::Desactivee),
+        // L'agent ACP est lu plus haut.
+        ReglagesIa::Desactivee | ReglagesIa::AgentAcp { .. } => return Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => v
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
@@ -1196,5 +1268,56 @@ mod tests {
         assert!(modele_incompatible("gemini-2.5-flash-native-audio-dialog"));
         assert!(!modele_incompatible("gemini-flash-latest"));
         assert!(!modele_incompatible("qwen2.5-vl-7b"));
+    }
+
+    #[test]
+    fn agent_acp_ticket_avec_image_et_cle_hors_du_corps() {
+        let r = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        let req = requete_ticket(&r, Some("sk-ant-secret-1234"), &[0xFF, 0xD8, 0xFF], &[]).unwrap();
+        assert_eq!(req.methode, crate::acp::METHODE);
+        assert_eq!(req.entetes[0].0, "ANTHROPIC_API_KEY");
+        let corps = req.corps.unwrap();
+        assert!(!corps.to_string().contains("sk-ant-secret-1234"));
+        assert_eq!(corps["prompt"][0]["type"], "image");
+        assert_eq!(corps["prompt"][0]["mimeType"], "image/jpeg");
+        assert_eq!(corps["prompt"][0]["data"], "/9j/");
+        assert!(corps["consigne"]
+            .as_str()
+            .unwrap()
+            .contains("total_centimes"));
+        // Réponse de l'agent, entourée de texte : l'objet est retrouvé.
+        let reponse = json!({"arret": "end_turn", "texte": "Voici : {\"commercant\": \"Lidl\", \"date\": \"2026-11-28\", \"total_centimes\": 1250, \"devise\": \"EUR\", \"moyen_paiement\": null, \"articles\": [], \"confiance\": {\"commercant\": 90, \"date\": 80, \"total\": 95}}"});
+        let t = lire_reponse_ticket(&r, 200, &reponse.to_string()).unwrap();
+        assert_eq!(t.commercant.as_deref(), Some("Lidl"));
+        assert_eq!(t.total_ttc, Montant::centimes(1250));
+        assert!(matches!(
+            requete_ticket(&r, None, &[1], &[]),
+            Err(ErreurIa::Configuration(_))
+        ));
+    }
+
+    #[test]
+    fn agent_acp_tester_la_connexion() {
+        let r = ReglagesIa::AgentAcp {
+            modele: "sonnet".into(),
+        };
+        let req = requete_test(&r, Some("sk-ant-x")).unwrap();
+        assert_eq!(req.url, crate::acp::URL_TEST);
+        let corps = json!({"texte": "OK", "arret": "end_turn", "agent": "@agentclientprotocol/claude-agent-acp",
+                           "version": "0.115.1", "modeles": ["default", "sonnet", "haiku"]});
+        let t = lire_reponse_test(&r, 200, &corps.to_string()).unwrap();
+        assert_eq!(
+            t.message,
+            "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et la clé Claude est acceptée."
+        );
+        assert_eq!(t.modeles.len(), 3);
+        assert_eq!(t.modele_propose.as_deref(), Some("sonnet"));
+        let r = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        let t = lire_reponse_test(&r, 200, &corps.to_string()).unwrap();
+        assert_eq!(t.modele_propose.as_deref(), Some("default"));
     }
 }

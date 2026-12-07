@@ -280,6 +280,14 @@ pub fn enregistrer_secours_ia(
     etat: tauri::State<'_, EtatIa>,
     reglages: ReglagesSecours,
 ) -> Resultat<()> {
+    // L'agent ACP n'est plus dans la liste : son adaptateur peut s'arrêter tout de suite.
+    let principale = lire_reglages(etat.chemin.as_deref());
+    if !std::iter::once(&principale)
+        .chain(&reglages.secours)
+        .any(|r| matches!(r, ReglagesIa::AgentAcp { .. }))
+    {
+        arreter_agent_acp();
+    }
     ecrire_json(etat.chemin_secours().as_deref(), &reglages)
 }
 
@@ -354,6 +362,13 @@ pub fn enregistrer_reglages_ia(
     etat: tauri::State<'_, EtatIa>,
     reglages: ReglagesIa,
 ) -> Resultat<()> {
+    let secours = lire_secours(etat.chemin_secours().as_deref());
+    if !std::iter::once(&reglages)
+        .chain(&secours.secours)
+        .any(|r| matches!(r, ReglagesIa::AgentAcp { .. }))
+    {
+        arreter_agent_acp();
+    }
     ecrire_reglages(etat.chemin.as_deref(), &reglages)
 }
 
@@ -394,8 +409,68 @@ pub const MESSAGE_DESACTIVEE: &str =
     "L'IA est désactivée : choisissez un fournisseur (gratuit sur ce \
      PC, gratuit en ligne ou Claude) dans Paramètres › Intelligence artificielle.";
 
-/// Envoie une requête préparée par `pointo-ia` ; renvoie le statut et le corps.
+/// Agent ACP partagé : l'adaptateur est lancé à la première demande, gardé pour les
+/// suivantes, puis arrêté après 5 minutes sans demande.
+static AGENT_ACP: std::sync::OnceLock<pointo_ia::acp::Agent> = std::sync::OnceLock::new();
+
+fn agent_acp() -> &'static pointo_ia::acp::Agent {
+    AGENT_ACP.get_or_init(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            if let Some(a) = AGENT_ACP.get() {
+                a.liberer_si_inactif(std::time::Duration::from_secs(5 * 60));
+            }
+        });
+        // Dossier de travail vide, propre à l'agent : il n'y trouve aucun fichier de l'utilisateur.
+        let dossier = std::env::temp_dir().join("pointo-agent-acp");
+        pointo_ia::acp::Agent::nouveau(
+            pointo_ia::acp::Lanceur::adaptateur_claude(dossier),
+            pointo_ia::acp::Delais::default(),
+        )
+    })
+}
+
+/// Arrête l'adaptateur s'il tourne (autre fournisseur choisi).
+pub fn arreter_agent_acp() {
+    if let Some(a) = AGENT_ACP.get() {
+        a.arreter();
+    }
+}
+
+/// Envoie une demande à l'agent ACP hors du fil de l'interface. Si l'attente est abandonnée
+/// (Stop, Échap), l'agent est prévenu et la question annulée. Aucun outil n'est autorisé
+/// (`Politique::default()`) : les outils MCP de Pointo ne sont pas branchés sur l'agent.
+async fn envoyer_acp(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, String)> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    struct Abandon(Arc<AtomicBool>);
+    impl Drop for Abandon {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+    let arret = Arc::new(AtomicBool::new(false));
+    let _abandon = Abandon(arret.clone());
+    let corps = tauri::async_runtime::spawn_blocking(move || {
+        agent_acp().executer(
+            &requete,
+            std::time::Duration::from_secs(delai_s),
+            &arret,
+            pointo_ia::acp::Politique::default(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    Ok((200, corps))
+}
+
+/// Envoie une requête préparée par `pointo-ia` ; renvoie le statut et le corps. Une demande à
+/// l'agent ACP part vers l'adaptateur local, pas en HTTP.
 pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, String)> {
+    if requete.methode == pointo_ia::acp::METHODE {
+        return envoyer_acp(requete, delai_s).await;
+    }
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(delai_s))
@@ -446,7 +521,13 @@ pub async fn tester_ia(
 ) -> Resultat<ResultatTest> {
     let cle = cle_du_fichier(&comptes, &reglages);
     let requete = requete_test(&reglages, cle.as_deref()).map_err(|e| e.to_string())?;
-    let (mut statut, mut corps) = envoyer(requete, 15).await?;
+    // L'agent ACP démarre, ouvre une session et répond « OK » : plus long qu'une liste de modèles.
+    let delai = if let ReglagesIa::AgentAcp { .. } = reglages {
+        60
+    } else {
+        15
+    };
+    let (mut statut, mut corps) = envoyer(requete, delai).await?;
     // Anciennes versions de LM Studio sans l'API native : on retombe sur /v1/models.
     if let (404, ReglagesIa::LmStudio { adresse, .. }) = (statut, &reglages) {
         (statut, corps) = envoyer(requete_modeles_openai(adresse), 15).await?;

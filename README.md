@@ -74,8 +74,8 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
   (intérêts, assurance, capital). **Placements** titre par titre : PRU, plus-values, dividendes.
 
 **Tickets de caisse et IA (facultatifs)**
-- Lecture d'un ticket photographié, puis écran de validation : par l'IA (LM Studio sur le PC, ou
-  Claude) ou par un **module local sans IA** (PaddleOCR, téléchargé à la demande depuis les
+- Lecture d'un ticket photographié, puis écran de validation : par l'IA (LM Studio sur le PC,
+  Claude, ou l'agent ACP de Claude lancé sur le PC avec Node.js) ou par un **module local sans IA** (PaddleOCR, téléchargé à la demande depuis les
   Paramètres).
 - **IA par défaut et IA de secours** : on range les IA dans l'ordre (Paramètres › Intelligence artificielle) ;
   si la première ne répond pas (logiciel fermé, délai, quota, clé refusée), Pointo bascule sur la suivante et le dit.
@@ -140,7 +140,7 @@ pointo/
 | `pointo-store` | Schéma SQLite et migrations, chiffrement SQLCipher, verrou de fichier, registre filtré, catégories, tiers, règles, taux de change, virements, pièces jointes, journal des modifications, annuler / rétablir, import en un lot, sauvegardes, reprise d'un fichier Money |
 | `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) |
 | `pointo-export` | CSV pour Excel français, XLSX, QIF, OFX, archive ZIP (CSV et JSON), PDF du récapitulatif |
-| `pointo-ia` | Réglages, requêtes LM Studio et Claude, préparation de la photo (redressement, contraste, réduction), extraction d'un ticket et contrôles de cohérence, catégorisation des imports, assistant de questions |
+| `pointo-ia` | Réglages, requêtes LM Studio et Claude, agent ACP (adaptateur `claude-agent-acp` lancé par npx, JSON-RPC sur l'entrée et la sortie, outils de l'agent refusés), préparation de la photo (redressement, contraste, réduction), extraction d'un ticket et contrôles de cohérence, catégorisation des imports, assistant de questions |
 | `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » (lecture seule) ou actions vérifiées (catégoriser, ajouter une opération, créer ou renommer une catégorie) selon le réglage |
 | `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR exécuté par ONNX Runtime, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » |
 | `pointo-money` | Déchiffrement des bases MSISAM (MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule, vérifié sur un vrai fichier Money |

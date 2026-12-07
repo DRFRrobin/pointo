@@ -96,7 +96,7 @@
   })();
   const nouvelles = $derived(nouveautes(journal, vuJournal, version || journal[0]?.version || "").size);
 
-  const NOMS_IA = { lm_studio: "LM Studio", ollama: "Ollama", gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", claude: "Claude", autre: "Autre service" };
+  const NOMS_IA = { lm_studio: "LM Studio", ollama: "Ollama", gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", claude: "Claude", agent_acp: "Agent ACP", autre: "Autre service" };
   function etatIa(v) {
     const r = v.reglages;
     const id = r.fournisseur === "compatible" ? r.service : r.fournisseur;
