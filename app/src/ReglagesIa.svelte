@@ -8,7 +8,10 @@
   // le fichier de comptes ouvert ; l'agent ACP utilise celle de Claude.
   import { onMount } from "svelte";
   import Aide from "./Aide.svelte";
-  import { reglagesIa, enregistrerReglagesIa, enregistrerSecoursIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier } from "./lib/api.js";
+  import {
+    reglagesIa, enregistrerReglagesIa, enregistrerSecoursIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier,
+    etatNode, installerNode, ouvrirPageAide,
+  } from "./lib/api.js";
 
   // `onetat` reçoit l'état à afficher dans la navigation des Paramètres : { texte, type }.
   let { onetat = () => {} } = $props();
@@ -64,9 +67,9 @@
     gemini: { requise: true, ou: "Clé gratuite sur aistudio.google.com, bouton « Get API key ».", exemple: "AIza…" },
     groq: { requise: true, ou: "Clé gratuite sur console.groq.com, rubrique « API Keys ».", exemple: "gsk_…" },
     openrouter: { requise: true, ou: "Clé gratuite sur openrouter.ai, rubrique « Keys ». Le modèle « openrouter/free » choisit tout seul un modèle gratuit.", exemple: "sk-or-…" },
-    claude: { requise: true, ou: "Clé sur console.anthropic.com : l'API se paie à part, avec des crédits achetés à l'avance.", exemple: "sk-ant-…" },
+    claude: { requise: true, ou: "Clé sur platform.claude.com (anciennement console.anthropic.com), page « API keys », bouton « Create key » : elle commence par « sk-ant- » et ne s'affiche qu'une fois. L'API se paie à part de l'abonnement Claude, avec des crédits achetés à l'avance (« Billing »).", exemple: "sk-ant-…", page: "cles_claude" },
     autre: { requise: false, ou: "Facultative : laissez vide si le service n'en demande pas.", exemple: "facultative" },
-    agent_acp: { requise: true, ou: "C'est la clé Claude (console.anthropic.com) : la même sert aux deux fournisseurs.", exemple: "sk-ant-…" },
+    agent_acp: { requise: true, ou: "C'est la clé d'API Claude : la même sert aux deux fournisseurs. Créez-la sur platform.claude.com (anciennement console.anthropic.com), page « API keys », bouton « Create key » : elle commence par « sk-ant- » et ne s'affiche qu'une fois. L'API se paie à part de l'abonnement Claude, avec des crédits achetés à l'avance (« Billing »).", exemple: "sk-ant-…", page: "cles_claude" },
   };
   // L'agent ACP lit la clé enregistrée pour Claude.
   const cleDe = (id) => (id === "agent_acp" ? "claude" : id);
@@ -160,6 +163,8 @@
   $effect(() => {
     choix;
     message = null;
+    messageNode = null;
+    confirmerWinget = false;
     cle = "";
     saisieManuelle = false;
   });
@@ -238,6 +243,70 @@
     else modeles[choix] = e.currentTarget.value;
   }
 
+  // Node.js, nécessaire à l'agent ACP : null = pas encore vérifié, sinon { version, winget }.
+  let node = $state(null);
+  let nodeEnCours = $state(false);
+  let confirmerWinget = $state(false);
+  let installationEnCours = $state(false);
+  let messageNode = $state(null); // { ok, texte }
+  let nodeAbsent = $derived(choix === "agent_acp" && node !== null && !node.version);
+
+  async function verifierNode() {
+    nodeEnCours = true;
+    try {
+      node = await etatNode();
+    } catch (e) {
+      node = null;
+      messageNode = { ok: false, texte: String(e) };
+    }
+    nodeEnCours = false;
+    return node?.version ?? null;
+  }
+
+  // Vérifié une fois en arrivant sur les réglages de l'agent ACP (« Réessayer » vérifie à nouveau).
+  let nodeDemande = false;
+  $effect(() => {
+    if (choix === "agent_acp" && !nodeDemande) {
+      nodeDemande = true;
+      verifierNode();
+    }
+  });
+
+  async function ouvrirPage(page) {
+    try {
+      await ouvrirPageAide(page);
+    } catch (e) {
+      messageNode = { ok: false, texte: String(e) };
+    }
+  }
+
+  /** « Réessayer » : cherche Node.js à nouveau ; s'il est là, relance le test de l'agent. */
+  async function reessayerNode() {
+    messageNode = null;
+    const version = await verifierNode();
+    if (version) {
+      messageNode = { ok: true, texte: `Node.js ${version} est trouvé. Test de l'agent ACP…` };
+      await tester();
+      messageNode = null;
+    } else {
+      messageNode = { ok: false, texte: "Node.js est toujours introuvable. Terminez son installation, puis réessayez." };
+    }
+  }
+
+  async function installerParWinget() {
+    confirmerWinget = false;
+    installationEnCours = true;
+    messageNode = null;
+    try {
+      const version = await installerNode();
+      node = { ...(node ?? {}), version };
+      messageNode = { ok: true, texte: `Node.js ${version} est installé. Cliquez sur « Tester la connexion ».` };
+    } catch (e) {
+      messageNode = { ok: false, texte: String(e) };
+    }
+    installationEnCours = false;
+  }
+
   const confiance = (champ) => lecture?.confiance.find(([c]) => c === champ)?.[1];
 
   /** Teste une IA ; renvoie le message affiché. `proposer` : prendre le modèle conseillé par le test. */
@@ -255,6 +324,8 @@
       return { ok: true, texte: r.message };
     } catch (e) {
       testes[id] = { ok: false, texte: String(e) };
+      // Node.js manquant : l'encadré d'installation s'affiche dans les réglages de l'agent ACP.
+      if (id === "agent_acp" && /Node\.js est introuvable/.test(String(e))) verifierNode();
       return { ok: false, texte: String(e) };
     }
   }
@@ -392,6 +463,41 @@
         {#if GRATUITS_EN_LIGNE.includes(choix)}Avec une offre gratuite, ces données peuvent être relues pour améliorer les modèles.{/if}
       </p>
     {/if}
+    {#if choix === "agent_acp"}
+      {#if nodeAbsent}
+        <div class="node-absent" role="alert">
+          <p><strong>Node.js n'est pas installé sur ce PC.</strong> L'agent ACP en a besoin : il se lance avec la commande npx, fournie avec
+            Node.js (gratuit). Installez la version LTS, puis cliquez sur « Réessayer ».</p>
+          {#if confirmerWinget}
+            <p class="confirmation">
+              winget, le gestionnaire d'applications de Windows, va télécharger et installer Node.js LTS (paquet officiel OpenJS.NodeJS.LTS).
+              Windows vous demandera l'autorisation d'administrateur. Cela peut prendre quelques minutes.
+            </p>
+          {/if}
+          <div class="ligne">
+            {#if confirmerWinget}
+              <button class="primaire" onclick={installerParWinget}>Installer Node.js</button>
+              <button onclick={() => (confirmerWinget = false)}>Annuler</button>
+            {:else}
+              <button class="primaire" onclick={() => ouvrirPage("node")} title="Ouvre nodejs.org dans le navigateur">Télécharger Node.js (site officiel)</button>
+              {#if node.winget}
+                <button onclick={() => (confirmerWinget = true)} disabled={installationEnCours}>
+                  {installationEnCours ? "Installation en cours…" : "Installer avec winget…"}
+                </button>
+              {/if}
+              <button onclick={reessayerNode} disabled={nodeEnCours || installationEnCours || enCours}>
+                {nodeEnCours || enCours ? "Vérification…" : "Réessayer"}
+              </button>
+            {/if}
+          </div>
+        </div>
+      {:else if node?.version}
+        <p class="aide node-ok">✓ Node.js {node.version} est installé sur ce PC.</p>
+      {/if}
+      {#if messageNode}
+        <p class={messageNode.ok ? "succes" : "negatif"} role="status">{messageNode.texte}</p>
+      {/if}
+    {/if}
     <div class="champs">
       {#if choix === "lm_studio" || choix === "ollama" || choix === "autre"}
         <label>Adresse du serveur
@@ -429,11 +535,20 @@
         <div class="ligne">
           <button onclick={() => memoriserCle(cle)} disabled={!cle.trim()}>Enregistrer la clé</button>
           {#if cleEnregistree}<button class="mini danger" onclick={() => memoriserCle("")}>Effacer la clé</button>{/if}
+          {#if CLES[choix].page}
+            <button class="mini" onclick={() => ouvrirPage(CLES[choix].page)} title="Ouvre platform.claude.com dans le navigateur">Créer une clé…</button>
+          {/if}
           <Aide titre="Où trouver la clé">
             {CLES[choix].ou} La clé est enregistrée dans ce fichier de comptes : elle le suit d'un PC à l'autre, mais n'apparaît jamais dans
             l'export complet ni dans ce que lit Claude Desktop.
           </Aide>
         </div>
+        {#if CLES[choix].page && !cleEnregistree}
+          <p class="aide">
+            Clé d'API Claude : sur platform.claude.com, page « API keys », bouton « Create key ». Elle se paie à l'usage, à part de
+            l'abonnement Claude (Pro, Max).
+          </p>
+        {/if}
         {#if !fichierProtege}
           <p class="avertissement">
             ⚠ Ce fichier n'est pas protégé : la clé y est lisible et voyage avec lui. Pour la chiffrer, protégez le fichier dans Gérer › Chiffrement.
@@ -472,7 +587,8 @@
         <p class="aide">Lu en {(lecture.duree_ms / 1000).toFixed(1)} s, image envoyée de {lecture.image[0]} × {lecture.image[1]} pixels. Essai seulement : rien n'est enregistré.</p>
       </div>
     {/if}
-    {#if message}
+    <!-- L'encadré Node.js dit déjà ce qui manque : pas de second message pour la même cause. -->
+    {#if message && !(nodeAbsent && /Node\.js est introuvable/.test(message.texte))}
       <p class={message.ok ? "succes" : "negatif"} role="status">{message.texte}</p>
     {/if}
   </section>
@@ -540,4 +656,13 @@
   .defile { overflow-x: auto; }
   .lecture table { width: 100%; }
   .alerte { color: var(--avertissement); margin: 0.3rem 0; }
+  .node-absent {
+    border: 1px solid color-mix(in srgb, var(--avertissement) 45%, transparent);
+    background: color-mix(in srgb, #d97706 8%, transparent);
+    border-radius: 10px; padding: 0.55rem 0.8rem; margin: 0.6rem 0;
+  }
+  .node-absent p { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+  .node-absent .confirmation { font-size: 0.9rem; color: var(--texte-doux); }
+  .node-absent .ligne { margin-bottom: 0; }
+  .node-ok { margin: 0.4rem 0 0; }
 </style>

@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.95] - 2026-12-07
+
+Pointo propose d'installer Node.js pour l'agent ACP, et explique où trouver la clé d'API Claude.
+
+### Ajouté
+
+- **Node.js manquant ? Pointo le dit et propose de l'installer** (Paramètres › Intelligence artificielle › Agent ACP). En ouvrant les réglages de l'agent ACP, ou quand le test échoue faute de Node.js, un encadré l'explique avec trois boutons : « Télécharger Node.js (site officiel) » ouvre nodejs.org dans le navigateur ; « Installer avec winget… » (Windows 10 et 11) installe le paquet officiel Node.js LTS après votre confirmation, Windows demandant l'autorisation d'administrateur ; « Réessayer » cherche Node.js à nouveau et relance le test. Quand Node.js est là, sa version s'affiche.
+- **Où trouver la clé d'API Claude** : une ligne visible sous la clé et un bouton « Créer une clé… » qui ouvre la page des clés d'API de platform.claude.com. La clé se paie à l'usage, à part de l'abonnement Claude (Pro, Max).
+
+### Modifié
+
+- **Plus besoin de redémarrer Pointo après avoir installé Node.js** : Pointo le trouve dans son dossier d'installation même si Windows n'a pas encore mis à jour le chemin des programmes.
+
 ## [0.1.94] - 2026-12-07
 
 Des Paramètres rangés en pages, et une IA de secours si la première ne répond pas.

@@ -456,7 +456,8 @@ impl std::fmt::Display for ErreurAcp {
             ErreurAcp::NodeAbsent => write!(
                 f,
                 "Node.js est introuvable : l'agent ACP se lance avec « npx », fourni avec \
-                 Node.js. Installez Node.js (version LTS, nodejs.org), puis redémarrez Pointo."
+                 Node.js. Installez Node.js (version LTS, nodejs.org) depuis Paramètres › \
+                 Intelligence artificielle › Agent ACP, puis réessayez."
             ),
             ErreurAcp::ProcessusTermine { code, detail } => {
                 write!(f, "L'agent ACP s'est arrêté")?;
@@ -626,6 +627,11 @@ impl Connexion {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // Node.js installé après le lancement de Pointo : son dossier n'est pas encore dans le
+        // PATH hérité, on l'ajoute pour que « Réessayer » marche sans redémarrer.
+        if let Some(path) = crate::node::path_pour_processus() {
+            commande.env("PATH", path);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
