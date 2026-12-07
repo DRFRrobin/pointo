@@ -10,6 +10,7 @@
 mod abonnements;
 mod anomalies;
 mod assistant;
+mod association;
 mod bce;
 mod brouillons;
 mod budgets;
@@ -552,6 +553,7 @@ fn main() {
                 donnees.as_ref().map(|d| d.join("ia.json")),
             ));
             icone_fichiers::verifier(app.path().resource_dir().ok());
+            association::verifier();
             mcp::brancher(app);
             memoire::brancher(app);
             Ok(())
@@ -584,6 +586,10 @@ fn main() {
             ocr::activer_module_ocr,
             ocr::supprimer_module_ocr,
             ocr::rechercher_maj_module_ocr,
+            association::association_fichiers,
+            association::associer_fichiers,
+            association::dissocier_fichiers,
+            association::ouvrir_applications_par_defaut,
             mcp::reglages_mcp,
             mcp::enregistrer_reglages_mcp,
             mcp::connecter_claude_desktop,

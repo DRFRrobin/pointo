@@ -7,6 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.90] - 2026-12-07
+
+Version portable : les fichiers `.pointo` peuvent s'ouvrir d'un double-clic avec elle.
+
+### Ajouté
+
+- **Paramètres › Fichiers .pointo** (version portable) : le bouton « Ouvrir les fichiers .pointo avec cette application » déclare ce `pointo.exe` à Windows pour les fichiers `.pointo`, pour votre compte seulement et sans droits d'administrateur. Jusqu'ici, choisir la version portable dans « Ouvrir avec » ne proposait que « Une seule fois ».
+- Si Windows garde une autre application choisie auparavant, Pointo ouvre la page « Applications par défaut » de Windows sur « Pointo (version portable) » : il reste à choisir Pointo pour `.pointo`.
+- **Dossier de Pointo déplacé** ou clé USB qui change de lettre : au lancement suivant depuis le nouvel emplacement, l'association suit le nouveau `pointo.exe`.
+- **Retirer l'association** à tout moment depuis la même carte. Si Pointo est aussi installé, les fichiers `.pointo` s'ouvrent de nouveau avec la version installée.
+
+### Inchangé
+
+- La version installée (Setup.exe ou MSI) ouvrait déjà les fichiers `.pointo` : rien ne change pour elle, et la version portable ne modifie jamais son association.
+
 ## [0.1.89] - 2026-12-07
 
 Accueil : les cartes ne se chevauchent plus.
