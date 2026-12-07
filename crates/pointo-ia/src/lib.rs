@@ -123,6 +123,33 @@ impl Service {
     }
 }
 
+/// IA de secours (Paramètres › Intelligence artificielle › Ordre d'utilisation) : si l'IA
+/// par défaut (`ia.json`, inchangé) ne répond pas, Pointo essaie celles-ci dans l'ordre.
+/// Rangé à part (`ia-secours.json`) pour que les anciennes versions lisent toujours `ia.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReglagesSecours {
+    /// Basculer sur la suivante quand une IA échoue (désactivé : seule l'IA par défaut sert).
+    pub bascule: bool,
+    /// IA de secours, dans l'ordre où les essayer.
+    pub secours: Vec<ReglagesIa>,
+}
+
+impl ReglagesSecours {
+    /// IA à essayer, dans l'ordre : l'IA par défaut, puis les secours si la bascule est
+    /// activée. Les entrées « désactivée » et les doublons sont écartés.
+    pub fn candidats(&self, principale: &ReglagesIa) -> Vec<ReglagesIa> {
+        let mut liste: Vec<ReglagesIa> = Vec::new();
+        let secours = if self.bascule { &self.secours[..] } else { &[] };
+        for r in std::iter::once(principale).chain(secours) {
+            if *r != ReglagesIa::Desactivee && !liste.contains(r) {
+                liste.push(r.clone());
+            }
+        }
+        liste
+    }
+}
+
 /// Nom de la clé Claude dans le gestionnaire d'identifiants de Windows.
 pub const COFFRE_CLAUDE: &str = "cle-api-claude";
 
@@ -134,6 +161,21 @@ impl ReglagesIa {
             ReglagesIa::Claude { .. } | ReglagesIa::AgentAcp { .. } => Some(COFFRE_CLAUDE),
             ReglagesIa::Compatible { service, .. } => service.nom_coffre(),
             ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => None,
+        }
+    }
+
+    /// Nom affiché (messages de bascule, ordre d'utilisation).
+    pub fn nom(&self) -> &'static str {
+        match self {
+            ReglagesIa::Desactivee => "IA désactivée",
+            ReglagesIa::LmStudio { .. } => "LM Studio",
+            ReglagesIa::Claude { .. } => "Claude",
+            ReglagesIa::AgentAcp { .. } => "Agent ACP (Claude)",
+            ReglagesIa::Compatible {
+                service: Service::Autre,
+                ..
+            } => "Autre service",
+            ReglagesIa::Compatible { service, .. } => service.nom(),
         }
     }
 
@@ -279,6 +321,53 @@ mod tests {
         };
         let alertes = verifier_coherence(&t, date(11, 29));
         assert_eq!(alertes.len(), 2);
+    }
+
+    #[test]
+    fn candidats_dans_l_ordre_sans_doublon_ni_desactivee() {
+        let lm = ReglagesIa::LmStudio {
+            adresse: "http://localhost:1234/v1".into(),
+            modele: "m".into(),
+        };
+        let gemini = ReglagesIa::Compatible {
+            service: Service::Gemini,
+            adresse: Service::Gemini.adresse_par_defaut().into(),
+            modele: "g".into(),
+        };
+        let claude = ReglagesIa::Claude { modele: "c".into() };
+        let mut s = ReglagesSecours {
+            bascule: true,
+            secours: vec![
+                gemini.clone(),
+                ReglagesIa::Desactivee,
+                lm.clone(),
+                claude.clone(),
+            ],
+        };
+        assert_eq!(
+            s.candidats(&lm),
+            vec![lm.clone(), gemini.clone(), claude.clone()]
+        );
+        // L'IA par défaut désactivée : seules les IA de secours servent.
+        assert_eq!(
+            s.candidats(&ReglagesIa::Desactivee),
+            vec![gemini.clone(), lm.clone(), claude]
+        );
+        // Bascule désactivée : l'IA par défaut seule, comme avant.
+        s.bascule = false;
+        assert_eq!(s.candidats(&lm), vec![lm]);
+        assert!(s.candidats(&ReglagesIa::Desactivee).is_empty());
+    }
+
+    #[test]
+    fn secours_absents_ou_anciens_lus_sans_erreur() {
+        let vide: ReglagesSecours = serde_json::from_str("{}").unwrap();
+        assert_eq!(vide, ReglagesSecours::default());
+        assert!(!vide.bascule);
+        let json = r#"{"bascule":true,"secours":[{"fournisseur":"claude","modele":"x"}]}"#;
+        let s: ReglagesSecours = serde_json::from_str(json).unwrap();
+        assert_eq!(s.secours, vec![ReglagesIa::Claude { modele: "x".into() }]);
+        assert_eq!(s.secours[0].nom(), "Claude");
     }
 
     #[test]

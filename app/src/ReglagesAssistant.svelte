@@ -1,4 +1,5 @@
 <script>
+  import Aide from "./Aide.svelte";
   // Modifications par l'assistant (onglet « Questions ») : à confirmer, automatiques ou
   // désactivées. Réglage mémorisé sur ce PC, comme le choix de l'IA.
   import { onMount } from "svelte";
@@ -30,11 +31,15 @@
 </script>
 
 <section class="carte" id="assistant-modifications">
-  <h3>Modifications par l'assistant</h3>
-  <p class="aide">
-    Dans l'onglet « Questions », l'assistant peut changer des catégories, corriger ou ajouter des opérations, par
-    exemple à partir d'un ticket que vous lui donnez.
-  </p>
+  <div class="titre">
+    <h3>Modifications par l'assistant</h3>
+    <Aide titre="À propos des modifications par l'assistant">
+      <p>Dans l'onglet « Questions », l'assistant peut changer des catégories, corriger ou ajouter des opérations, par exemple à partir
+      d'un ticket que vous lui donnez.</p>
+      <p>Chaque modification est notée dans le journal d'audit, et une sauvegarde du fichier est faite avant la première modification de
+      chaque discussion (dossier « Sauvegardes »).</p>
+    </Aide>
+  </div>
   <div class="modes" role="radiogroup" aria-label="Modifications par l'assistant">
     {#each MODES as [code, libelle, aide]}
       <label class="mode" class:choisi={mode === code}>
@@ -44,14 +49,12 @@
       </label>
     {/each}
   </div>
-  <p class="aide">
-    Chaque modification est notée dans le journal d'audit, et une sauvegarde du fichier est faite avant la première
-    modification de chaque discussion (dossier « Sauvegardes »).
-  </p>
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 </section>
 
 <style>
+  .titre { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+  .titre h3 { margin: 0; }
   .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.6rem; }
   .mode {
     display: grid; gap: 0.25rem; cursor: pointer; padding: 0.6rem 0.75rem;

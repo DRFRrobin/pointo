@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::Emitter;
 
-use crate::ia::{cle_du_fichier, envoyer, lire_reglages, EtatIa};
+use crate::ia::{cle_du_fichier, envoyer, EtatIa};
 use crate::session::{Etat, Resultat};
 
 fn msg<E: ToString>(e: E) -> String {
@@ -293,6 +293,8 @@ pub struct VueDiscussion {
     /// Le fichier a été modifié (registre et soldes à rafraîchir).
     pub modifie: bool,
     pub brouillon_ajoute: bool,
+    /// L'IA par défaut n'a pas répondu et une IA de secours a pris le relais : pourquoi.
+    pub bascule: Option<String>,
 }
 
 fn vue(id: i64, titre: String, c: Conversation, modifie: bool, brouillon: bool) -> VueDiscussion {
@@ -302,6 +304,7 @@ fn vue(id: i64, titre: String, c: Conversation, modifie: bool, brouillon: bool) 
         messages: c.messages,
         modifie,
         brouillon_ajoute: brouillon,
+        bascule: None,
     }
 }
 
@@ -597,6 +600,7 @@ fn traiter_action(
 // --- Une question -----------------------------------------------------------------------------
 
 /// Ce que l'utilisateur demande : une nouvelle question, ou une autre réponse à la dernière.
+#[derive(Clone)]
 pub enum Demande {
     Question {
         question: String,
@@ -845,8 +849,7 @@ pub async fn poser_question(
     question: String,
     ticket: Option<String>,
 ) -> Resultat<VueDiscussion> {
-    let reglages = lire_reglages(etat_ia.chemin.as_deref());
-    if reglages == ReglagesIa::Desactivee {
+    if etat_ia.candidats().is_empty() {
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     comptes.avec(|s| s.fichier().map(|_| ()))?;
@@ -927,27 +930,70 @@ async fn lancer(
     discussion_id: Option<i64>,
     demande: Demande,
 ) -> Resultat<VueDiscussion> {
-    let reglages = lire_reglages(etat_ia.chemin.as_deref());
-    if reglages == ReglagesIa::Desactivee {
+    let candidats = etat_ia.candidats();
+    if candidats.is_empty() {
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     let mode = lire_mode(chemin_mode(etat_ia).as_deref());
-    let cle = cle_du_fichier(comptes, &reglages);
-    let v = repondre(
-        comptes,
-        assistant,
-        &reglages,
-        cle.as_deref(),
-        mode,
-        discussion_id,
-        demande,
-        date::aujourd_hui(),
-        |requete| {
-            let arret = arret.clone();
-            async move { arret.ou_arret(envoyer(requete, 180)).await }
-        },
-    )
-    .await?;
+    // Bascule automatique : on ne passe à l'IA suivante que si la toute première demande a
+    // échoué. Après, l'IA a pu lancer des outils (et modifier les comptes) : rejouer la question
+    // ailleurs risquerait de faire deux fois la même chose, l'erreur est donc rendue telle quelle.
+    let mut pannes: Vec<(String, String)> = Vec::new();
+    let mut resultat = Err(String::new());
+    for reglages in &candidats {
+        let cle = cle_du_fichier(comptes, reglages);
+        let appels = std::sync::atomic::AtomicU32::new(0);
+        let tentative = repondre(
+            comptes,
+            assistant,
+            reglages,
+            cle.as_deref(),
+            mode,
+            discussion_id,
+            demande.clone(),
+            date::aujourd_hui(),
+            |requete| {
+                appels.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let arret = arret.clone();
+                async move { arret.ou_arret(envoyer(requete, 180)).await }
+            },
+        )
+        .await;
+        match tentative {
+            Err(e)
+                if e != REPONSE_ARRETEE
+                    && appels.load(std::sync::atomic::Ordering::Relaxed) <= 1 =>
+            {
+                pannes.push((reglages.nom().to_owned(), e.clone()));
+                resultat = Err(e);
+            }
+            autre => {
+                resultat = autre;
+                break;
+            }
+        }
+    }
+    let mut v = match resultat {
+        Err(_) if pannes.len() > 1 => Err(format!(
+            "Aucune IA n'a répondu. {}",
+            pannes
+                .iter()
+                .map(|(nom, e)| format!("{nom} : {e}."))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )),
+        autre => autre,
+    }?;
+    if !pannes.is_empty() {
+        v.bascule = Some(format!(
+            "Une IA de secours a répondu : {}.",
+            pannes
+                .iter()
+                .map(|(nom, e)| format!("{nom} n'a pas répondu ({e})"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
     if v.brouillon_ajoute {
         let _ = app.emit("brouillons-modifies", ());
     }

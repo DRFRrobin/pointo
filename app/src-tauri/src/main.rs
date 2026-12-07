@@ -575,6 +575,7 @@ fn main() {
             ouverture_en_cours,
             ia::reglages_ia,
             ia::enregistrer_reglages_ia,
+            ia::enregistrer_secours_ia,
             ia::enregistrer_cle_ia,
             ia::tester_ia,
             ia::lire_ticket,
