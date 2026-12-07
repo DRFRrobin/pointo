@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.90] - 2026-12-07
+
+Mise à jour : les notifications restent nettes pendant le téléchargement.
+
+### Corrigé
+
+- **Notifications en bas à droite pendant une mise à jour** : quand on lance « Installer et redémarrer », la fenêtre « Téléchargement de la mise à jour… » floute l'arrière-plan, et les notifications (« Mise à jour disponible », messages d'information) étaient floutées avec lui. Elles restent maintenant nettes, par-dessus le flou, tant que la fenêtre de chargement est affichée. Le flou du reste de l'écran ne change pas.
+
 ## [0.1.89] - 2026-12-07
 
 Accueil : les cartes ne se chevauchent plus.

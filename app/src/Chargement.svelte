@@ -4,6 +4,7 @@
   // pas clignoter. Barre réelle quand l'avancement est connu, barre animée sinon. Pendant ce temps,
   // le clavier et la souris sont mis en pause pour éviter une double action.
   import { chargement } from "./lib/chargement.svelte.js";
+  import { notifsAuPremierPlan } from "./lib/notifs.js";
 
   const DELAI = 500;
   const MINIMUM = 400;
@@ -34,16 +35,19 @@
   });
 
   // Fenêtre modale native (au-dessus des autres fenêtres modales, comme la lecture d'un ticket),
-  // compteur de secondes, puis focus rendu à l'élément d'avant.
+  // les notifications restant par-dessus, compteur de secondes, puis focus rendu à l'élément d'avant.
   $effect(() => {
     if (!visible || !boite) return;
     focusAvant = document.activeElement;
     maintenant = Date.now();
     boite.showModal();
+    // Notifications en bas à droite nettes, au-dessus du fond flouté (lib/notifs.js).
+    notifsAuPremierPlan(true);
     const horloge = setInterval(() => (maintenant = Date.now()), 1000);
     return () => {
       clearInterval(horloge);
       boite.close();
+      notifsAuPremierPlan(false);
       if (focusAvant?.isConnected) focusAvant.focus();
     };
   });
