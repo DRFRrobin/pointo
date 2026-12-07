@@ -306,6 +306,9 @@
   .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: var(--marge-carte); align-items: start; }
   .module { margin: 0; min-width: 0; }
   .module.mod-comptes { grid-column: 1 / -1; }
+  /* Les alertes de budget se replient selon la largeur de leur carte, pas de la fenêtre : en deux
+     colonnes, la carte est étroite même sur un grand écran. */
+  .module.mod-budgets { container-type: inline-size; }
   .module h3 { margin: 0; }
   .doux { color: var(--texte-doux); }
   .total { margin: 0.3rem 0 0.5rem; }
@@ -357,7 +360,7 @@
   tr.compte:hover button.nom { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
   .tete { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
   .budgets { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.35rem; }
-  .alerte-budget { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(4rem, 1fr) minmax(16rem, 30rem); gap: 0.75rem; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid #e08a00; border-radius: var(--rayon); padding: 0.45rem 0.75rem; cursor: pointer; }
+  .alerte-budget { display: grid; grid-template-columns: minmax(0, 14rem) minmax(4rem, 1fr) minmax(0, 30rem); gap: 0.3rem 0.75rem; min-width: 0; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--bordure); border-left: 4px solid #e08a00; border-radius: var(--rayon); padding: 0.45rem 0.75rem; cursor: pointer; }
   .alerte-budget.depasse { border-left-color: var(--crayon); }
   .alerte-budget.en_avance { border-left-color: var(--encre); }
   .alerte-budget:hover .nom-budget { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
@@ -367,7 +370,11 @@
   .en_avance .jauge span { background: var(--encre); }
   .detail { text-align: right; font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .depasse .detail strong { color: var(--crayon); }
-  @media (max-width: 700px) { .alerte-budget { grid-template-columns: 1fr; gap: 0.3rem; } .detail { text-align: left; } }
+  .nom-budget { min-width: 0; overflow-wrap: anywhere; }
+  @container (max-width: 46rem) {
+    .alerte-budget { grid-template-columns: minmax(0, 1fr) minmax(4rem, 9rem); }
+    .detail { grid-column: 1 / -1; text-align: left; }
+  }
   .note {
     opacity: 0.7;
     font-size: 0.85rem;

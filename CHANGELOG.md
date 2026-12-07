@@ -7,6 +7,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.89] - 2026-12-07
+
+Accueil : les cartes ne se chevauchent plus.
+
+### Corrigé
+
+- **Carte « Budgets à surveiller » de l'accueil** : quand l'accueil s'affiche sur deux colonnes, les alertes de budget débordaient de leur carte et passaient par-dessus « Points à vérifier » et « Mes comptes ». Elles s'adaptent maintenant à la largeur de leur carte : nom et jauge sur une ligne, montants et message juste en dessous. Sur une carte large (une seule colonne), la présentation sur une ligne ne change pas.
+
 ## [0.1.88] - 2026-12-06
 
 Formulaire de saisie allégé : le champ « N° » disparaît.
