@@ -9,7 +9,7 @@ LangString noPermissionToCloseApp ${LANG_FRENCH} "Autorisations insuffisantes po
 LangString appRunningOkKill ${LANG_FRENCH} "${PRODUCTNAME} est en cours d'exécution.$\nCliquez sur OK pour fermer l'application."
 LangString chooseMaintenanceOption ${LANG_FRENCH} "Veuillez choisir l'option de maintenance à effectuer."
 LangString chooseHowToInstall ${LANG_FRENCH} "Veuillez choisir l'emplacement d'installation de ${PRODUCTNAME}."
-LangString createDesktop ${LANG_FRENCH} "Créer un raccourci sur le bureau."
+LangString createDesktop ${LANG_FRENCH} "Ajouter un raccourci sur le Bureau"
 LangString dontUninstall ${LANG_FRENCH} "Installer par-dessus sans retirer l'ancienne version"
 LangString dontUninstallDowngrade ${LANG_FRENCH} "Ne pas désinstaller (revenir à une ancienne version sans désinstallation est désactivé pour cet installateur)"
 LangString failedToKillApp ${LANG_FRENCH} "La fermeture de ${PRODUCTNAME} a échoué. Veuillez fermer l'application et réessayer."
@@ -29,3 +29,12 @@ LangString webview2Downloading ${LANG_FRENCH} "Téléchargement du composant Web
 LangString webview2InstallError ${LANG_FRENCH} "Erreur : l'installation de WebView2 a échoué avec le code d'erreur $Webview2InstallExitCode"
 LangString webview2InstallSuccess ${LANG_FRENCH} "L'installation de WebView2 a réussi"
 LangString deleteAppData ${LANG_FRENCH} "Supprimer aussi les réglages de Pointo (liste des fichiers récents). Vos fichiers de comptes ne sont pas supprimés."
+
+; Textes propres à Pointo (pages d'accueil, de dossier et de fin, voir hooks.nsh).
+LangString pointoAccueilTitre ${LANG_FRENCH} "Bienvenue dans l'installation de ${PRODUCTNAME}"
+LangString pointoAccueilTexte ${LANG_FRENCH} "${PRODUCTNAME} vous aide à tenir vos comptes, pointer vos opérations et rapprocher vos relevés, directement sur votre PC, sans compte en ligne.$\r$\n$\r$\nCet assistant installe ${PRODUCTNAME} ${VERSION} pour votre session Windows, sans droits administrateur.$\r$\n$\r$\nVos fichiers de comptes (.pointo) et leurs sauvegardes ne sont jamais touchés par l'installation.$\r$\n$\r$\nCliquez sur Suivant pour continuer."
+LangString pointoDossierTexte ${LANG_FRENCH} "${PRODUCTNAME} sera installé dans le dossier ci-dessous. Le dossier proposé convient dans la plupart des cas ; vos fichiers de comptes peuvent rester où vous voulez (Documents, OneDrive, clé USB…)."
+LangString pointoFinTitre ${LANG_FRENCH} "${PRODUCTNAME} est prêt !"
+LangString pointoFinTexte ${LANG_FRENCH} "${PRODUCTNAME} ${VERSION} est installé. Vous le retrouverez dans le menu Démarrer, et un double-clic sur un fichier .pointo l'ouvre directement.$\r$\n$\r$\nCliquez sur Terminer pour fermer cet assistant."
+LangString pointoFinLancer ${LANG_FRENCH} "Lancer ${PRODUCTNAME} maintenant"
+LangString pointoFinLien ${LANG_FRENCH} "Découvrir le site de ${PRODUCTNAME}"

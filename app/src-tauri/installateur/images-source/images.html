@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- Source des images de l'installateur (voir generer-images.mjs). Chaque <section> est capturée à sa taille exacte. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { --encre: #1d3bd1; --nuit: #0a1650; --rouge: #ff4d4d; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #fff; font-family: "Segoe UI Variable Display", "Segoe UI", "Inter Display", "Inter", sans-serif; }
+  section { position: relative; overflow: hidden; margin: 0 0 20px; }
+
+  /* Panneau bleu commun : dégradé et lueur de l'écran de démarrage. */
+  .panneau {
+    position: absolute; inset: 0; color: #fff;
+    background:
+      radial-gradient(130% 60% at 50% 0%, rgba(255,255,255,0.10), transparent 60%),
+      linear-gradient(165deg, var(--nuit) 0%, #12258f 55%, var(--encre) 100%);
+  }
+  .lueur { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(120,150,255,0.45), transparent 65%); }
+  .logo .fond { fill: var(--encre); stroke: rgba(255,255,255,0.22); stroke-width: 1; }
+  .logo .trace { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+  .logo .point { fill: var(--rouge); }
+  /* Lignes de registre pointées, en filigrane au bas du panneau. */
+  .registre { position: absolute; left: 14px; right: 14px; }
+  .ligne { display: flex; align-items: center; gap: 7px; height: 17px; border-top: 1px solid rgba(255,255,255,0.10); }
+  .ligne i { width: 9px; height: 9px; border-radius: 2px; border: 1.2px solid rgba(255,255,255,0.35); display: grid; place-items: center; }
+  .ligne i.ok { background: rgba(255,255,255,0.85); border-color: transparent; }
+  .ligne i.ok::after { content: ""; width: 4px; height: 2px; border: solid var(--encre); border-width: 0 0 1.4px 1.4px; transform: translateY(-0.5px) rotate(-45deg); }
+  .ligne b { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.22); }
+  .ligne s { margin-left: auto; height: 3px; width: 22px; border-radius: 2px; background: rgba(255,255,255,0.30); }
+  .ligne s.debit { background: rgba(255,120,120,0.55); }
+
+  /* NSIS : image latérale des pages d'accueil et de fin (164 × 314). */
+  #nsis-cote { width: 164px; height: 314px; }
+  #nsis-cote .lueur, #wix-dialogue .lueur { width: 170px; height: 170px; left: -3px; top: 18px; }
+  .marque { position: absolute; left: 0; right: 0; top: 52px; display: flex; flex-direction: column; align-items: center; }
+  .marque h1 { font-size: 27px; font-weight: 700; letter-spacing: 0.02em; margin-top: 12px; }
+  .marque p { font-size: 10.5px; line-height: 1.35; text-align: center; color: rgba(220,228,255,0.85); margin-top: 6px; }
+  .bas { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(220,228,255,0.6); }
+
+  /* NSIS : bandeau des pages intérieures (150 × 57), à droite du titre. */
+  #nsis-entete { width: 150px; height: 57px; background: #fff; }
+  .vague { position: absolute; inset: 0; }
+  .entete-logo { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 7px; color: #fff; }
+  .entete-logo span { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; }
+
+  /* WiX (MSI) : bandeau 493 × 58 et image d'accueil 493 × 312 (le texte de Windows s'écrit sur la partie blanche). */
+  #wix-bandeau { width: 493px; height: 58px; background: #fff; }
+  #wix-dialogue { width: 493px; height: 312px; background: #fff; }
+  #wix-dialogue .panneau { right: auto; width: 164px; }
+</style>
+</head>
+<body>
+<template id="logo"><svg class="logo" viewBox="0 0 64 64"><rect class="fond" width="64" height="64" rx="15"/><path class="trace" d="M11 33 L23 46 L40 18 C44 9 58 11 55 21 C53 28 45 30 38 27"/><circle class="point" cx="50" cy="48" r="6.5"/></svg></template>
+<template id="registre">
+  <div class="registre" style="bottom: 34px">
+    <div class="ligne"><i class="ok"></i><b style="width:46px"></b><s></s></div>
+    <div class="ligne"><i class="ok"></i><b style="width:62px"></b><s class="debit"></s></div>
+    <div class="ligne"><i class="ok"></i><b style="width:38px"></b><s></s></div>
+    <div class="ligne"><i></i><b style="width:54px"></b><s class="debit"></s></div>
+  </div>
+</template>
+
+<section id="nsis-cote" data-taille="164x314">
+  <div class="panneau">
+    <div class="lueur"></div>
+    <div class="marque"><span data-logo="76"></span><h1>Pointo</h1><p>Tenir ses comptes,<br>pointer, rapprocher.</p></div>
+    <span data-registre></span>
+    <div class="bas">Libre · local · français</div>
+  </div>
+</section>
+
+<section id="nsis-entete" data-taille="150x57">
+  <svg class="vague" viewBox="0 0 150 57" preserveAspectRatio="none">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a1650"/><stop offset="0.55" stop-color="#12258f"/><stop offset="1" stop-color="#1d3bd1"/></linearGradient></defs>
+    <path d="M38 0 H150 V57 H18 C34 44 26 14 38 0 Z" fill="url(#g1)"/>
+  </svg>
+  <div class="entete-logo"><span data-logo="30"></span><span>Pointo</span></div>
+</section>
+
+<section id="wix-bandeau" data-taille="493x58">
+  <svg class="vague" viewBox="0 0 493 58" preserveAspectRatio="none">
+    <path d="M381 0 H493 V58 H361 C377 45 369 14 381 0 Z" fill="url(#g1)"/>
+  </svg>
+  <div class="entete-logo"><span data-logo="30"></span><span>Pointo</span></div>
+</section>
+
+<section id="wix-dialogue" data-taille="493x312">
+  <div class="panneau">
+    <div class="lueur"></div>
+    <div class="marque"><span data-logo="76"></span><h1>Pointo</h1><p>Tenir ses comptes,<br>pointer, rapprocher.</p></div>
+    <span data-registre></span>
+    <div class="bas">Libre · local · français</div>
+  </div>
+</section>
+
+<script>
+  for (const el of document.querySelectorAll('[data-logo]')) {
+    const svg = document.getElementById('logo').content.firstElementChild.cloneNode(true);
+    svg.setAttribute('width', el.dataset.logo); svg.setAttribute('height', el.dataset.logo);
+    el.replaceWith(svg);
+  }
+  for (const el of document.querySelectorAll('[data-registre]')) el.replaceWith(document.getElementById('registre').content.cloneNode(true));
+</script>
+</body>
+</html>
