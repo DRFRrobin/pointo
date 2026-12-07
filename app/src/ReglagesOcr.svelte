@@ -3,6 +3,7 @@
   // Tout se passe sur ce PC : la photo ne quitte jamais l'ordinateur.
   import { onMount } from "svelte";
   import Visionneuse from "./Visionneuse.svelte";
+  import Aide from "./Aide.svelte";
   import {
     etatModuleOcr, telechargerModuleOcr, annulerModuleOcr, activerModuleOcr, supprimerModuleOcr,
     ecouterModuleOcr, rechercherMajModuleOcr, lireTicket, choisirFichier, apercuTicket, imageTicket,
@@ -124,12 +125,14 @@
 </script>
 
 <section class="carte">
-  <h3>Lecture des tickets sur ce PC</h3>
-  <p class="aide">
-    Un module facultatif qui lit vos tickets de caisse sans IA ni connexion : le montant, la date et le commerçant
-    sont trouvés sur la photo, puis la catégorie d'après vos règles et vos corrections passées. La photo ne quitte
-    jamais votre ordinateur. Vous validez toujours.
-  </p>
+  <div class="titre">
+    <h3>Module de lecture locale</h3>
+    <Aide titre="À propos du module de lecture locale">
+      Le montant, la date et le commerçant sont trouvés sur la photo, puis la catégorie d'après vos règles et vos corrections
+      passées. La photo ne quitte jamais votre ordinateur. Vous validez toujours. Une fois activé, il remplace l'IA pour la lecture
+      des tickets.
+    </Aide>
+  </div>
 
   {#if !vue}
     <p class="aide">Chargement…</p>
@@ -152,8 +155,7 @@
         {/if}
       </div>
       <p class="aide">
-        Le module est téléchargé depuis la page du projet Pointo sur GitHub, puis vérifié avant d'être rangé dans votre
-        dossier de données. Il tourne sur un PC modeste : comptez 1 à 3 secondes par ticket.
+        Téléchargé depuis la page du projet Pointo sur GitHub et vérifié. Comptez 1 à 3 secondes par ticket sur un PC modeste.
       </p>
     {/if}
   {:else}
@@ -249,6 +251,8 @@
 </section>
 
 <style>
+  .titre { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+  .titre h3 { margin: 0; }
   h3 { margin-top: 0; }
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
   .aide-ligne { color: var(--texte-doux); font-size: 0.9rem; }

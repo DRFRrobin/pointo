@@ -13,7 +13,9 @@ use pointo_ia::client::{
     format_refuse, lire_reponse_test, lire_reponse_ticket, requete_modeles_openai, requete_test,
     requete_ticket, sans_schema_strict, RequeteHttp, ResultatTest,
 };
-use pointo_ia::{photo, verifier_coherence, ReglagesIa, Service, TicketExtrait, COFFRE_CLAUDE};
+use pointo_ia::{
+    photo, verifier_coherence, ReglagesIa, ReglagesSecours, Service, TicketExtrait, COFFRE_CLAUDE,
+};
 use serde::Serialize;
 
 use crate::session::Resultat;
@@ -57,6 +59,19 @@ impl EtatIa {
         }
     }
 
+    /// IA de secours (`ia-secours.json`, à côté de `ia.json`).
+    pub fn chemin_secours(&self) -> Option<PathBuf> {
+        self.chemin
+            .as_ref()
+            .map(|c| c.with_file_name("ia-secours.json"))
+    }
+
+    /// IA à essayer dans l'ordre : l'IA par défaut, puis les secours si la bascule est active.
+    pub fn candidats(&self) -> Vec<ReglagesIa> {
+        lire_secours(self.chemin_secours().as_deref())
+            .candidats(&lire_reglages(self.chemin.as_deref()))
+    }
+
     /// Arrête la lecture de `chemin`, ou toutes (lot de tickets) si `None`.
     pub fn arreter_lectures(&self, chemin: Option<&str>) {
         if let Ok(mut l) = self.lectures.lock() {
@@ -87,6 +102,8 @@ pub struct VueIa {
     fichier_protege: bool,
     /// Le module de lecture locale est installé et activé : il lit les tickets à la place de l'IA.
     ocr_actif: bool,
+    /// IA de secours et bascule automatique.
+    secours: ReglagesSecours,
 }
 
 pub fn lire_reglages(chemin: Option<&std::path::Path>) -> ReglagesIa {
@@ -94,6 +111,22 @@ pub fn lire_reglages(chemin: Option<&std::path::Path>) -> ReglagesIa {
         .and_then(|c| std::fs::read_to_string(c).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
+}
+
+pub fn lire_secours(chemin: Option<&std::path::Path>) -> ReglagesSecours {
+    chemin
+        .and_then(|c| std::fs::read_to_string(c).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn ecrire_json(chemin: Option<&std::path::Path>, valeur: &impl Serialize) -> Resultat<()> {
+    let chemin = chemin.ok_or("dossier de données introuvable")?;
+    if let Some(d) = chemin.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let texte = serde_json::to_string_pretty(valeur).map_err(|e| e.to_string())?;
+    std::fs::write(chemin, texte).map_err(|e| e.to_string())
 }
 
 fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat<()> {
@@ -236,7 +269,84 @@ pub fn reglages_ia(
             .collect(),
         fichier_ouvert: fichier.as_ref().is_some_and(|e| !e.demo),
         fichier_protege: fichier.is_some_and(|e| e.chiffre),
+        secours: lire_secours(etat.chemin_secours().as_deref()),
     }
+}
+
+/// Enregistre les IA de secours et la bascule automatique (l'IA par défaut reste dans
+/// `ia.json`, comme avant).
+#[tauri::command]
+pub fn enregistrer_secours_ia(
+    etat: tauri::State<'_, EtatIa>,
+    reglages: ReglagesSecours,
+) -> Resultat<()> {
+    ecrire_json(etat.chemin_secours().as_deref(), &reglages)
+}
+
+/// Résultat obtenu en essayant les IA dans l'ordre.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Essai<T> {
+    pub valeur: T,
+    /// Rang de l'IA qui a répondu dans la liste essayée.
+    pub rang: usize,
+    /// Phrase à afficher quand une autre IA que la première a répondu.
+    pub bascule: Option<String>,
+}
+
+/// Essaie chaque IA dans l'ordre jusqu'à ce que l'une réponde (bascule automatique). Toute
+/// panne d'une IA (injoignable, délai dépassé, clé refusée, quota, modèle absent, réponse
+/// illisible) fait passer à la suivante ; un arrêt demandé (Échap, « Annuler », « Stop ») arrête
+/// tout. Avec une seule IA, son erreur est rendue telle quelle, comme avant.
+pub async fn essayer_dans_l_ordre<T, F, Fut>(
+    candidats: &[ReglagesIa],
+    mut essayer: F,
+) -> Resultat<Essai<T>>
+where
+    F: FnMut(&ReglagesIa) -> Fut,
+    Fut: std::future::Future<Output = Resultat<T>>,
+{
+    if candidats.is_empty() {
+        return Err(MESSAGE_DESACTIVEE.into());
+    }
+    let mut pannes: Vec<(String, String)> = Vec::new();
+    for (rang, r) in candidats.iter().enumerate() {
+        match essayer(r).await {
+            Ok(valeur) => {
+                let bascule = (!pannes.is_empty()).then(|| message_bascule(r.nom(), &pannes));
+                return Ok(Essai {
+                    valeur,
+                    rang,
+                    bascule,
+                });
+            }
+            Err(e) if e == crate::assistant::REPONSE_ARRETEE || e == LECTURE_ANNULEE => {
+                return Err(e)
+            }
+            Err(e) => pannes.push((r.nom().to_owned(), e)),
+        }
+    }
+    if let [(_, seule)] = &pannes[..] {
+        return Err(seule.clone());
+    }
+    Err(format!(
+        "Aucune IA n'a répondu. {}",
+        pannes
+            .iter()
+            .map(|(nom, e)| format!("{nom} : {e}."))
+            .collect::<Vec<_>>()
+            .join(" ")
+    ))
+}
+
+fn message_bascule(qui: &str, pannes: &[(String, String)]) -> String {
+    format!(
+        "Réponse de {qui} : {}",
+        pannes
+            .iter()
+            .map(|(nom, e)| format!("{nom} n'a pas répondu ({e})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ) + "."
 }
 
 #[tauri::command]
@@ -282,7 +392,7 @@ pub fn enregistrer_cle_ia(
 /// Message quand une fonction d'IA est demandée alors qu'elle est désactivée.
 pub const MESSAGE_DESACTIVEE: &str =
     "L'IA est désactivée : choisissez un fournisseur (gratuit sur ce \
-     PC, gratuit en ligne ou Claude) dans les Paramètres, carte « Intelligence artificielle ».";
+     PC, gratuit en ligne ou Claude) dans Paramètres › Intelligence artificielle.";
 
 /// Envoie une requête préparée par `pointo-ia` ; renvoie le statut et le corps.
 pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, String)> {
@@ -376,6 +486,8 @@ pub struct LectureTicketDto {
     pub categorie_id: Option<i64>,
     /// Texte lu, ligne par ligne (module local seulement).
     pub texte: Vec<String>,
+    /// L'IA par défaut n'a pas répondu et une IA de secours a lu le ticket : pourquoi.
+    pub bascule: Option<String>,
 }
 
 pub(crate) fn vers_dto(
@@ -410,6 +522,7 @@ pub(crate) fn vers_dto(
         source: "ia",
         categorie_id: None,
         texte: Vec::new(),
+        bascule: None,
     }
 }
 
@@ -477,7 +590,10 @@ pub async fn lire_ticket_octets(
     if let Some(dto) = crate::ocr::lire_si_actif(ocr, comptes, octets.clone()).await? {
         return Ok(dto);
     }
-    let reglages = lire_reglages(etat.chemin.as_deref());
+    let candidats = etat.candidats();
+    if candidats.is_empty() {
+        return Err(MESSAGE_DESACTIVEE.into());
+    }
     // Les dernières corrections de l'utilisateur servent de modèles (F-61).
     let exemples = comptes
         .avec(|s| Ok(crate::ticket::exemples_dans(s.fichier()?, 5)))
@@ -487,12 +603,19 @@ pub async fn lire_ticket_octets(
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    let cle = cle_du_fichier(comptes, &reglages);
-    let requete = requete_ticket(&reglages, cle.as_deref(), &photo.jpeg, &exemples)
-        .map_err(|e| e.to_string())?;
-    let (statut, corps) = envoyer_avec_repli(requete, 120).await?;
-    let ticket = lire_reponse_ticket(&reglages, statut, &corps).map_err(|e| e.to_string())?;
-    let mut dto = vers_dto(&ticket, pointo_core::date::aujourd_hui());
+    let essai = essayer_dans_l_ordre(&candidats, |reglages| {
+        let cle = cle_du_fichier(comptes, reglages);
+        let requete = requete_ticket(reglages, cle.as_deref(), &photo.jpeg, &exemples)
+            .map_err(|e| e.to_string());
+        let reglages = reglages.clone();
+        async move {
+            let (statut, corps) = envoyer_avec_repli(requete?, 120).await?;
+            lire_reponse_ticket(&reglages, statut, &corps).map_err(|e| e.to_string())
+        }
+    })
+    .await?;
+    let mut dto = vers_dto(&essai.valeur, pointo_core::date::aujourd_hui());
+    dto.bascule = essai.bascule;
     dto.image = (photo.largeur, photo.hauteur);
     dto.duree_ms = u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(dto)
@@ -514,6 +637,8 @@ pub struct CategorisationDto {
     /// Lots en échec (les autres propositions restent utilisables).
     erreurs: Vec<String>,
     duree_ms: u64,
+    /// L'IA par défaut n'a pas répondu et une IA de secours a classé les lignes : pourquoi.
+    bascule: Option<String>,
 }
 
 /// Ce que l'IA reçoit du fichier : les catégories (« Parent : Enfant ») avec leur identifiant,
@@ -573,27 +698,37 @@ pub async fn categoriser_import(
     comptes: tauri::State<'_, crate::session::Etat>,
     lignes: Vec<LigneACategoriser>,
 ) -> Resultat<CategorisationDto> {
-    let reglages = lire_reglages(etat.chemin.as_deref());
-    if reglages == ReglagesIa::Desactivee {
+    let mut candidats = etat.candidats();
+    if candidats.is_empty() {
         return Err(MESSAGE_DESACTIVEE.into());
     }
     let contexte = comptes.avec(|s| contexte_dans(s.fichier()?))?;
     let noms: Vec<String> = contexte.categories.iter().map(|(l, _)| l.clone()).collect();
-    let cle = cle_du_fichier(&comptes, &reglages);
     let debut = std::time::Instant::now();
     let mut propositions = Vec::new();
     let mut erreurs = Vec::new();
+    let mut bascule = None;
     for lot in lignes.chunks(categorisation::TAILLE_LOT) {
-        let requete =
-            requete_categorisation(&reglages, cle.as_deref(), lot, &noms, &contexte.exemples)
-                .map_err(|e| e.to_string())?;
-        let lu = match envoyer_avec_repli(requete, 180).await {
-            Ok((statut, corps)) => {
-                lire_reponse_categorisation(&reglages, statut, &corps, lot, &noms)
+        let lu = essayer_dans_l_ordre(&candidats, |reglages| {
+            let cle = cle_du_fichier(&comptes, reglages);
+            let requete =
+                requete_categorisation(reglages, cle.as_deref(), lot, &noms, &contexte.exemples)
+                    .map_err(|e| e.to_string());
+            let reglages = reglages.clone();
+            let noms = &noms;
+            async move {
+                let (statut, corps) = envoyer_avec_repli(requete?, 180).await?;
+                lire_reponse_categorisation(&reglages, statut, &corps, lot, noms)
                     .map_err(|e| e.to_string())
             }
-            Err(e) => Err(e),
-        };
+        })
+        .await
+        .map(|essai| {
+            // Les IA en panne ne sont pas réessayées pour les lots suivants.
+            candidats.drain(..essai.rang);
+            bascule = bascule.take().or(essai.bascule);
+            essai.valeur
+        });
         match lu {
             Ok(p) => propositions.extend(
                 p.into_iter()
@@ -611,12 +746,125 @@ pub async fn categoriser_import(
         propositions,
         erreurs,
         duree_ms: u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX),
+        bascule,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lm() -> ReglagesIa {
+        ReglagesIa::LmStudio {
+            adresse: "http://localhost:1234/v1".into(),
+            modele: "m".into(),
+        }
+    }
+
+    fn gemini() -> ReglagesIa {
+        ReglagesIa::Compatible {
+            service: Service::Gemini,
+            adresse: Service::Gemini.adresse_par_defaut().into(),
+            modele: "g".into(),
+        }
+    }
+
+    #[test]
+    fn bascule_sur_la_suivante_quand_une_ia_echoue() {
+        let candidats = [lm(), gemini()];
+        let mut essayees = Vec::new();
+        let essai = tauri::async_runtime::block_on(essayer_dans_l_ordre(&candidats, |r| {
+            essayees.push(r.nom());
+            let ok = *r == gemini();
+            async move {
+                if ok {
+                    Ok(42)
+                } else {
+                    Err("le service n'a pas répondu à temps".to_owned())
+                }
+            }
+        }))
+        .unwrap();
+        assert_eq!(essayees, ["LM Studio", "Google Gemini"]);
+        assert_eq!(essai.valeur, 42);
+        assert_eq!(essai.rang, 1);
+        assert_eq!(
+            essai.bascule.as_deref(),
+            Some(
+                "Réponse de Google Gemini : LM Studio n'a pas répondu (le service n'a pas \
+                 répondu à temps)."
+            )
+        );
+    }
+
+    #[test]
+    fn premiere_ia_qui_repond_sans_message() {
+        let essai =
+            tauri::async_runtime::block_on(essayer_dans_l_ordre(&[lm(), gemini()], |_| async {
+                Ok::<_, String>(1)
+            }))
+            .unwrap();
+        assert_eq!((essai.rang, essai.bascule), (0, None));
+    }
+
+    #[test]
+    fn arret_demande_ne_bascule_pas() {
+        let mut appels = 0;
+        let e = tauri::async_runtime::block_on(essayer_dans_l_ordre(&[lm(), gemini()], |_| {
+            appels += 1;
+            async { Err::<(), _>(crate::assistant::REPONSE_ARRETEE.to_owned()) }
+        }))
+        .unwrap_err();
+        assert_eq!(e, crate::assistant::REPONSE_ARRETEE);
+        assert_eq!(appels, 1);
+    }
+
+    #[test]
+    fn toutes_en_panne_ou_aucune() {
+        // Une seule IA : son message, inchangé.
+        let e = tauri::async_runtime::block_on(essayer_dans_l_ordre(&[lm()], |_| async {
+            Err::<(), _>("clé refusée".to_owned())
+        }))
+        .unwrap_err();
+        assert_eq!(e, "clé refusée");
+        // Plusieurs : chacune avec sa raison.
+        let e = tauri::async_runtime::block_on(essayer_dans_l_ordre(&[lm(), gemini()], |r| {
+            let nom = r.nom();
+            async move { Err::<(), _>(format!("panne {nom}")) }
+        }))
+        .unwrap_err();
+        assert_eq!(
+            e,
+            "Aucune IA n'a répondu. LM Studio : panne LM Studio. Google Gemini : panne Google \
+             Gemini."
+        );
+        // Aucune IA réglée : le message habituel.
+        let e = tauri::async_runtime::block_on(essayer_dans_l_ordre(&[], |_| async {
+            Ok::<_, String>(())
+        }))
+        .unwrap_err();
+        assert_eq!(e, MESSAGE_DESACTIVEE);
+    }
+
+    #[test]
+    fn secours_ranges_a_part_et_candidats() {
+        let dossier = tempfile::tempdir().unwrap();
+        let etat = EtatIa::nouveau(Some(dossier.path().join("ia.json")));
+        // Rien d'enregistré : aucune IA, comme avant.
+        assert!(etat.candidats().is_empty());
+        ecrire_reglages(etat.chemin.as_deref(), &lm()).unwrap();
+        assert_eq!(etat.candidats(), vec![lm()]);
+        let secours = ReglagesSecours {
+            bascule: true,
+            secours: vec![gemini()],
+        };
+        ecrire_json(etat.chemin_secours().as_deref(), &secours).unwrap();
+        assert_eq!(etat.candidats(), vec![lm(), gemini()]);
+        // ia.json n'a pas changé de forme : une ancienne version le lit toujours.
+        let brut = std::fs::read_to_string(dossier.path().join("ia.json")).unwrap();
+        assert!(brut.contains(r#""fournisseur": "lm_studio""#));
+        assert!(dossier.path().join("ia-secours.json").exists());
+    }
 
     #[test]
     fn annuler_arrete_la_lecture_en_cours() {

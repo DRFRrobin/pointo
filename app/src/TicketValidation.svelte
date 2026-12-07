@@ -235,6 +235,7 @@
       {:else if etatLecture === "lu"}
         <p class="statut">Lu{lecture.source === "local" ? " sur ce PC" : ""}{lecture.duree_ms ? ` en ${(lecture.duree_ms / 1000).toFixed(1)} s` : ""}. Vérifiez avant de valider : les champs douteux sont en orange.</p>
       {/if}
+      {#if etatLecture === "lu" && lecture?.bascule}<p class="statut">ⓘ {lecture.bascule}</p>{/if}
       {#each lecture?.alertes ?? [] as a}<p class="alerte">⚠ {a}</p>{/each}
 
       <div class="grille">

@@ -7,6 +7,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.94] - 2026-12-07
+
+Des Paramètres rangés en pages, et une IA de secours si la première ne répond pas.
+
+### Ajouté
+
+- **IA par défaut et IA de secours** (Paramètres › Intelligence artificielle › Ordre d'utilisation) : rangez vos IA dans l'ordre (↑ ↓) ; la première sert par défaut. Avec « Si une IA ne répond pas, basculer tout de suite sur la suivante », Pointo essaie l'IA suivante quand celle en cours est injoignable, trop lente, refuse la clé, a atteint son quota, n'a pas le modèle ou renvoie une réponse illisible. Cela vaut pour la lecture des tickets, le classement des imports et l'onglet Questions. Pointo dit alors quelle IA a répondu et pourquoi (« Réponse de Google Gemini : LM Studio n'a pas répondu… »). Il ne bascule jamais si vous annulez, et l'assistant ne change d'IA qu'avant sa première réponse, pour ne pas refaire deux fois une modification.
+- **Avertissement** quand une IA de secours est en ligne alors que la première est sur le PC : si celle-ci ne répond pas, les données peuvent partir sur Internet.
+- **« Tester toutes les IA »** vérifie la liste d'un coup ; chaque IA affiche « Répond » ou « Ne répond pas ».
+- **Recherche dans les Paramètres** : « Chercher un réglage » trouve un réglage par son nom ou un mot proche (« thème », « clé », « port », « secours »…), ouvre sa page et l'entoure quelques secondes.
+
+### Modifié
+
+- **Paramètres en pages**, avec une colonne de catégories à gauche : Apparence, Registre, Intelligence artificielle, Assistants (Claude Desktop, MCP), Lecture des tickets, Mises à jour, Journal, Données et sauvegardes. Quand la fenêtre est étroite, les catégories passent en onglets au-dessus de la page.
+- **État visible à côté des catégories** : IA choisie (et nombre d'IA de secours), Claude Desktop connecté ou serveur en marche, module de lecture des tickets installé, nombre de nouvelles versions dans le journal.
+- **Explications repliées** derrière un « ? » à côté de chaque réglage ; les avertissements importants restent visibles, en plus court.
+- **« Rétablir par défaut » par page** (Apparence, Registre), avec confirmation : il ne remet que les réglages de la page. Les modules de l'Accueil ne sont plus remis à zéro.
+- **Données et sauvegardes** : raccourcis vers Exports et sauvegardes et vers Chiffrement, à côté de l'ouverture des fichiers .pointo.
+- Les réglages déjà enregistrés sont repris tels quels : rien à refaire après la mise à jour. Les IA de secours sont rangées à part (`ia-secours.json`) ; une version précédente de Pointo continue d'utiliser l'IA par défaut.
+
 ## [0.1.92] - 2026-12-07
 
 Mise à jour : les notifications restent nettes pendant le téléchargement.

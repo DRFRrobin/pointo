@@ -77,6 +77,8 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
 - Lecture d'un ticket photographié, puis écran de validation : par l'IA (LM Studio sur le PC, ou
   Claude) ou par un **module local sans IA** (PaddleOCR, téléchargé à la demande depuis les
   Paramètres).
+- **IA par défaut et IA de secours** : on range les IA dans l'ordre (Paramètres › Intelligence artificielle) ;
+  si la première ne répond pas (logiciel fermé, délai, quota, clé refusée), Pointo bascule sur la suivante et le dit.
 - **Photos envoyées depuis le téléphone** : Pointo affiche un QR code, le téléphone (même en 4G)
   envoie les photos chiffrées de bout en bout par une liaison directe, sans rien stocker en chemin
   et sans ouvrir de port sur le PC. Page d'envoi : [drfrrobin.github.io/pointo/envoi](https://drfrrobin.github.io/pointo/envoi/).

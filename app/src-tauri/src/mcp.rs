@@ -294,8 +294,8 @@ pub fn repondre(
         return texte(
             401,
             "jeton d'accès absent ou incorrect pour le fichier ouvert dans Pointo : copiez-le \
-             depuis Pointo › Paramètres › Claude Desktop et autres assistants (en-tête \
-             Authorization: Bearer …)",
+             depuis Pointo › Paramètres › Assistants (en-tête Authorization: \
+             Bearer …)",
         );
     }
     if requete.methode != "POST" {
@@ -854,7 +854,7 @@ fn lancer_pointo() -> bool {
 const JETON_REFUSE: &str = "Pointo a refusé l'accès : le fichier de comptes ouvert dans Pointo \
                             n'est pas celui relié à Claude Desktop, ou il n'est pas encore \
                             déverrouillé. Demandez à l'utilisateur d'ouvrir le bon fichier, ou, \
-                            dans Pointo › Paramètres › Claude Desktop et autres assistants, de \
+                            dans Pointo › Paramètres › Assistants, de \
                             cliquer « Connecter Claude Desktop » puis de redémarrer Claude Desktop.";
 
 /// Jeton que Claude Desktop passe au pont (écrit dans sa configuration par Pointo).

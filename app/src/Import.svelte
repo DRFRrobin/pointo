@@ -74,7 +74,8 @@
       iaMessage = {
         ok: !r.erreurs.length,
         texte: `${pluriel(r.propositions.length, "proposition")} pour ${pluriel(envoyees, "ligne")}, en ${secondes} s. Vérifiez-les avant de valider.`
-          + (r.erreurs.length ? ` Une partie n'a pas abouti : ${r.erreurs[0]}` : ""),
+          + (r.erreurs.length ? ` Une partie n'a pas abouti : ${r.erreurs[0]}` : "")
+          + (r.bascule ? ` ${r.bascule}` : ""),
       };
     } catch (e) {
       iaMessage = { ok: false, texte: String(e) };

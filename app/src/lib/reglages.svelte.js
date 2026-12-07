@@ -99,9 +99,18 @@ export function appliquer() {
   }
 }
 
-export function reinitialiser() {
-  Object.assign(reglages, structuredClone(DEFAUT));
+/**
+ * Remet les réglages par défaut : tous, ou seulement ceux de `cles` (bouton « Rétablir » d'une
+ * page des Paramètres : les autres réglages, dont les modules de l'Accueil, ne bougent pas).
+ */
+export function reinitialiser(cles = Object.keys(DEFAUT)) {
+  for (const c of cles) if (c in DEFAUT) reglages[c] = structuredClone(DEFAUT[c]);
   appliquer();
+}
+
+/** Les réglages de `cles` sont déjà à leur valeur par défaut. */
+export function parDefaut(cles) {
+  return cles.every((c) => JSON.stringify(reglages[c]) === JSON.stringify(DEFAUT[c]));
 }
 
 /** Durée d'animation à utiliser dans les transitions Svelte (0 si désactivées). */

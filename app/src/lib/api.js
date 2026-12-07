@@ -265,6 +265,24 @@ const associationFactice = {
   ce_pointo: false, par_defaut: false, version_installee: false,
 };
 
+// Réglages IA de l'aperçu navigateur, gardés dans le navigateur (localStorage) pour survivre au
+// rechargement de la page.
+const vueIaFactice = (() => {
+  const base = { reglages: { fournisseur: "desactivee" }, secours: { bascule: false, secours: [] }, cles_enregistrees: [], fichier_ouvert: true, fichier_protege: false };
+  try {
+    return { ...base, ...JSON.parse(localStorage.getItem("pointo.apercu.ia") ?? "{}") };
+  } catch {
+    return base;
+  }
+})();
+function sauverIaFactice() {
+  try {
+    localStorage.setItem("pointo.apercu.ia", JSON.stringify(vueIaFactice));
+  } catch {
+    // Aperçu seulement.
+  }
+}
+
 const factice = {
   version: "dev",
   // Paramètres › Fichiers .pointo (version portable).
@@ -314,8 +332,16 @@ const factice = {
   etat_envoi_telephone: { en_marche: false, code: null, url: null, qr: null, pair: null, restant_s: 0, recues: 0, refusees: 0, photos_max: 50, en_attente: [] },
   rechercher_maj_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
   ouverture_en_cours: null,
-  reglages_ia: { reglages: { fournisseur: "desactivee" }, cles_enregistrees: [], fichier_ouvert: true, fichier_protege: false },
-  enregistrer_reglages_ia: null,
+  // IA (Paramètres › Intelligence artificielle) : gardée pendant la session de l'aperçu.
+  reglages_ia: () => structuredClone(vueIaFactice),
+  enregistrer_reglages_ia: ({ reglages }) => {
+    vueIaFactice.reglages = reglages;
+    sauverIaFactice();
+  },
+  enregistrer_secours_ia: ({ reglages }) => {
+    vueIaFactice.secours = reglages;
+    sauverIaFactice();
+  },
   tester_ia: {
     message: "LM Studio répond : 3 modèles disponibles, dont 2 qui lisent les images.",
     modeles: [
@@ -880,6 +906,7 @@ export const activerTauxBce = (actif) => appeler("activer_taux_bce", { actif });
 // Intelligence artificielle (étape 2) : réglages sur ce PC, clé dans le coffre de Windows.
 export const reglagesIa = () => appeler("reglages_ia");
 export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages_ia", { reglages });
+export const enregistrerSecoursIa = (reglages) => appeler("enregistrer_secours_ia", { reglages });
 export const enregistrerCleIa = (reglages, cle) => appeler("enregistrer_cle_ia", { reglages, cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 /**

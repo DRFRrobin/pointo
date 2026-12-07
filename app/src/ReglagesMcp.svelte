@@ -2,6 +2,7 @@
   // Assistants branchés par MCP (2.5, F-64, F-65) : désactivé par défaut. Claude Desktop (ou LM Studio…)
   // peut alors lire vos comptes et, selon le réglage, les modifier (après confirmation ou tout de suite).
   import { onMount } from "svelte";
+  import Aide from "./Aide.svelte";
   import { reglagesMcp, enregistrerReglagesMcp, connecterClaudeDesktop, deconnecterClaudeDesktop, regenererJetonMcp } from "./lib/api.js";
 
   const MODES = [
@@ -107,15 +108,20 @@
 </script>
 
 <section class="carte">
-  <h3>Claude Desktop et autres assistants (MCP)</h3>
-  <p class="aide">
-    Facultatif, désactivé par défaut. Branchez Claude Desktop sur Pointo pour lui poser des questions sur vos comptes
-    (« combien en courses en novembre ? »), lui faire classer des opérations ou lui donner la photo d'un ticket à inscrire.
-    C'est Claude Desktop qui se sert de Pointo : il utilise votre abonnement Claude, sans clé d'API.
-  </p>
+  <div class="titre">
+    <h3>Claude Desktop</h3>
+    <Aide titre="À propos de Claude Desktop">
+      <p>Facultatif, désactivé par défaut. Posez à Claude Desktop des questions sur vos comptes (« combien en courses en novembre ? »),
+      faites-lui classer des opérations ou donnez-lui la photo d'un ticket à inscrire. C'est Claude Desktop qui se sert de Pointo :
+      il utilise votre abonnement Claude, sans clé d'API.</p>
+      <p>Pointo doit être ouvert sur votre fichier de comptes : c'est lui qui le déverrouille, le mot de passe n'est donc jamais confié
+      à Claude Desktop ni enregistré. Si Pointo est fermé, il s'ouvre à la première question de Claude. Claude Desktop n'accède qu'au
+      fichier qui était ouvert quand vous l'avez connecté.</p>
+    </Aide>
+  </div>
   <p class="avertissement">
-    ⚠️ Ce que Claude Desktop lit dans Pointo (soldes, opérations, catégories) part chez Anthropic, comme le reste de vos
-    conversations avec Claude. Pointo, lui, n'envoie rien : il répond seulement aux demandes de Claude Desktop, sur ce PC.
+    ⚠️ Ce que Claude Desktop lit dans Pointo (soldes, opérations, catégories) part chez Anthropic, comme vos autres conversations
+    avec Claude. Pointo, lui, n'envoie rien.
   </p>
 
   <div class="claude">
@@ -134,25 +140,21 @@
     {/if}
   </div>
   {#if info}<p class="succes">{info}</p>{/if}
-  <p class="aide">
-    Pointo doit être ouvert sur votre fichier de comptes : c'est lui qui le déverrouille, le mot de passe n'est donc
-    jamais confié à Claude Desktop ni enregistré. Si Pointo est fermé, il s'ouvre à la première question de Claude.
-    Claude Desktop n'accède qu'au fichier qui était ouvert quand vous l'avez connecté.
-  </p>
 
   <fieldset class="modes">
-    <legend>Ce que l'assistant peut faire</legend>
+    <legend>Ce que l'assistant peut faire
+      <Aide titre="Modifications possibles">
+        Changer la catégorie d'opérations, ajouter une opération (par exemple depuis un ticket), créer ou renommer une catégorie. Rien
+        n'est jamais supprimé. Avant la première modification, une sauvegarde du fichier est faite ; chaque modification est notée dans
+        le journal et s'annule (bandeau « Annuler » ou Ctrl+Z).
+      </Aide>
+    </legend>
     {#each MODES as m}
       <label class="mode">
         <input type="radio" name="mode-mcp" value={m.valeur} bind:group={mode} onchange={enregistrer} />
         <span><strong>{m.titre}</strong> — <span class="doux">{m.aide}</span></span>
       </label>
     {/each}
-    <p class="aide">
-      Modifications possibles : changer la catégorie d'opérations, ajouter une opération (par exemple depuis un ticket),
-      créer ou renommer une catégorie. Rien n'est jamais supprimé. Avant la première modification, une sauvegarde du
-      fichier est faite ; chaque modification est notée dans le journal et s'annule (bandeau « Annuler » ou Ctrl+Z).
-    </p>
   </fieldset>
 
   <div class="ligne">
@@ -162,7 +164,6 @@
       <span class={vue.en_marche ? "succes" : "doux"}>{vue.en_marche ? `● En marche sur 127.0.0.1:${vue.reglages.port}` : "○ Arrêté"}</span>
     {/if}
   </div>
-  <p class="aide">Seules les applications de ce PC qui connaissent le jeton d'accès du fichier ouvert peuvent s'y connecter.</p>
 
   <div class="jeton">
     <span class="titre-jeton">Jeton d'accès{vue?.fichier ? ` de « ${vue.fichier} »` : ""}</span>
@@ -190,9 +191,12 @@
     {:else if confirmerRegeneration}
       L'ancien jeton cessera de marcher tout de suite. Claude Desktop recevra le nouveau (à redémarrer) ; LM Studio devra le recevoir à la main.
     {:else}
-      Propre à ce fichier et rangé dedans (chiffré avec lui s'il est protégé) : un programme qui ne l'a pas est refusé.
-      « Connecter Claude Desktop » le lui donne ; pour LM Studio, il figure dans la configuration à copier.
-      Gardez-le pour vous, et régénérez-le si vous pensez qu'il a été vu.
+      Seules les applications de ce PC qui connaissent ce jeton peuvent lire ce fichier. Gardez-le pour vous.
+      <Aide titre="À propos du jeton d'accès">
+        Propre à ce fichier et rangé dedans (chiffré avec lui s'il est protégé) : un programme qui ne l'a pas est refusé.
+        « Connecter Claude Desktop » le lui donne ; pour LM Studio, il figure dans la configuration à copier. Régénérez-le si vous
+        pensez qu'il a été vu.
+      </Aide>
     {/if}
   </p>
   {#if vue?.erreur}<p class="negatif">Démarrage impossible : {vue.erreur}. Essayez un autre port.</p>{/if}
@@ -215,6 +219,9 @@
 </section>
 
 <style>
+  .titre { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .titre h3 { margin: 0; }
+  legend { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
   h3 { margin-top: 0; }
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.6rem; }
   .avertissement { font-size: 0.9rem; margin: 0.3rem 0 0.8rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: color-mix(in srgb, #ffb703 18%, var(--surface)); }

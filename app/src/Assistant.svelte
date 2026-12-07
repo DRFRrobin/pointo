@@ -64,6 +64,15 @@
   const modeCourant = $derived(MODES.find(([m]) => m === chat.mode) ?? MODES[0]);
   const secondes = $derived(chat.envoi ? Math.max(0, Math.floor((maintenant - chat.envoi.debut) / 1000)) : 0);
   const nomTicket = (chemin) => chemin?.split(/[\\/]/).pop() ?? "";
+  // « Ouvrir les Paramètres » après une erreur d'IA : directement sur la page Intelligence artificielle.
+  function ouvrirParametresIa() {
+    try {
+      sessionStorage.setItem("pointo.parametres.page", "ia");
+    } catch {
+      // La page par défaut s'ouvre.
+    }
+    onaller("parametres");
+  }
   const erreurIci = $derived(chat.erreur && (chat.erreur.discussionId === undefined || chat.erreur.discussionId === (chat.courante?.id ?? null)));
 
   let horloge;
@@ -377,12 +386,16 @@
           </div>
         {/if}
 
+        {#if chat.courante?.bascule && !chat.envoi}
+          <p class="bascule-ia" role="status">ⓘ {chat.courante.bascule}</p>
+        {/if}
+
         {#if erreurIci}
           <div class="erreur-chat" role="alert">
             <p>{chat.erreur.texte}</p>
             <div class="boutons">
               {#if chat.erreur.question}<button class="mini" onclick={() => { enBas = true; reessayer(); }}><Icone nom="regenerer" taille="1em" /> Réessayer</button>{/if}
-              {#if /désactivée|clé|LM Studio|Ollama|Paramètres/.test(chat.erreur.texte)}<button class="mini" onclick={() => onaller("parametres")}>Ouvrir les Paramètres</button>{/if}
+              {#if /désactivée|clé|LM Studio|Ollama|Paramètres/.test(chat.erreur.texte)}<button class="mini" onclick={() => ouvrirParametresIa()}>Ouvrir les Paramètres</button>{/if}
               <button class="mini" onclick={() => (chat.erreur = null)}>Fermer</button>
             </div>
           </div>
@@ -579,6 +592,7 @@
   .reponse:hover .barre-message, .barre-message:focus-within { opacity: 1; }
   .outils { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.4rem; font-size: 0.8em; color: var(--texte-doux); }
 
+  .bascule-ia { margin: 0.2rem 0; font-size: 0.85rem; color: var(--texte-doux); border-left: 3px solid var(--encre); padding-left: 0.5rem; }
   .erreur-chat { border: 1px solid color-mix(in srgb, var(--crayon) 40%, var(--bordure)); background: color-mix(in srgb, var(--crayon) 7%, var(--surface)); border-radius: 12px; padding: 0.6rem 0.85rem; }
   .erreur-chat p { margin: 0; color: var(--crayon); }
   .erreur-chat .boutons { margin-top: 0.4rem; }

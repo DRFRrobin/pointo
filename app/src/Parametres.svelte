@@ -1,5 +1,16 @@
 <script>
-  import { reglages, appliquer, reinitialiser, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
+  // Paramètres, en pages : une colonne de catégories à gauche (onglets en haut si la place manque),
+  // une recherche dans tous les réglages, l'état des réglages importants à côté de chaque
+  // catégorie et un bouton « Rétablir » par page pour les réglages d'affichage. Les clés de
+  // configuration ne changent pas (lib/reglages.svelte.js, ia.json, mcp.json…).
+  import { onMount, tick } from "svelte";
+  import { reglages, appliquer, reinitialiser, parDefaut, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
+  import { reglagesIa, reglagesMcp, etatModuleOcr } from "./lib/api.js";
+  import { lireJournal, nouveautes } from "./lib/journal.js";
+  import { PAGES_PARAMETRES, chercherReglages } from "./lib/parametres.js";
+  import brutJournal from "../../CHANGELOG.md?raw";
+  import Icone from "./Icone.svelte";
+  import Aide from "./Aide.svelte";
   import ReglagesIa from "./ReglagesIa.svelte";
   import ReglagesAssistant from "./ReglagesAssistant.svelte";
   import ReglagesOcr from "./ReglagesOcr.svelte";
@@ -8,7 +19,7 @@
   import Journal from "./Journal.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
 
-  let { onfermer = () => {}, version = "", onchercher = () => {} } = $props();
+  let { onfermer = () => {}, version = "", onchercher = () => {}, onaller = () => {} } = $props();
 
   // Chaque changement est appliqué et mémorisé immédiatement.
   $effect(() => {
@@ -26,166 +37,382 @@
   });
 
   const personnalisee = $derived(!PALETTE.some(([c]) => c === reglages.accent));
+
+  // Page ouverte, retenue pour la session (un lien « Ouvrir les Paramètres » peut aussi la choisir).
+  const CLE_PAGE = "pointo.parametres.page";
+  function pageInitiale() {
+    try {
+      const p = sessionStorage.getItem(CLE_PAGE);
+      if (PAGES_PARAMETRES.some((x) => x.id === p)) return p;
+    } catch {
+      // Stockage indisponible : première page.
+    }
+    return "apparence";
+  }
+  let page = $state(pageInitiale());
+  const courante = $derived(PAGES_PARAMETRES.find((p) => p.id === page));
+  $effect(() => {
+    try {
+      sessionStorage.setItem(CLE_PAGE, page);
+    } catch {
+      // Sans conséquence.
+    }
+  });
+
+  // Recherche dans les réglages.
+  let recherche = $state("");
+  const resultats = $derived(chercherReglages(recherche));
+  let enEvidence = $state("");
+
+  async function ouvrir(id, ancre = "") {
+    page = id;
+    recherche = "";
+    confirmerRetablir = false;
+    await tick();
+    const cible = ancre ? document.getElementById(ancre) : null;
+    (cible ?? document.getElementById("parametres-page"))?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (ancre) {
+      enEvidence = ancre;
+      setTimeout(() => enEvidence === ancre && (enEvidence = ""), 2200);
+    }
+    actualiserEtats();
+  }
+
+  // Le réglage trouvé par la recherche est entouré quelques secondes.
+  $effect(() => {
+    document.querySelectorAll(".parametres .evidence").forEach((e) => e.classList.remove("evidence"));
+    if (enEvidence) document.getElementById(enEvidence)?.classList.add("evidence");
+  });
+
+  // États affichés à côté des catégories.
+  let etats = $state({});
+  const journal = lireJournal(brutJournal);
+  const vuJournal = (() => {
+    try {
+      return localStorage.getItem("pointo.journal.vu");
+    } catch {
+      return null;
+    }
+  })();
+  const nouvelles = $derived(nouveautes(journal, vuJournal, version || journal[0]?.version || "").size);
+
+  const NOMS_IA = { lm_studio: "LM Studio", ollama: "Ollama", gemini: "Gemini", groq: "Groq", openrouter: "OpenRouter", claude: "Claude", autre: "Autre service" };
+  function etatIa(v) {
+    const r = v.reglages;
+    const id = r.fournisseur === "compatible" ? r.service : r.fournisseur;
+    const secours = v.secours?.bascule ? (v.secours.secours ?? []).filter((s) => s.fournisseur !== "desactivee").length : 0;
+    if (id === "desactivee" && !secours) return { texte: "Désactivée", type: "" };
+    const premier = id === "desactivee" ? v.secours.secours[0] : r;
+    const nom = NOMS_IA[premier.fournisseur === "compatible" ? premier.service : premier.fournisseur] ?? "Activée";
+    return { texte: nom + (secours && id !== "desactivee" ? ` +${secours}` : ""), type: "" };
+  }
+  function etatMcp(v) {
+    if (v.erreur) return { texte: "Erreur", type: "alerte" };
+    if (v.claude_desktop?.connecte && v.en_marche) return { texte: "Connecté", type: "ok" };
+    if (v.en_marche) return { texte: "En marche", type: "ok" };
+    return { texte: "Arrêté", type: "" };
+  }
+  function etatOcr(v) {
+    if (v.module?.etat !== "installe") return { texte: "Non installé", type: "" };
+    if (v.maj) return { texte: "Mise à jour", type: "alerte" };
+    return v.actif ? { texte: "Activé", type: "ok" } : { texte: "Désactivé", type: "" };
+  }
+
+  function actualiserEtats() {
+    reglagesIa().then((v) => (etats.ia = etatIa(v))).catch(() => {});
+    reglagesMcp().then((v) => (etats.assistants = etatMcp(v))).catch(() => {});
+    etatModuleOcr().then((v) => (etats.tickets = etatOcr(v))).catch(() => {});
+  }
+  onMount(actualiserEtats);
+
+  const etatDe = (id) => (id === "journal" ? (nouvelles ? { texte: nouvelles === 1 ? "1 nouvelle" : `${nouvelles} nouvelles`, type: "nouveau" } : null) : etats[id]);
+
+  // « Rétablir » : seulement les réglages d'affichage de la page, après confirmation.
+  let confirmerRetablir = $state(false);
+  const dejaParDefaut = $derived(courante?.retablir ? parDefaut(courante.retablir) : true);
+  function retablir() {
+    reinitialiser(courante.retablir);
+    confirmerRetablir = false;
+  }
 </script>
 
-<div class="entete">
-  <h2>Paramètres</h2>
-  <button class="mini" onclick={onfermer}><span aria-hidden="true">←</span> Retour</button>
+<div class="cadre-parametres">
+<div class="parametres">
+  <nav class="navigation" aria-label="Catégories des paramètres">
+    <div class="recherche">
+      <Icone nom="recherche" />
+      <input type="search" placeholder="Chercher un réglage" aria-label="Chercher un réglage" bind:value={recherche} />
+    </div>
+    <div class="categories">
+      {#each PAGES_PARAMETRES as p (p.id)}
+        {#if p.separateur}<hr />{/if}
+        {@const etat = etatDe(p.id)}
+        <button class="categorie" class:active={page === p.id && !recherche.trim()} aria-current={page === p.id ? "page" : undefined} onclick={() => ouvrir(p.id)}>
+          <span class="icone"><Icone nom={p.icone} taille="1.35rem" /></span>
+          <span class="libelle">{p.court ?? p.titre}</span>
+          {#if etat}<span class="etat {etat.type}">{etat.texte}</span>{/if}
+        </button>
+      {/each}
+    </div>
+  </nav>
+
+  <div class="contenu" id="parametres-page">
+    {#if recherche.trim()}
+      <div class="tete-page">
+        <h2>Résultats pour « {recherche.trim()} »</h2>
+        <button class="mini droite" onclick={() => (recherche = "")}>Effacer la recherche</button>
+      </div>
+      {#if resultats.length}
+        <p class="intro">{resultats.length === 1 ? "1 réglage trouvé" : `${resultats.length} réglages trouvés`}. Cliquez pour ouvrir sa page.</p>
+        <ul class="resultats">
+          {#each resultats as r (r.page + r.libelle)}
+            <li>
+              <button onclick={() => ouvrir(r.page, r.ancre)}>
+                <span><strong>{r.libelle}</strong>{#if r.detail}<small>{r.detail}</small>{/if}</span>
+                <span class="fil">{PAGES_PARAMETRES.find((p) => p.id === r.page)?.titre} ›</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="intro">Aucun réglage ne correspond. Essayez un autre mot (par exemple « thème », « clé », « port »).</p>
+      {/if}
+    {:else}
+      <div class="tete-page">
+        <h2>{courante.titre}</h2>
+        <span class="droite">
+          {#if courante.stockage}<span class="stockage">{courante.stockage}</span>{/if}
+          {#if courante.retablir}
+            {#if confirmerRetablir}
+              <span class="stockage">Remettre les réglages de cette page par défaut ?</span>
+              <button class="mini danger" onclick={retablir}>Oui, rétablir</button>
+              <button class="mini" onclick={() => (confirmerRetablir = false)}>Annuler</button>
+            {:else}
+              <button class="mini" onclick={() => (confirmerRetablir = true)} disabled={dejaParDefaut}
+                title={dejaParDefaut ? "Les réglages de cette page sont déjà ceux par défaut" : "Remettre les réglages de cette page par défaut"}>Rétablir par défaut</button>
+            {/if}
+          {/if}
+        </span>
+      </div>
+      {#if courante.intro}<p class="intro">{courante.intro}</p>{/if}
+
+      {#if page === "apparence"}
+        <section class="carte">
+          <div class="reglage" id="reglage-theme">
+            <span class="nom">Thème</span>
+            <div class="themes" role="radiogroup" aria-label="Thème">
+              {#each THEMES as [code, libelle]}
+                <label class="theme" class:choisi={reglages.theme === code}>
+                  <input type="radio" name="theme" value={code} bind:group={reglages.theme} />
+                  <span class="vignette {code}" aria-hidden="true"><i></i><i></i><i></i></span>
+                  {libelle}
+                </label>
+              {/each}
+            </div>
+          </div>
+          <div class="reglage" id="reglage-accent">
+            <span class="nom">Couleur d'accent <Aide titre="À propos de la couleur d'accent">La barre du haut, les boutons principaux et les liens prennent cette couleur.</Aide></span>
+            <div class="palette" role="radiogroup" aria-label="Couleur d'accent">
+              {#each PALETTE as [couleur, nom]}
+                <button class="pastille" class:choisie={reglages.accent === couleur} style="--c: {couleur}" role="radio"
+                  aria-checked={reglages.accent === couleur} title={nom} aria-label={nom} onclick={() => (reglages.accent = couleur)}></button>
+              {/each}
+              <label class="pastille autre" class:choisie={personnalisee} title="Autre couleur" style="--c: {reglages.accent}">
+                <input type="color" bind:value={reglages.accent} aria-label="Autre couleur" />
+                <span aria-hidden="true">+</span>
+              </label>
+            </div>
+          </div>
+          <div class="reglage" id="reglage-taille">
+            <span class="nom">Taille du texte</span>
+            <div class="ligne">
+              <select bind:value={reglages.taille} aria-label="Taille du texte">
+                {#each TAILLES as t}<option value={t}>{t} %{t === 100 ? " (normale)" : ""}</option>{/each}
+              </select>
+              <span class="apercu-texte">Aperçu : Courses du samedi <strong class="montant negatif">-42,50 €</strong></span>
+            </div>
+          </div>
+          <div class="reglage" id="reglage-densite">
+            <span class="nom">Densité <Aide titre="À propos de la densité">La taille du texte ne change pas : seuls les espaces autour se resserrent.</Aide></span>
+            <div class="themes" role="radiogroup" aria-label="Densité">
+              {#each DENSITES as [code, libelle, aide]}
+                <label class="theme densite" class:choisi={reglages.densite === code}>
+                  <input type="radio" name="densite" value={code} bind:group={reglages.densite} />
+                  <span class="vignette-densite {code}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <strong>{libelle}</strong>
+                  <small>{aide}</small>
+                </label>
+              {/each}
+            </div>
+          </div>
+          <div class="reglage" id="reglage-animations">
+            <span class="nom">Animations <Aide titre="À propos des animations">Désactivées automatiquement si Windows demande de réduire les animations.</Aide></span>
+            <label class="interrupteur">
+              <input type="checkbox" role="switch" bind:checked={reglages.animations} />
+              <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
+              Animer les changements d'écran et les menus
+            </label>
+          </div>
+          <div class="reglage" id="reglage-noel">
+            <span class="nom">Thème de Noël <Aide titre="À propos du thème de Noël">Quelques touches discrètes : un bonnet sur le logo, une fine guirlande sous la barre du haut et des flocons sur l'écran de démarrage. Le registre, les formulaires et la couleur des montants ne changent pas.</Aide></span>
+            <div class="choix-ligne" role="radiogroup" aria-label="Thème de Noël">
+              {#each MODES_NOEL as [code, libelle, aide]}
+                <label class:choisi={(reglages.noel ?? "auto") === code} title={aide}>
+                  <input type="radio" name="noel" value={code} bind:group={reglages.noel} />
+                  {libelle}
+                </label>
+              {/each}
+            </div>
+          </div>
+          <div class="reglage" id="reglage-barre">
+            <span class="nom">Barre latérale <Aide titre="À propos de la barre latérale">Les comptes et leurs soldes restent à un clic : survolez ou cliquez la barre pour la déplier.</Aide></span>
+            <label class="interrupteur">
+              <input type="checkbox" role="switch" checked={reglages.barre === "icones"} onchange={(e) => (reglages.barre = e.currentTarget.checked ? "icones" : "complete")} />
+              <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
+              Réduire à des icônes
+            </label>
+          </div>
+        </section>
+      {:else if page === "registre"}
+        <section class="carte">
+          <div class="reglage" id="reglage-colonnes">
+            <span class="nom">Colonnes des montants</span>
+            <div class="themes" role="radiogroup" aria-label="Colonnes des montants">
+              {#each COLONNES as [code, libelle, aide]}
+                <label class="theme densite" class:choisi={reglages.colonnes === code}>
+                  <input type="radio" name="colonnes" value={code} bind:group={reglages.colonnes} />
+                  <strong>{libelle}</strong>
+                  <small>{aide}</small>
+                </label>
+              {/each}
+            </div>
+          </div>
+          <div class="reglage" id="reglage-memo">
+            <span class="nom">Mémo</span>
+            <label class="interrupteur">
+              <input type="checkbox" role="switch" bind:checked={reglages.memo_seconde_ligne} />
+              <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
+              Sur une seconde ligne, sous le tiers
+            </label>
+          </div>
+          <div class="reglage" id="reglage-prevision">
+            <span class="nom">Prévision du solde</span>
+            <label class="interrupteur">
+              <input type="checkbox" role="switch" bind:checked={reglages.prevision_registre} />
+              <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
+              Courbe de prévision au-dessus du registre
+            </label>
+          </div>
+        </section>
+      {:else if page === "ia"}
+        <ReglagesIa onetat={(e) => (etats.ia = e)} />
+        <ReglagesAssistant />
+      {:else if page === "assistants"}
+        <ReglagesMcp />
+      {:else if page === "tickets"}
+        <ReglagesOcr />
+      {:else if page === "maj"}
+        <section class="carte">
+          <div class="reglage" id="reglage-maj">
+            <span class="nom">Version installée</span>
+            <div class="ligne">
+              <strong>v{version}</strong>
+              <button class="primaire" onclick={onchercher}>Rechercher une mise à jour</button>
+              <button class="mini" onclick={() => ouvrir("journal")}>Voir les nouveautés</button>
+            </div>
+          </div>
+          <p class="aide">Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ; si elle existe, une notification propose de l'installer.</p>
+        </section>
+      {:else if page === "journal"}
+        <Journal {version} />
+      {:else if page === "donnees"}
+        <section class="carte">
+          <div class="reglage" id="reglage-exports">
+            <span class="nom">Exports et sauvegardes</span>
+            <div class="ligne">
+              <button onclick={() => onaller("exports")}><Icone nom="exports" /> Ouvrir Exports et sauvegardes</button>
+              <span class="aide-ligne">CSV, Excel, QIF, OFX, archive complète, sauvegardes automatiques.</span>
+            </div>
+          </div>
+          <div class="reglage" id="reglage-chiffrement">
+            <span class="nom">Chiffrement</span>
+            <div class="ligne">
+              <button onclick={() => onaller("chiffrement")}><Icone nom="cadenas" /> Ouvrir Chiffrement</button>
+              <span class="aide-ligne">Mot de passe, fichier-clé.</span>
+            </div>
+          </div>
+        </section>
+        <ReglagesFichiers />
+      {/if}
+    {/if}
+  </div>
 </div>
-<p class="aide">Ces réglages sont mémorisés sur ce PC et s'appliquent tout de suite.</p>
-
-<section class="carte">
-  <h3>Taille du texte</h3>
-  <label class="ligne">
-    <select bind:value={reglages.taille} aria-label="Taille du texte">
-      {#each TAILLES as t}<option value={t}>{t} %{t === 100 ? " (normale)" : ""}</option>{/each}
-    </select>
-    <span class="apercu-texte">Aperçu : Courses du samedi <strong class="montant negatif">-42,50 €</strong></span>
-  </label>
-</section>
-
-<section class="carte">
-  <h3>Densité</h3>
-  <div class="themes" role="radiogroup" aria-label="Densité">
-    {#each DENSITES as [code, libelle, aide]}
-      <label class="theme densite" class:choisi={reglages.densite === code}>
-        <input type="radio" name="densite" value={code} bind:group={reglages.densite} />
-        <span class="vignette-densite {code}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <strong>{libelle}</strong>
-        <small>{aide}</small>
-      </label>
-    {/each}
-  </div>
-  <p class="aide">La taille du texte ne change pas : seuls les espaces autour se resserrent.</p>
-</section>
-
-<section class="carte">
-  <h3>Thème</h3>
-  <div class="themes" role="radiogroup" aria-label="Thème">
-    {#each THEMES as [code, libelle]}
-      <label class="theme" class:choisi={reglages.theme === code}>
-        <input type="radio" name="theme" value={code} bind:group={reglages.theme} />
-        <span class="vignette {code}" aria-hidden="true"><i></i><i></i><i></i></span>
-        {libelle}
-      </label>
-    {/each}
-  </div>
-</section>
-
-<section class="carte">
-  <h3>Thème de Noël</h3>
-  <div class="themes" role="radiogroup" aria-label="Thème de Noël">
-    {#each MODES_NOEL as [code, libelle, aide]}
-      <label class="theme densite" class:choisi={(reglages.noel ?? "auto") === code}>
-        <input type="radio" name="noel" value={code} bind:group={reglages.noel} />
-        <strong>{libelle}</strong>
-        <small>{aide}</small>
-      </label>
-    {/each}
-  </div>
-  <p class="aide">
-    Quelques touches discrètes : un bonnet sur le logo, une fine guirlande sous la barre du haut et des flocons
-    sur l'écran de démarrage. Le registre, les formulaires et la couleur des montants ne changent pas.
-  </p>
-</section>
-
-<section class="carte">
-  <h3>Couleur d'accent</h3>
-  <div class="palette" role="radiogroup" aria-label="Couleur d'accent">
-    {#each PALETTE as [couleur, nom]}
-      <button
-        class="pastille"
-        class:choisie={reglages.accent === couleur}
-        style="--c: {couleur}"
-        role="radio"
-        aria-checked={reglages.accent === couleur}
-        title={nom}
-        aria-label={nom}
-        onclick={() => (reglages.accent = couleur)}
-      ></button>
-    {/each}
-    <label class="pastille autre" class:choisie={personnalisee} title="Autre couleur" style="--c: {reglages.accent}">
-      <input type="color" bind:value={reglages.accent} aria-label="Autre couleur" />
-      <span aria-hidden="true">+</span>
-    </label>
-  </div>
-  <p class="aide">La barre du haut, les boutons principaux et les liens prennent cette couleur.</p>
-</section>
-
-<section class="carte">
-  <h3>Animations</h3>
-  <label class="ligne">
-    <input type="checkbox" bind:checked={reglages.animations} />
-    Animer les changements d'écran et les menus
-  </label>
-  <p class="aide">Désactivées automatiquement si Windows demande de réduire les animations.</p>
-</section>
-
-<section class="carte">
-  <h3>Registre</h3>
-  <div class="themes" role="radiogroup" aria-label="Colonnes des montants">
-    {#each COLONNES as [code, libelle, aide]}
-      <label class="theme densite" class:choisi={reglages.colonnes === code}>
-        <input type="radio" name="colonnes" value={code} bind:group={reglages.colonnes} />
-        <strong>{libelle}</strong>
-        <small>{aide}</small>
-      </label>
-    {/each}
-  </div>
-  <label class="ligne"><input type="checkbox" bind:checked={reglages.memo_seconde_ligne} /> Mémo sur une seconde ligne, sous le tiers</label>
-  <label class="ligne"><input type="checkbox" bind:checked={reglages.prevision_registre} /> Courbe de prévision du solde au-dessus du registre</label>
-</section>
-
-<section class="carte">
-  <h3>Barre latérale</h3>
-  <label class="ligne">
-    <input type="checkbox" checked={reglages.barre === "icones"} onchange={(e) => (reglages.barre = e.currentTarget.checked ? "icones" : "complete")} />
-    Réduire la barre latérale à des icônes
-  </label>
-  <p class="aide">Les comptes et leurs soldes restent à un clic : survolez ou cliquez la barre pour la déplier.</p>
-</section>
-
-<button onclick={reinitialiser}>Rétablir les réglages par défaut</button>
-
-<ReglagesIa />
-<ReglagesAssistant />
-<ReglagesOcr />
-<ReglagesMcp />
-<ReglagesFichiers />
-
-<section class="carte">
-  <h3>Mises à jour</h3>
-  <p class="aide">
-    Version installée : v{version}. Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ;
-    si elle existe, une notification propose de l'installer.
-  </p>
-  <div class="ligne">
-    <button onclick={onchercher}>Rechercher une mise à jour maintenant</button>
-    <button class="mini" onclick={() => document.getElementById("journal")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-      Voir les nouveautés
-    </button>
-  </div>
-</section>
-
-<Journal {version} />
+</div>
 
 <style>
-  .entete { display: flex; align-items: baseline; justify-content: space-between; }
-  .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
-  .carte h3 { margin-top: 0; }
+  .cadre-parametres { container-type: inline-size; }
+  .parametres {
+    display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.25rem; align-items: start;
+  }
+  .navigation { position: sticky; top: 0.5rem; display: grid; gap: 0.5rem; min-width: 0; }
+  .recherche {
+    display: flex; align-items: center; gap: 0.4rem; padding: 0 0.6rem;
+    border: 1px solid var(--bordure); border-radius: 8px; background: var(--surface); color: var(--texte-doux);
+  }
+  .recherche:focus-within { outline: 2px solid var(--encre-texte); outline-offset: 1px; }
+  .recherche input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; padding: 0.45rem 0; color: var(--texte); outline: none; box-shadow: none; }
+  .categories { display: grid; gap: 0.1rem; min-width: 0; }
+  .categories hr { border: 0; border-top: 1px solid var(--bordure); margin: 0.35rem 0; width: 100%; }
+  .categorie {
+    display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left;
+    padding: 0.45rem 0.55rem; border: 0; border-radius: 8px; background: none; box-shadow: none;
+    color: var(--texte); font-weight: 500;
+  }
+  .categorie:hover:not(:disabled) { background: color-mix(in srgb, var(--encre) 8%, transparent); transform: none; box-shadow: none; }
+  .categorie.active { background: color-mix(in srgb, var(--encre) 14%, transparent); color: var(--encre-texte); font-weight: 650; }
+  .categorie .icone { display: grid; place-items: center; width: 1.4rem; color: var(--texte-doux); }
+  .categorie.active .icone { color: var(--encre-texte); }
+  .categorie .libelle { flex: 1; min-width: 0; }
+  .etat {
+    flex: none; font-size: 0.7rem; font-weight: 500; white-space: nowrap; padding: 0.05rem 0.45rem;
+    border-radius: 999px; border: 1px solid var(--bordure); color: var(--texte-doux);
+  }
+  .etat.ok { color: var(--succes); border-color: color-mix(in srgb, var(--succes) 45%, transparent); background: color-mix(in srgb, var(--succes) 10%, transparent); }
+  .etat.alerte { color: var(--avertissement); border-color: color-mix(in srgb, var(--avertissement) 45%, transparent); background: color-mix(in srgb, var(--avertissement) 10%, transparent); }
+  .etat.nouveau { color: var(--encre-texte); border-color: var(--encre-texte); }
+
+  .contenu { min-width: 0; scroll-margin-top: 1rem; }
+  .tete-page { display: flex; align-items: center; gap: 0.5rem 0.75rem; flex-wrap: wrap; }
+  .tete-page h2 { margin: 0; }
+  .droite { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .stockage { font-size: 0.8rem; color: var(--texte-doux); }
+  .intro { color: var(--texte-doux); font-size: 0.92rem; margin: 0.3rem 0 0.9rem; }
+  .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.5rem 0 0; }
+  .aide-ligne { color: var(--texte-doux); font-size: 0.88rem; }
+
+  .reglage {
+    display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); gap: 0.4rem 1rem; align-items: center;
+    padding: 0.7rem 0; border-top: 1px solid var(--bordure); border-radius: 4px;
+    scroll-margin-top: 1rem; transition: outline-color var(--vitesse);
+  }
+  .reglage:first-child { border-top: 0; padding-top: 0; }
+  .reglage:last-child { padding-bottom: 0; }
+  .reglage > .nom { font-weight: 600; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+  .parametres :global(.evidence) { outline: 2px solid var(--encre-texte); outline-offset: 4px; }
+
   .ligne { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
   .apercu-texte { color: var(--texte-doux); }
-  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
+  .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.5rem; }
   .theme {
-    display: grid; gap: 0.4rem; justify-items: start; cursor: pointer; padding: 0.5rem;
+    display: grid; gap: 0.35rem; justify-items: start; cursor: pointer; padding: 0.45rem;
     border: 2px solid var(--bordure); border-radius: 10px;
     transition: border-color var(--vitesse), transform var(--vitesse);
   }
   .theme:hover { transform: translateY(-2px); }
   .theme.choisi { border-color: var(--encre-texte); }
-  .theme input { position: absolute; opacity: 0; pointer-events: none; }
-  .theme:has(input:focus-visible) { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
-  .vignette { display: grid; grid-template-columns: 1fr 2fr; gap: 3px; width: 100%; height: 3.2rem; border-radius: 6px; padding: 4px; box-sizing: border-box; }
+  .theme input, .choix-ligne input { position: absolute; opacity: 0; pointer-events: none; }
+  .theme:has(input:focus-visible), .choix-ligne label:has(input:focus-visible) { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
+  .vignette { display: grid; grid-template-columns: 1fr 2fr; gap: 3px; width: 100%; height: 2.6rem; border-radius: 6px; padding: 4px; box-sizing: border-box; }
   .vignette i:first-child { grid-row: span 2; border-radius: 3px; background: var(--encre); }
   .vignette i { border-radius: 3px; }
   .vignette.clair { background: #f6f7fb; } .vignette.clair i:not(:first-child) { background: #dfe3ef; }
@@ -193,9 +420,12 @@
   .vignette.nuit { background: #000; } .vignette.nuit i:not(:first-child) { background: #444; }
   .vignette.systeme { background: linear-gradient(135deg, #f6f7fb 50%, #12151d 50%); }
   .vignette.systeme i:not(:first-child) { background: #8890a8; }
-  .palette { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+  .choix-ligne { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .choix-ligne label { position: relative; border: 2px solid var(--bordure); border-radius: 8px; padding: 0.3rem 0.75rem; cursor: pointer; }
+  .choix-ligne label.choisi { border-color: var(--encre-texte); font-weight: 600; }
+  .palette { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
   .pastille {
-    width: 2.2rem; height: 2.2rem; border-radius: 50%; padding: 0; cursor: pointer;
+    width: 2rem; height: 2rem; min-height: 0; border-radius: 50%; padding: 0; cursor: pointer;
     background: var(--c); border: 3px solid var(--surface); box-shadow: 0 0 0 2px var(--bordure);
     transition: transform var(--vitesse), box-shadow var(--vitesse);
   }
@@ -207,7 +437,36 @@
   .autre input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; padding: 0; border: 0; }
   .densite { display: grid; gap: 0.2rem; }
   .densite small { color: var(--texte-doux); }
-  .vignette-densite { display: grid; align-content: start; gap: 3px; padding: 6px; width: 100%; height: 3.2rem; box-sizing: border-box; border: 1px solid var(--bordure); border-radius: 6px; background: var(--papier); }
-  .vignette-densite i { display: block; height: 6px; border-radius: 2px; background: var(--bordure); }
-  .vignette-densite.confortable { gap: 7px; }
+  .vignette-densite { display: grid; align-content: start; gap: 3px; padding: 6px; width: 100%; height: 2.6rem; box-sizing: border-box; border: 1px solid var(--bordure); border-radius: 6px; background: var(--papier); }
+  .vignette-densite i { display: block; height: 5px; border-radius: 2px; background: var(--bordure); }
+  .vignette-densite.confortable { gap: 6px; }
+
+  .interrupteur { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
+  .interrupteur input { position: absolute; opacity: 0; pointer-events: none; }
+  .piste { flex: none; width: 2.4rem; height: 1.35rem; border-radius: 999px; background: var(--bordure); position: relative; transition: background var(--vitesse); }
+  .bouton { position: absolute; top: 0.15rem; left: 0.15rem; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: #fff; transition: left var(--vitesse); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+  .interrupteur input:checked + .piste { background: var(--encre); }
+  .interrupteur input:checked + .piste .bouton { left: 1.2rem; }
+  .interrupteur:has(input:focus-visible) .piste { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
+
+  .resultats { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+  .resultats button {
+    display: flex; align-items: center; gap: 1rem; width: 100%; text-align: left; font-weight: 400;
+    padding: 0.55rem 0.75rem; border: 1px solid var(--bordure); border-radius: 8px; background: var(--surface); box-shadow: none; color: var(--texte);
+  }
+  .resultats button:hover { border-color: var(--encre-texte); transform: none; }
+  .resultats button > span:first-child { flex: 1; display: grid; gap: 0.1rem; min-width: 0; }
+  .resultats small { color: var(--texte-doux); }
+  .fil { color: var(--texte-doux); font-size: 0.85rem; white-space: nowrap; }
+
+  /* Place réduite : les catégories passent en onglets défilants au-dessus de la page. */
+  @container (max-width: 720px) {
+    .parametres { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+    .navigation { position: static; }
+    .categories { display: flex; gap: 0.35rem; overflow-x: auto; padding-bottom: 0.3rem; scrollbar-width: thin; }
+    .categories hr { display: none; }
+    .categorie { flex: none; width: auto; border: 1px solid var(--bordure); padding: 0.3rem 0.6rem; }
+    .reglage { grid-template-columns: minmax(0, 1fr); }
+    .fil { white-space: normal; text-align: right; }
+  }
 </style>

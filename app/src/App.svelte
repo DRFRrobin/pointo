@@ -845,7 +845,7 @@
   <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
 
   {#if onglet === "parametres"}
-    <Parametres onfermer={() => aller("accueil")} version={numero} onchercher={() => chercherMiseAJour(true)} />
+    <Parametres onfermer={() => aller("accueil")} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
   {:else if !fichier}
     <p>Chargement…</p>
   {:else if enOuverture}
