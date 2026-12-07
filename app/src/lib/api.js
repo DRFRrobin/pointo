@@ -260,8 +260,24 @@ const vueMcpFactice = {
   claude_desktop: { installe: true, connecte: true, jeton_a_jour: true }, refus: 0, dernier_refus: null,
 };
 
+const associationFactice = {
+  disponible: true, portable: true, exe: "D:\\Pointo\\pointo.exe", enregistre: null,
+  ce_pointo: false, par_defaut: false, version_installee: false,
+};
+
 const factice = {
   version: "dev",
+  // Paramètres › Fichiers .pointo (version portable).
+  association_fichiers: () => structuredClone(associationFactice),
+  associer_fichiers: () => {
+    Object.assign(associationFactice, { enregistre: associationFactice.exe, ce_pointo: true, par_defaut: true });
+    return { etat: structuredClone(associationFactice), page_ouverte: false };
+  },
+  dissocier_fichiers: () => {
+    Object.assign(associationFactice, { enregistre: null, ce_pointo: false, par_defaut: false });
+    return structuredClone(associationFactice);
+  },
+  ouvrir_applications_par_defaut: null,
   // Paramètres › assistants (MCP) : de quoi voir la carte dans l'aperçu navigateur.
   reglages_mcp: () => structuredClone(vueMcpFactice),
   enregistrer_reglages_mcp: ({ reglages }) => {
@@ -908,6 +924,12 @@ export function ecouterModuleOcr(rappel) {
 // 2.6 : tiers lisible et catégorie proposés pour des lignes d'import ({ index, libelle, centimes }).
 export const categoriserImport = (lignes) => appeler("categoriser_import", { lignes });
 // --- Étape 2.5 : serveur MCP et boîte « À valider » -------------------------------------------
+// Version portable : ouvrir les fichiers .pointo avec ce pointo.exe (Paramètres › Fichiers .pointo).
+export const associationFichiers = () => appeler("association_fichiers");
+export const associerFichiers = () => appeler("associer_fichiers");
+export const dissocierFichiers = () => appeler("dissocier_fichiers");
+export const ouvrirApplicationsParDefaut = () => appeler("ouvrir_applications_par_defaut");
+
 export const reglagesMcp = () => appeler("reglages_mcp");
 export const enregistrerReglagesMcp = (reglages) => appeler("enregistrer_reglages_mcp", { reglages });
 // Claude Desktop : écrit (ou retire) Pointo dans sa configuration.
