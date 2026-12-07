@@ -170,6 +170,12 @@ pub fn requete_categorisation(
                 })),
             })
         }
+        ReglagesIa::AgentAcp { modele } => crate::acp::requete(
+            cle,
+            modele,
+            &crate::client::consigne_json(&systeme, &schema_categorisation()),
+            vec![crate::acp::bloc_texte(&utilisateur)],
+        ),
     }
 }
 
@@ -351,5 +357,26 @@ mod tests {
                 | ErreurIa::Configuration(_)
                 | ErreurIa::ReponseInvalide(_))
         ));
+    }
+
+    #[test]
+    fn agent_acp_schema_dans_la_consigne() {
+        let r = ReglagesIa::AgentAcp {
+            modele: "haiku".into(),
+        };
+        let req =
+            requete_categorisation(&r, Some("sk-ant-x"), &lignes(), &categories(), &[]).unwrap();
+        assert_eq!(req.methode, crate::acp::METHODE);
+        let corps = req.corps.unwrap();
+        assert_eq!(corps["modele"], "haiku");
+        assert!(corps["consigne"]
+            .as_str()
+            .unwrap()
+            .contains("Réponds uniquement par un objet JSON"));
+        assert!(corps["prompt"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("montant_centimes"));
+        assert!(requete_categorisation(&r, None, &lignes(), &categories(), &[]).is_err());
     }
 }

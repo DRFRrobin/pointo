@@ -10,6 +10,7 @@
 //! - le schéma structuré d'un ticket extrait ([`TicketExtrait`]) ;
 //! - les contrôles de cohérence avant l'écran de validation ([`verifier_coherence`]).
 
+pub mod acp;
 pub mod assistant;
 pub mod categorisation;
 pub mod client;
@@ -35,6 +36,14 @@ pub enum ReglagesIa {
     Compatible {
         service: Service,
         adresse: String,
+        modele: String,
+    },
+    /// L'agent Claude par l'Agent Client Protocol : l'adaptateur
+    /// `@agentclientprotocol/claude-agent-acp` lancé sur le PC par `npx` (Node.js requis), qui
+    /// envoie les demandes à Anthropic avec la clé Claude. `modele` vide : celui de
+    /// l'adaptateur. Voir [`acp`].
+    AgentAcp {
+        #[serde(default)]
         modele: String,
     },
 }
@@ -121,7 +130,8 @@ impl ReglagesIa {
     /// Nom de la clé d'API à lire dans le gestionnaire d'identifiants (aucune : modèle local).
     pub fn nom_coffre(&self) -> Option<&'static str> {
         match self {
-            ReglagesIa::Claude { .. } => Some(COFFRE_CLAUDE),
+            // L'agent ACP lit la même clé que Claude.
+            ReglagesIa::Claude { .. } | ReglagesIa::AgentAcp { .. } => Some(COFFRE_CLAUDE),
             ReglagesIa::Compatible { service, .. } => service.nom_coffre(),
             ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => None,
         }
@@ -131,7 +141,7 @@ impl ReglagesIa {
     pub fn local(&self) -> bool {
         match self {
             ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => true,
-            ReglagesIa::Claude { .. } => false,
+            ReglagesIa::Claude { .. } | ReglagesIa::AgentAcp { .. } => false,
             ReglagesIa::Compatible {
                 service, adresse, ..
             } => *service == Service::Ollama || client::adresse_locale(adresse),
@@ -314,5 +324,33 @@ mod tests {
             modele: String::new(),
         };
         assert!(autre_local.local());
+    }
+
+    #[test]
+    fn agent_acp_reglages_et_cle_de_claude() {
+        let r = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        let json = serde_json::to_string(&r).unwrap();
+        assert_eq!(json, r#"{"fournisseur":"agent_acp","modele":""}"#);
+        assert_eq!(serde_json::from_str::<ReglagesIa>(&json).unwrap(), r);
+        // Modèle facultatif dans ia.json.
+        assert_eq!(
+            serde_json::from_str::<ReglagesIa>(r#"{"fournisseur":"agent_acp"}"#).unwrap(),
+            r
+        );
+        // Même clé que Claude, et les données partent sur Internet.
+        assert_eq!(r.nom_coffre(), Some(COFFRE_CLAUDE));
+        assert!(!r.local());
+        // Les réglages déjà enregistrés se relisent sans changement.
+        for ancien in [
+            r#"{"fournisseur":"desactivee"}"#,
+            r#"{"fournisseur":"claude","modele":"claude-opus-5-5"}"#,
+            r#"{"fournisseur":"lm_studio","adresse":"http://localhost:1234","modele":"qwen"}"#,
+            r#"{"fournisseur":"compatible","service":"groq","adresse":"https://api.groq.com/openai/v1","modele":"m"}"#,
+        ] {
+            let lu: ReglagesIa = serde_json::from_str(ancien).unwrap();
+            assert_eq!(serde_json::to_string(&lu).unwrap(), ancien);
+        }
     }
 }

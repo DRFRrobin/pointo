@@ -119,6 +119,104 @@ et un montant négatif pour un achat. Dis ensuite brièvement ce qui a été fai
     base + suite
 }
 
+/// Consigne de l'agent ACP. Ses outils à lui sont retirés (sécurité) : ceux de Pointo lui sont
+/// décrits ici, il les demande par un objet JSON, et c'est Pointo qui les exécute, avec les
+/// mêmes règles (mode, confirmation, annulation) que pour les autres fournisseurs.
+fn consigne_acp(aujourd_hui: Date, mode: ModeActions, outils: &[DefinitionOutil]) -> String {
+    let mut texte = consigne(aujourd_hui, mode);
+    texte.push_str(
+        "\n\nTu n'as pas d'outils à toi. Pointo met à ta disposition les outils ci-dessous. \
+Pour en utiliser, réponds UNIQUEMENT par un objet JSON, sans texte autour, de la forme \
+{\"appels\": [{\"nom\": \"nom_de_l_outil\", \"arguments\": {…}}]} ; Pointo les exécute et \
+te renvoie les résultats dans le message suivant. Quand tu as de quoi répondre, écris ta \
+réponse à l'utilisateur en texte normal, sans JSON.\n\nOutils :",
+    );
+    for o in outils {
+        texte.push_str(&format!(
+            "\n- {} : {} Paramètres (schéma JSON) : {}",
+            o.nom, o.description, o.schema
+        ));
+    }
+    texte
+}
+
+/// La conversation jusqu'ici, en texte (l'agent ACP ne garde rien d'une demande à l'autre).
+/// Lue depuis les champs communs des tours : une discussion commencée avec un autre
+/// fournisseur se poursuit.
+fn transcription_acp(historique: &[Tour]) -> String {
+    let mut texte = String::from("Conversation jusqu'ici :");
+    for t in historique {
+        match t {
+            Tour::Question { texte: q } => {
+                texte.push_str("\n\n[Utilisateur]\n");
+                texte.push_str(q);
+            }
+            Tour::Reponse {
+                texte: r, appels, ..
+            } => {
+                texte.push_str("\n\n[Assistant]");
+                if !r.is_empty() {
+                    texte.push('\n');
+                    texte.push_str(r);
+                }
+                if !appels.is_empty() {
+                    let appels: Vec<Value> = appels
+                        .iter()
+                        .map(|a| json!({"nom": a.nom, "arguments": a.arguments}))
+                        .collect();
+                    texte.push('\n');
+                    texte.push_str(&json!({ "appels": appels }).to_string());
+                }
+            }
+            Tour::Resultats { resultats } => {
+                texte.push_str("\n\n[Résultats des outils, fournis par Pointo]");
+                for r in resultats {
+                    let etat = if r.erreur { "erreur" } else { "résultat" };
+                    texte.push_str(&format!("\n{} ({etat}) : {}", r.id, r.contenu));
+                }
+            }
+        }
+    }
+    texte.push_str("\n\nRéponds au dernier message, ou demande des outils.");
+    texte
+}
+
+/// Appels d'outils demandés par l'agent ACP : le texte entier est un objet JSON (éventuellement
+/// entouré de ```json) avec une liste « appels ». Sinon, c'est la réponse finale.
+fn appels_acp(texte: &str) -> Option<Vec<AppelOutil>> {
+    let t = texte.trim();
+    let t = t
+        .strip_prefix("```json")
+        .or_else(|| t.strip_prefix("```"))
+        .map_or(t, |r| r.trim_end().trim_end_matches("```"))
+        .trim();
+    if !(t.starts_with('{') && t.ends_with('}')) {
+        return None;
+    }
+    let v: Value = serde_json::from_str(t).ok()?;
+    let liste = v.get("appels")?.as_array()?;
+    let appels: Vec<AppelOutil> = liste
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            let nom = a.get("nom")?.as_str()?.trim().to_owned();
+            if nom.is_empty() {
+                return None;
+            }
+            Some(AppelOutil {
+                id: format!("{nom}-{}", i + 1),
+                nom,
+                arguments: a
+                    .get("arguments")
+                    .filter(|x| x.is_object())
+                    .cloned()
+                    .unwrap_or(json!({})),
+            })
+        })
+        .collect();
+    (!appels.is_empty()).then_some(appels)
+}
+
 /// Requête du tour suivant : la conversation jusqu'ici et les outils.
 pub fn requete_assistant(
     reglages: &ReglagesIa,
@@ -204,6 +302,12 @@ pub fn requete_assistant(
                 })),
             })
         }
+        ReglagesIa::AgentAcp { modele } => crate::acp::requete(
+            cle,
+            modele,
+            &consigne_acp(aujourd_hui, mode, outils),
+            vec![crate::acp::bloc_texte(&transcription_acp(historique))],
+        ),
     }
 }
 
@@ -217,10 +321,27 @@ pub fn lire_reponse_assistant(
     if !(200..300).contains(&statut) {
         return Err(erreur_http(statut, corps));
     }
+    if let ReglagesIa::AgentAcp { .. } = reglages {
+        let texte = crate::acp::texte_du_corps(corps)?;
+        let brut = json!({"role": "assistant", "content": texte});
+        return Ok(match appels_acp(&texte) {
+            Some(appels) => Tour::Reponse {
+                texte: String::new(),
+                appels,
+                brut,
+            },
+            None => Tour::Reponse {
+                texte,
+                appels: Vec::new(),
+                brut,
+            },
+        });
+    }
     let v: Value =
         serde_json::from_str(corps).map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
     match reglages {
-        ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
+        // L'agent ACP est lu plus haut.
+        ReglagesIa::Desactivee | ReglagesIa::AgentAcp { .. } => Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
             let message = v
                 .pointer("/choices/0/message")
@@ -447,5 +568,101 @@ mod tests {
         assert_eq!(m[2]["content"][0]["is_error"], true);
         let refus = json!({"stop_reason": "refusal", "content": []});
         assert!(lire_reponse_assistant(&r, 200, &refus.to_string()).is_err());
+    }
+
+    fn corps_acp(texte: &str) -> String {
+        json!({"texte": texte, "arret": "end_turn"}).to_string()
+    }
+
+    #[test]
+    fn agent_acp_outils_de_pointo_decrits_puis_reponse() {
+        let r = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        // Sans clé Claude : rien ne part.
+        let h = vec![Tour::Question {
+            texte: "Combien chez Carrefour ?".into(),
+        }];
+        assert!(matches!(
+            requete_assistant(&r, None, &h, &outils(), jour(), ModeActions::Manuel),
+            Err(ErreurIa::Configuration(_))
+        ));
+        let req = requete_assistant(
+            &r,
+            Some("sk-ant-x"),
+            &h,
+            &outils(),
+            jour(),
+            ModeActions::Manuel,
+        )
+        .unwrap();
+        assert_eq!(req.methode, crate::acp::METHODE);
+        let corps = req.corps.unwrap();
+        let consigne = corps["consigne"].as_str().unwrap();
+        assert!(consigne.contains("2026-12-02"));
+        assert!(consigne.contains("- total_operations : Total"));
+        assert!(consigne.contains("\"appels\""));
+        assert!(!corps.to_string().contains("sk-ant-x"));
+        let question = corps["prompt"][0]["text"].as_str().unwrap();
+        assert!(question.contains("[Utilisateur]\nCombien chez Carrefour ?"));
+
+        // L'agent demande un outil (bloc ```json toléré) : Pointo l'exécutera.
+        let t = lire_reponse_assistant(
+            &r,
+            200,
+            &corps_acp("```json\n{\"appels\": [{\"nom\": \"total_operations\", \"arguments\": {\"texte\": \"Carrefour\"}}]}\n```"),
+        )
+        .unwrap();
+        let Tour::Reponse { texte, appels, .. } = &t else {
+            panic!()
+        };
+        assert!(texte.is_empty());
+        assert_eq!(appels.len(), 1);
+        assert_eq!(appels[0].nom, "total_operations");
+        assert_eq!(appels[0].id, "total_operations-1");
+        assert_eq!(appels[0].arguments["texte"], "Carrefour");
+
+        // Le tour suivant reprend la conversation et les résultats.
+        let mut h = h;
+        h.push(t);
+        h.push(Tour::Resultats {
+            resultats: vec![ResultatAppel {
+                id: "total_operations-1".into(),
+                contenu: "{\"nombre\":2}".into(),
+                erreur: false,
+            }],
+        });
+        let corps = requete_assistant(
+            &r,
+            Some("sk-ant-x"),
+            &h,
+            &outils(),
+            jour(),
+            ModeActions::Manuel,
+        )
+        .unwrap()
+        .corps
+        .unwrap();
+        let question = corps["prompt"][0]["text"].as_str().unwrap();
+        assert!(
+            question.contains("\"nom\":\"total_operations\""),
+            "{question}"
+        );
+        assert!(question.contains("total_operations-1 (résultat) : {\"nombre\":2}"));
+
+        // Réponse en texte : c'est la réponse finale, même si elle contient des accolades.
+        let t = lire_reponse_assistant(&r, 200, &corps_acp("Deux achats {Carrefour} : 45,20 €."))
+            .unwrap();
+        let Tour::Reponse { texte, appels, .. } = t else {
+            panic!()
+        };
+        assert!(appels.is_empty());
+        assert_eq!(texte, "Deux achats {Carrefour} : 45,20 €.");
+        // Un objet JSON sans « appels » est une réponse, pas un appel.
+        let t = lire_reponse_assistant(&r, 200, &corps_acp("{\"total\": 3}")).unwrap();
+        assert!(matches!(t, Tour::Reponse { ref appels, .. } if appels.is_empty()));
+        // Refus du modèle.
+        let refus = json!({"texte": "non", "arret": "refusal"}).to_string();
+        assert!(lire_reponse_assistant(&r, 200, &refus).is_err());
     }
 }

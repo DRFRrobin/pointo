@@ -20,3 +20,10 @@ image.workspace = true
 
 [lints]
 workspace = true
+
+# Faux adaptateur ACP, lancé par les tests (`tests/agent_acp.rs`) à la place de npx.
+[[bin]]
+name = "faux-adaptateur-acp"
+path = "tests/outils/faux_adaptateur_acp.rs"
+test = false
+doc = false
