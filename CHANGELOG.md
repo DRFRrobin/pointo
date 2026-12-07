@@ -15,6 +15,17 @@ Mise à jour : les notifications restent nettes pendant le téléchargement.
 
 - **Notifications en bas à droite pendant une mise à jour** : quand on lance « Installer et redémarrer », la fenêtre « Téléchargement de la mise à jour… » floute l'arrière-plan, et les notifications (« Mise à jour disponible », messages d'information) étaient floutées avec lui. Elles restent maintenant nettes, par-dessus le flou, tant que la fenêtre de chargement est affichée. Le flou du reste de l'écran ne change pas.
 
+## [0.1.91] - 2026-12-07
+
+Un installateur aux couleurs de Pointo.
+
+### Modifié
+
+- **Assistant d'installation (Setup.exe) habillé aux couleurs de Pointo** : grande image bleue avec le logo sur les pages d'accueil et de fin, bandeau au logo en haut des autres pages (et de la désinstallation), comme l'écran de démarrage.
+- **Textes de l'assistant réécrits** : l'accueil explique ce qu'est Pointo, qu'il s'installe pour votre session sans droits administrateur et que vos fichiers de comptes ne sont jamais touchés. La page de fin propose « Lancer Pointo maintenant », « Ajouter un raccourci sur le Bureau » et un lien vers le site de Pointo.
+- **Confirmation avant d'abandonner** l'installation avec « Annuler ».
+- **Installateur MSI** : même bandeau et même image d'accueil.
+
 ## [0.1.90] - 2026-12-07
 
 Version portable : les fichiers `.pointo` peuvent s'ouvrir d'un double-clic avec elle.

@@ -58,7 +58,7 @@
     "shortDescription": "Tenir ses comptes, pointer, rapprocher.",
     "longDescription": "Pointo : logiciel libre et local pour tenir ses comptes personnels à la manière de Microsoft Money.",
     "category": "Finance",
-    "copyright": "GPL-3.0-or-later",
+    "copyright": "Pointo · logiciel libre (GPL-3.0)",
     "resources": {
       "icons/pointo-fichier.ico": "pointo-fichier.ico"
     },
@@ -76,6 +76,8 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "headerImage": "installateur/nsis-entete.bmp",
+        "sidebarImage": "installateur/nsis-cote.bmp",
         "languages": [
           "French"
         ],
@@ -85,7 +87,9 @@
         "installerHooks": "installateur/hooks.nsh"
       },
       "wix": {
-        "language": "fr-FR"
+        "language": "fr-FR",
+        "bannerPath": "installateur/wix-bandeau.bmp",
+        "dialogImagePath": "installateur/wix-dialogue.bmp"
       }
     }
   }
