@@ -28,6 +28,7 @@
   import Guide from "./Guide.svelte";
   import Visite from "./Visite.svelte";
   import Chargement from "./Chargement.svelte";
+  import { enregistrerZoneNotifs } from "./lib/notifs.js";
   import { appliquer, duree } from "./lib/reglages.svelte.js";
   import { compteActif, demander } from "./lib/compteActif.svelte.js";
   import BarreLaterale from "./BarreLaterale.svelte";
@@ -722,7 +723,7 @@
 </header>
 
 <!-- Mise à jour : notification flottante en bas à droite (recherche à chaque lancement). -->
-<div class="notifs" aria-live="polite">
+<div class="notifs" aria-live="polite" {@attach enregistrerZoneNotifs}>
   {#if maj?.statut === "disponible" && !majMasquee}
     <div class="notif" role="dialog" aria-labelledby="notif-maj" in:fly={{ x: 40, y: 10, duration: duree(320) }} out:fly={{ x: 40, duration: duree(200) }}>
       <div class="notif-tete">
@@ -1104,6 +1105,17 @@
     gap: 0.6rem;
     width: min(23rem, calc(100vw - 1.5rem));
     pointer-events: none;
+  }
+  /* Au-dessus de la fenêtre « Chargement… » (lib/notifs.js) : on efface le style par défaut d'un popover. */
+  .notifs:popover-open {
+    inset: auto clamp(0.75rem, 2vw, 1.5rem) clamp(0.75rem, 2vw, 1.5rem) auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
   }
   .notif {
     pointer-events: auto;
