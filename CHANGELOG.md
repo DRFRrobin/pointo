@@ -7,6 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.93] - 2026-12-07
+
+Un nouveau fournisseur d'IA : l'agent Claude par l'Agent Client Protocol.
+
+### Ajouté
+
+- **Paramètres › Intelligence artificielle › « Agent ACP (Claude) »** : Pointo lance sur le PC l'adaptateur Claude de l'Agent Client Protocol (commande `npx`, Node.js requis) et lui transmet la lecture des tickets, la proposition de catégories à l'import et les questions de l'écran Questions. Il utilise la même clé d'API que le fournisseur Claude (payant à l'usage).
+- **« Tester la connexion »** démarre l'adaptateur, vérifie qu'il répond et que la clé est acceptée, puis propose la liste de ses modèles.
+- **Sécurité** : la clé n'est passée qu'à l'adaptateur, par son environnement, jamais dans une ligne de commande, un message ou un export. L'agent n'a accès ni à vos fichiers ni au terminal : Pointo refuse toute demande d'outil, et les calculs sur vos comptes restent faits par Pointo, avec les mêmes confirmations qu'avant.
+- **Pannes expliquées** : Node.js absent, adaptateur arrêté, pas de réponse ou délai dépassé donnent un message clair ; l'application n'est jamais bloquée et « Arrêter » interrompt la demande. L'adaptateur s'arrête seul après 5 minutes sans demande.
+
 ## [0.1.92] - 2026-12-07
 
 Mise à jour : les notifications restent nettes pendant le téléchargement.

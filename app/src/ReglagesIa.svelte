@@ -1,8 +1,9 @@
 <script>
   // Réglages de l'IA (F-57 à F-59) : désactivée par défaut. Au choix, un modèle sur ce PC
   // (LM Studio, Ollama : gratuit, rien ne sort), une offre gratuite en ligne (Gemini, Groq,
-  // OpenRouter), un autre service compatible OpenAI, ou Claude (payant à l'usage). Les clés
-  // d'API, une par service, sont enregistrées dans le fichier de comptes ouvert.
+  // OpenRouter), un autre service compatible OpenAI, ou Claude (payant à l'usage), directement
+  // ou par l'agent ACP lancé sur ce PC. Les clés d'API, une par service, sont enregistrées dans
+  // le fichier de comptes ouvert ; l'agent ACP utilise celle de Claude.
   import { onMount } from "svelte";
   import { reglagesIa, enregistrerReglagesIa, enregistrerCleIa, testerIa, lireTicket, choisirFichier } from "./lib/api.js";
 
@@ -29,6 +30,7 @@
       titre: "En ligne, payant",
       choix: [
         { id: "claude", nom: "Claude (Anthropic)", ligne: "Payant à l'usage avec une clé d'API, non compris dans un abonnement Claude. Envoyé à Anthropic, qui n'entraîne pas ses modèles sur ces données." },
+        { id: "agent_acp", nom: "Agent ACP (Claude)", ligne: "Claude par l'adaptateur Agent Client Protocol lancé sur ce PC (Node.js requis). Même clé d'API que Claude, payant à l'usage. Sans accès à vos fichiers ni au terminal." },
       ],
     },
     {
@@ -49,6 +51,7 @@
     openrouter: { adresse: "https://openrouter.ai/api/v1", modele: "openrouter/free" },
     autre: { adresse: "", modele: "" },
     claude: { adresse: "", modele: MODELE_CLAUDE },
+    agent_acp: { adresse: "", modele: "" },
   };
   // Où obtenir la clé ; `requise` : sans elle, rien ne part.
   const CLES = {
@@ -57,7 +60,10 @@
     openrouter: { requise: true, ou: "Clé gratuite sur openrouter.ai, rubrique « Keys ». Le modèle « openrouter/free » choisit tout seul un modèle gratuit.", exemple: "sk-or-…" },
     claude: { requise: true, ou: "Clé sur console.anthropic.com : l'API se paie à part, avec des crédits achetés à l'avance.", exemple: "sk-ant-…" },
     autre: { requise: false, ou: "Facultative : laissez vide si le service n'en demande pas.", exemple: "facultative" },
+    agent_acp: { requise: true, ou: "C'est la clé Claude (console.anthropic.com) : la même sert aux deux fournisseurs.", exemple: "sk-ant-…" },
   };
+  // L'agent ACP lit la clé enregistrée pour Claude.
+  const cleDe = (id) => (id === "agent_acp" ? "claude" : id);
   const LOCAUX = ["lm_studio", "ollama"];
   const GRATUITS_EN_LIGNE = ["gemini", "groq", "openrouter"];
   const nomDe = (id) => GROUPES.flatMap((g) => g.choix).find((c) => c.id === id)?.nom ?? id;
@@ -78,7 +84,7 @@
   let pret = false;
 
   let modelesListe = $derived(trouves[choix] ?? []);
-  let cleEnregistree = $derived(clesEnregistrees.includes(choix));
+  let cleEnregistree = $derived(clesEnregistrees.includes(cleDe(choix)));
   let adresseLocale = $derived(/^\s*(https?:\/\/)?(localhost|127\.|\[::1\])/i.test(adresses.autre ?? ""));
   let enLigne = $derived(choix !== "desactivee" && !LOCAUX.includes(choix) && !(choix === "autre" && adresseLocale));
 
@@ -88,6 +94,7 @@
     if (choix === "desactivee") return { fournisseur: choix };
     if (choix === "lm_studio") return { fournisseur: choix, adresse, modele };
     if (choix === "claude") return { fournisseur: choix, modele: modele || MODELE_CLAUDE };
+    if (choix === "agent_acp") return { fournisseur: choix, modele };
     return { fournisseur: "compatible", service: choix, adresse, modele };
   };
 
@@ -126,8 +133,9 @@
     message = null;
     try {
       await enregistrerCleIa(actuels(), valeur);
-      const garde = clesEnregistrees.filter((c) => c !== choix);
-      clesEnregistrees = valeur.trim() !== "" ? [...garde, choix] : garde;
+      const id = cleDe(choix);
+      const garde = clesEnregistrees.filter((c) => c !== id);
+      clesEnregistrees = valeur.trim() !== "" ? [...garde, id] : garde;
       cle = "";
       message = { ok: true, texte: valeur.trim() !== "" ? "Clé enregistrée dans le fichier de comptes." : "Clé effacée." };
     } catch (e) {
@@ -234,7 +242,7 @@
       {:else}
         <label>Modèle
           <input bind:value={modeles[choix]}
-            placeholder={DEFAUTS[choix].modele || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : "identifiant du modèle")} />
+            placeholder={DEFAUTS[choix].modele || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : choix === "agent_acp" ? "vide : modèle par défaut de l'agent" : "identifiant du modèle")} />
         </label>
       {/if}
       {#if CLES[choix] && fichierOuvert}
@@ -277,6 +285,13 @@
       <p class="aide">
         Ollama tourne en arrière-plan une fois installé. Cliquez sur « Tester la connexion » pour choisir le modèle
         dans la liste. Pour les tickets, prenez un modèle qui lit les images (qwen2.5vl, gemma3, llava…).
+      </p>
+    {:else if choix === "agent_acp"}
+      <p class="aide">
+        Pointo lance l'adaptateur Claude de l'Agent Client Protocol sur ce PC (commande npx, fournie avec Node.js) et lui
+        transmet vos demandes. L'agent ne peut ni lire ni modifier vos fichiers, ni lancer de commande : Pointo refuse
+        toute demande d'outil. « Tester la connexion » le démarre et vérifie qu'il répond ; le premier lancement, qui
+        télécharge l'adaptateur, peut prendre une minute.
       </p>
     {:else if !CLES[choix]?.requise && choix !== "claude"}
       <p class="aide">« Tester la connexion » récupère la liste des modèles du service.</p>
