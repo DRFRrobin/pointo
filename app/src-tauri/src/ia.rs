@@ -561,6 +561,7 @@ pub fn adresse_page_aide(page: &str) -> Option<&'static str> {
     match page {
         "node" => Some(pointo_ia::node::PAGE_TELECHARGEMENT),
         "cles_claude" => Some(PAGE_CLES_CLAUDE),
+        "claude_code" => Some(PAGE_CLAUDE_CODE),
         _ => None,
     }
 }
@@ -568,7 +569,11 @@ pub fn adresse_page_aide(page: &str) -> Option<&'static str> {
 /// Page des clés d'API de la console Claude (Anthropic).
 pub const PAGE_CLES_CLAUDE: &str = "https://platform.claude.com/keys/api-keys";
 
-/// Ouvre une page officielle (téléchargement de Node.js, clés d'API Claude) dans le navigateur.
+/// Installation de Claude Code et connexion au compte Claude (Agent ACP sans clé d'API).
+pub const PAGE_CLAUDE_CODE: &str = "https://code.claude.com/docs/en/setup";
+
+/// Ouvre une page officielle (téléchargement de Node.js, clés d'API Claude, installation de
+/// Claude Code) dans le navigateur.
 #[tauri::command]
 pub fn ouvrir_page_aide(page: String) -> Resultat<()> {
     let adresse = adresse_page_aide(&page).ok_or("Page inconnue.")?;
@@ -895,6 +900,10 @@ mod tests {
         assert_eq!(
             adresse_page_aide("cles_claude"),
             Some("https://platform.claude.com/keys/api-keys")
+        );
+        assert_eq!(
+            adresse_page_aide("claude_code"),
+            Some("https://code.claude.com/docs/en/setup")
         );
         assert_eq!(adresse_page_aide("https://exemple.com"), None);
         assert_eq!(adresse_page_aide(""), None);

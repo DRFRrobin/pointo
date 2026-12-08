@@ -115,6 +115,12 @@ fn main() {
                 }}));
             }
             "session/new" => {
+                // Ni clé ni connexion Claude Code : refus dès la session, comme l'adaptateur.
+                if scenario == "non_connecte" && cle.is_empty() {
+                    ecrire(&json!({"jsonrpc": "2.0", "id": id,
+                        "error": {"code": -32000, "message": "Authentication required"}}));
+                    continue;
+                }
                 session_new = params.clone();
                 ecrire(&json!({"jsonrpc": "2.0", "id": id, "result": {
                     "sessionId": "session-1",

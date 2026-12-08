@@ -9,10 +9,11 @@ _Chaque pull request incrémente la version de patch et ajoute ici sa section da
 
 ## [0.1.95] - 2026-12-07
 
-Pointo propose d'installer Node.js pour l'agent ACP, et explique où trouver la clé d'API Claude.
+Pointo propose d'installer Node.js pour l'agent ACP, qui peut maintenant fonctionner avec votre abonnement Claude, sans clé d'API.
 
 ### Ajouté
 
+- **Agent ACP sans clé d'API, avec votre abonnement Claude** (Paramètres › Intelligence artificielle › Agent ACP) : la clé devient facultative. Sans clé, l'agent utilise la connexion Claude Code de ce PC : installez Claude Code (bouton « Installer Claude Code… »), tapez `claude` dans un terminal et connectez-vous une fois avec votre compte Claude (Pro, Max). Pointo ne voit ni ne garde vos identifiants, et une clé `ANTHROPIC_API_KEY` présente dans Windows n'est pas utilisée en douce. Si Claude Code n'est pas connecté, le test le dit et explique quoi faire. Avec une clé enregistrée, c'est elle qui sert, comme avant. Réservé à un usage personnel : les conditions d'Anthropic ne permettent pas de faire passer par un abonnement les demandes d'autres personnes.
 - **Node.js manquant ? Pointo le dit et propose de l'installer** (Paramètres › Intelligence artificielle › Agent ACP). En ouvrant les réglages de l'agent ACP, ou quand le test échoue faute de Node.js, un encadré l'explique avec trois boutons : « Télécharger Node.js (site officiel) » ouvre nodejs.org dans le navigateur ; « Installer avec winget… » (Windows 10 et 11) installe le paquet officiel Node.js LTS après votre confirmation, Windows demandant l'autorisation d'administrateur ; « Réessayer » cherche Node.js à nouveau et relance le test. Quand Node.js est là, sa version s'affiche.
 - **Où trouver la clé d'API Claude** : une ligne visible sous la clé et un bouton « Créer une clé… » qui ouvre la page des clés d'API de platform.claude.com. La clé se paie à l'usage, à part de l'abonnement Claude (Pro, Max).
 

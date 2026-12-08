@@ -344,6 +344,53 @@ fn cle_refusee() {
     });
 }
 
+/// Sans clé enregistrée, la variable `ANTHROPIC_API_KEY` est absente de l'environnement de
+/// l'adaptateur : il utilise la connexion Claude Code du PC (abonnement Claude).
+#[test]
+fn sans_cle_aucune_variable_transmise() {
+    avec_scenario("normal", |_, l| {
+        let agent = Agent::nouveau(l, delais_courts());
+        let demande = acp::requete(None, "", "Consigne", vec![acp::bloc_texte("Q")]).unwrap();
+        let corps = agent
+            .executer(
+                &demande,
+                Duration::from_secs(5),
+                &AtomicBool::new(false),
+                Politique::default(),
+            )
+            .unwrap();
+        let r = rapport(&corps);
+        assert_eq!(r["cle"], "");
+        assert_eq!(r["cle_en_argument"], false);
+    });
+}
+
+/// Sans clé et sans connexion Claude Code, le message explique comment se connecter.
+#[test]
+fn sans_cle_ni_connexion_claude_code() {
+    avec_scenario("non_connecte", |_, l| {
+        let agent = Agent::nouveau(l, delais_courts());
+        let demande = acp::requete_test(None, "").unwrap();
+        let e = agent
+            .executer(
+                &demande,
+                Duration::from_secs(5),
+                &AtomicBool::new(false),
+                Politique::default(),
+            )
+            .unwrap_err();
+        assert_eq!(e, ErreurAcp::ConnexionRequise);
+        // Avec une clé, la même étape passe.
+        let ok = agent.executer(
+            &question(""),
+            Duration::from_secs(5),
+            &AtomicBool::new(false),
+            Politique::default(),
+        );
+        assert!(ok.is_ok(), "{ok:?}");
+    });
+}
+
 #[test]
 fn image_refusee_si_l_agent_ne_les_lit_pas() {
     avec_scenario("sans_image", |_, l| {
@@ -429,6 +476,40 @@ fn adaptateur_reel() {
             assert!(!t.modeles.is_empty());
         }
         None => assert_eq!(r.unwrap_err(), ErreurAcp::CleRefusee),
+    }
+    agent.arreter();
+    let _ = std::fs::remove_dir_all(dossier);
+}
+
+/// Vrai adaptateur **sans clé** : vérifie qu'il utilise la connexion Claude Code du PC
+/// (abonnement). À lancer à la main, après s'être connecté une fois avec `claude` :
+/// `cargo test -p pointo-ia --test agent_acp -- --ignored adaptateur_reel_abonnement --nocapture`.
+/// Réussit si Claude répond, ou si l'erreur est « pas connecté » (jamais une autre panne).
+#[test]
+#[ignore = "lance npx et télécharge l'adaptateur ; demande Node.js, Internet et Claude Code connecté"]
+fn adaptateur_reel_abonnement() {
+    let dossier = tempfile_dir();
+    let agent = Agent::nouveau(
+        Lanceur::adaptateur_claude(dossier.clone()),
+        Delais::default(),
+    );
+    let reglages = ReglagesIa::AgentAcp {
+        modele: String::new(),
+    };
+    let demande = requete_test(&reglages, None).unwrap();
+    let r = agent.executer(
+        &demande,
+        Duration::from_secs(120),
+        &AtomicBool::new(false),
+        Politique::default(),
+    );
+    println!("{r:?}");
+    match r {
+        Ok(corps) => println!(
+            "{}",
+            lire_reponse_test(&reglages, 200, &corps).unwrap().message
+        ),
+        Err(e) => assert_eq!(e, ErreurAcp::ConnexionRequise, "{e}"),
     }
     agent.arreter();
     let _ = std::fs::remove_dir_all(dossier);

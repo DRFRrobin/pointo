@@ -358,7 +358,7 @@ const factice = {
   },
   ouvrir_page_aide: null,
   tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" && !nodeFactice() ? fauteNodeFactice() : reglages?.fournisseur === "agent_acp" ? {
-    message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et la clé Claude est acceptée.",
+    message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et Claude accepte la connexion (clé d'API ou abonnement).",
     modeles: ["default", "opus", "sonnet", "haiku"].map((id) => ({ id, vision: null, charge: null })),
     modele_propose: reglages.modele || "default",
   } : {
@@ -932,7 +932,7 @@ export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const etatNode = () => appeler("etat_node");
 /** Installe Node.js LTS par winget, après confirmation ; renvoie la version installée. */
 export const installerNode = () => appeler("installer_node");
-/** Ouvre une page officielle dans le navigateur : "node" (téléchargement) ou "cles_claude". */
+/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude" ou "claude_code" (installation, connexion). */
 export const ouvrirPageAide = (page) => appeler("ouvrir_page_aide", { page });
 /**
  * Lit un ticket (photo ou PDF). Pour un PDF, la première page est dessinée ici (pdf.js, sur le

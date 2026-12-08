@@ -39,7 +39,7 @@
       titre: "En ligne, payant",
       choix: [
         { id: "claude", nom: "Claude (Anthropic)", ligne: "Payant à l'usage avec une clé d'API, non compris dans un abonnement Claude. Envoyé à Anthropic, qui n'entraîne pas ses modèles sur ces données." },
-        { id: "agent_acp", nom: "Agent ACP (Claude)", ligne: "Claude par l'adaptateur Agent Client Protocol lancé sur ce PC (Node.js requis). Même clé d'API que Claude, payant à l'usage. Sans accès à vos fichiers ni au terminal." },
+        { id: "agent_acp", nom: "Agent ACP (Claude)", ligne: "Claude par l'adaptateur Agent Client Protocol lancé sur ce PC (Node.js requis). Sans clé : votre abonnement Claude, par la connexion Claude Code du PC (usage personnel). Avec la clé d'API Claude : payant à l'usage. Sans accès à vos fichiers ni au terminal." },
       ],
     },
     {
@@ -69,7 +69,7 @@
     openrouter: { requise: true, ou: "Clé gratuite sur openrouter.ai, rubrique « Keys ». Le modèle « openrouter/free » choisit tout seul un modèle gratuit.", exemple: "sk-or-…" },
     claude: { requise: true, ou: "Clé sur platform.claude.com (anciennement console.anthropic.com), page « API keys », bouton « Create key » : elle commence par « sk-ant- » et ne s'affiche qu'une fois. L'API se paie à part de l'abonnement Claude, avec des crédits achetés à l'avance (« Billing »).", exemple: "sk-ant-…", page: "cles_claude" },
     autre: { requise: false, ou: "Facultative : laissez vide si le service n'en demande pas.", exemple: "facultative" },
-    agent_acp: { requise: true, ou: "C'est la clé d'API Claude : la même sert aux deux fournisseurs. Créez-la sur platform.claude.com (anciennement console.anthropic.com), page « API keys », bouton « Create key » : elle commence par « sk-ant- » et ne s'affiche qu'une fois. L'API se paie à part de l'abonnement Claude, avec des crédits achetés à l'avance (« Billing »).", exemple: "sk-ant-…", page: "cles_claude" },
+    agent_acp: { requise: false, ou: "Facultative : sans clé, l'agent utilise votre abonnement Claude par la connexion Claude Code de ce PC. Si vous en mettez une, c'est la clé d'API Claude : la même sert aux deux fournisseurs, et elle passe avant l'abonnement. Créez-la sur platform.claude.com (anciennement console.anthropic.com), page « API keys », bouton « Create key » : elle commence par « sk-ant- » et ne s'affiche qu'une fois. L'API se paie à part de l'abonnement Claude, avec des crédits achetés à l'avance (« Billing »).", exemple: "sk-ant-…", page: "cles_claude" },
   };
   // L'agent ACP lit la clé enregistrée pour Claude.
   const cleDe = (id) => (id === "agent_acp" ? "claude" : id);
@@ -199,6 +199,7 @@
     const modele = (modeles[id] ?? "").trim() || (id === "claude" ? MODELE_CLAUDE : "");
     morceaux.push(modele || "modèle à choisir");
     if (CLES[id]?.requise) morceaux.push(clesEnregistrees.includes(cleDe(id)) ? "clé enregistrée" : "clé manquante");
+    else if (id === "agent_acp") morceaux.push(clesEnregistrees.includes(cleDe(id)) ? "clé enregistrée" : "abonnement Claude");
     return morceaux.join(" · ");
   }
 
@@ -450,7 +451,7 @@
           Pointo lance l'adaptateur Claude de l'Agent Client Protocol sur ce PC (commande npx, fournie avec Node.js) et lui transmet vos
           demandes. L'agent ne peut ni lire ni modifier vos fichiers, ni lancer de commande : Pointo refuse toute demande d'outil.
           « Tester la connexion » le démarre et vérifie qu'il répond ; le premier lancement, qui télécharge l'adaptateur, peut prendre une
-          minute.
+          minute. Sans clé d'API, l'agent utilise la connexion Claude Code de ce PC, donc votre abonnement Claude (Pro, Max).
         </Aide>
       {:else}
         <Aide titre="À propos de {nomDe(choix)}">{GROUPES.flatMap((g) => g.choix).find((c) => c.id === choix)?.ligne}</Aide>
@@ -521,7 +522,7 @@
       {/if}
       {#if CLES[choix] && fichierOuvert}
         <label>
-          Clé d'API
+          Clé d'API{CLES[choix].requise ? "" : " (facultative)"}
           <input type="password" bind:value={cle} autocomplete="off"
             placeholder={cleEnregistree ? "•••••••• (enregistrée)" : CLES[choix].exemple} />
         </label>
@@ -543,7 +544,20 @@
             l'export complet ni dans ce que lit Claude Desktop.
           </Aide>
         </div>
-        {#if CLES[choix].page && !cleEnregistree}
+        {#if choix === "agent_acp" && !cleEnregistree}
+          <div class="aide abonnement">
+            <p>
+              <strong>Sans clé : votre abonnement Claude.</strong> Installez Claude Code, ouvrez un terminal, tapez <code>claude</code> et
+              connectez-vous une fois avec votre compte Claude : l'agent utilisera cette connexion. Pointo ne voit ni ne garde vos
+              identifiants.
+            </p>
+            <p>
+              Réservé à votre usage personnel : les conditions d'Anthropic ne permettent pas de faire passer par un abonnement les
+              demandes d'autres personnes. Si vous partagez Pointo, chacun doit utiliser sa propre clé d'API.
+            </p>
+            <button class="mini" onclick={() => ouvrirPage("claude_code")} title="Ouvre code.claude.com dans le navigateur">Installer Claude Code…</button>
+          </div>
+        {:else if CLES[choix].page && !cleEnregistree}
           <p class="aide">
             Clé d'API Claude : sur platform.claude.com, page « API keys », bouton « Create key ». Elle se paie à l'usage, à part de
             l'abonnement Claude (Pro, Max).
@@ -598,6 +612,7 @@
 
 <style>
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
+  .abonnement p { margin: 0 0 0.4rem; }
   .tete { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .tete h3 { margin: 0; }
   .tete .ajouter { margin-left: auto; }

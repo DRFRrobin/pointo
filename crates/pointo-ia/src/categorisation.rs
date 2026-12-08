@@ -377,6 +377,12 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("montant_centimes"));
-        assert!(requete_categorisation(&r, None, &lignes(), &categories(), &[]).is_err());
+        // Sans clé : la demande part quand même (abonnement Claude par Claude Code).
+        assert!(
+            requete_categorisation(&r, None, &lignes(), &categories(), &[])
+                .unwrap()
+                .entetes
+                .is_empty()
+        );
     }
 }
