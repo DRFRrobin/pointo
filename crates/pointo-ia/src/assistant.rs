@@ -77,6 +77,20 @@ pub enum ModeActions {
     Desactive,
 }
 
+/// Comment inscrire un ticket : un tiers et une catégorie déduits plutôt que demandés.
+const CONSIGNE_TICKET: &str = " Pour un ticket joint, prépare une opération complète sans \
+question inutile. Tiers : le nom du magasin, écrit exactement comme le tiers déjà connu qui lui \
+correspond (liste fournie, sinon chercher_tiers avec un mot du nom). Une mention de paiement ou \
+de document (« Carte Bancaire », « CB », « Sans contact », « Visa », « Ticket client ») n'est \
+jamais le tiers : cherche l'enseigne dans le reste de la lecture (texte lu, adresse, SIRET, \
+articles) et avec chercher_tiers, ou une opération du même montant à cette date avec \
+chercher_operations. Catégorie : toujours un numéro de la liste des catégories du fichier, \
+jamais un autre ; prends la catégorie habituelle du tiers connu, sinon celle proposée par \
+Pointo, sinon la sous-catégorie la plus précise qui convient aux articles (une dépense pour un \
+achat). Compte : le compte indiqué par défaut, sauf si l'utilisateur en nomme un autre. Ne \
+pose une question que si c'est vraiment impossible à déduire ; même alors, prépare l'opération \
+avec tout ce que tu as déduit et demande seulement ce qui manque.";
+
 fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
     let base = format!(
         "Tu es l'assistant de Pointo, un logiciel de comptes personnels français. Nous sommes \
@@ -88,12 +102,15 @@ présente-les en positif (« 45,20 € de dépenses »). Pour une catégorie, ch
 numéro avec lister_categories ; pour un total, préfère total_operations ou recapitulatif à une \
 addition de tête. Cite les opérations qui justifient ta réponse (date, tiers, montant). Si les \
 outils ne permettent pas de répondre, dis-le. Quand l'utilisateur joint un ticket de caisse, \
-ce que Pointo y a lu arrive dans son message (commerçant, date, total, articles)."
-    );
+ce que Pointo y a lu arrive dans son message (commerçant, date, total, articles), avec ce \
+que Pointo sait déjà : le compte par défaut, les tiers connus proches et toutes les catégories \
+du fichier."
+    ) + CONSIGNE_TICKET;
     let suite = match mode {
         ModeActions::Desactive => {
             " Tu ne modifies rien : si l'utilisateur veut saisir une opération (un ticket par \
-exemple), utilise proposer_operation, qui la dépose dans la boîte « À valider ». Si on te \
+exemple), utilise proposer_operation (avec le tiers et la catégorie), qui la dépose dans la \
+boîte « À valider ». Si on te \
 demande une autre modification, explique qu'elle se fait dans Pointo, ou que les modifications \
 par l'assistant s'activent dans les Paramètres."
         }
@@ -104,7 +121,7 @@ demande. Chaque modification lui est présentée pour qu'il la confirme ou la re
 répond qu'elle attend sa confirmation, donc dis ce que tu proposes sans prétendre que c'est \
 fait. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true, \
-un montant négatif pour un achat, et demande le compte s'il n'est pas évident."
+un montant négatif pour un achat, le tiers et la catégorie."
         }
         ModeActions::Automatique => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
@@ -113,7 +130,8 @@ tout de suite, et l'utilisateur peut les annuler depuis l'écran. Ne modifie que
 demande clairement ; en cas de doute (plusieurs opérations possibles, compte incertain), \
 demande-lui avant. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true \
-et un montant négatif pour un achat. Dis ensuite brièvement ce qui a été fait."
+un montant négatif pour un achat, le tiers et la catégorie. Dis ensuite brièvement ce qui \
+a été fait."
         }
     };
     base + suite
@@ -518,6 +536,19 @@ mod tests {
         assert!(consigne(jour(), ModeActions::Desactive).contains("Tu ne modifies rien"));
         assert!(consigne(jour(), ModeActions::Manuel).contains("confirme ou la refuse"));
         assert!(consigne(jour(), ModeActions::Automatique).contains("appliquées tout de suite"));
+        // Ticket : tiers et catégorie déduits, mentions de paiement écartées, compte courant.
+        for mode in [
+            ModeActions::Desactive,
+            ModeActions::Manuel,
+            ModeActions::Automatique,
+        ] {
+            let c = consigne(jour(), mode);
+            assert!(c.contains("« Carte Bancaire »"));
+            assert!(c.contains("chercher_tiers"));
+            assert!(c.contains("liste des catégories du fichier"));
+            assert!(c.contains("compte indiqué par défaut"));
+            assert!(c.contains("le tiers et la catégorie"));
+        }
         assert_eq!(ModeActions::default(), ModeActions::Manuel);
         assert_eq!(
             serde_json::to_string(&ModeActions::Automatique).unwrap(),

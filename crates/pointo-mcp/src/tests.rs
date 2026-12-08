@@ -403,3 +403,40 @@ fn fichier_ouvert_et_consigne_selon_le_mode() {
     assert!(init(ModeEcriture::LectureSeule).contains("lecture seule"));
     assert!(init(ModeEcriture::Automatique).contains("annulables"));
 }
+
+#[test]
+fn tiers_connus_avec_leur_categorie_habituelle() {
+    let (mut f, c) = fichier();
+    let categories = f.lister_categories().unwrap();
+    let (ancienne, habituelle) = (categories[0].id, categories[1].id);
+    let carrefour = f.tiers_ou_creer("Carrefour Market").unwrap();
+    f.tiers_ou_creer("Boulangerie Ange").unwrap();
+    for (j, cat) in [(2, Some(ancienne)), (5, Some(habituelle)), (9, None)] {
+        let mut op = Operation::nouvelle(OperationId(0), c, jour(10, j), Montant::centimes(-900));
+        op.tiers_id = Some(carrefour);
+        op.categorie_id = cat;
+        f.ajouter_operation(&op).unwrap();
+    }
+    // Nom lu sur le ticket, en capitales et abrégé autrement : le tiers est retrouvé, avec la
+    // catégorie de sa dernière opération catégorisée.
+    let r = appel(
+        &mut f,
+        "chercher_tiers",
+        json!({"texte": "CARREFOUR MKT LYON"}),
+    );
+    let t = &r["structuredContent"]["tiers"];
+    assert_eq!(r["structuredContent"]["nombre_trouve"], 1, "{r}");
+    assert_eq!(t[0]["nom"], "Carrefour Market");
+    assert_eq!(t[0]["operations"], 3);
+    assert_eq!(t[0]["derniere_operation"], "2026-10-09");
+    assert_eq!(t[0]["categorie_habituelle"]["id"], habituelle.0);
+    let r = appel(&mut f, "chercher_tiers", json!({"texte": "Carte Bancaire"}));
+    assert_eq!(r["structuredContent"]["nombre_trouve"], 0);
+    // Sans texte : les plus utilisés d'abord, y compris ceux sans opération.
+    let r = appel(&mut f, "chercher_tiers", json!({}));
+    assert_eq!(
+        r["structuredContent"]["tiers"][0]["nom"],
+        "Carrefour Market"
+    );
+    assert_eq!(r["structuredContent"]["nombre_trouve"], 2);
+}

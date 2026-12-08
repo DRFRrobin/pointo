@@ -7,6 +7,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.96] - 2026-12-08
+
+L'assistant inscrit un ticket avec le bon magasin, sa catégorie et le compte courant, au lieu de proposer une opération « sans tiers, sans catégorie ».
+
+### Modifié
+
+- **« Carte Bancaire » n'est plus pris pour le nom du magasin** : les mentions de paiement ou de document (« Carte Bancaire », « CB sans contact », « Visa », « Ticket client »…) sont écartées, à la lecture par l'IA comme par le module de lecture sur le PC. Pointo cherche l'enseigne ailleurs sur le ticket (en-tête, ligne du SIRET, adresse, site web) ; s'il n'en trouve pas, le champ reste vide avec un avertissement au lieu d'afficher « Carte Bancaire ».
+- **Le magasin lu est rapproché de vos tiers** : « BOULANGERIE DU COIN » devient « Boulangerie du Coin » comme dans vos comptes, et la catégorie proposée est celle de vos dernières opérations chez ce tiers (ou de vos règles). Cela vaut maintenant aussi quand c'est l'IA qui lit le ticket, dans l'écran de validation comme dans l'assistant.
+- **L'assistant connaît vos catégories, vos tiers et votre compte courant** quand vous lui joignez un ticket : il reçoit la liste complète des catégories et sous-catégories du fichier, les tiers connus proches du magasin lu avec leur catégorie habituelle, et le compte courant à utiliser par défaut. Il propose donc l'opération avec un tiers et une catégorie existants, sur le compte courant, et ne vous pose une question que si une information est vraiment impossible à déduire. Seuls des noms lui sont transmis, jamais votre registre.
+- **Nouvel outil « chercher_tiers »** pour l'assistant et pour Claude Desktop (MCP) : il retrouve un tiers connu à partir d'un nom approximatif et donne sa catégorie habituelle. « lister_categories » indique aussi si une catégorie est une dépense ou un revenu.
+
 ## [0.1.95] - 2026-12-07
 
 Pointo propose d'installer Node.js pour l'agent ACP, qui peut maintenant fonctionner avec votre abonnement Claude, sans clé d'API.
