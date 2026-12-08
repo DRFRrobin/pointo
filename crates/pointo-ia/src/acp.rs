@@ -14,6 +14,10 @@
 //!   un script `.cmd`.
 //! - La clé d'API passe **uniquement** par la variable d'environnement `ANTHROPIC_API_KEY` du
 //!   processus : jamais dans la ligne de commande, les messages d'erreur ou les réglages.
+//! - La clé est **facultative** : sans clé enregistrée, la variable est retirée de
+//!   l'environnement du processus et l'adaptateur (moteur de Claude Code) utilise la connexion
+//!   Claude Code déjà faite sur ce PC (`claude`, puis « /login »), donc l'abonnement Claude de
+//!   l'utilisateur. Réservé à un usage personnel, selon les conditions d'Anthropic.
 //! - L'agent n'a aucun outil : outils intégrés retirés (`tools: []`), réglages de
 //!   l'utilisateur ignorés (`settingSources: []`), aucun serveur MCP branché, Pointo ne
 //!   déclare ni lecture/écriture de fichiers ni terminal. Toute demande d'autorisation est
@@ -343,9 +347,10 @@ pub fn repondre_a_demande(
 
 // --- Demandes de Pointo (vues comme des requêtes) -------------------------------------------
 
-/// Question à poser à l'agent : consigne, blocs (texte, image) et modèle éventuel. La clé
-/// voyage avec la demande comme les en-têtes des autres fournisseurs, puis seulement dans
-/// l'environnement du processus.
+/// Question à poser à l'agent : consigne, blocs (texte, image) et modèle éventuel. La clé,
+/// si elle existe, voyage avec la demande comme les en-têtes des autres fournisseurs, puis
+/// seulement dans l'environnement du processus. Sans clé, l'agent utilise la connexion
+/// Claude Code du PC (abonnement).
 pub fn requete(
     cle: Option<&str>,
     modele: &str,
@@ -374,18 +379,13 @@ pub fn requete_test(cle: Option<&str>, modele: &str) -> Result<RequeteHttp, Erre
     })
 }
 
+/// En-tête portant la clé, ou aucun : la clé est facultative (connexion par abonnement).
 fn entete_cle(cle: Option<&str>) -> Result<Vec<(String, String)>, ErreurIa> {
-    let cle = cle
+    Ok(cle
         .map(str::trim)
         .filter(|c| !c.is_empty())
-        .ok_or_else(|| {
-            ErreurIa::Configuration(
-                "aucune clé d'API Claude n'est enregistrée : l'agent ACP utilise la même clé que \
-             le fournisseur Claude"
-                    .into(),
-            )
-        })?;
-    Ok(vec![(VARIABLE_CLE.into(), cle.into())])
+        .map(|c| vec![(VARIABLE_CLE.into(), c.into())])
+        .unwrap_or_default())
 }
 
 /// Corps renvoyé à l'application après une demande : texte de l'agent et raison de l'arrêt.
@@ -442,6 +442,8 @@ pub enum ErreurAcp {
     DelaiDepasse { secondes: u64 },
     /// Clé d'API refusée par Anthropic.
     CleRefusee,
+    /// Pas de clé, et Claude Code n'est pas connecté sur ce PC (abonnement).
+    ConnexionRequise,
     /// L'agent ne parle pas le protocole attendu, ou a renvoyé une erreur.
     Protocole(String),
     /// Réglage à corriger (modèle inconnu, image non prise en charge…).
@@ -456,7 +458,8 @@ impl std::fmt::Display for ErreurAcp {
             ErreurAcp::NodeAbsent => write!(
                 f,
                 "Node.js est introuvable : l'agent ACP se lance avec « npx », fourni avec \
-                 Node.js. Installez Node.js (version LTS, nodejs.org), puis redémarrez Pointo."
+                 Node.js. Installez Node.js (version LTS, nodejs.org) depuis Paramètres › \
+                 Intelligence artificielle › Agent ACP, puis réessayez."
             ),
             ErreurAcp::ProcessusTermine { code, detail } => {
                 write!(f, "L'agent ACP s'est arrêté")?;
@@ -484,6 +487,13 @@ impl std::fmt::Display for ErreurAcp {
                 f,
                 "Clé d'API refusée par Anthropic : vérifiez la clé Claude enregistrée (même \
                  clé que le fournisseur Claude)."
+            ),
+            ErreurAcp::ConnexionRequise => write!(
+                f,
+                "Claude n'est pas connecté sur ce PC. Pour utiliser votre abonnement Claude \
+                 (usage personnel) : installez Claude Code, ouvrez un terminal, tapez « claude » \
+                 et connectez-vous avec votre compte Claude, puis réessayez. Ou enregistrez une \
+                 clé d'API Claude (payante à l'usage)."
             ),
             ErreurAcp::Protocole(m) => write!(f, "Réponse inattendue de l'agent ACP : {m}"),
             ErreurAcp::Configuration(m) => write!(f, "{m}"),
@@ -525,10 +535,20 @@ pub fn erreur_de_sortie(code: Option<i32>, erreurs: &str) -> ErreurAcp {
     ErreurAcp::ProcessusTermine { code, detail }
 }
 
+/// Erreur JSON-RPC due à l'authentification (clé refusée, ou pas de connexion Claude Code) :
+/// elle se reconnaît à son message, à n'importe quelle étape.
+fn erreur_d_authentification(e: &ErreurRpc) -> bool {
+    let m = e.message.to_lowercase();
+    m.contains("authentication")
+        || m.contains("auth required")
+        || m.contains("api key")
+        || m.contains("401")
+        || m.contains("/login")
+}
+
 /// Erreur JSON-RPC de `session/prompt` : la clé refusée se reconnaît à son message.
 fn erreur_de_question(e: &ErreurRpc) -> ErreurAcp {
-    let m = e.message.to_lowercase();
-    if m.contains("authentication") || m.contains("api key") || m.contains("401") {
+    if erreur_d_authentification(e) {
         ErreurAcp::CleRefusee
     } else {
         ErreurAcp::Protocole(e.message.chars().take(300).collect())
@@ -606,10 +626,11 @@ pub struct Connexion {
 }
 
 impl Connexion {
-    /// Lance l'adaptateur avec la clé dans son environnement, puis `initialize`.
+    /// Lance l'adaptateur avec la clé dans son environnement (sans clé : variable retirée,
+    /// l'adaptateur utilise la connexion Claude Code du PC), puis `initialize`.
     pub fn demarrer(
         lanceur: &Lanceur,
-        cle: &str,
+        cle: Option<&str>,
         delais: Delais,
         arret: &AtomicBool,
     ) -> Result<Self, ErreurAcp> {
@@ -622,10 +643,19 @@ impl Connexion {
         commande
             .args(&lanceur.arguments)
             .current_dir(&lanceur.dossier)
-            .env(VARIABLE_CLE, cle)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        match cle {
+            Some(c) => commande.env(VARIABLE_CLE, c),
+            // Une variable héritée du système ne doit pas remplacer l'abonnement en silence.
+            None => commande.env_remove(VARIABLE_CLE),
+        };
+        // Node.js installé après le lancement de Pointo : son dossier n'est pas encore dans le
+        // PATH hérité, on l'ajoute pour que « Réessayer » marche sans redémarrer.
+        if let Some(path) = crate::node::path_pour_processus() {
+            commande.env("PATH", path);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -637,7 +667,7 @@ impl Connexion {
             std::io::ErrorKind::NotFound => ErreurAcp::NodeAbsent,
             _ => ErreurAcp::ProcessusTermine {
                 code: None,
-                detail: masquer(&e.to_string(), cle),
+                detail: masquer(&e.to_string(), cle.unwrap_or_default()),
             },
         })?;
         let entree = enfant.stdin.take();
@@ -778,7 +808,7 @@ impl Connexion {
             match lire_message(&ligne) {
                 Some(Entrant::Reponse { id: recu, resultat }) if recu == id => {
                     return resultat.map_err(|e| {
-                        if etape == "réponse" {
+                        if etape == "réponse" || erreur_d_authentification(&e) {
                             erreur_de_question(&e)
                         } else {
                             ErreurAcp::Protocole(format!(
@@ -1057,15 +1087,18 @@ impl Agent {
         arret: &AtomicBool,
         politique: Politique,
     ) -> Result<String, ErreurAcp> {
-        let cle = demande
+        // Clé facultative : sans elle, l'adaptateur utilise la connexion Claude Code du PC.
+        let cle_facultative = demande
             .entetes
             .iter()
             .find(|(n, _)| n == VARIABLE_CLE)
             .map(|(_, v)| v.as_str())
-            .filter(|c| !c.trim().is_empty())
-            .ok_or_else(|| {
-                ErreurAcp::Configuration("Aucune clé d'API Claude n'est enregistrée.".into())
-            })?;
+            .filter(|c| !c.trim().is_empty());
+        let cle = cle_facultative.unwrap_or_default();
+        let sans_cle = |err: ErreurAcp| match err {
+            ErreurAcp::CleRefusee if cle_facultative.is_none() => ErreurAcp::ConnexionRequise,
+            autre => autre,
+        };
         let corps = demande.corps.clone().unwrap_or(Value::Null);
         let consigne = corps
             .get("consigne")
@@ -1088,8 +1121,8 @@ impl Agent {
         };
         if !garder {
             *place = None;
-            let connexion = Connexion::demarrer(&self.lanceur, cle, self.delais, arret)
-                .map_err(|err| nettoyer(err, cle))?;
+            let connexion = Connexion::demarrer(&self.lanceur, cle_facultative, self.delais, arret)
+                .map_err(|err| sans_cle(nettoyer(err, cle)))?;
             *place = Some(Actif {
                 connexion,
                 empreinte: e,
@@ -1110,7 +1143,7 @@ impl Agent {
                 if !matches!(err, ErreurAcp::Configuration(_) | ErreurAcp::CleRefusee) {
                     *place = None;
                 }
-                Err(nettoyer(err, cle))
+                Err(sans_cle(nettoyer(err, cle)))
             }
         }
     }
@@ -1433,11 +1466,10 @@ mod tests {
         let t = requete_test(Some(cle), "").unwrap();
         assert_eq!(t.url, URL_TEST);
         assert!(!t.corps.unwrap().to_string().contains(cle));
+        // Sans clé : aucune variable, l'agent utilise la connexion Claude Code (abonnement).
         for vide in [None, Some(""), Some("  ")] {
-            assert!(matches!(
-                requete(vide, "", "c", vec![]),
-                Err(ErreurIa::Configuration(_))
-            ));
+            assert!(requete(vide, "", "c", vec![]).unwrap().entetes.is_empty());
+            assert!(requete_test(vide, "").unwrap().entetes.is_empty());
         }
     }
 
@@ -1524,6 +1556,8 @@ mod tests {
                 message: "Authentication required".into()
             }) == ErreurAcp::CleRefusee
         );
+        let texte = ErreurAcp::ConnexionRequise.to_string();
+        assert!(texte.contains("claude") && texte.contains("abonnement"));
     }
 
     #[test]

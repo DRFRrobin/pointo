@@ -62,6 +62,7 @@ const LENTES = {
   installer_mise_a_jour: MESSAGE_MAJ,
   actualiser_taux_bce: (args) => (args?.forcer ? "Mise à jour des taux de change…" : null),
   tester_ia: "Connexion à l'intelligence artificielle…",
+  installer_node: "Installation de Node.js par winget… Windows peut demander votre autorisation.",
   fusionner_categories: "Fusion des catégories…",
   generer_prelevements_carte: "Création des prélèvements de carte…",
 };
@@ -283,6 +284,13 @@ function sauverIaFactice() {
   }
 }
 
+const nodeFactice = () => (typeof localStorage !== "undefined" && localStorage.getItem("pointo.apercu.node") === "absent" ? null : "22.12.0");
+const fauteNodeFactice = () => {
+  throw new ErreurPointo(
+    "Node.js est introuvable : l'agent ACP se lance avec « npx », fourni avec Node.js. Installez Node.js (version LTS, nodejs.org) depuis Paramètres › Intelligence artificielle › Agent ACP, puis réessayez.",
+  );
+};
+
 const factice = {
   version: "dev",
   // Paramètres › Fichiers .pointo (version portable).
@@ -342,8 +350,15 @@ const factice = {
     vueIaFactice.secours = reglages;
     sauverIaFactice();
   },
-  tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" ? {
-    message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et la clé Claude est acceptée.",
+  // Node.js (agent ACP) : absent dans l'aperçu si localStorage « pointo.apercu.node » vaut « absent ».
+  etat_node: () => ({ version: nodeFactice(), winget: true }),
+  installer_node: () => {
+    localStorage.removeItem("pointo.apercu.node");
+    return "22.12.0";
+  },
+  ouvrir_page_aide: null,
+  tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" && !nodeFactice() ? fauteNodeFactice() : reglages?.fournisseur === "agent_acp" ? {
+    message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et Claude accepte la connexion (clé d'API ou abonnement).",
     modeles: ["default", "opus", "sonnet", "haiku"].map((id) => ({ id, vision: null, charge: null })),
     modele_propose: reglages.modele || "default",
   } : {
@@ -913,6 +928,12 @@ export const enregistrerReglagesIa = (reglages) => appeler("enregistrer_reglages
 export const enregistrerSecoursIa = (reglages) => appeler("enregistrer_secours_ia", { reglages });
 export const enregistrerCleIa = (reglages, cle) => appeler("enregistrer_cle_ia", { reglages, cle });
 export const testerIa = (reglages) => appeler("tester_ia", { reglages });
+/** Node.js sur ce PC (agent ACP) : { version (null si absent), winget }. */
+export const etatNode = () => appeler("etat_node");
+/** Installe Node.js LTS par winget, après confirmation ; renvoie la version installée. */
+export const installerNode = () => appeler("installer_node");
+/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude" ou "claude_code" (installation, connexion). */
+export const ouvrirPageAide = (page) => appeler("ouvrir_page_aide", { page });
 /**
  * Lit un ticket (photo ou PDF). Pour un PDF, la première page est dessinée ici (pdf.js, sur le
  * PC) et c'est cette image qui est lue ; le PDF sera joint tel quel à l'opération.

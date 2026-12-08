@@ -14,6 +14,7 @@ pub mod acp;
 pub mod assistant;
 pub mod categorisation;
 pub mod client;
+pub mod node;
 pub mod photo;
 
 use pointo_core::date::Date;

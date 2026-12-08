@@ -535,6 +535,62 @@ pub async fn tester_ia(
     lire_reponse_test(&reglages, statut, &corps).map_err(|e| e.to_string())
 }
 
+/// Node.js sur ce PC (pour l'agent ACP) : version trouvée et disponibilité de winget.
+#[tauri::command]
+pub async fn etat_node() -> Resultat<pointo_ia::node::EtatNode> {
+    tauri::async_runtime::spawn_blocking(pointo_ia::node::etat)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Installe Node.js LTS par winget, après confirmation de l'utilisateur dans l'interface.
+/// Renvoie la version installée.
+#[tauri::command]
+pub async fn installer_node() -> Resultat<String> {
+    let r = tauri::async_runtime::spawn_blocking(pointo_ia::node::installer_par_winget)
+        .await
+        .map_err(|e| e.to_string())?;
+    // Un adaptateur lancé avant l'installation (échec) ne doit pas rester en mémoire.
+    arreter_agent_acp();
+    r
+}
+
+/// Pages officielles que Pointo peut ouvrir dans le navigateur. Seuls ces identifiants sont
+/// acceptés : aucune adresse ne vient de l'interface.
+pub fn adresse_page_aide(page: &str) -> Option<&'static str> {
+    match page {
+        "node" => Some(pointo_ia::node::PAGE_TELECHARGEMENT),
+        "cles_claude" => Some(PAGE_CLES_CLAUDE),
+        "claude_code" => Some(PAGE_CLAUDE_CODE),
+        _ => None,
+    }
+}
+
+/// Page des clés d'API de la console Claude (Anthropic).
+pub const PAGE_CLES_CLAUDE: &str = "https://platform.claude.com/keys/api-keys";
+
+/// Installation de Claude Code et connexion au compte Claude (Agent ACP sans clé d'API).
+pub const PAGE_CLAUDE_CODE: &str = "https://code.claude.com/docs/en/setup";
+
+/// Ouvre une page officielle (téléchargement de Node.js, clés d'API Claude, installation de
+/// Claude Code) dans le navigateur.
+#[tauri::command]
+pub fn ouvrir_page_aide(page: String) -> Resultat<()> {
+    let adresse = adresse_page_aide(&page).ok_or("Page inconnue.")?;
+    let programme = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(programme)
+        .arg(adresse)
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| format!("Impossible d'ouvrir le navigateur. Adresse : {adresse}"))
+}
+
 /// Un article lu, prêt à afficher.
 #[derive(Debug, Serialize)]
 pub struct ArticleDto {
@@ -834,6 +890,24 @@ pub async fn categoriser_import(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pages_aide_officielles_seulement() {
+        assert_eq!(
+            adresse_page_aide("node"),
+            Some("https://nodejs.org/fr/download")
+        );
+        assert_eq!(
+            adresse_page_aide("cles_claude"),
+            Some("https://platform.claude.com/keys/api-keys")
+        );
+        assert_eq!(
+            adresse_page_aide("claude_code"),
+            Some("https://code.claude.com/docs/en/setup")
+        );
+        assert_eq!(adresse_page_aide("https://exemple.com"), None);
+        assert_eq!(adresse_page_aide(""), None);
+    }
 
     fn lm() -> ReglagesIa {
         ReglagesIa::LmStudio {

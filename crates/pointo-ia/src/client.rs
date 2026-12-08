@@ -702,7 +702,9 @@ fn resultat_test_acp(modele: &str, corps: &str) -> Result<ResultatTest, ErreurIa
             .map(|m| m.id.clone())
     };
     Ok(ResultatTest {
-        message: format!("L'agent ACP répond ({qui}) et la clé Claude est acceptée."),
+        message: format!(
+            "L'agent ACP répond ({qui}) et Claude accepte la connexion (clé d'API ou abonnement)."
+        ),
         modeles,
         modele_propose,
     })
@@ -1292,10 +1294,11 @@ mod tests {
         let t = lire_reponse_ticket(&r, 200, &reponse.to_string()).unwrap();
         assert_eq!(t.commercant.as_deref(), Some("Lidl"));
         assert_eq!(t.total_ttc, Montant::centimes(1250));
-        assert!(matches!(
-            requete_ticket(&r, None, &[1], &[]),
-            Err(ErreurIa::Configuration(_))
-        ));
+        // Sans clé : la demande part quand même, l'agent utilise l'abonnement Claude.
+        assert!(requete_ticket(&r, None, &[1], &[])
+            .unwrap()
+            .entetes
+            .is_empty());
     }
 
     #[test]
@@ -1310,7 +1313,7 @@ mod tests {
         let t = lire_reponse_test(&r, 200, &corps.to_string()).unwrap();
         assert_eq!(
             t.message,
-            "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et la clé Claude est acceptée."
+            "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et Claude accepte la connexion (clé d'API ou abonnement)."
         );
         assert_eq!(t.modeles.len(), 3);
         assert_eq!(t.modele_propose.as_deref(), Some("sonnet"));

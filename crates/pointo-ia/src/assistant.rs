@@ -579,14 +579,16 @@ mod tests {
         let r = ReglagesIa::AgentAcp {
             modele: String::new(),
         };
-        // Sans clé Claude : rien ne part.
+        // Sans clé Claude : la demande part sans clé (abonnement Claude par Claude Code).
         let h = vec![Tour::Question {
             texte: "Combien chez Carrefour ?".into(),
         }];
-        assert!(matches!(
-            requete_assistant(&r, None, &h, &outils(), jour(), ModeActions::Manuel),
-            Err(ErreurIa::Configuration(_))
-        ));
+        assert!(
+            requete_assistant(&r, None, &h, &outils(), jour(), ModeActions::Manuel)
+                .unwrap()
+                .entetes
+                .is_empty()
+        );
         let req = requete_assistant(
             &r,
             Some("sk-ant-x"),
