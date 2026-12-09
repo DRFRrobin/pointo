@@ -17,6 +17,7 @@
 //!   [`reponse_action`]. Aucun outil ne supprime rien.
 
 pub mod actions;
+pub mod pieces;
 
 use std::collections::HashMap;
 
@@ -109,6 +110,15 @@ pub const OUTILS: &[Outil] = &[
         ecriture: Ecriture::Aucune,
     },
     Outil {
+        nom: "lire_piece_jointe",
+        description: "Lit la pièce justificative (photo de ticket, facture ou autre PDF) \
+                      jointe à une opération : le texte du PDF, page par page (la suite avec \
+                      « page »), ou l'image de la photo et des pages scannées. Les opérations \
+                      qui en ont une portent « pieces_jointes » dans chercher_operations. Sert \
+                      à dire ce que contient un justificatif ou à vérifier un montant.",
+        ecriture: Ecriture::Aucune,
+    },
+    Outil {
         nom: "total_operations",
         description: "Compte et additionne les opérations qui répondent aux mêmes critères \
                       que chercher_operations (virements entre comptes exclus) : nombre, \
@@ -142,8 +152,23 @@ fn schema(nom: &str) -> Value {
                 "categorie_id": {"type": "integer"},
                 "montant_min_centimes": {"type": "integer"},
                 "montant_max_centimes": {"type": "integer"},
+                "avec_pieces_jointes": {"type": "boolean",
+                    "description": "Seulement les opérations qui ont une pièce justificative \
+                                    (true) ou qui n'en ont pas (false)"},
                 "limite": {"type": "integer", "description": "100 par défaut, 500 au plus"}
             }
+        }),
+        "lire_piece_jointe" => json!({
+            "type": "object",
+            "properties": {
+                "operation_id": {"type": "integer"},
+                "piece_id": {"type": "integer",
+                             "description": "Une pièce précise, si l'opération en a plusieurs \
+                                             (sinon la première)"},
+                "page": {"type": "integer",
+                         "description": "PDF : première page à lire (1 par défaut)"}
+            },
+            "required": ["operation_id"]
         }),
         "chercher_tiers" => json!({
             "type": "object",
@@ -348,7 +373,46 @@ fn chercher_tiers(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     }))
 }
 
+/// Booléen facultatif.
+fn booleen(args: &Map<String, Value>, cle: &str) -> Result<Option<bool>, ErreurOutil> {
+    match args.get(cle) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_bool()
+            .map(Some)
+            .ok_or_else(|| ErreurOutil(format!("« {cle} » doit être true ou false"))),
+    }
+}
+
+/// Nombre de pièces jointes par opération, et le filtre `avec_pieces_jointes` demandé.
+struct Pieces {
+    nombres: HashMap<i64, i64>,
+    filtre: Option<bool>,
+}
+
+impl Pieces {
+    fn charger(f: &Fichier, args: &Map<String, Value>) -> Result<Self, ErreurOutil> {
+        Ok(Pieces {
+            nombres: f
+                .resume_pieces()?
+                .into_iter()
+                .map(|(op, r)| (op.0, r.nombre))
+                .collect(),
+            filtre: booleen(args, "avec_pieces_jointes")?,
+        })
+    }
+
+    fn nombre(&self, op: pointo_core::OperationId) -> i64 {
+        self.nombres.get(&op.0).copied().unwrap_or(0)
+    }
+
+    fn retenue(&self, op: pointo_core::OperationId) -> bool {
+        self.filtre.is_none_or(|avec| avec == (self.nombre(op) > 0))
+    }
+}
+
 fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
+    let pieces = Pieces::charger(f, args)?;
     let filtre = Filtre {
         texte: texte(args, "texte"),
         montant_min: entier(args, "montant_min_centimes")?.map(i64::abs),
@@ -368,9 +432,10 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
     for c in &comptes {
         for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
             let o = &l.operation;
-            trouvees.push((
-                o.date,
-                json!({
+            if !pieces.retenue(o.id) {
+                continue;
+            }
+            let mut v = json!({
                     "id": o.id.0,
                     "compte": c.nom,
                     "compte_id": c.id.0,
@@ -381,8 +446,13 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
                     "montant": montant(o.montant, c.devise),
                     "etat": o.etat,
                     "virement": o.est_virement(),
-                }),
-            ));
+            });
+            // Seulement quand il y en a : un justificatif à lire avec lire_piece_jointe.
+            let n = pieces.nombre(o.id);
+            if n > 0 {
+                v["pieces_jointes"] = json!(n);
+            }
+            trouvees.push((o.date, v));
         }
     }
     trouvees.sort_by_key(|t| std::cmp::Reverse(t.0));
@@ -396,6 +466,7 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
 }
 
 fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
+    let pieces = Pieces::charger(f, args)?;
     let mut sans_limite = args.clone();
     sans_limite.insert("limite".into(), json!(LIMITE_RECHERCHE));
     // Toutes les opérations : la recherche est refaite sans plafond d'affichage.
@@ -433,7 +504,7 @@ fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     for c in &comptes {
         for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
             let o = &l.operation;
-            if o.est_virement() {
+            if o.est_virement() || !pieces.retenue(o.id) {
                 continue;
             }
             nombre += 1;
@@ -607,6 +678,7 @@ fn appeler_outil(
         "chercher_tiers" => chercher_tiers(f, args),
         "chercher_operations" => chercher_operations(f, args),
         "total_operations" => total_operations(f, args),
+        "lire_piece_jointe" => pieces::lire_piece_jointe(f, args).map(|l| l.resultat),
         "recapitulatif" => recapitulatif(f, args),
         "proposer_operation" => proposer_operation(f, args, source),
         _ => Err(ErreurOutil(format!("outil inconnu : {nom}"))),
@@ -740,6 +812,27 @@ fn resultat_outil(r: Result<Value, String>) -> Value {
     }
 }
 
+/// Résultat MCP de `lire_piece_jointe` : le texte, puis les images (photo, pages scannées),
+/// que le client (Claude Desktop…) lit lui-même.
+fn resultat_piece(r: Result<pieces::LecturePiece, String>) -> Value {
+    use base64::Engine;
+    match r {
+        Ok(l) => {
+            let mut contenu = vec![json!({"type": "text", "text": l.resultat.to_string()})];
+            for i in &l.images {
+                contenu.push(json!({"type": "text", "text": format!("Image : {}", i.legende)}));
+                contenu.push(json!({
+                    "type": "image",
+                    "data": base64::engine::general_purpose::STANDARD.encode(&i.jpeg),
+                    "mimeType": "image/jpeg",
+                }));
+            }
+            json!({"content": contenu, "structuredContent": l.resultat, "isError": false})
+        }
+        Err(e) => resultat_outil(Err(e)),
+    }
+}
+
 /// Réponse JSON-RPC à une [`DemandeAction`] : ce qui a été fait, ou pourquoi rien n'a été fait.
 pub fn reponse_action(id: &Value, resultat: Result<Value, String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": resultat_outil(resultat)})
@@ -751,7 +844,8 @@ fn consigne(mode: ModeEcriture) -> &'static str {
             "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
              Pointo. Les outils lisent les comptes ; proposer_operation ne fait que déposer une \
              proposition à valider dans Pointo (l'utilisateur a choisi la lecture seule). \
-             Montants en centimes, négatifs pour une dépense."
+             Montants en centimes, négatifs pour une dépense. Les justificatifs (photos, PDF) joints \
+             aux opérations se lisent avec lire_piece_jointe."
         }
         ModeEcriture::Confirmation => {
             "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
@@ -759,7 +853,8 @@ fn consigne(mode: ModeEcriture) -> &'static str {
              nouvelle opération, catégories) s'affichent dans Pointo, où l'utilisateur les \
              applique ou les refuse. Trouvez les numéros avec chercher_operations, \
              chercher_tiers et lister_categories avant de modifier. Montants en centimes, négatifs pour une \
-             dépense."
+             dépense. Les justificatifs (photos, PDF) joints aux opérations se lisent avec \
+             lire_piece_jointe."
         }
         ModeEcriture::Automatique => {
             "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
@@ -767,7 +862,8 @@ fn consigne(mode: ModeEcriture) -> &'static str {
              nouvelle opération, catégories) sont appliqués tout de suite et restent \
              annulables dans Pointo : décrivez ce que vous faites. Trouvez les numéros avec \
              chercher_operations, chercher_tiers et lister_categories avant de modifier. Montants en \
-             centimes, négatifs pour une dépense."
+             centimes, négatifs pour une dépense. Les justificatifs (photos, PDF) joints aux \
+             opérations se lisent avec lire_piece_jointe."
         }
     }
 }
@@ -876,6 +972,16 @@ pub fn traiter_avec(
             if !expose {
                 return Traitement::Reponse(
                     Some(erreur(&id, -32602, &format!("outil inconnu : {nom}"))),
+                    effets,
+                );
+            }
+            if nom == "lire_piece_jointe" {
+                let r = match fichier {
+                    None => Err(AUCUN_FICHIER.to_owned()),
+                    Some(f) => pieces::lire_piece_jointe(f, args).map_err(|ErreurOutil(m)| m),
+                };
+                return Traitement::Reponse(
+                    Some(json!({"jsonrpc": "2.0", "id": id, "result": resultat_piece(r)})),
                     effets,
                 );
             }

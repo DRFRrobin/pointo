@@ -85,9 +85,10 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
 - **Discussion avec l'assistant** en français (« Combien ai-je dépensé en restaurants cette
   année ? », « Classe mes achats Picard en Alimentation », un ticket en photo) : Pointo calcule,
   cite les opérations, et modifie les comptes si vous l'avez permis (à confirmer, automatique ou
-  désactivé ; chaque modification s'annule). Les discussions sont enregistrées dans le fichier.
+  désactivé ; chaque modification s'annule). Il lit aussi les justificatifs joints aux
+  opérations (factures PDF, photos de tickets). Les discussions sont enregistrées dans le fichier.
 - **Claude Desktop branché sur Pointo** (serveur **MCP**, bouton « Connecter Claude Desktop ») :
-  Claude consulte les comptes et, si vous l'avez permis, catégorise, ajoute une opération (un
+  Claude consulte les comptes et leurs justificatifs (PDF, photos) et, si vous l'avez permis, catégorise, ajoute une opération (un
   ticket en photo) ou crée une catégorie, avec votre confirmation ou tout de suite (sauvegarde,
   journal, annulation). En lecture seule, ses propositions vont dans la boîte « À valider ».
 
@@ -141,7 +142,7 @@ pointo/
 | `pointo-import` | Lecteurs OFX, QIF, CSV (profil deviné) et XLSX, encodages, moteur de doublons (montant, ± 3 jours, libellé, un pour un) |
 | `pointo-export` | CSV pour Excel français, XLSX, QIF, OFX, archive ZIP (CSV et JSON), PDF du récapitulatif |
 | `pointo-ia` | Réglages, requêtes LM Studio et Claude, agent ACP (adaptateur `claude-agent-acp` lancé par npx, JSON-RPC sur l'entrée et la sortie, outils de l'agent refusés), préparation de la photo (redressement, contraste, réduction), extraction d'un ticket et contrôles de cohérence, catégorisation des imports, assistant de questions |
-| `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif en lecture ; propositions déposées en brouillon dans la boîte « À valider » (lecture seule) ou actions vérifiées (catégoriser, ajouter une opération, créer ou renommer une catégorie) selon le réglage |
+| `pointo-mcp` | Protocole MCP (JSON-RPC) et ses outils : comptes, catégories, recherche, total, récapitulatif et lecture des justificatifs (texte des PDF extrait sur le PC, images) en lecture ; propositions déposées en brouillon dans la boîte « À valider » (lecture seule) ou actions vérifiées (catégoriser, ajouter une opération, créer ou renommer une catégorie) selon le réglage |
 | `pointo-ocr` | Module facultatif téléchargé depuis les Paramètres (~30 Mo, empreintes SHA-256 dans le code) : PaddleOCR exécuté par ONNX Runtime, extraction par règles du total, de la date, du commerçant et du moyen de paiement. Les fichiers du module sont construits par le workflow « Module OCR » |
 | `pointo-money` | Déchiffrement des bases MSISAM (MD5 ou SHA-1, RC4) et lecteur Jet 4 en lecture seule, vérifié sur un vrai fichier Money |
 | `pointo-telephone` | Code de 80 bits, clé AES-256-GCM et identifiant de mise en relation PeerJS dérivés par HKDF, déchiffrement et vérification des photos (JPEG/PNG), file `tickets-recus`, QR code SVG. La liaison WebRTC est ouverte par la fenêtre (`app/src/lib/telephone.svelte.js`) ; la page du téléphone est dans `site/envoi` |

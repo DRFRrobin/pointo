@@ -34,6 +34,7 @@
     lister_categories: "catégories",
     chercher_operations: "recherche d'opérations",
     total_operations: "total d'opérations",
+    lire_piece_jointe: "lecture d'un justificatif",
     recapitulatif: "récapitulatif par catégorie",
     proposer_operation: "proposition à valider",
     changer_categorie: "changement de catégorie",

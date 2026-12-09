@@ -13,7 +13,7 @@
 //! la liste permet de les rouvrir, renommer ou supprimer. Un ticket de caisse peut être joint :
 //! Pointo le lit (module local ou IA) et transmet ce qu'il y a lu au modèle.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -47,6 +47,9 @@ fn msg<E: ToString>(e: E) -> String {
 #[derive(Default)]
 pub struct EtatAssistant {
     sauvegardes: Mutex<HashSet<(PathBuf, i64)>>,
+    /// Texte des images de justificatifs déjà recopiées par l'IA (clé : empreinte des
+    /// images), pour ne pas refaire la lecture à chaque question.
+    recopies: Mutex<HashMap<String, String>>,
     arret: Mutex<Option<Arc<Arret>>>,
 }
 
@@ -400,10 +403,14 @@ pub struct ReponseAssistant {
     pub brouillon_ajoute: bool,
 }
 
-/// La conversation : le modèle (`envoyer`) et les outils (`outil`) sont passés en paramètre,
-/// pour que les tests jouent un modèle factice.
+/// Ce que rend un outil : le résultat pour le modèle, et les images (JPEG) d'un justificatif
+/// à faire recopier par l'IA avant de le lui transmettre.
+pub type SortieOutil = Result<(Value, Vec<Vec<u8>>), String>;
+
+/// La conversation : le modèle (`envoyer`), les outils (`outil`) et la lecture des images
+/// (`recopier`) sont passés en paramètre, pour que les tests jouent un modèle factice.
 #[allow(clippy::too_many_arguments)]
-pub async fn dialoguer<E, F>(
+pub async fn dialoguer<E, F, R, H>(
     reglages: &ReglagesIa,
     cle: Option<&str>,
     mut historique: Vec<Tour>,
@@ -411,11 +418,14 @@ pub async fn dialoguer<E, F>(
     aujourd_hui: Date,
     mode: ModeActions,
     mut envoyer: E,
-    mut outil: impl FnMut(&str, &Value) -> Result<Value, String>,
+    mut outil: impl FnMut(&str, &Value) -> SortieOutil,
+    mut recopier: R,
 ) -> Resultat<ReponseAssistant>
 where
     E: FnMut(RequeteHttp) -> F,
     F: Future<Output = Resultat<(u16, String)>>,
+    R: FnMut(Vec<Vec<u8>>) -> H,
+    H: Future<Output = Resultat<String>>,
 {
     let question = question.trim();
     if question.is_empty() {
@@ -454,7 +464,22 @@ where
         let mut resultats = Vec::new();
         for a in appels {
             outils.push(a.nom.clone());
-            let r = outil(&a.nom, &a.arguments);
+            let r = match outil(&a.nom, &a.arguments) {
+                // Photo ou pages scannées d'un justificatif : recopiées par l'IA, pour que
+                // tous les modèles (même sans lecture d'image) en aient le texte.
+                Ok((mut v, images)) if !images.is_empty() => {
+                    match recopier(images).await {
+                        Ok(t) => v["texte_recopie"] = json!(t.trim()),
+                        Err(e) if e == REPONSE_ARRETEE => return Err(e),
+                        Err(e) => {
+                            v["lecture_images"] =
+                                json!(format!("les images n'ont pas pu être lues : {e}"))
+                        }
+                    }
+                    Ok(v)
+                }
+                r => r.map(|(v, _)| v),
+            };
             if r.is_ok() && a.nom == "proposer_operation" {
                 brouillon_ajoute = true;
             }
@@ -616,7 +641,7 @@ pub enum Demande {
 /// Répond à une question dans une discussion (créée à la première réponse si `discussion_id`
 /// est vide), puis l'enregistre dans le fichier.
 #[allow(clippy::too_many_arguments)]
-pub async fn repondre<E, F>(
+pub async fn repondre<E, F, R, H>(
     comptes: &Etat,
     assistant: &EtatAssistant,
     reglages: &ReglagesIa,
@@ -626,10 +651,13 @@ pub async fn repondre<E, F>(
     demande: Demande,
     aujourd_hui: Date,
     envoyer: E,
+    recopier: R,
 ) -> Resultat<VueDiscussion>
 where
     E: FnMut(RequeteHttp) -> F,
     F: Future<Output = Resultat<(u16, String)>>,
+    R: FnMut(Vec<Vec<u8>>) -> H,
+    H: Future<Output = Resultat<String>>,
 {
     let (question, ticket) = match demande {
         Demande::Question { question, ticket } => {
@@ -705,25 +733,35 @@ where
         |nom, args| {
             if actions::est_action(nom) {
                 numero += 1;
+                comptes
+                    .avec(|s| {
+                        Ok(traiter_action(
+                            s.fichier_mut()?,
+                            assistant,
+                            discussion_id.unwrap_or(0),
+                            mode,
+                            nom,
+                            args,
+                            chemin_ticket.as_deref(),
+                            numero,
+                            &mut faites,
+                        ))
+                    })?
+                    .map(|v| (v, Vec::new()))
+            } else if nom == "lire_piece_jointe" {
                 comptes.avec(|s| {
-                    Ok(traiter_action(
-                        s.fichier_mut()?,
-                        assistant,
-                        discussion_id.unwrap_or(0),
-                        mode,
-                        nom,
-                        args,
-                        chemin_ticket.as_deref(),
-                        numero,
-                        &mut faites,
-                    ))
+                    Ok(pointo_mcp::pieces::lire(s.fichier()?, args)
+                        .map(|l| (l.resultat, l.images.into_iter().map(|i| i.jpeg).collect())))
                 })?
             } else {
-                comptes.avec(|s| {
-                    pointo_mcp::appeler(s.fichier_mut()?, nom, args, aujourd_hui, "Assistant")
-                })
+                comptes
+                    .avec(|s| {
+                        pointo_mcp::appeler(s.fichier_mut()?, nom, args, aujourd_hui, "Assistant")
+                    })
+                    .map(|v| (v, Vec::new()))
             }
         },
+        recopier,
     )
     .await;
     let modifie = faites.iter().any(|a| a.statut == Statut::Appliquee);
@@ -1094,6 +1132,16 @@ async fn recopier_pages(
             .map_err(|e| format!("page du PDF illisible : {e}"))?;
         pages.push(octets);
     }
+    recopier_images(etat_ia, comptes, pages).await
+}
+
+/// Fait recopier par l'IA des images (pages scannées, photo d'un justificatif), préparées
+/// comme une photo de ticket (redressée, contrastée, réduite).
+async fn recopier_images(
+    etat_ia: &EtatIa,
+    comptes: &Etat,
+    pages: Vec<Vec<u8>>,
+) -> Resultat<String> {
     let pages = tauri::async_runtime::spawn_blocking(move || {
         pages
             .iter()
@@ -1278,6 +1326,27 @@ async fn lancer(
                 let arret = arret.clone();
                 async move { arret.ou_arret(envoyer(requete, 180)).await }
             },
+            |images| {
+                let arret = arret.clone();
+                async move {
+                    let cle = pointo_store::pieces::empreinte(&images.concat());
+                    let deja = assistant
+                        .recopies
+                        .lock()
+                        .ok()
+                        .and_then(|r| r.get(&cle).cloned());
+                    if let Some(t) = deja {
+                        return Ok(t);
+                    }
+                    let t = arret
+                        .ou_arret(recopier_images(etat_ia, comptes, images))
+                        .await?;
+                    if let Ok(mut r) = assistant.recopies.lock() {
+                        r.insert(cle, t.clone());
+                    }
+                    Ok(t)
+                }
+            },
         )
         .await;
         match tentative {
@@ -1453,6 +1522,11 @@ mod tests {
         }
     }
 
+    /// Pas d'IA pour lire les images dans ces tests.
+    fn sans_recopie(_: Vec<Vec<u8>>) -> std::future::Ready<Resultat<String>> {
+        std::future::ready(Err("aucune IA de lecture".into()))
+    }
+
     fn lm() -> ReglagesIa {
         ReglagesIa::LmStudio {
             adresse: "http://localhost:1234".into(),
@@ -1500,6 +1574,7 @@ mod tests {
                 let r = reponses.next().unwrap_or_else(|| texte("fin"));
                 async move { Ok((200, r)) }
             },
+            sans_recopie,
         )
         .await
     }
@@ -1964,6 +2039,7 @@ mod tests {
                 let r = reponses.next().unwrap_or_else(|| texte("fin"));
                 async move { Ok((200, r)) }
             },
+            sans_recopie,
         ))
         .unwrap();
         assert_eq!(v2.messages.len(), 1);
@@ -2006,9 +2082,85 @@ mod tests {
             Demande::Regenerer,
             jour(),
             |_req: RequeteHttp| async { Ok((200, texte("non"))) },
+            sans_recopie,
         ));
         assert!(r.unwrap_err().contains("annulez d'abord"));
         assert_eq!(categorie_de(&etat, op), Some(cible));
+    }
+
+    #[test]
+    fn lire_le_justificatif_photo_recopie_par_l_ia() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, _) = premiere_operation(&etat);
+        let mut jpeg = Vec::new();
+        image::RgbImage::from_pixel(30, 30, image::Rgb([200, 200, 200]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        etat.avec(|s| {
+            s.fichier_mut()?
+                .ajouter_piece_jointe(OperationId(op), "ticket.jpg", &jpeg)
+                .map_err(msg)
+        })
+        .unwrap();
+        let mut reponses = vec![
+            appel("chercher_operations", json!({"avec_pieces_jointes": true})),
+            appel("lire_piece_jointe", json!({"operation_id": op})),
+            texte("Le ticket indique 25,00 €."),
+        ]
+        .into_iter();
+        let mut requetes = Vec::new();
+        let mut images_lues = 0;
+        let v = tauri::async_runtime::block_on(repondre(
+            &etat,
+            &assistant,
+            &lm(),
+            None,
+            ModeActions::Desactive,
+            None,
+            Demande::Question {
+                question: "Que dit le justificatif ?".into(),
+                ticket: None,
+            },
+            jour(),
+            |req: RequeteHttp| {
+                requetes.push(req.corps.unwrap());
+                let r = reponses.next().unwrap_or_else(|| texte("fin"));
+                async move { Ok((200, r)) }
+            },
+            |images: Vec<Vec<u8>>| {
+                images_lues += images.len();
+                std::future::ready(Ok("CARREFOUR\nTOTAL 25,00".to_owned()))
+            },
+        ))
+        .unwrap();
+        assert_eq!(images_lues, 1);
+        assert_eq!(v.messages[0].reponse, "Le ticket indique 25,00 €.");
+        assert_eq!(
+            v.messages[0].outils,
+            vec!["chercher_operations", "lire_piece_jointe"]
+        );
+        // La recherche signale le justificatif, la lecture transmet le texte recopié.
+        let vu = requetes[1].to_string();
+        assert!(vu.contains("pieces_jointes"), "{vu}");
+        let vu = requetes[2].to_string();
+        assert!(vu.contains("texte_recopie"), "{vu}");
+        assert!(vu.contains("TOTAL 25,00"), "{vu}");
+        // L'opération est citée sous la réponse.
+        assert!(v.messages[0].operations.iter().any(|o| o.id == op));
+        // Outil de lecture : proposé quel que soit le réglage des modifications.
+        for mode in [
+            ModeActions::Desactive,
+            ModeActions::Manuel,
+            ModeActions::Automatique,
+        ] {
+            assert!(definitions(mode)
+                .iter()
+                .any(|d| d.nom == "lire_piece_jointe"));
+        }
     }
 
     #[test]
@@ -2062,6 +2214,7 @@ mod tests {
                         .await
                 }
             },
+            sans_recopie,
         ))
         .unwrap();
         let m = &v.messages[0];
