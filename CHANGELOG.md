@@ -16,6 +16,20 @@ Cliquer sur une opération du registre ne renvoie plus tout en bas de la liste.
 - **Saut tout en bas de la liste au premier clic** : quand les opérations les plus récentes sont en haut, le premier clic sur une opération (après l'ouverture de Pointo ou en revenant d'un autre compte) faisait défiler la liste jusqu'à la plus ancienne et la chargeait dans le formulaire, au lieu de celle cliquée. Le clic choisit maintenant directement la bonne opération, sans bouger la liste.
 - Au clavier, entrer dans la liste avec Tab active l'opération la plus récente (en haut ou en bas selon le tri), et non plus toujours la dernière ligne.
 
+## [0.1.99] - 2026-12-09
+
+Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'interface perd quelques doublons.
+
+### Corrigé
+
+- **Plus de blocage dans les Paramètres sans fichier ouvert** : ouverts depuis l'écran de démarrage, ils n'offraient aucun moyen d'y revenir. Un bouton « Retour au démarrage » est maintenant en haut de la colonne des Paramètres ; avec un fichier ouvert, il ramène à l'écran d'où vous veniez (« Retour : Registre », « Retour : Accueil »…). La touche Échap fait de même (hors d'un champ de saisie, d'un menu ou d'une fenêtre ouverte), et un nouveau clic sur ⚙ referme aussi les Paramètres.
+- **Données et sauvegardes sans fichier ouvert** : « Ouvrir Exports et sauvegardes » et « Ouvrir Chiffrement » sont grisés avec la raison (« Ouvrez d'abord un fichier de comptes ») au lieu de mener à un écran vide.
+
+### Modifié
+
+- **Journal des modifications** : le titre n'apparaît plus deux fois (titre de la page puis titre de la carte) ; la carte commence directement par la recherche dans le journal.
+- **Barre du haut** : le bouton ⟳ « Rechercher une mise à jour » faisait doublon avec Paramètres › Mises à jour et le numéro de version affiché juste à côté. Il disparaît ; cliquez sur le numéro de version (v0.1.99) pour ouvrir Paramètres › Mises à jour (version installée, recherche, nouveautés). Pointo cherche toujours une mise à jour à chaque lancement.
+
 ## [0.1.98] - 2026-12-09
 
 Donnez un PDF à l'assistant (facture, relevé, avis d'impôt, contrat…) : il le lit et répond à vos questions dessus.
