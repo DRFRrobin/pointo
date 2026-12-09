@@ -150,7 +150,8 @@ fn consigne_acp(aujourd_hui: Date, mode: ModeActions, outils: &[DefinitionOutil]
     texte.push_str(
         "\n\nTu n'as pas d'outils à toi. Pointo met à ta disposition les outils ci-dessous. \
 Pour en utiliser, réponds UNIQUEMENT par un objet JSON, sans texte autour, de la forme \
-{\"appels\": [{\"nom\": \"nom_de_l_outil\", \"arguments\": {…}}]} ; Pointo les exécute et \
+{\"appels\": [{\"nom\": \"nom_de_l_outil\", \"arguments\": {…}}]}, jamais par des balises \
+(<invoke>, <parameter>, <function_calls>) ; Pointo les exécute et \
 te renvoie les résultats dans le message suivant. Quand tu as de quoi répondre, écris ta \
 réponse à l'utilisateur en texte normal, sans JSON.\n\nOutils :",
     );
@@ -341,6 +342,86 @@ pub fn lire_reponse_assistant(
     statut: u16,
     corps: &str,
 ) -> Result<Tour, ErreurIa> {
+    lire_reponse_brute(reglages, statut, corps).map(appels_ecrits_en_texte)
+}
+
+/// Appels d'outils que le modèle a écrits dans son texte (balisage `<invoke>`, `<tool_call>`)
+/// au lieu d'appels structurés : le balisage est retiré du texte (jamais montré à
+/// l'utilisateur) et, s'il n'y a pas d'autre appel, ces appels deviennent de vrais appels,
+/// ajoutés aussi au message renvoyé au fournisseur au tour suivant (`tool_calls` pour OpenAI,
+/// blocs `tool_use` pour Claude) pour que les résultats s'y rattachent.
+fn appels_ecrits_en_texte(tour: Tour) -> Tour {
+    let Tour::Reponse {
+        texte,
+        appels,
+        mut brut,
+    } = tour
+    else {
+        return tour;
+    };
+    let e = crate::balisage::extraire_appels(&texte);
+    if !e.balisage {
+        return Tour::Reponse {
+            texte,
+            appels,
+            brut,
+        };
+    }
+    let nouveaux = if appels.is_empty() {
+        e.appels
+    } else {
+        Vec::new()
+    };
+    match brut.get("content") {
+        // Claude : blocs de contenu.
+        Some(Value::Array(blocs)) => {
+            let mut blocs: Vec<Value> = blocs
+                .iter()
+                .filter_map(|b| {
+                    if b.get("type").and_then(Value::as_str) != Some("text") {
+                        return Some(b.clone());
+                    }
+                    let t = b.get("text").and_then(Value::as_str).unwrap_or_default();
+                    let propre = crate::balisage::extraire_appels(t).texte;
+                    // Un bloc de texte vide est refusé par l'API.
+                    (!propre.is_empty()).then(|| {
+                        let mut b = b.clone();
+                        b["text"] = Value::String(propre);
+                        b
+                    })
+                })
+                .collect();
+            blocs.extend(nouveaux.iter().map(
+                |a| json!({"type": "tool_use", "id": a.id, "name": a.nom, "input": a.arguments}),
+            ));
+            brut["content"] = Value::Array(blocs);
+        }
+        // OpenAI et agent ACP : texte simple.
+        _ => {
+            brut["content"] = Value::String(e.texte.clone());
+            if !nouveaux.is_empty() && brut.get("tool_calls").is_none() {
+                brut["tool_calls"] = Value::Array(
+                    nouveaux
+                        .iter()
+                        .map(|a| {
+                            json!({"id": a.id, "type": "function", "function": {
+                                "name": a.nom, "arguments": a.arguments.to_string()
+                            }})
+                        })
+                        .collect(),
+                );
+            }
+        }
+    }
+    let appels = if appels.is_empty() { nouveaux } else { appels };
+    Tour::Reponse {
+        texte: e.texte,
+        appels,
+        brut,
+    }
+}
+
+fn lire_reponse_brute(reglages: &ReglagesIa, statut: u16, corps: &str) -> Result<Tour, ErreurIa> {
     if !(200..300).contains(&statut) {
         return Err(erreur_http(statut, corps));
     }
@@ -559,6 +640,58 @@ mod tests {
             serde_json::to_string(&ModeActions::Automatique).unwrap(),
             "\"automatique\""
         );
+    }
+
+    /// Appels écrits en texte (balisage `<invoke>`) : retirés du texte, convertis en vrais
+    /// appels, et repris dans le message renvoyé au fournisseur (Claude, agent ACP).
+    #[test]
+    fn appels_ecrits_en_texte_convertis() {
+        let balisage = "Je vérifie.\n<invoke name=\"total_operations\">\n\
+<parameter name=\"texte\">EDF</parameter>\n</invoke>";
+        let claude = ReglagesIa::Claude {
+            modele: "claude-opus-5-5".into(),
+        };
+        let reponse = json!({"stop_reason": "end_turn", "content": [
+            {"type": "text", "text": balisage}
+        ]});
+        let Tour::Reponse {
+            texte,
+            appels,
+            brut,
+        } = lire_reponse_assistant(&claude, 200, &reponse.to_string()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(texte, "Je vérifie.");
+        assert_eq!(appels[0].nom, "total_operations");
+        assert_eq!(brut["content"][0]["text"], "Je vérifie.");
+        assert_eq!(brut["content"][1]["type"], "tool_use");
+        assert_eq!(brut["content"][1]["id"], appels[0].id);
+
+        let acp = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        let Tour::Reponse { texte, appels, .. } =
+            lire_reponse_assistant(&acp, 200, &corps_acp(balisage)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(texte, "Je vérifie.");
+        assert_eq!(appels[0].arguments, json!({"texte": "EDF"}));
+
+        // Un appel structuré prime : le balisage est seulement retiré.
+        let mixte = json!({"stop_reason": "tool_use", "content": [
+            {"type": "text", "text": balisage},
+            {"type": "tool_use", "id": "t1", "name": "solde_comptes", "input": {}}
+        ]});
+        let Tour::Reponse { appels, brut, .. } =
+            lire_reponse_assistant(&claude, 200, &mixte.to_string()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(appels.len(), 1);
+        assert_eq!(appels[0].id, "t1");
+        assert_eq!(brut["content"].as_array().unwrap().len(), 2);
     }
 
     #[test]

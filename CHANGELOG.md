@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.3] - 2026-12-09
+
+Les réponses de l'assistant n'affichent plus de balises techniques comme `<invoke name="chercher_operations">`.
+
+### Corrigé
+
+- **Balises d'appel d'outil affichées dans la réponse** : il arrivait que l'IA (surtout avec l'Agent ACP, Claude par l'abonnement) écrive ses recherches dans le texte de sa réponse, sous forme de balises `<invoke>` et `<parameter>`, au lieu de les demander à Pointo. Ces balises s'affichaient telles quelles et la vraie réponse n'arrivait qu'à la question suivante. Pointo les retire maintenant toujours du texte, exécute les recherches demandées (chercher un tiers, des opérations…) et laisse l'IA terminer sa réponse dans la foulée. Les anciennes discussions enregistrées avec ces balises s'affichent aussi sans elles.
+- Une réponse vide de l'IA est redemandée une fois avant d'afficher « Le modèle n'a rien répondu ».
+
 ## [0.2.2] - 2026-12-09
 
 Les pièces jointes changent de visage : dans la discussion avec l'assistant, un clic sur une photo ou un PDF envoyé l'ouvre en grand, et chaque nouvelle discussion se donne un titre toute seule. Dans le registre, le trombone ouvre aussi les photos en grand, le zoom se fait aux doigts, les photos s'affichent dans le bon sens et peuvent être relues par l'IA, qui prend maintenant le total final d'une facture.

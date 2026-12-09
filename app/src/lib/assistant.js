@@ -99,3 +99,23 @@ export function questionParDefaut(piece) {
     ? "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile pour mes comptes."
     : "Voici un ticket de caisse : ajoute-le à mes comptes.";
 }
+
+// Balises d'appel d'outil qu'un modèle écrit parfois dans son texte (<invoke name="…">,
+// <parameter name="…">, <function_calls>, <tool_call>, avec ou sans préfixe). Pointo les
+// retire et les exécute depuis la 0.2.3 ; ce filtre nettoie aussi les réponses enregistrées
+// avant.
+const BALISE_OUTIL = /<\/?(?:[\w-]+:)?(?:function_calls|invoke|parameter|tool_calls?)\b[^<>]{0,200}>/g;
+
+/** Réponse sans balisage d'appel d'outil (ni ce qu'il contenait). */
+export function sansBalisageOutils(texte) {
+  const t = String(texte ?? "");
+  if (t.search(BALISE_OUTIL) < 0) return t;
+  // Blocs complets d'abord (avec leur contenu), puis balises isolées.
+  return t
+    .replace(/<((?:[\w-]+:)?(?:function_calls|tool_calls?|invoke))\b[^<>]*>[\s\S]*?<\/\1>/g, "")
+    .replace(/<((?:[\w-]+:)?parameter)\b[^<>]*>[^<]*<\/\1>/g, "")
+    .replace(BALISE_OUTIL, "")
+    .replace(/\n[ \t]*(?=\n)/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

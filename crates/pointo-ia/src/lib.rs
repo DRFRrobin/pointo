@@ -12,6 +12,7 @@
 
 pub mod acp;
 pub mod assistant;
+pub mod balisage;
 pub mod categorisation;
 pub mod client;
 pub mod node;
