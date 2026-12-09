@@ -104,7 +104,9 @@ addition de tête. Cite les opérations qui justifient ta réponse (date, tiers,
 outils ne permettent pas de répondre, dis-le. Quand l'utilisateur joint un ticket de caisse, \
 ce que Pointo y a lu arrive dans son message (commerçant, date, total, articles), avec ce \
 que Pointo sait déjà : le compte par défaut, les tiers connus proches et toutes les catégories \
-du fichier."
+du fichier. Quand il joint un document PDF (facture, relevé, avis, contrat…), son texte arrive \
+dans son message entre <<< et >>> : appuie-toi dessus et cite ce qu'il contient, sans rien \
+inventer de ce qui n'y figure pas."
     ) + CONSIGNE_TICKET;
     let suite = match mode {
         ModeActions::Desactive => {

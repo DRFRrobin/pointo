@@ -43,8 +43,8 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (
         "ajouter_operation",
         "Inscrit une nouvelle opération au registre d'un compte (montant en centimes, négatif \
-         pour une dépense). Pour un ticket joint à la discussion, mettre joindre_ticket à true \
-         pour attacher la photo à l'opération.",
+         pour une dépense). Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
+         true pour attacher la photo ou le PDF à l'opération.",
     ),
     (
         "creer_categorie",
@@ -108,7 +108,7 @@ fn schema(nom: &str) -> Value {
                     }
                 },
                 "joindre_ticket": {"type": "boolean",
-                                   "description": "Attacher la photo du ticket joint"}
+                                   "description": "Attacher la photo du ticket ou le PDF joint"}
             },
             "required": ["compte_id", "date", "montant_centimes"]
         }),
@@ -631,8 +631,12 @@ fn preparer_ajout(
     if !memo.is_empty() {
         resume.push_str(&format!(" (mémo « {memo} »)"));
     }
-    if piece.is_some() {
-        resume.push_str("\nPhoto du ticket jointe.");
+    match piece.as_deref() {
+        Some(p) if p.to_ascii_lowercase().ends_with(".pdf") => {
+            resume.push_str("\nDocument PDF joint.")
+        }
+        Some(_) => resume.push_str("\nPhoto du ticket jointe."),
+        None => {}
     }
     Ok(ActionPreparee {
         action: Action::AjouterOperation {

@@ -1,7 +1,7 @@
 // Pont vers les commandes Rust (app/src-tauri/src/main.rs). Hors de la fenêtre Tauri
 // (par exemple `npm run dev` dans un navigateur), on renvoie des données factices.
 import { commencer, avancer } from "./chargement.svelte.js";
-import { premierePage } from "./pdf.js";
+import { premierePage, estPdf, extrairePdf, messagePdf } from "./pdf.js";
 
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 export const MESSAGE_MAJ = "Téléchargement de la mise à jour…";
@@ -165,6 +165,19 @@ function reponseFactice(question) {
   return {
     question, ticket: null, outils: ["recapitulatif"], brouillon_ajoute: false, operations: [], actions: [], historique_avant: 2,
     reponse: "Voici vos **plus grosses dépenses** de novembre :\n\n| Catégorie | Montant |\n|---|---:|\n| Logement : Loyer | 750,00 € |\n| Alimentation : Courses | 312,45 € |\n| Loisirs : Restaurants | 71,40 € |\n\nEn résumé :\n- le loyer pèse **62 %** des dépenses ;\n- les courses sont stables par rapport à octobre.",
+  };
+}
+
+/** Réponse de l'aperçu navigateur à un PDF joint (le texte vient vraiment de pdf.js). */
+function reponsePdfFactice(question, chemin, nom, pdf) {
+  const lu = /89,00/.test(pdf.texte);
+  return {
+    question: question || "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile pour mes comptes.",
+    ticket: { chemin, nom, lecture: "" }, outils: ["chercher_operations"], brouillon_ajoute: false, actions: [], historique_avant: 2,
+    operations: [{ id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", memo: "Novembre", montant: "-89,00 €" }],
+    reponse: lu
+      ? `C'est une **facture EDF d'électricité** (n° 2026-11-4521, ${pdf.pages} pages) :\n\n| Poste | Montant |\n|---|---:|\n| Abonnement (1 mois) | 15,80 € |\n| Consommation (312 kWh) | 62,90 € |\n| Taxes et contributions | 10,30 € |\n| **Total TTC** | **89,00 €** |\n\nLe prélèvement de **89,00 €** du 25/11/2026 est bien dans votre registre (Compte courant, EDF) : la facture correspond.`
+      : "Je n'ai trouvé aucun texte dans ce PDF.",
   };
 }
 
@@ -538,13 +551,15 @@ const factice = {
   creer_fichier_cle: null,
   copier_fichier_cle: null,
   fichier_protege_en_attente: null,
-  poser_question: ({ discussionId, question }) => {
+  poser_question: ({ discussionId, question, ticket, pdf }) => {
+    const nom = ticket?.split(/[\\/]/).pop();
+    const m = pdf ? reponsePdfFactice(question, ticket, nom, pdf) : { ...reponseFactice(question), ticket: ticket ? { chemin: ticket, nom, lecture: "" } : null };
     if (discussionId === 1) {
       const v = structuredClone(discussionFactice);
-      v.messages.push(reponseFactice(question));
+      v.messages.push(m);
       return v;
     }
-    return { id: 3, titre: question.slice(0, 60), modifie: false, brouillon_ajoute: false, messages: [reponseFactice(question)] };
+    return { id: 3, titre: (m.question || nom).slice(0, 60), modifie: false, brouillon_ajoute: false, messages: [m] };
   },
   lister_discussions: [
     { id: 1, titre: "Restaurants cette année", cree_le: "2026-12-01 18:02:11", modifie_le: "2026-12-01 18:03:40" },
@@ -1064,8 +1079,20 @@ export const pretCompte = (compte_id, param = null) => appeler("pret_compte", { 
 export const definirPret = (compte_id, param) => appeler("definir_pret", { compteId: compte_id, param });
 // Assistant (onglet « Questions ») : discussions enregistrées dans le fichier ouvert, actions
 // proposées ou appliquées selon le mode choisi dans les Paramètres.
-export const poserQuestion = (discussion_id, question, ticket = null) =>
-  appeler("poser_question", { discussionId: discussion_id, question, ticket });
+/** Pose une question, avec éventuellement un ticket (photo) ou un PDF joint. Un PDF est lu ici,
+ *  sur le PC (pdf.js) : son texte part avec la question, et l'image de ses pages scannées, que
+ *  l'IA recopie. */
+export async function poserQuestion(discussion_id, question, ticket = null) {
+  let pdf = null;
+  if (estPdf(ticket)) {
+    try {
+      pdf = await extrairePdf(await contenuPdf(ticket));
+    } catch (e) {
+      throw new ErreurPointo(e?.name ? messagePdf(e) : messageErreur(e));
+    }
+  }
+  return appeler("poser_question", { discussionId: discussion_id, question, ticket, pdf });
+}
 /** Une autre réponse à la dernière question (remplace l'ancienne). */
 export const regenererReponse = (discussion_id) => appeler("regenerer_reponse", { discussionId: discussion_id });
 /** Bouton « Stop » : interrompt la question en cours. */

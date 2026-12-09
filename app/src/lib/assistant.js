@@ -64,8 +64,9 @@ export function grouperParDate(liste, maintenant = new Date()) {
 }
 
 /** Message d'attente selon le temps écoulé (secondes), pour qu'une longue réponse ne paraisse pas figée. */
-export function messageAttente(secondes, ticket = false) {
-  if (ticket && secondes < 20) return "Pointo lit le ticket";
+export function messageAttente(secondes, piece = false) {
+  if (piece && /\.pdf$/i.test(String(piece)) && secondes < 30) return "Pointo lit le document";
+  if (piece && secondes < 20) return "Pointo lit le ticket";
   if (secondes < 8) return "Pointo réfléchit";
   if (secondes < 30) return "Pointo consulte vos comptes";
   return "Le modèle prend son temps, la réponse arrive";
@@ -80,4 +81,21 @@ export function nomPiece(chemin) {
   const [, a, mo, j, h, mi] = m;
   const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   return `Photo du téléphone, ${Number(j)} ${MOIS[Number(mo) - 1]}${a === String(new Date().getFullYear()) ? "" : ` ${a}`} à ${h}:${mi}`;
+}
+
+/** Pièces que l'on peut joindre à une question : photo de ticket ou document PDF. */
+export const EXTENSIONS_PIECES = ["pdf", "jpg", "jpeg", "png"];
+
+/** Vrai si le chemin désigne une pièce que l'assistant sait lire. */
+export const pieceAcceptee = (chemin) =>
+  EXTENSIONS_PIECES.includes(String(chemin ?? "").split(".").pop().toLowerCase());
+
+/** Icône d'une pièce jointe : un document pour un PDF, un ticket pour une photo. */
+export const iconePiece = (chemin) => (/\.pdf$/i.test(String(chemin ?? "")) ? "document" : "ticket");
+
+/** Question envoyée avec une pièce jointe seule (mêmes phrases que Pointo côté Rust). */
+export function questionParDefaut(piece) {
+  return /\.pdf$/i.test(String(piece ?? ""))
+    ? "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile pour mes comptes."
+    : "Voici un ticket de caisse : ajoute-le à mes comptes.";
 }
