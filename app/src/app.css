@@ -110,6 +110,9 @@
    liste ne fait plus « rebondir » toute la fenêtre (effet élastique de WebView2), et une liste
    intérieure (barre latérale, fenêtres, menus) ne fait pas défiler la page une fois au bout. */
 html { scroll-padding-top: calc(var(--hauteur-barre) + 1rem); overscroll-behavior: none; }
+/* Pas de zoom de toute la page au pincement sur un écran tactile (les visionneuses gèrent leur
+   propre pincement, voir lib/zoomPage.js). */
+html { touch-action: pan-x pan-y; }
 body { overscroll-behavior: none; }
 :where(dialog, nav, [role="menu"], [role="listbox"], textarea) { overscroll-behavior: contain; }
 /* Les images ne se glissent pas hors de la fenêtre (vignette fantôme du navigateur). */
