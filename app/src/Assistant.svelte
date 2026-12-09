@@ -10,10 +10,13 @@
   import { fly, fade } from "svelte/transition";
   import Icone from "./Icone.svelte";
   import EnvoiTelephone from "./EnvoiTelephone.svelte";
+  import PieceDiscussion from "./PieceDiscussion.svelte";
+  import Visionneuse from "./Visionneuse.svelte";
+  import VisionneusePdf from "./VisionneusePdf.svelte";
   import { telephone } from "./lib/telephone.svelte.js";
-  import { choisirFichier } from "./lib/api.js";
+  import { choisirFichier, imageTicket, contenuPdf } from "./lib/api.js";
   import { dateFr } from "./lib/format.js";
-  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece } from "./lib/assistant.js";
+  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
@@ -67,6 +70,9 @@
   const modeCourant = $derived(MODES.find(([m]) => m === chat.mode) ?? MODES[0]);
   const secondes = $derived(chat.envoi ? Math.max(0, Math.floor((maintenant - chat.envoi.debut) / 1000)) : 0);
   const nomTicket = nomPiece;
+
+  // Pièce envoyée (ou sur le point de l'être) ouverte en grand : { chemin, nom, pdf }.
+  let pieceVue = $state(null);
   // « Ouvrir les Paramètres » après une erreur d'IA : directement sur la page Intelligence artificielle.
   function ouvrirParametresIa() {
     try {
@@ -308,7 +314,7 @@
 
   <section class="discussion">
     <header>
-      <h2 title={chat.courante?.titre}>{chat.courante?.titre ?? "Nouvelle discussion"}</h2>
+      <h2 title={chat.courante?.titre}>{#key chat.courante?.titre}<span class="titre-fil" in:fade={{ duration: 260 }}>{chat.courante?.titre ?? "Nouvelle discussion"}</span>{/key}</h2>
       <div class="mode">
         <button class="pilule" aria-haspopup="menu" aria-expanded={menuMode}
           title="Ce que l'assistant peut modifier (aussi dans les Paramètres)"
@@ -353,13 +359,13 @@
         {#each messages as m, i (i)}
           <div class="tour">
             <div class="question" in:fly={{ y: 8, duration: 180 }}>
-              {#if m.ticket}<span class="piece"><Icone nom={iconePiece(m.ticket.nom)} taille="1em" /> {nomPiece(m.ticket.nom)}</span>{/if}
+              {#if m.ticket}<PieceDiscussion chemin={m.ticket.chemin || m.ticket.nom} nom={nomPiece(m.ticket.nom)} onvoir={(p) => (pieceVue = p)} />{/if}
               <div class="bulle">{m.question}</div>
             </div>
             <div class="reponse" in:fade={{ duration: 220 }}>
               <span class="avatar" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
               <div class="contenu">
-                <div class="md">{@html markdown(m.reponse)}</div>
+                <div class="md">{@html markdown(sansBalisageOutils(m.reponse))}</div>
 
                 {#each m.actions as a (a.numero)}
                   <div class="action {a.statut}">
@@ -405,7 +411,7 @@
                 {/if}
 
                 <div class="barre-message">
-                  <button class="bouton-icone" title={copie === i ? "Copié" : "Copier la réponse"} aria-label="Copier la réponse" onclick={() => copier(i, m.reponse)}>
+                  <button class="bouton-icone" title={copie === i ? "Copié" : "Copier la réponse"} aria-label="Copier la réponse" onclick={() => copier(i, sansBalisageOutils(m.reponse))}>
                     <Icone nom={copie === i ? "coche" : "copier"} taille="1.05em" />
                   </button>
                   {#if peutRegenerer(m, i)}
@@ -428,7 +434,7 @@
           <div class="tour">
             {#if !chat.envoi.regeneration}
               <div class="question" in:fly={{ y: 8, duration: 180 }}>
-                {#if chat.envoi.ticket}<span class="piece"><Icone nom={iconePiece(chat.envoi.ticket)} taille="1em" /> {nomTicket(chat.envoi.ticket)}</span>{/if}
+                {#if chat.envoi.ticket}<PieceDiscussion chemin={chat.envoi.ticket} nom={nomTicket(chat.envoi.ticket)} onvoir={(p) => (pieceVue = p)} />{/if}
                 <div class="bulle">{chat.envoi.question}</div>
               </div>
             {/if}
@@ -480,8 +486,7 @@
       <form class="saisie" class:active={!!chat.brouillon.trim() || !!chat.ticket} onsubmit={(ev) => { ev.preventDefault(); envoyerSaisie(); }}>
         {#if chat.ticket}
           <div class="joint" transition:fly={{ y: 6, duration: 140 }}>
-            <Icone nom={iconePiece(chat.ticket)} />
-            <span>{nomTicket(chat.ticket)}</span>
+            <PieceDiscussion compacte chemin={chat.ticket} nom={nomTicket(chat.ticket)} onvoir={(p) => (pieceVue = p)} />
             {#if chat.suivants.length}<span class="doux suivants" title="Photos du téléphone jointes aux messages suivants">+{chat.suivants.length} ensuite</span>{/if}
             <button type="button" class="bouton-icone" aria-label={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} title={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} onclick={retirerTicket}><Icone nom="fermer" taille="0.9em" /></button>
           </div>
@@ -521,6 +526,12 @@
     </div>
   </section>
 </div>
+
+{#if pieceVue?.pdf}
+  <VisionneusePdf charger={() => contenuPdf(pieceVue.chemin)} titre={pieceVue.nom} onfermer={() => (pieceVue = null)} />
+{:else if pieceVue}
+  <Visionneuse charger={() => imageTicket(pieceVue.chemin)} titre={pieceVue.nom} onfermer={() => (pieceVue = null)} />
+{/if}
 
 {#if fenetreTelephone}
   <EnvoiTelephone preneur={photoDuTelephone} onferme={() => { fenetreTelephone = false; saisie?.focus(); }} />
@@ -610,7 +621,6 @@
 
   .question { align-self: flex-end; max-width: min(85%, 36rem); display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
   .question .bulle { background: var(--bulle); color: var(--texte); padding: 0.6rem 0.95rem; border-radius: 18px 18px 4px 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-  .piece { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85em; padding: 0.3rem 0.6rem; border: 1px solid var(--bordure); border-radius: 10px; background: var(--surface); color: var(--texte-doux); }
 
   .reponse { display: flex; gap: 0.75rem; align-items: flex-start; }
   .avatar { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--bordure); box-shadow: var(--ombre); }

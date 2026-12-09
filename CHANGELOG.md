@@ -5,9 +5,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 ## [Non publié]
 
-_Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
+_Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.2.2] - 2026-12-09
+## [0.2.4] - 2026-12-09
 
 L'assistant et Claude Desktop peuvent maintenant lire les pièces justificatives jointes aux opérations.
 
@@ -18,6 +18,33 @@ L'assistant et Claude Desktop peuvent maintenant lire les pièces justificatives
 - **Photos de tickets et pages scannées** : l'assistant intégré les fait recopier par l'IA (une seule fois par image pendant la session) ; Claude Desktop les reçoit en image et les lit lui-même.
 - La recherche d'opérations de l'IA indique combien de pièces chaque opération a, et peut ne garder que celles qui en ont (ou n'en ont pas).
 - Simple lecture : disponible quel que soit le réglage des modifications (lecture seule, à confirmer, automatique) ; pour Claude Desktop, le jeton de connexion reste exigé.
+
+## [0.2.3] - 2026-12-09
+
+Les réponses de l'assistant n'affichent plus de balises techniques comme `<invoke name="chercher_operations">`.
+
+### Corrigé
+
+- **Balises d'appel d'outil affichées dans la réponse** : il arrivait que l'IA (surtout avec l'Agent ACP, Claude par l'abonnement) écrive ses recherches dans le texte de sa réponse, sous forme de balises `<invoke>` et `<parameter>`, au lieu de les demander à Pointo. Ces balises s'affichaient telles quelles et la vraie réponse n'arrivait qu'à la question suivante. Pointo les retire maintenant toujours du texte, exécute les recherches demandées (chercher un tiers, des opérations…) et laisse l'IA terminer sa réponse dans la foulée. Les anciennes discussions enregistrées avec ces balises s'affichent aussi sans elles.
+- Une réponse vide de l'IA est redemandée une fois avant d'afficher « Le modèle n'a rien répondu ».
+
+## [0.2.2] - 2026-12-09
+
+Les pièces jointes changent de visage : dans la discussion avec l'assistant, un clic sur une photo ou un PDF envoyé l'ouvre en grand, et chaque nouvelle discussion se donne un titre toute seule. Dans le registre, le trombone ouvre aussi les photos en grand, le zoom se fait aux doigts, les photos s'affichent dans le bon sens et peuvent être relues par l'IA, qui prend maintenant le total final d'une facture.
+
+### Ajouté
+
+- **Voir en grand ce qu'on a envoyé à l'IA** (onglet Questions) : la photo du ticket ou le PDF joint à un message s'affiche maintenant en vignette dans la discussion. Un clic l'ouvre en grand, dans la même visionneuse que les pièces jointes du registre : zoom, rotation et « Ajuster » pour une photo, toutes les pages avec zoom et plein écran pour un PDF. Échap ou « Fermer » pour revenir à la discussion. La pièce prête à partir, au-dessus de la zone de saisie, s'ouvre aussi d'un clic, pour vérifier avant d'envoyer. Si le fichier a été déplacé ou supprimé depuis, la pièce reste affichée par son nom, avec la mention « (introuvable) ».
+- **Titre automatique des discussions** : au premier message, dès que l'assistant a répondu, l'IA réglée dans les Paramètres résume la discussion en quelques mots (« Ticket Carrefour du 28 novembre », « Facture EDF de novembre »…) et ce titre remplace la question recopiée, dans l'en-tête et dans la liste. Rien à faire : c'est automatique. Si l'IA ne répond pas, le titre tiré de votre question reste. Une discussion que vous avez renommée vous-même garde votre titre, même si vous la renommez pendant que l'IA cherche.
+- **Zoom aux doigts dans les visionneuses** (photo et PDF) : sur un écran tactile, écartez ou rapprochez deux doigts pour zoomer autour d'eux ; sur le pavé tactile, le pincement zoome en douceur, au rythme du geste, au lieu de sauter d'un cran à chaque mouvement. Dans un PDF, un seul doigt fait toujours défiler les pages. La molette de la souris (photo) et Ctrl+molette (PDF) fonctionnent comme avant.
+- **Bouton « Réanalyser »** sous chaque pièce jointe, dans la fenêtre « Modifier l'opération » (et au clic droit sur la pièce) : l'IA relit la photo ou le PDF comme un nouveau ticket et vous montre ce qui diffère de l'opération (date, tiers, montant, moyen de paiement), avec l'ancienne valeur barrée. Cochez ce que vous voulez reprendre, « Appliquer à l'opération », puis « Enregistrer » : rien ne change sans votre accord. Le sens de l'opération est gardé (une dépense reste une dépense).
+- **Tourner une photo jointe pour de bon** : le bouton ⟳ sous la miniature (ou « Tourner à droite » au clic droit) la tourne d'un quart de tour et l'enregistre ainsi. Dans la visionneuse, après l'avoir tournée avec ⟲ ou ⟳, le bouton « Garder ce sens » fait de même. La miniature, la visionneuse et une nouvelle lecture par l'IA la voient ensuite droite.
+
+### Corrigé
+
+- **Le trombone d'une opération ouvre la photo en grand** : il n'ouvrait directement que les PDF ; pour une photo, il affichait seulement la fenêtre de modification de la dépense. La photo s'ouvre maintenant dans la visionneuse, comme un PDF (zoom, rotation, Échap pour fermer). La fenêtre de modification reste accessible par « Plus… » ou le clic droit.
+- **Photos prises au téléphone affichées dans le bon sens** : une photo prise en portrait est souvent enregistrée « couchée » avec une simple étiquette indiquant comment la tourner. Pointo perdait cette étiquette en réduisant la photo à l'ajout, d'où des tickets affichés sur le côté. Les nouvelles photos jointes sont maintenant enregistrées droites. Pour celles déjà jointes, utilisez ⟳ ou « Garder ce sens » une fois.
+- **L'IA prend le total final d'un ticket ou d'une facture**, et non la somme des lignes d'articles : la consigne lui demande le montant réellement payé ou à payer tel qu'il est imprimé (« Total TTC », « Net à payer », « Montant payé », total CB), après remises, bons et acomptes, jamais un sous-total, le HT ou une addition faite par elle. Elle doit aussi recopier la ligne imprimée du total : si le montant de cette ligne diffère de celui qu'elle a annoncé, c'est le montant imprimé qui est retenu. L'assistant (onglet Questions) suit la même règle quand il inscrit un ticket ou une facture.
 
 ## [0.2.1] - 2026-12-09
 

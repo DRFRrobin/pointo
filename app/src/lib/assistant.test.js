@@ -98,3 +98,23 @@ test("un PDF se joint à la discussion comme une photo de ticket", () => {
   assert.match(questionParDefaut("facture.pdf"), /document PDF/);
   assert.match(questionParDefaut("ticket.jpg"), /ticket de caisse/);
 });
+
+test("balisage d'appel d'outil jamais affiché (réponse de la 0.1.98 après un PDF)", async () => {
+  const { sansBalisageOutils } = await import("./assistant.js");
+  const capture = `<parameter name="chercher_tiers">
+<parameter name="texte">Bip&Go</parameter>
+</invoke>
+<invoke name="chercher_operations">
+<parameter name="texte">Bip</parameter>
+<parameter name="du">2026-10-01</parameter>
+<parameter name="limite">50</parameter>
+</invoke>`;
+  assert.equal(sansBalisageOutils(capture), "");
+  assert.equal(
+    sansBalisageOutils(`Je regarde.\n\n<ns:function_calls><ns:invoke name="x"><ns:parameter name="a">1</ns:parameter></ns:invoke></ns:function_calls>\n\nFin.`),
+    "Je regarde.\n\nFin.",
+  );
+  const normal = "Le solde est **positif** : a < b, <b>gras</b>.";
+  assert.equal(sansBalisageOutils(normal), normal);
+  assert.equal(sansBalisageOutils(null), "");
+});
