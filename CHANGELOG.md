@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.3] - 2026-12-09
+
+Les réponses de l'assistant n'affichent plus de balises techniques comme `<invoke name="chercher_operations">`.
+
+### Corrigé
+
+- **Balises d'appel d'outil affichées dans la réponse** : il arrivait que l'IA (surtout avec l'Agent ACP, Claude par l'abonnement) écrive ses recherches dans le texte de sa réponse, sous forme de balises `<invoke>` et `<parameter>`, au lieu de les demander à Pointo. Ces balises s'affichaient telles quelles et la vraie réponse n'arrivait qu'à la question suivante. Pointo les retire maintenant toujours du texte, exécute les recherches demandées (chercher un tiers, des opérations…) et laisse l'IA terminer sa réponse dans la foulée. Les anciennes discussions enregistrées avec ces balises s'affichent aussi sans elles.
+- Une réponse vide de l'IA est redemandée une fois avant d'afficher « Le modèle n'a rien répondu ».
+
 ## [0.2.1] - 2026-12-09
 
 Cliquer sur une opération du registre ne renvoie plus tout en bas de la liste.
