@@ -219,13 +219,35 @@ struct Conversation {
 impl Conversation {
     fn charger(f: &Fichier, id: i64) -> Resultat<(String, Self)> {
         let d = f.obtenir_discussion(id).map_err(msg)?;
-        Ok((
-            d.titre,
-            Conversation {
-                historique: serde_json::from_str(&d.historique).map_err(msg)?,
-                messages: serde_json::from_str(&d.messages).map_err(msg)?,
-            },
-        ))
+        let mut c = Conversation {
+            historique: serde_json::from_str(&d.historique).map_err(msg)?,
+            messages: serde_json::from_str(&d.messages).map_err(msg)?,
+        };
+        c.nettoyer();
+        Ok((d.titre, c))
+    }
+
+    /// Discussions enregistrées par une version qui laissait passer des appels d'outils écrits
+    /// en texte (JSON « appels », balises) : ils sont retirés de ce qui est affiché et de ce
+    /// qui est renvoyé au modèle, pour qu'il ne les recopie pas.
+    fn nettoyer(&mut self) {
+        let propre = pointo_ia::balisage::nettoyer_texte;
+        for m in &mut self.messages {
+            let t = propre(&m.reponse);
+            m.reponse = if t.is_empty() && !m.reponse.trim().is_empty() {
+                "Le modèle n'a rien répondu.".into()
+            } else {
+                t
+            };
+        }
+        for t in &mut self.historique {
+            if let Tour::Reponse { texte, brut, .. } = t {
+                *texte = propre(texte);
+                if let Some(Value::String(c)) = brut.get_mut("content") {
+                    *c = propre(c);
+                }
+            }
+        }
     }
 
     fn enregistrer(&self, f: &mut Fichier, id: i64) -> Resultat<()> {
@@ -2432,5 +2454,79 @@ mod tests {
         .unwrap();
         assert_eq!(requetes.len(), 2);
         assert_eq!(v.messages[0].reponse, "Bonjour !");
+    }
+
+    /// Cas réel de la 0.2.6 (agent ACP) : restes de balises, une phrase et l'appel en JSON
+    /// « appels » dans la même réponse. L'appel est exécuté, la vraie réponse arrive sans que
+    /// l'utilisateur ait à relancer, et rien de technique n'est affiché ni enregistré.
+    #[test]
+    fn appel_json_melange_au_texte_execute_sans_relance() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let capture = "<stringify>\n</stringify>\ner>\n\
+Pour identifier vos plus grosses dépenses individuelles, je cherche les opérations de novembre 2026 supérieures à 100 €.\n\n\
+{\"appels\": [{\"nom\": \"chercher_operations\", \"arguments\": {\"du\": \"2026-11-01\", \"au\": \"2026-11-30\", \"montant_min_centimes\": 10000, \"limite\": 500}}]}";
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Desactive,
+            None,
+            "Quelles sont mes plus grosses dépenses du mois dernier ?",
+            vec![texte(capture), texte("Voici vos plus grosses dépenses.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert_eq!(
+            requetes.len(),
+            2,
+            "une seule question, sans « ? » de relance"
+        );
+        let m = &v.messages[0];
+        assert_eq!(m.reponse, "Voici vos plus grosses dépenses.");
+        assert_eq!(m.outils, vec!["chercher_operations"]);
+        let resultat = requetes[1]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["role"] == "tool")
+            .unwrap();
+        assert!(!resultat["content"].as_str().unwrap().contains("erreur"));
+        let json = serde_json::to_string(&v).unwrap();
+        assert!(!json.contains("stringify") && !json.contains("\\\"appels\\\""));
+        assert!(!serde_json::to_string(&requetes[1])
+            .unwrap()
+            .contains("stringify"));
+    }
+
+    /// Discussion enregistrée par la 0.2.6 avec la fuite : nettoyée à l'ouverture.
+    #[test]
+    fn discussion_enregistree_nettoyee_a_l_ouverture() {
+        let fuite = "<stringify>\n</stringify>\ner>\nJe cherche.\n\n\
+{\"appels\": [{\"nom\": \"chercher_operations\", \"arguments\": {\"limite\": 500}}]}";
+        let mut c = Conversation {
+            historique: vec![Tour::Reponse {
+                texte: fuite.into(),
+                appels: Vec::new(),
+                brut: json!({"role": "assistant", "content": fuite}),
+            }],
+            messages: vec![Message {
+                question: "Quelles sont mes plus grosses dépenses du mois dernier ?".into(),
+                ticket: None,
+                reponse: fuite.into(),
+                operations: Vec::new(),
+                outils: Vec::new(),
+                brouillon_ajoute: false,
+                actions: Vec::new(),
+                historique_avant: None,
+            }],
+        };
+        c.nettoyer();
+        assert_eq!(c.messages[0].reponse, "Je cherche.");
+        let Tour::Reponse { texte, brut, .. } = &c.historique[0] else {
+            panic!()
+        };
+        assert_eq!(texte, "Je cherche.");
+        assert_eq!(brut["content"], "Je cherche.");
     }
 }

@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.7] - 2026-12-09
+
+Le chat IA n'affiche plus le « langage technique » de l'IA avant sa réponse, et n'oblige plus à la relancer.
+
+### Corrigé
+
+- **Plus de JSON ni de balises dans les réponses** : avec l'Agent ACP, une réponse pouvait commencer par des restes de balises (`<stringify>`, `er>`…) puis une demande d'outil écrite en JSON (`{"appels": […]}`), et la discussion s'arrêtait là : il fallait envoyer « ? » pour obtenir la vraie réponse. Pointo ne reconnaissait une demande d'outil que si la réponse ne contenait rien d'autre. Il la reconnaît maintenant où qu'elle soit (seule, après une phrase, dans un bloc de code, entourée de balises, même coupée), l'exécute et enchaîne tout seul jusqu'à la vraie réponse.
+- **Un filtre général plutôt qu'un format après l'autre** : tout ce qui ressemble à un appel d'outil (JSON « appels », `tool_calls`, `{"name": …, "arguments": …}`, balises `<invoke>`, `<tool_call>`…) est exécuté, et les balises inconnues ou coupées sont retirées du texte. Le texte normal, les accolades et les exemples de code ne sont pas touchés.
+- **Discussions déjà enregistrées** : les réponses qui affichaient ce texte technique sont nettoyées à l'ouverture, et il n'est plus renvoyé à l'IA (qui avait tendance à le recopier).
+
 ## [0.2.6] - 2026-12-09
 
 Pointo adapte sa mémoire à votre PC et en prend beaucoup moins avec l'Agent ACP.
