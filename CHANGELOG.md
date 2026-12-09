@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.1] - 2026-12-09
+
+Cliquer sur une opération du registre ne renvoie plus tout en bas de la liste.
+
+### Corrigé
+
+- **Saut tout en bas de la liste au premier clic** : quand les opérations les plus récentes sont en haut, le premier clic sur une opération (après l'ouverture de Pointo ou en revenant d'un autre compte) faisait défiler la liste jusqu'à la plus ancienne et la chargeait dans le formulaire, au lieu de celle cliquée. Le clic choisit maintenant directement la bonne opération, sans bouger la liste.
+- Au clavier, entrer dans la liste avec Tab active l'opération la plus récente (en haut ou en bas selon le tri), et non plus toujours la dernière ligne.
+
 ## [0.1.99] - 2026-12-09
 
 Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'interface perd quelques doublons.
