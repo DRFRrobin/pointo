@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.4] - 2026-12-09
+
+L'assistant et Claude Desktop peuvent maintenant lire les pièces justificatives jointes aux opérations.
+
+### Ajouté
+
+- **Justificatifs lisibles par l'IA** : demandez « Que contient la facture de l'opération EDF de novembre ? » ou « Le montant du ticket Carrefour correspond-il à l'opération ? ». L'assistant intégré et Claude Desktop (serveur MCP) trouvent les opérations qui ont une pièce jointe (photo ou PDF) et en lisent le contenu.
+- **Factures PDF** : leur texte est extrait sur le PC, page par page, sans rien envoyer d'autre. Un long document est lu par morceaux (20 000 caractères à la fois), pour ne pas saturer l'IA.
+- **Photos de tickets et pages scannées** : l'assistant intégré les fait recopier par l'IA (une seule fois par image pendant la session) ; Claude Desktop les reçoit en image et les lit lui-même.
+- La recherche d'opérations de l'IA indique combien de pièces chaque opération a, et peut ne garder que celles qui en ont (ou n'en ont pas).
+- Simple lecture : disponible quel que soit le réglage des modifications (lecture seule, à confirmer, automatique) ; pour Claude Desktop, le jeton de connexion reste exigé.
+
 ## [0.2.3] - 2026-12-09
 
 Les réponses de l'assistant n'affichent plus de balises techniques comme `<invoke name="chercher_operations">`.

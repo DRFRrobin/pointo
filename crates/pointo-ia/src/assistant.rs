@@ -109,7 +109,10 @@ ce que Pointo y a lu arrive dans son message (commerçant, date, total, articles
 que Pointo sait déjà : le compte par défaut, les tiers connus proches et toutes les catégories \
 du fichier. Quand il joint un document PDF (facture, relevé, avis, contrat…), son texte arrive \
 dans son message entre <<< et >>> : appuie-toi dessus et cite ce qu'il contient, sans rien \
-inventer de ce qui n'y figure pas."
+inventer de ce qui n'y figure pas. Les opérations qui ont un justificatif (photo de ticket, \
+facture PDF) portent pieces_jointes dans chercher_operations (avec_pieces_jointes les filtre) ; \
+lire_piece_jointe en donne le texte (texte du PDF, ou texte_recopie d'une photo) : utilise-le \
+pour dire ce que contient un justificatif ou vérifier un montant."
     ) + CONSIGNE_TICKET;
     let suite = match mode {
         ModeActions::Desactive => {

@@ -440,3 +440,307 @@ fn tiers_connus_avec_leur_categorie_habituelle() {
     );
     assert_eq!(r["structuredContent"]["nombre_trouve"], 2);
 }
+
+// --- Pièces justificatives --------------------------------------------------------------------
+
+/// PDF de test : une page par entrée, avec ce texte, ou scannée (une image JPEG, sans texte).
+fn pdf(pages: &[Option<&str>]) -> Vec<u8> {
+    use lopdf::content::{Content, Operation as Op};
+    use lopdf::{dictionary, Document, Object, Stream};
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let police = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier",
+    });
+    let mut enfants = Vec::new();
+    for page in pages {
+        let (ressources, operations) = match page {
+            Some(texte) => {
+                let mut ops = vec![
+                    Op::new("BT", vec![]),
+                    Op::new("Tf", vec!["F1".into(), 10.into()]),
+                    Op::new("Td", vec![40.into(), 800.into()]),
+                    Op::new("TL", vec![12.into()]),
+                ];
+                for ligne in texte.lines() {
+                    ops.push(Op::new("Tj", vec![Object::string_literal(ligne)]));
+                    ops.push(Op::new("T*", vec![]));
+                }
+                ops.push(Op::new("ET", vec![]));
+                (dictionary! {"Font" => dictionary! {"F1" => police}}, ops)
+            }
+            None => {
+                let mut jpeg = Vec::new();
+                image::RgbImage::from_pixel(40, 60, image::Rgb([240, 240, 240]))
+                    .write_to(
+                        &mut std::io::Cursor::new(&mut jpeg),
+                        image::ImageFormat::Jpeg,
+                    )
+                    .unwrap();
+                let image = doc.add_object(Stream::new(
+                    dictionary! {
+                        "Type" => "XObject", "Subtype" => "Image", "Width" => 40,
+                        "Height" => 60, "ColorSpace" => "DeviceRGB",
+                        "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+                    },
+                    jpeg,
+                ));
+                (
+                    dictionary! {"XObject" => dictionary! {"Im1" => image}},
+                    vec![
+                        Op::new("q", vec![]),
+                        Op::new(
+                            "cm",
+                            vec![
+                                400.into(),
+                                0.into(),
+                                0.into(),
+                                600.into(),
+                                0.into(),
+                                0.into(),
+                            ],
+                        ),
+                        Op::new("Do", vec!["Im1".into()]),
+                        Op::new("Q", vec![]),
+                    ],
+                )
+            }
+        };
+        let contenu = doc.add_object(Stream::new(
+            dictionary! {},
+            Content { operations }.encode().unwrap(),
+        ));
+        enfants.push(Object::from(doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => contenu,
+            "Resources" => ressources,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+        })));
+    }
+    let nombre = enfants.len() as i64;
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => enfants, "Count" => nombre}),
+    );
+    let catalogue = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages_id});
+    doc.trailer.set("Root", catalogue);
+    let mut octets = Vec::new();
+    doc.save_to(&mut octets).unwrap();
+    octets
+}
+
+fn photo() -> Vec<u8> {
+    let mut jpeg = Vec::new();
+    image::RgbImage::from_pixel(30, 30, image::Rgb([200, 10, 10]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpeg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    jpeg
+}
+
+/// Le fichier de test, avec une facture PDF sur la 1re opération et une photo sur la 2e.
+fn fichier_avec_pieces() -> (Fichier, Vec<OperationId>) {
+    let (mut f, c) = fichier();
+    let mut ids: Vec<OperationId> = f
+        .operations_du_compte(c)
+        .unwrap()
+        .into_iter()
+        .map(|o| o.id)
+        .collect();
+    ids.sort_by_key(|i| i.0);
+    let facture = pdf(&[Some(
+        "BOULANGERIE DU PORT\nFacture 2026-118\nTotal TTC : 25,00 EUR",
+    )]);
+    f.ajouter_piece_jointe(ids[0], "facture.pdf", &facture)
+        .unwrap();
+    f.ajouter_piece_jointe(ids[1], "ticket.jpg", &photo())
+        .unwrap();
+    (f, ids)
+}
+
+#[test]
+fn recherche_signale_et_filtre_les_operations_avec_justificatif() {
+    let (mut f, ids) = fichier_avec_pieces();
+    let r = appel(&mut f, "chercher_operations", json!({}));
+    let ops = r["structuredContent"]["operations"].as_array().unwrap();
+    for o in ops {
+        let attendu = if o["id"] == ids[0].0 || o["id"] == ids[1].0 {
+            json!(1)
+        } else {
+            Value::Null
+        };
+        assert_eq!(o["pieces_jointes"], attendu, "{o}");
+    }
+    let r = appel(
+        &mut f,
+        "chercher_operations",
+        json!({"avec_pieces_jointes": true}),
+    );
+    assert_eq!(r["structuredContent"]["nombre_trouve"], 2);
+    let r = appel(
+        &mut f,
+        "chercher_operations",
+        json!({"avec_pieces_jointes": false}),
+    );
+    assert_eq!(r["structuredContent"]["nombre_trouve"], 1);
+    assert_eq!(r["structuredContent"]["operations"][0]["memo"], "salaire");
+    // Le total suit le même filtre.
+    let r = appel(
+        &mut f,
+        "total_operations",
+        json!({"avec_pieces_jointes": true}),
+    );
+    assert_eq!(r["structuredContent"]["nombre"], 2);
+    assert_eq!(r["structuredContent"]["depenses"]["centimes"], -6_500);
+    let r = appel(
+        &mut f,
+        "chercher_operations",
+        json!({"avec_pieces_jointes": "oui"}),
+    );
+    assert_eq!(r["isError"], true);
+}
+
+#[test]
+fn lire_le_texte_d_une_facture_pdf() {
+    let (mut f, ids) = fichier_avec_pieces();
+    let r = appel(
+        &mut f,
+        "lire_piece_jointe",
+        json!({"operation_id": ids[0].0}),
+    );
+    assert_eq!(r["isError"], false, "{r}");
+    let s = &r["structuredContent"];
+    let texte = s["texte"].as_str().unwrap();
+    assert!(texte.contains("BOULANGERIE DU PORT"), "{texte}");
+    assert!(texte.contains("Total TTC : 25,00 EUR"), "{texte}");
+    assert!(texte.starts_with("--- Page 1 ---"));
+    assert_eq!(s["pages"], 1);
+    assert_eq!(s["piece"]["type"], "pdf");
+    assert_eq!(s["piece"]["nom"], "facture.pdf");
+    // L'opération est rendue comme dans chercher_operations (citée par l'assistant).
+    assert_eq!(s["operations"][0]["id"], ids[0].0);
+    assert_eq!(s["operations"][0]["montant"]["centimes"], -2_500);
+    assert!(s.get("page_suivante").is_none());
+    // Pas d'image pour un PDF qui a du texte.
+    assert_eq!(r["content"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn lire_une_photo_rend_l_image_au_client_mcp() {
+    let (mut f, ids) = fichier_avec_pieces();
+    let r = appel(
+        &mut f,
+        "lire_piece_jointe",
+        json!({"operation_id": ids[1].0}),
+    );
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(r["structuredContent"]["piece"]["type"], "photo");
+    let contenu = r["content"].as_array().unwrap();
+    let image = contenu.iter().find(|c| c["type"] == "image").unwrap();
+    assert_eq!(image["mimeType"], "image/jpeg");
+    use base64::Engine;
+    let octets = base64::engine::general_purpose::STANDARD
+        .decode(image["data"].as_str().unwrap())
+        .unwrap();
+    assert!(octets.starts_with(&[0xFF, 0xD8]));
+    // L'assistant intégré reçoit l'image à part, pour la faire recopier.
+    let l = pieces::lire(&f, &json!({"operation_id": ids[1].0})).unwrap();
+    assert_eq!(l.images.len(), 1);
+    assert_eq!(l.images[0].legende, "photo");
+}
+
+#[test]
+fn pdf_long_lu_par_morceaux_et_pages_scannees_en_image() {
+    let (mut f, ids) = fichier_avec_pieces();
+    let longue = "Ligne de relevé avec un montant de 12,34 EUR\n".repeat(200);
+    let mut pages: Vec<Option<&str>> = vec![Some(&longue); 5];
+    pages.push(None);
+    f.ajouter_piece_jointe(ids[2], "releve.pdf", &pdf(&pages))
+        .unwrap();
+    let r = appel(
+        &mut f,
+        "lire_piece_jointe",
+        json!({"operation_id": ids[2].0}),
+    );
+    let s = &r["structuredContent"];
+    assert_eq!(s["pages"], 6, "{s}");
+    assert!(s["texte"].as_str().unwrap().chars().count() <= pieces::TEXTE_MAX);
+    let suivante = s["page_suivante"].as_i64().unwrap();
+    assert!(suivante > 1 && suivante <= 6, "{s}");
+    assert!(s["remarques"][0].as_str().unwrap().contains("page ="));
+    // La suite, jusqu'à la page scannée, rendue en image.
+    let mut page = suivante;
+    let mut derniere = Value::Null;
+    for _ in 0..6 {
+        derniere = appel(
+            &mut f,
+            "lire_piece_jointe",
+            json!({"operation_id": ids[2].0, "page": page}),
+        );
+        match derniere["structuredContent"]["page_suivante"].as_i64() {
+            Some(p) => page = p,
+            None => break,
+        }
+    }
+    let s = &derniere["structuredContent"];
+    assert_eq!(s["pages_scannees"], json!([6]), "{s}");
+    assert_eq!(s["images"], json!(["page 6"]));
+    assert!(derniere["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["type"] == "image"));
+}
+
+#[test]
+fn lire_piece_jointe_erreurs_utiles_et_lecture_seule() {
+    let (mut f, ids) = fichier_avec_pieces();
+    let r = appel(&mut f, "lire_piece_jointe", json!({}));
+    assert_eq!(r["isError"], true);
+    let r = appel(
+        &mut f,
+        "lire_piece_jointe",
+        json!({"operation_id": ids[2].0}),
+    );
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("n'a pas de pièce jointe"));
+    let r = appel(
+        &mut f,
+        "lire_piece_jointe",
+        json!({"operation_id": ids[0].0, "piece_id": 999}),
+    );
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("n'est pas jointe"));
+    let r = appel(&mut f, "lire_piece_jointe", json!({"operation_id": 99_999}));
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("introuvable"));
+    // Outil de lecture : proposé dans tous les modes, marqué comme tel.
+    for mode in [
+        ModeEcriture::LectureSeule,
+        ModeEcriture::Confirmation,
+        ModeEcriture::Automatique,
+    ] {
+        let outils = outils_exposes(mode);
+        let o = outils
+            .iter()
+            .find(|o| o["name"] == "lire_piece_jointe")
+            .unwrap();
+        assert_eq!(o["annotations"]["readOnlyHint"], true);
+    }
+    // Sans fichier ouvert.
+    let (r, _) = traiter(
+        None,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "lire_piece_jointe", "arguments": {"operation_id": 1}}}),
+        jour(11, 30),
+        "test",
+    );
+    assert_eq!(r.unwrap()["result"]["isError"], true);
+}
