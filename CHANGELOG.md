@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.97] - 2026-12-09
+
+Envoyez la photo d'un ticket à l'assistant directement depuis votre téléphone, comme pour les relevés.
+
+### Ajouté
+
+- **Bouton « téléphone » dans la discussion avec l'assistant** (onglet Questions, à côté du trombone) : il affiche le même QR code et le même code à taper que « Depuis le téléphone… » dans le registre. Prenez la photo sur le téléphone : elle arrive jointe à votre message, la fenêtre se ferme d'elle-même et il ne reste qu'à appuyer sur Envoyer (ou à préciser le compte, la catégorie…). Le téléphone peut être en 4G, les photos passent chiffrées, directement jusqu'au PC.
+- **Plusieurs photos à la suite** : tant que la réception tourne (un point vert sur le bouton), chaque photo envoyée depuis le téléphone se joint à la discussion ; s'il y a déjà un ticket joint, la suivante attend (« +1 ensuite ») et se joint au message d'après.
+- Une photo envoyée à l'assistant n'apparaît pas en plus dans « Tickets reçus » du registre, et elle s'affiche « Photo du téléphone, 9 déc. à 13:45 » au lieu d'un nom de fichier. Rouvrir « Depuis le téléphone… » dans le registre y renvoie les photos suivantes, avec le même code.
+
 ## [0.1.96] - 2026-12-08
 
 L'assistant inscrit un ticket avec le bon magasin, sa catégorie et le compte courant, au lieu de proposer une opération « sans tiers, sans catégorie ».

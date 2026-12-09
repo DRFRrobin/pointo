@@ -614,6 +614,7 @@ fn main() {
             telephone::etat_envoi_telephone,
             telephone::arreter_envoi_telephone,
             telephone::retirer_photo_telephone,
+            telephone::prendre_photo_telephone,
             telephone::recevoir_photo_telephone,
             enregistrer_fichier,
             enregistrer_copie,

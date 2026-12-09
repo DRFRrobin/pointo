@@ -70,3 +70,14 @@ export function messageAttente(secondes, ticket = false) {
   if (secondes < 30) return "Pointo consulte vos comptes";
   return "Le modèle prend son temps, la réponse arrive";
 }
+
+/** Nom affiché d'un ticket joint : une photo reçue du téléphone (« ticket-telephone-
+ *  20261209-134512-01.jpg ») devient « Photo du téléphone, 9 déc. à 13:45 ». */
+export function nomPiece(chemin) {
+  const nom = chemin?.split(/[\\/]/).pop() ?? "";
+  const m = /^ticket-telephone-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}-\d+\.(jpg|png)$/.exec(nom);
+  if (!m) return nom;
+  const [, a, mo, j, h, mi] = m;
+  const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  return `Photo du téléphone, ${Number(j)} ${MOIS[Number(mo) - 1]}${a === String(new Date().getFullYear()) ? "" : ` ${a}`} à ${h}:${mi}`;
+}

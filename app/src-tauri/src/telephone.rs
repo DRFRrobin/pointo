@@ -45,6 +45,8 @@ struct EnCours {
 /// File des tickets reçus et session en cours.
 pub struct EtatTelephone {
     dossier: Option<PathBuf>,
+    /// Photos envoyées vers l'assistant, sorties de la file (`tickets-assistant`).
+    dossier_assistant: Option<PathBuf>,
     fichier_session: Option<PathBuf>,
     en_cours: Mutex<Option<EnCours>>,
 }
@@ -71,6 +73,7 @@ impl EtatTelephone {
             });
         EtatTelephone {
             dossier: donnees.map(|d| d.join("tickets-recus")),
+            dossier_assistant: donnees.map(|d| d.join("tickets-assistant")),
             fichier_session,
             en_cours: Mutex::new(en_cours),
         }
@@ -283,6 +286,31 @@ pub fn retirer_photo_telephone(
     file::retirer(etat.dossier()?, Path::new(&chemin)).map_err(|e| e.to_string())
 }
 
+/// Les photos sorties vers l'assistant sont gardées ce temps-là, pour les modifications
+/// proposées plus tard dans la même discussion.
+const GARDE_ASSISTANT: std::time::Duration = std::time::Duration::from_secs(90 * 24 * 3600);
+
+/// Photo reçue pendant que la discussion avec l'IA attendait le téléphone : elle quitte la file
+/// du registre et devient le ticket joint à la discussion. Renvoie son nouveau chemin.
+pub fn prendre_dans(etat: &EtatTelephone, chemin: &str) -> Resultat<String> {
+    let vers = etat
+        .dossier_assistant
+        .as_deref()
+        .ok_or("Dossier de données introuvable.")?;
+    file::nettoyer(vers, GARDE_ASSISTANT);
+    file::sortir(etat.dossier()?, Path::new(chemin), vers)
+        .map(|p| p.display().to_string())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn prendre_photo_telephone(
+    etat: tauri::State<'_, EtatTelephone>,
+    chemin: String,
+) -> Resultat<String> {
+    prendre_dans(&etat, &chemin)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,6 +401,25 @@ mod tests {
         .is_err());
         let v = vue(&etat);
         assert_eq!((v.recues, v.refusees, v.en_attente.len()), (1, 1, 1));
+    }
+
+    #[test]
+    fn photo_prise_par_l_assistant_quitte_la_file() {
+        let d = tempfile::tempdir().unwrap();
+        let etat = EtatTelephone::nouveau(Some(d.path()));
+        ouvrir(&etat, "K7QM2XPA9FDTH4NC");
+        let chemin = recevoir_dans(&etat, ID, &chiffree("K7QM2XPA9FDTH4NC")).unwrap();
+        let prise = prendre_dans(&etat, &chemin).unwrap();
+        assert!(Path::new(&prise).starts_with(d.path().join("tickets-assistant")));
+        assert!(Path::new(&prise).exists() && !Path::new(&chemin).exists());
+        assert!(vue(&etat).en_attente.is_empty());
+        // Renvoi de la même photo après une coupure : déjà prise, rien à reprendre.
+        assert_eq!(
+            recevoir_dans(&etat, ID, &chiffree("K7QM2XPA9FDTH4NC")).unwrap(),
+            chemin
+        );
+        assert!(prendre_dans(&etat, &chemin).is_err());
+        assert!(prendre_dans(&etat, &prise).is_err());
     }
 
     #[test]
