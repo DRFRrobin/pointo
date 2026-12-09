@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.100] - 2026-12-09
+
+Dans la discussion avec l'assistant, cliquez sur une photo ou un PDF envoyé pour le voir en grand, et chaque nouvelle discussion se donne un titre court toute seule.
+
+### Ajouté
+
+- **Voir en grand ce qu'on a envoyé à l'IA** (onglet Questions) : la photo du ticket ou le PDF joint à un message s'affiche maintenant en vignette dans la discussion. Un clic l'ouvre en grand, dans la même visionneuse que les pièces jointes du registre : zoom, rotation et « Ajuster » pour une photo, toutes les pages avec zoom et plein écran pour un PDF. Échap ou « Fermer » pour revenir à la discussion. La pièce prête à partir, au-dessus de la zone de saisie, s'ouvre aussi d'un clic, pour vérifier avant d'envoyer. Si le fichier a été déplacé ou supprimé depuis, la pièce reste affichée par son nom, avec la mention « (introuvable) ».
+- **Titre automatique des discussions** : au premier message, dès que l'assistant a répondu, l'IA réglée dans les Paramètres résume la discussion en quelques mots (« Ticket Carrefour du 28 novembre », « Facture EDF de novembre »…) et ce titre remplace la question recopiée, dans l'en-tête et dans la liste. Rien à faire : c'est automatique. Si l'IA ne répond pas, le titre tiré de votre question reste. Une discussion que vous avez renommée vous-même garde votre titre, même si vous la renommez pendant que l'IA cherche.
+
 ## [0.1.98] - 2026-12-09
 
 Donnez un PDF à l'assistant (facture, relevé, avis d'impôt, contrat…) : il le lit et répond à vos questions dessus.

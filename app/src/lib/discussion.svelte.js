@@ -4,7 +4,7 @@
 import {
   poserQuestion, regenererReponse, arreterQuestion, listerDiscussions, ouvrirDiscussion,
   renommerDiscussion, supprimerDiscussion, deciderAction, annulerActionAssistant, modeAssistant,
-  enregistrerModeAssistant, prendrePhotoTelephone,
+  enregistrerModeAssistant, prendrePhotoTelephone, titrerDiscussion,
 } from "./api.js";
 import { questionParDefaut } from "./assistant.js";
 
@@ -91,6 +91,20 @@ function apresReponse(v) {
   if (v.modifie || v.brouillon_ajoute) rappels.onmodifie();
 }
 
+/** Titre automatique (sans bloquer : en cas d'échec, le titre tiré de la question reste). */
+export async function titrerEnFond(id, titrer = titrerDiscussion) {
+  let titre = null;
+  try {
+    titre = await titrer(id);
+  } catch {
+    return null;
+  }
+  if (!titre) return null;
+  if (chat.courante?.id === id) chat.courante.titre = titre;
+  chat.discussions = chat.discussions.map((d) => (d.id === id ? { ...d, titre } : d));
+  return titre;
+}
+
 /** La question en cours concerne-t-elle la discussion affichée ? */
 export const envoiIci = () => !!chat.envoi && chat.envoi.discussionId === idCourant();
 
@@ -105,6 +119,8 @@ async function lancer(envoi, appel) {
     else if (!chat.nonLues.includes(v.id)) chat.nonLues = [...chat.nonLues, v.id];
     if (!chat.visible) chat.nonLue = true;
     await rafraichirListe();
+    // Première réponse d'une nouvelle discussion : l'IA lui donne un titre court, en fond.
+    if (envoi.discussionId == null && !envoi.regeneration) titrerEnFond(v.id);
     return true;
   } catch (e) {
     const t = texte(e);

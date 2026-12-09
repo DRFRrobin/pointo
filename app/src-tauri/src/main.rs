@@ -707,6 +707,7 @@ fn main() {
             assistant::lister_discussions,
             assistant::ouvrir_discussion,
             assistant::renommer_discussion,
+            assistant::titrer_discussion,
             assistant::supprimer_discussion,
             assistant::decider_action,
             assistant::annuler_action_assistant,

@@ -433,6 +433,118 @@ pub fn lire_reponse_transcription(
     Ok(texte.to_owned())
 }
 
+/// Consigne du titre automatique d'une discussion avec l'assistant.
+const CONSIGNE_TITRE: &str = "Tu donnes un titre à une discussion entre un utilisateur et \
+l'assistant d'un logiciel de comptes personnels français. Le titre résume le sujet en 2 à 6 mots, \
+en français, comme un objet de message : précis (commerçant, mois, catégorie, montant si utile), \
+sans guillemets, sans point final, sans emoji, sans « Discussion sur ». Réponds uniquement par le \
+titre.";
+
+/// Longueur maximale (en caractères) de la question et de la réponse transmises pour le titre.
+const EXTRAIT_TITRE_MAX: usize = 1500;
+
+fn extrait(texte: &str) -> String {
+    let t = texte.trim();
+    if t.chars().count() <= EXTRAIT_TITRE_MAX {
+        return t.to_owned();
+    }
+    let coupe: String = t.chars().take(EXTRAIT_TITRE_MAX).collect();
+    format!("{coupe}…")
+}
+
+/// Requête du titre d'une discussion, d'après sa première question et la réponse obtenue.
+pub fn requete_titre(
+    reglages: &ReglagesIa,
+    cle: Option<&str>,
+    question: &str,
+    reponse: &str,
+) -> Result<RequeteHttp, ErreurIa> {
+    let texte = format!(
+        "Question de l'utilisateur :\n{}\n\nRéponse de l'assistant :\n{}\n\nTitre :",
+        extrait(question),
+        extrait(reponse)
+    );
+    match reglages {
+        ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{}/chat/completions", c.racine),
+                entetes: c.entetes,
+                corps: Some(json!({
+                    "model": c.modele,
+                    "temperature": 0.2,
+                    "messages": [
+                        {"role": "system", "content": CONSIGNE_TITRE},
+                        {"role": "user", "content": texte}
+                    ]
+                })),
+            })
+        }
+        ReglagesIa::Claude { modele } => {
+            let mut entetes = entetes_anthropic(cle)?;
+            entetes.push(("anthropic-beta".into(), BETA_REPLI.into()));
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{API_ANTHROPIC}/v1/messages"),
+                entetes,
+                corps: Some(json!({
+                    "model": modele,
+                    "max_tokens": 200,
+                    "fallbacks": "default",
+                    "system": CONSIGNE_TITRE,
+                    "messages": [{"role": "user", "content": texte}]
+                })),
+            })
+        }
+        ReglagesIa::AgentAcp { modele } => crate::acp::requete(
+            cle,
+            modele,
+            CONSIGNE_TITRE,
+            vec![crate::acp::bloc_texte(&texte)],
+        ),
+    }
+}
+
+/// Lit la réponse à [`requete_titre`] : le titre, sur une ligne, débarrassé des guillemets,
+/// du préfixe « Titre : » et de la ponctuation finale. Vide ou trop long : refusé.
+pub fn lire_reponse_titre(
+    reglages: &ReglagesIa,
+    statut: u16,
+    corps: &str,
+) -> Result<String, ErreurIa> {
+    let texte = texte_de_reponse(reglages, statut, corps)?;
+    titre_propre(&texte).ok_or_else(|| ErreurIa::ReponseInvalide("aucun titre utilisable".into()))
+}
+
+/// Nettoie le titre proposé par le modèle (voir [`lire_reponse_titre`]).
+pub fn titre_propre(texte: &str) -> Option<String> {
+    // Raisonnement visible de certains modèles locaux : on ne garde que ce qui suit.
+    let texte = texte.rsplit("</think>").next().unwrap_or(texte);
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let mut t = ligne.trim_start_matches(['#', '*', ' ']).trim();
+    for prefixe in ["Titre :", "Titre:", "titre :", "titre:", "Title:"] {
+        if let Some(reste) = t.strip_prefix(prefixe) {
+            t = reste.trim();
+        }
+    }
+    let t = t.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | '«' | '»' | '“' | '”' | '*' | '`' | '.' | '!' | ';' | ':' | ','
+        ) || c.is_whitespace()
+    });
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = t.chars().count();
+    if n == 0 || n > 70 {
+        return None;
+    }
+    let mut c = t.chars();
+    let premier = c.next()?;
+    Some(premier.to_uppercase().chain(c).collect())
+}
+
 /// Consigne pour un modèle sans schéma imposé (agent ACP) : le schéma passe dans le texte, et
 /// la réponse est lue avec la même tolérance que [`sans_schema_strict`].
 pub(crate) fn consigne_json(consigne: &str, schema: &Value) -> String {
@@ -968,6 +1080,42 @@ pub fn base64(octets: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titre_propre_nettoie_la_reponse_du_modele() {
+        assert_eq!(
+            titre_propre("« Ticket Carrefour du 28 novembre ».").as_deref(),
+            Some("Ticket Carrefour du 28 novembre")
+        );
+        assert_eq!(
+            titre_propre("Titre : dépenses restaurants 2026\n\nExplication…").as_deref(),
+            Some("Dépenses restaurants 2026")
+        );
+        assert_eq!(
+            titre_propre("<think>je réfléchis</think>\n**Facture EDF novembre**").as_deref(),
+            Some("Facture EDF novembre")
+        );
+        assert_eq!(titre_propre("   \n  "), None);
+        assert_eq!(titre_propre(&"mot ".repeat(30)), None);
+    }
+
+    #[test]
+    fn requete_titre_reprend_question_et_reponse() {
+        let r = requete_titre(
+            &ReglagesIa::LmStudio {
+                adresse: "http://localhost:1234".into(),
+                modele: "m".into(),
+            },
+            None,
+            "Combien au restaurant ?",
+            "186,40 €",
+        )
+        .unwrap();
+        let corps = r.corps.unwrap().to_string();
+        assert!(corps.contains("Combien au restaurant ?"));
+        assert!(corps.contains("186,40 €"));
+        assert!(corps.contains("titre"));
+    }
 
     fn lm() -> ReglagesIa {
         ReglagesIa::LmStudio {
