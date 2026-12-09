@@ -84,12 +84,28 @@
   let historique = $state(nouvelHistorique({ onglet: "accueil", compte: null, params: null }));
   let params = $state(null); // paramètres de l'écran courant (rapport ouvert…)
 
+  // Paramètres : l'écran d'où on vient, pour y revenir (bouton Retour, Échap, ⚙ à nouveau).
+  let avantParametres = $state({ onglet: "accueil", params: null });
   function aller(o, p = null) {
+    if (o === "parametres" && onglet !== "parametres") avantParametres = { onglet, params };
     onglet = o;
     params = p;
     tiroirOuvert = false;
     historique = visiter(historique, { onglet: o, compte: o === "registre" ? compteActif.id : null, params: p });
   }
+
+  function fermerParametres() {
+    if (onglet !== "parametres") return;
+    const { onglet: o, params: p } = fichier?.ouvert ? avantParametres : { onglet: "accueil", params: null };
+    aller(o === "parametres" ? "accueil" : o, p);
+  }
+  // Libellé du bouton Retour des Paramètres : l'écran où il ramène.
+  const retourParametres = $derived.by(() => {
+    if (!fichier?.ouvert) return "Retour au démarrage";
+    const o = avantParametres.onglet;
+    const nom = o === "parametres" ? "Accueil" : LIBELLES[o];
+    return nom ? `Retour : ${nom}` : "Retour";
+  });
 
   function appliquerEtape(e) {
     if (e.compte != null) compteActif.id = e.compte;
@@ -545,6 +561,14 @@
       boutonMenu?.focus();
       return;
     }
+    // Échap dans les Paramètres : retour à l'écran précédent (ou à l'écran de démarrage), sauf
+    // depuis un champ (Échap y vide la recherche) ou quand une fenêtre ou un menu est ouvert.
+    if (e.key === "Escape" && onglet === "parametres" && !e.defaultPrevented && !paletteOuverte && !visiteOuverte
+      && !champEditable(e.target) && !document.querySelector("dialog[open], [aria-modal=true], [role=menu]")) {
+      e.preventDefault();
+      fermerParametres();
+      return;
+    }
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
@@ -699,9 +723,8 @@
     {#if brouillons > 0}
       <button class="icone boite" onclick={() => (boiteOuverte = true)} title="{brouillons} opération{brouillons > 1 ? 's' : ''} proposée{brouillons > 1 ? 's' : ''} par un assistant, à valider" aria-label="À valider">📥<span class="compte">{brouillons}</span></button>
     {/if}
-    <button class="icone" class:actif={onglet === "parametres"} onclick={() => aller("parametres")} title="Paramètres" aria-label="Paramètres">⚙</button>
+    <button class="icone" class:actif={onglet === "parametres"} aria-pressed={onglet === "parametres"} onclick={() => (onglet === "parametres" ? fermerParametres() : aller("parametres"))} title={onglet === "parametres" ? "Fermer les Paramètres (Échap)" : "Paramètres"} aria-label="Paramètres">⚙</button>
     <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
-    <button class="icone" onclick={() => chercherMiseAJour(true)} title="Rechercher une mise à jour (v{numero})" aria-label="Rechercher une mise à jour">⟳</button>
     {#if fichier?.ouvert}
       <button
         class="fermer fichier-menu"
@@ -718,7 +741,9 @@
         <Icone nom={enregistre ? "coche" : "enregistrer"} taille="1.05em" /><span class="texte-fichier">{enregistre ? "Enregistré" : "Fichier"}</span><Icone nom="chevron" taille="0.95em" />
       </button>
     {/if}
-    <span class="version">v{numero}</span>
+    <!-- Version et mises à jour : un seul accès, la page Paramètres › Mises à jour (version
+         installée, recherche, nouveautés). Pointo cherche déjà une mise à jour à chaque lancement. -->
+    <button class="version" onclick={() => aller("parametres", { page: "maj" })} title="Pointo v{numero} : rechercher une mise à jour, voir les nouveautés" aria-label="Version {numero}, mises à jour">v{numero}</button>
   </div>
 </header>
 
@@ -845,7 +870,7 @@
   <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
 
   {#if onglet === "parametres"}
-    <Parametres onfermer={() => aller("accueil")} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
+    <Parametres onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
   {:else if !fichier}
     <p>Chargement…</p>
   {:else if enOuverture}
@@ -1030,10 +1055,19 @@
   .fichier-menu.ouvert { background: color-mix(in srgb, currentColor 18%, transparent); }
   .fichier-menu :global(svg:last-child) { opacity: 0.8; margin-left: -0.1rem; }
   .version {
-    opacity: 0.7;
+    opacity: 0.75;
+    font: inherit;
     font-size: 0.8rem;
-    margin-left: 0.4rem;
+    margin-left: 0.15rem;
+    padding: 0.2rem 0.4rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    transform: none;
   }
+  .version:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
   .menu { display: inline-flex; align-items: center; }
   .hamburger { display: inline-grid; gap: 3px; width: 1rem; }
   .hamburger i { display: block; height: 2px; border-radius: 2px; background: currentColor; transition: transform var(--vitesse), opacity var(--vitesse); }

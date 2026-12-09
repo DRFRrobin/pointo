@@ -16,6 +16,20 @@ Dans la discussion avec l'assistant, cliquez sur une photo ou un PDF envoyé pou
 - **Voir en grand ce qu'on a envoyé à l'IA** (onglet Questions) : la photo du ticket ou le PDF joint à un message s'affiche maintenant en vignette dans la discussion. Un clic l'ouvre en grand, dans la même visionneuse que les pièces jointes du registre : zoom, rotation et « Ajuster » pour une photo, toutes les pages avec zoom et plein écran pour un PDF. Échap ou « Fermer » pour revenir à la discussion. La pièce prête à partir, au-dessus de la zone de saisie, s'ouvre aussi d'un clic, pour vérifier avant d'envoyer. Si le fichier a été déplacé ou supprimé depuis, la pièce reste affichée par son nom, avec la mention « (introuvable) ».
 - **Titre automatique des discussions** : au premier message, dès que l'assistant a répondu, l'IA réglée dans les Paramètres résume la discussion en quelques mots (« Ticket Carrefour du 28 novembre », « Facture EDF de novembre »…) et ce titre remplace la question recopiée, dans l'en-tête et dans la liste. Rien à faire : c'est automatique. Si l'IA ne répond pas, le titre tiré de votre question reste. Une discussion que vous avez renommée vous-même garde votre titre, même si vous la renommez pendant que l'IA cherche.
 
+## [0.1.99] - 2026-12-09
+
+Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'interface perd quelques doublons.
+
+### Corrigé
+
+- **Plus de blocage dans les Paramètres sans fichier ouvert** : ouverts depuis l'écran de démarrage, ils n'offraient aucun moyen d'y revenir. Un bouton « Retour au démarrage » est maintenant en haut de la colonne des Paramètres ; avec un fichier ouvert, il ramène à l'écran d'où vous veniez (« Retour : Registre », « Retour : Accueil »…). La touche Échap fait de même (hors d'un champ de saisie, d'un menu ou d'une fenêtre ouverte), et un nouveau clic sur ⚙ referme aussi les Paramètres.
+- **Données et sauvegardes sans fichier ouvert** : « Ouvrir Exports et sauvegardes » et « Ouvrir Chiffrement » sont grisés avec la raison (« Ouvrez d'abord un fichier de comptes ») au lieu de mener à un écran vide.
+
+### Modifié
+
+- **Journal des modifications** : le titre n'apparaît plus deux fois (titre de la page puis titre de la carte) ; la carte commence directement par la recherche dans le journal.
+- **Barre du haut** : le bouton ⟳ « Rechercher une mise à jour » faisait doublon avec Paramètres › Mises à jour et le numéro de version affiché juste à côté. Il disparaît ; cliquez sur le numéro de version (v0.1.99) pour ouvrir Paramètres › Mises à jour (version installée, recherche, nouveautés). Pointo cherche toujours une mise à jour à chaque lancement.
+
 ## [0.1.98] - 2026-12-09
 
 Donnez un PDF à l'assistant (facture, relevé, avis d'impôt, contrat…) : il le lit et répond à vos questions dessus.

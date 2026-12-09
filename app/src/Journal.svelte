@@ -4,7 +4,8 @@
   import brut from "../../CHANGELOG.md?raw";
   import { lireJournal, nouveautes, enLigne, dateLisible, comparerVersions } from "./lib/journal.js";
 
-  let { version = "" } = $props();
+  // titre : false quand la page qui l'accueille porte déjà le titre (Paramètres › Journal).
+  let { version = "", titre = true } = $props();
 
   const CLE = "pointo.journal.vu";
   const journal = lireJournal(brut);
@@ -53,17 +54,22 @@
   const ouverte = (v) => v.version === installee || nouvelles.has(v.version) || (recherche.trim() && filtrees.length <= 3);
 </script>
 
-<section class="carte" id="journal" aria-labelledby="journal-titre">
+<section class="carte" id="journal" aria-labelledby={titre ? "journal-titre" : undefined} aria-label={titre ? undefined : "Journal des modifications"}>
   <div class="tete">
-    <h3 id="journal-titre">Journal des modifications</h3>
+    {#if titre}<h3 id="journal-titre">Journal des modifications</h3>{:else}<p class="aide intro-journal">
+      Ce qui a changé à chaque version de Pointo.
+      {#if nouvelles.size}
+        <strong class="resume">{nouvelles.size === 1 ? "1 nouvelle version" : `${nouvelles.size} nouvelles versions`} depuis votre dernière visite.</strong>
+      {/if}
+    </p>{/if}
     <input type="search" placeholder="Chercher dans le journal" aria-label="Chercher dans le journal" bind:value={recherche} />
   </div>
-  <p class="aide">
+  {#if titre}<p class="aide">
     Ce qui a changé à chaque version de Pointo.
     {#if nouvelles.size}
       <strong class="resume">{nouvelles.size === 1 ? "1 nouvelle version" : `${nouvelles.size} nouvelles versions`} depuis votre dernière visite.</strong>
     {/if}
-  </p>
+  </p>{/if}
 
   {#if !journal.length}
     <p class="aide">Le journal n'est pas disponible dans cette version.</p>
@@ -116,6 +122,7 @@
   .tete { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
   .tete input { flex: 0 1 16rem; min-width: 10rem; }
   .aide { color: var(--texte-doux); font-size: 0.9rem; margin: 0.3rem 0 0.8rem; }
+  .intro-journal { margin: 0; flex: 1 1 14rem; }
   .resume { color: var(--texte); }
   .versions { display: grid; gap: 0.4rem; margin-bottom: 0.6rem; }
   .version { border: 1px solid var(--bordure); border-radius: 8px; padding: 0 0.75rem; }
