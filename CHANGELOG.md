@@ -5,14 +5,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 ## [Non publié]
 
-_Chaque pull request incrémente la version de patch (après la 0.1.100 vient la 0.2.0, puis 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
+_Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.2.0] - 2026-12-09
+## [0.2.2] - 2026-12-09
 
-Les photos et les PDF joints s'ouvrent en grand depuis le trombone, se zooment aux doigts, s'affichent dans le bon sens, et peuvent être relus par l'IA. Pour une facture ou un ticket, l'IA prend maintenant le total final.
+Les pièces jointes changent de visage : dans la discussion avec l'assistant, un clic sur une photo ou un PDF envoyé l'ouvre en grand, et chaque nouvelle discussion se donne un titre toute seule. Dans le registre, le trombone ouvre aussi les photos en grand, le zoom se fait aux doigts, les photos s'affichent dans le bon sens et peuvent être relues par l'IA, qui prend maintenant le total final d'une facture.
 
 ### Ajouté
 
+- **Voir en grand ce qu'on a envoyé à l'IA** (onglet Questions) : la photo du ticket ou le PDF joint à un message s'affiche maintenant en vignette dans la discussion. Un clic l'ouvre en grand, dans la même visionneuse que les pièces jointes du registre : zoom, rotation et « Ajuster » pour une photo, toutes les pages avec zoom et plein écran pour un PDF. Échap ou « Fermer » pour revenir à la discussion. La pièce prête à partir, au-dessus de la zone de saisie, s'ouvre aussi d'un clic, pour vérifier avant d'envoyer. Si le fichier a été déplacé ou supprimé depuis, la pièce reste affichée par son nom, avec la mention « (introuvable) ».
+- **Titre automatique des discussions** : au premier message, dès que l'assistant a répondu, l'IA réglée dans les Paramètres résume la discussion en quelques mots (« Ticket Carrefour du 28 novembre », « Facture EDF de novembre »…) et ce titre remplace la question recopiée, dans l'en-tête et dans la liste. Rien à faire : c'est automatique. Si l'IA ne répond pas, le titre tiré de votre question reste. Une discussion que vous avez renommée vous-même garde votre titre, même si vous la renommez pendant que l'IA cherche.
 - **Zoom aux doigts dans les visionneuses** (photo et PDF) : sur un écran tactile, écartez ou rapprochez deux doigts pour zoomer autour d'eux ; sur le pavé tactile, le pincement zoome en douceur, au rythme du geste, au lieu de sauter d'un cran à chaque mouvement. Dans un PDF, un seul doigt fait toujours défiler les pages. La molette de la souris (photo) et Ctrl+molette (PDF) fonctionnent comme avant.
 - **Bouton « Réanalyser »** sous chaque pièce jointe, dans la fenêtre « Modifier l'opération » (et au clic droit sur la pièce) : l'IA relit la photo ou le PDF comme un nouveau ticket et vous montre ce qui diffère de l'opération (date, tiers, montant, moyen de paiement), avec l'ancienne valeur barrée. Cochez ce que vous voulez reprendre, « Appliquer à l'opération », puis « Enregistrer » : rien ne change sans votre accord. Le sens de l'opération est gardé (une dépense reste une dépense).
 - **Tourner une photo jointe pour de bon** : le bouton ⟳ sous la miniature (ou « Tourner à droite » au clic droit) la tourne d'un quart de tour et l'enregistre ainsi. Dans la visionneuse, après l'avoir tournée avec ⟲ ou ⟳, le bouton « Garder ce sens » fait de même. La miniature, la visionneuse et une nouvelle lecture par l'IA la voient ensuite droite.
@@ -23,14 +25,14 @@ Les photos et les PDF joints s'ouvrent en grand depuis le trombone, se zooment a
 - **Photos prises au téléphone affichées dans le bon sens** : une photo prise en portrait est souvent enregistrée « couchée » avec une simple étiquette indiquant comment la tourner. Pointo perdait cette étiquette en réduisant la photo à l'ajout, d'où des tickets affichés sur le côté. Les nouvelles photos jointes sont maintenant enregistrées droites. Pour celles déjà jointes, utilisez ⟳ ou « Garder ce sens » une fois.
 - **L'IA prend le total final d'un ticket ou d'une facture**, et non la somme des lignes d'articles : la consigne lui demande le montant réellement payé ou à payer tel qu'il est imprimé (« Total TTC », « Net à payer », « Montant payé », total CB), après remises, bons et acomptes, jamais un sous-total, le HT ou une addition faite par elle. Elle doit aussi recopier la ligne imprimée du total : si le montant de cette ligne diffère de celui qu'elle a annoncé, c'est le montant imprimé qui est retenu. L'assistant (onglet Questions) suit la même règle quand il inscrit un ticket ou une facture.
 
-## [0.1.100] - 2026-12-09
+## [0.2.1] - 2026-12-09
 
-Dans la discussion avec l'assistant, cliquez sur une photo ou un PDF envoyé pour le voir en grand, et chaque nouvelle discussion se donne un titre court toute seule.
+Cliquer sur une opération du registre ne renvoie plus tout en bas de la liste.
 
-### Ajouté
+### Corrigé
 
-- **Voir en grand ce qu'on a envoyé à l'IA** (onglet Questions) : la photo du ticket ou le PDF joint à un message s'affiche maintenant en vignette dans la discussion. Un clic l'ouvre en grand, dans la même visionneuse que les pièces jointes du registre : zoom, rotation et « Ajuster » pour une photo, toutes les pages avec zoom et plein écran pour un PDF. Échap ou « Fermer » pour revenir à la discussion. La pièce prête à partir, au-dessus de la zone de saisie, s'ouvre aussi d'un clic, pour vérifier avant d'envoyer. Si le fichier a été déplacé ou supprimé depuis, la pièce reste affichée par son nom, avec la mention « (introuvable) ».
-- **Titre automatique des discussions** : au premier message, dès que l'assistant a répondu, l'IA réglée dans les Paramètres résume la discussion en quelques mots (« Ticket Carrefour du 28 novembre », « Facture EDF de novembre »…) et ce titre remplace la question recopiée, dans l'en-tête et dans la liste. Rien à faire : c'est automatique. Si l'IA ne répond pas, le titre tiré de votre question reste. Une discussion que vous avez renommée vous-même garde votre titre, même si vous la renommez pendant que l'IA cherche.
+- **Saut tout en bas de la liste au premier clic** : quand les opérations les plus récentes sont en haut, le premier clic sur une opération (après l'ouverture de Pointo ou en revenant d'un autre compte) faisait défiler la liste jusqu'à la plus ancienne et la chargeait dans le formulaire, au lieu de celle cliquée. Le clic choisit maintenant directement la bonne opération, sans bouger la liste.
+- Au clavier, entrer dans la liste avec Tab active l'opération la plus récente (en haut ou en bas selon le tri), et non plus toujours la dernière ligne.
 
 ## [0.1.99] - 2026-12-09
 

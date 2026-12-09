@@ -912,8 +912,18 @@
     }
   }
 
+  // Clic dans la liste : le focus arrive sur la liste (mousedown) avant le clic sur la ligne.
+  // Sans ce repère, focusListe activait une ligne au bout de la liste et y faisait défiler
+  // l'écran avant que le clic ne choisisse la bonne ligne (saut tout en bas au premier clic).
+  let focusParPointeur = false;
+  function pointeurListe() {
+    focusParPointeur = true;
+    setTimeout(() => (focusParPointeur = false));
+  }
+  /** Focus au clavier (Tab) sans ligne active : la plus récente, en haut ou en bas selon le tri. */
   function focusListe() {
-    if (curseur < 0 && lignes.length) activer(lignes.length - 1);
+    if (focusParPointeur) return;
+    if (curseur < 0 && lignes.length) activer(recentesEnBas ? lignes.length - 1 : 0);
   }
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
@@ -1270,6 +1280,7 @@
       aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
       onkeydown={toucheListe}
       onfocus={focusListe}
+      onpointerdown={pointeurListe}
       oncontextmenu={(e) => {
         // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
         if (e.target !== corps || curseur < 0 || !lignes[curseur]) return;
