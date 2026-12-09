@@ -510,7 +510,7 @@ fn executer(f: &mut Fichier, action: &mut ActionIa) {
             Ok(octets) => Some((nom_fichier(chemin), octets)),
             Err(e) => {
                 action.statut = Statut::Echec;
-                action.detail = format!("photo du ticket illisible : {e}");
+                action.detail = format!("pièce jointe illisible : {e}");
                 return;
             }
         },
@@ -529,6 +529,10 @@ fn executer(f: &mut Fichier, action: &mut ActionIa) {
             action.detail = e;
         }
     }
+}
+
+fn est_pdf(chemin: &str) -> bool {
+    chemin.to_ascii_lowercase().ends_with(".pdf")
 }
 
 fn nom_fichier(chemin: &str) -> String {
@@ -630,10 +634,13 @@ where
     let (question, ticket) = match demande {
         Demande::Question { question, ticket } => {
             let q = question.trim();
-            let q = if q.is_empty() && ticket.is_some() {
-                "Voici un ticket de caisse : ajoute-le à mes comptes."
-            } else {
-                q
+            let q = match &ticket {
+                Some(t) if q.is_empty() && est_pdf(&t.chemin) => {
+                    "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile \
+                     pour mes comptes."
+                }
+                Some(_) if q.is_empty() => "Voici un ticket de caisse : ajoute-le à mes comptes.",
+                _ => q,
             };
             if q.is_empty() {
                 return Err("Posez une question.".into());
@@ -975,6 +982,143 @@ fn contexte_ticket(f: &mut Fichier, dto: &Value, aujourd_hui: Date) -> String {
     lignes.join("\n")
 }
 
+/// PDF joint à une question, préparé par l'interface (pdf.js, sur le PC) : le texte des pages
+/// qui en ont, et l'image des pages scannées (sans texte sélectionnable), à faire recopier par
+/// l'IA. Rien d'autre du fichier ne part.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PdfJoint {
+    /// Nombre de pages du document.
+    pub pages: u32,
+    /// Pages lues (les suivantes sont ignorées au-delà de la limite de l'interface).
+    pub pages_lues: u32,
+    /// Texte des pages lues, précédé de « --- Page n --- ».
+    #[serde(default)]
+    pub texte: String,
+    /// Pages scannées à recopier : (numéro, PNG en base64, éventuellement en URL `data:`).
+    #[serde(default)]
+    pub scannees: Vec<(u32, String)>,
+    /// Pages scannées laissées de côté (au-delà du nombre d'images envoyées).
+    #[serde(default)]
+    pub scannees_ignorees: Vec<u32>,
+}
+
+/// Texte d'un PDF transmis au modèle au plus : au-delà, la fin est coupée (et il le sait).
+pub const TEXTE_PDF_MAX: usize = 60_000;
+
+/// Coupe `texte` à `max` caractères au plus, sur une limite de caractère.
+fn couper(texte: &str, max: usize) -> (&str, bool) {
+    match texte.char_indices().nth(max) {
+        Some((i, _)) => (&texte[..i], true),
+        None => (texte, false),
+    }
+}
+
+/// Ce que le modèle reçoit d'un PDF joint : son texte (et celui des pages scannées recopiées
+/// par l'IA), avec ce qui manque éventuellement.
+fn lecture_pdf(nom: &str, pdf: &PdfJoint, recopie: Option<&Resultat<String>>) -> String {
+    let mut texte = pdf.texte.trim().to_owned();
+    let mut notes = Vec::new();
+    match recopie {
+        Some(Ok(r)) => {
+            if !texte.is_empty() {
+                texte.push_str("\n\n");
+            }
+            texte.push_str(r.trim());
+        }
+        Some(Err(e)) => notes.push(format!(
+            "les pages scannées ({}) n'ont pas pu être recopiées : {e}",
+            pdf.scannees
+                .iter()
+                .map(|(n, _)| n.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+        None => {}
+    }
+    if !pdf.scannees_ignorees.is_empty() {
+        notes.push(format!(
+            "pages scannées non lues (trop nombreuses) : {}",
+            pdf.scannees_ignorees
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    if pdf.pages_lues < pdf.pages {
+        notes.push(format!(
+            "seules les {} premières pages sur {} ont été lues",
+            pdf.pages_lues, pdf.pages
+        ));
+    }
+    let (texte, coupe) = couper(&texte, TEXTE_PDF_MAX);
+    if coupe {
+        notes.push("le texte est trop long : la fin a été coupée".into());
+    }
+    let pages = format!("{} page{}", pdf.pages, if pdf.pages > 1 { "s" } else { "" });
+    let mut lignes = vec![format!(
+        "Document PDF joint « {nom} » ({pages}). Pointo en a extrait le texte ci-dessous : \
+         analyse-le pour répondre. Ses montants et ses dates viennent du document, pas des \
+         comptes ; utilise les outils pour comparer avec les comptes. Pour l'inscrire dans les \
+         comptes, ajouter_operation avec joindre_ticket à true attache ce PDF à l'opération."
+    )];
+    if texte.trim().is_empty() {
+        lignes.push(
+            "Aucun texte n'a pu être lu dans ce PDF : dis-le à l'utilisateur et demande-lui \
+             ce qu'il contient."
+                .into(),
+        );
+    } else {
+        lignes.push(format!("<<<\n{texte}\n>>>"));
+    }
+    for n in notes {
+        lignes.push(format!("- attention : {n}."));
+    }
+    lignes.join("\n")
+}
+
+/// Fait recopier par l'IA les pages scannées d'un PDF (comme la lecture d'un ticket : IA par
+/// défaut, puis celles de secours).
+async fn recopier_pages(
+    etat_ia: &EtatIa,
+    comptes: &Etat,
+    scannees: &[(u32, String)],
+) -> Resultat<String> {
+    use base64::Engine;
+    let mut pages = Vec::new();
+    for (_, image) in scannees {
+        let brut = image.rsplit_once(',').map_or(image.as_str(), |(_, b)| b);
+        let octets = base64::engine::general_purpose::STANDARD
+            .decode(brut.trim())
+            .map_err(|e| format!("page du PDF illisible : {e}"))?;
+        pages.push(octets);
+    }
+    let pages = tauri::async_runtime::spawn_blocking(move || {
+        pages
+            .iter()
+            .map(|o| pointo_ia::photo::preparer(o).map(|p| p.jpeg))
+            .collect::<Result<Vec<_>, _>>()
+    })
+    .await
+    .map_err(msg)?
+    .map_err(msg)?;
+    let candidats = etat_ia.candidats();
+    let essai = crate::ia::essayer_dans_l_ordre(&candidats, |reglages| {
+        let cle = cle_du_fichier(comptes, reglages);
+        let requete = pointo_ia::client::requete_transcription(reglages, cle.as_deref(), &pages)
+            .map_err(|e| e.to_string());
+        let reglages = reglages.clone();
+        async move {
+            let (statut, corps) = envoyer(requete?, 180).await?;
+            pointo_ia::client::lire_reponse_transcription(&reglages, statut, &corps)
+                .map_err(|e| e.to_string())
+        }
+    })
+    .await?;
+    Ok(essai.valeur)
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn poser_question(
@@ -986,15 +1130,39 @@ pub async fn poser_question(
     discussion_id: Option<i64>,
     question: String,
     ticket: Option<String>,
+    pdf: Option<PdfJoint>,
 ) -> Resultat<VueDiscussion> {
     if etat_ia.candidats().is_empty() {
         return Err(crate::ia::MESSAGE_DESACTIVEE.into());
     }
     comptes.avec(|s| s.fichier().map(|_| ()))?;
     let arret = assistant.nouvel_arret();
-    let ticket = match ticket {
-        None => None,
-        Some(chemin) => {
+    let ticket = match (ticket, pdf) {
+        (None, _) => None,
+        // PDF : son texte, lu sur le PC par l'interface, et les pages scannées recopiées par l'IA.
+        (Some(chemin), Some(pdf)) => {
+            let recopie = if pdf.scannees.is_empty() {
+                None
+            } else {
+                match arret
+                    .ou_arret(recopier_pages(&etat_ia, &comptes, &pdf.scannees))
+                    .await
+                {
+                    Err(e) if e == REPONSE_ARRETEE => return Err(e),
+                    r => Some(r),
+                }
+            };
+            let nom = nom_fichier(&chemin);
+            Some(TicketJoint {
+                lecture: lecture_pdf(&nom, &pdf, recopie.as_ref()),
+                nom,
+                chemin,
+            })
+        }
+        (Some(chemin), None) if est_pdf(&chemin) => {
+            return Err("Ce PDF doit d'abord être lu par Pointo : joignez-le à nouveau.".into())
+        }
+        (Some(chemin), None) => {
             let octets =
                 std::fs::read(&chemin).map_err(|e| format!("Photo du ticket illisible : {e}"))?;
             let lecture = match arret
@@ -1591,6 +1759,50 @@ mod tests {
         });
         assert!(r.unwrap().is_err());
         assert!(faites.is_empty());
+    }
+
+    #[test]
+    fn lecture_d_un_pdf_pour_le_modele() {
+        let pdf = PdfJoint {
+            pages: 3,
+            pages_lues: 3,
+            texte: "--- Page 1 ---\nFacture EDF\nTotal TTC 89,00 €".into(),
+            scannees: vec![(2, "data:image/png;base64,AAAA".into())],
+            scannees_ignorees: vec![],
+        };
+        // Texte et page scannée recopiée par l'IA, entre <<< et >>>.
+        let t = lecture_pdf(
+            "Facture EDF.pdf",
+            &pdf,
+            Some(&Ok("--- Page 2 ---\nÉchéance 15/12/2026".into())),
+        );
+        assert!(t.starts_with("Document PDF joint « Facture EDF.pdf » (3 pages)"));
+        assert!(t.contains("joindre_ticket"));
+        assert!(t.contains("<<<\n--- Page 1 ---\nFacture EDF"));
+        assert!(t.contains("Échéance 15/12/2026\n>>>"));
+        assert!(!t.contains("attention"));
+        // Recopie en échec, pages ignorées, document coupé : le modèle le sait.
+        let mut long = pdf.clone();
+        long.pages = 60;
+        long.pages_lues = 40;
+        long.scannees_ignorees = vec![9, 10];
+        long.texte = "x".repeat(TEXTE_PDF_MAX + 10);
+        let t = lecture_pdf("releve.pdf", &long, Some(&Err("délai dépassé".into())));
+        assert!(t.contains("les pages scannées (2) n'ont pas pu être recopiées : délai dépassé"));
+        assert!(t.contains("pages scannées non lues (trop nombreuses) : 9, 10"));
+        assert!(t.contains("seules les 40 premières pages sur 60"));
+        assert!(t.contains("la fin a été coupée"));
+        assert!(!t.contains(&"x".repeat(TEXTE_PDF_MAX + 1)));
+        // Aucun texte : il le dit au lieu d'inventer.
+        let vide = PdfJoint {
+            pages: 1,
+            pages_lues: 1,
+            ..Default::default()
+        };
+        assert!(lecture_pdf("scan.pdf", &vide, None).contains("Aucun texte n'a pu être lu"));
+        // Coupe sur une limite de caractère (accents).
+        assert_eq!(couper("éèà", 2), ("éè", true));
+        assert_eq!(couper("éè", 5), ("éè", false));
     }
 
     #[test]

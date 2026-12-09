@@ -83,14 +83,80 @@ export function dessinerPage(page, canevas, echelle, rotation = 0) {
 export async function premierePage(octets, largeur = 1600) {
   const doc = await ouvrirPdf(octets);
   try {
-    const page = await doc.getPage(1);
-    const echelle = largeur / page.getViewport({ scale: 1 }).width;
-    const vue = page.getViewport({ scale: echelle });
-    const canevas = document.createElement("canvas");
-    canevas.width = Math.floor(vue.width);
-    canevas.height = Math.floor(vue.height);
-    await page.render({ canvasContext: canevas.getContext("2d"), viewport: vue, background: "#ffffff" }).promise;
-    return canevas.toDataURL("image/png");
+    return await pageEnImage(await doc.getPage(1), largeur);
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** Une page en image PNG (URL `data:`) de `largeur` pixels. */
+async function pageEnImage(page, largeur) {
+  const echelle = largeur / page.getViewport({ scale: 1 }).width;
+  const vue = page.getViewport({ scale: echelle });
+  const canevas = document.createElement("canvas");
+  canevas.width = Math.floor(vue.width);
+  canevas.height = Math.floor(vue.height);
+  await page.render({ canvasContext: canevas.getContext("2d"), viewport: vue, background: "#ffffff" }).promise;
+  return canevas.toDataURL("image/png");
+}
+
+/** Limites d'un PDF joint à l'assistant : pages lues, pages scannées envoyées en image. */
+export const PAGES_PDF_MAX = 40;
+export const PAGES_SCANNEES_MAX = 5;
+
+/**
+ * Texte d'une page à partir des morceaux de pdf.js (`getTextContent().items`) : un retour à la
+ * ligne quand la ligne de base change ou que pdf.js l'indique, une espace entre deux morceaux
+ * écartés sur la même ligne.
+ */
+export function texteDesMorceaux(morceaux) {
+  let texte = "";
+  let y = null;
+  let finX = null;
+  for (const m of morceaux) {
+    if (typeof m?.str !== "string") continue;
+    const [, , , , x, yM] = m.transform ?? [0, 0, 0, 0, 0, 0];
+    if (y !== null && Math.abs(yM - y) > Math.max(2, (m.height || 0) / 2)) {
+      if (!texte.endsWith("\n")) texte += "\n";
+    } else if (finX !== null && texte && !/\s$/.test(texte) && m.str && !/^\s/.test(m.str) && x - finX > 1.5) {
+      texte += " ";
+    }
+    texte += m.str;
+    y = yM;
+    finX = x + (m.width || 0);
+    if (m.hasEOL) {
+      texte += "\n";
+      finX = null;
+    }
+  }
+  return texte.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** Une page sans texte sélectionnable (ou presque) est une page scannée, à lire en image. */
+export const pageScannee = (texte) => texte.replace(/\s+/g, "").length < 20;
+
+/**
+ * Prépare un PDF pour l'assistant, sur le PC : le texte de chaque page (« --- Page n --- »),
+ * et l'image des pages scannées (les `PAGES_SCANNEES_MAX` premières), que l'IA recopiera.
+ * Renvoie { pages, pagesLues, texte, scannees: [[n, png]], scanneesIgnorees: [n] }.
+ */
+export async function extrairePdf(octets, { pagesMax = PAGES_PDF_MAX, scanneesMax = PAGES_SCANNEES_MAX, largeur = 1600 } = {}) {
+  const doc = await ouvrirPdf(octets);
+  try {
+    const pages = doc.numPages;
+    const pagesLues = Math.min(pages, pagesMax);
+    const morceaux = [];
+    const scannees = [];
+    const scanneesIgnorees = [];
+    for (let n = 1; n <= pagesLues; n++) {
+      const page = await doc.getPage(n);
+      const t = texteDesMorceaux((await page.getTextContent()).items);
+      if (!pageScannee(t)) morceaux.push(`--- Page ${n} ---\n${t}`);
+      else if (scannees.length < scanneesMax) scannees.push([n, await pageEnImage(page, largeur)]);
+      else scanneesIgnorees.push(n);
+      page.cleanup();
+    }
+    return { pages, pagesLues, texte: morceaux.join("\n\n"), scannees, scanneesIgnorees };
   } finally {
     doc.destroy();
   }

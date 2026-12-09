@@ -13,7 +13,7 @@
   import { telephone } from "./lib/telephone.svelte.js";
   import { choisirFichier } from "./lib/api.js";
   import { dateFr } from "./lib/format.js";
-  import { MODES, STATUTS, filtrerDiscussions, grouperParDate, messageAttente, nomPiece } from "./lib/assistant.js";
+  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
@@ -137,10 +137,51 @@
   }
 
   async function joindreTicket() {
-    const chemin = await choisirFichier("Photo du ticket", ["jpg", "jpeg", "png"]);
+    const chemin = await choisirFichier("Photo du ticket ou document PDF", EXTENSIONS_PIECES);
     if (chemin) chat.ticket = chemin;
     saisie?.focus();
   }
+
+  const estPdfJoint = $derived(iconePiece(chat.ticket) === "document");
+
+  // Glisser-déposer un PDF ou une photo depuis l'Explorateur : Windows le remet à Pointo par
+  // l'événement de Tauri (avec le chemin du fichier), pas par celui du navigateur.
+  let survol = $state(false);
+  let refus = $state("");
+  let minuterieRefus;
+  function depose(chemins) {
+    const chemin = (chemins ?? []).find(pieceAcceptee);
+    if (!chemin) {
+      refus = "Seuls un PDF ou une photo (JPG, PNG) peuvent être joints.";
+      clearTimeout(minuterieRefus);
+      minuterieRefus = setTimeout(() => (refus = ""), 4000);
+      return;
+    }
+    refus = "";
+    chat.ticket = chemin;
+    saisie?.focus();
+  }
+  onMount(() => {
+    const webview = window.__TAURI__?.webview?.getCurrentWebview?.();
+    if (!webview) return;
+    let fin = null;
+    let detruit = false;
+    webview
+      .onDragDropEvent(({ payload }) => {
+        if (payload.type === "enter" || payload.type === "over") survol = payload.type === "over" || (payload.paths ?? []).length > 0;
+        else if (payload.type === "drop") {
+          survol = false;
+          depose(payload.paths);
+        } else survol = false;
+      })
+      .then((f) => (detruit ? f() : (fin = f)))
+      .catch(() => {});
+    return () => {
+      detruit = true;
+      fin?.();
+      clearTimeout(minuterieRefus);
+    };
+  });
 
   // Photo depuis le téléphone : même QR code et même liaison que pour les tickets du registre,
   // mais la photo reçue se joint au message. La fenêtre se ferme dès la première photo ; les
@@ -296,7 +337,7 @@
           <div class="accueil-chat" in:fade={{ duration: 200 }}>
             <img src="/logo.svg" alt="" class="logo-accueil" />
             <h3>Comment puis-je vous aider ?</h3>
-            <p class="doux">Posez une question sur vos comptes, demandez une modification, ou joignez la photo d'un ticket de caisse.</p>
+            <p class="doux">Posez une question sur vos comptes, demandez une modification, ou joignez un PDF (facture, relevé…) ou la photo d'un ticket.</p>
             <div class="suggestions">
               {#each SUGGESTIONS as [icone, s]}
                 <button onclick={() => { enBas = true; envoyer(s, null); }} disabled={!!chat.envoi}>
@@ -311,7 +352,7 @@
         {#each messages as m, i (i)}
           <div class="tour">
             <div class="question" in:fly={{ y: 8, duration: 180 }}>
-              {#if m.ticket}<span class="piece"><Icone nom="ticket" taille="1em" /> {nomPiece(m.ticket.nom)}</span>{/if}
+              {#if m.ticket}<span class="piece"><Icone nom={iconePiece(m.ticket.nom)} taille="1em" /> {nomPiece(m.ticket.nom)}</span>{/if}
               <div class="bulle">{m.question}</div>
             </div>
             <div class="reponse" in:fade={{ duration: 220 }}>
@@ -386,7 +427,7 @@
           <div class="tour">
             {#if !chat.envoi.regeneration}
               <div class="question" in:fly={{ y: 8, duration: 180 }}>
-                {#if chat.envoi.ticket}<span class="piece"><Icone nom="ticket" taille="1em" /> {nomTicket(chat.envoi.ticket)}</span>{/if}
+                {#if chat.envoi.ticket}<span class="piece"><Icone nom={iconePiece(chat.envoi.ticket)} taille="1em" /> {nomTicket(chat.envoi.ticket)}</span>{/if}
                 <div class="bulle">{chat.envoi.question}</div>
               </div>
             {/if}
@@ -394,7 +435,7 @@
               <span class="avatar pulse" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
               <div class="contenu">
                 <span class="points" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="doux">{messageAttente(secondes, !!chat.envoi.ticket)}…{#if secondes >= 5} <small>({secondes} s)</small>{/if}</span>
+                <span class="doux">{messageAttente(secondes, chat.envoi.ticket)}…{#if secondes >= 5} <small>({secondes} s)</small>{/if}</span>
               </div>
             </div>
           </div>
@@ -423,14 +464,25 @@
       </button>
     {/if}
 
+    {#if survol}
+      <div class="depot" transition:fade={{ duration: 120 }} aria-hidden="true">
+        <div class="depot-cadre">
+          <Icone nom="document" taille="2em" />
+          <strong>Déposez le PDF ou la photo ici</strong>
+          <span class="doux">Pointo lit le document et l'IA peut l'analyser.</span>
+        </div>
+      </div>
+    {/if}
+
     <div class="pied">
+      {#if refus}<p class="refus-depot" role="status" transition:fade={{ duration: 120 }}>{refus}</p>{/if}
       <form class="saisie" class:active={!!chat.brouillon.trim() || !!chat.ticket} onsubmit={(ev) => { ev.preventDefault(); envoyerSaisie(); }}>
         {#if chat.ticket}
           <div class="joint" transition:fly={{ y: 6, duration: 140 }}>
-            <Icone nom="ticket" />
+            <Icone nom={iconePiece(chat.ticket)} />
             <span>{nomTicket(chat.ticket)}</span>
             {#if chat.suivants.length}<span class="doux suivants" title="Photos du téléphone jointes aux messages suivants">+{chat.suivants.length} ensuite</span>{/if}
-            <button type="button" class="bouton-icone" aria-label="Retirer le ticket" title="Retirer le ticket" onclick={retirerTicket}><Icone nom="fermer" taille="0.9em" /></button>
+            <button type="button" class="bouton-icone" aria-label={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} title={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} onclick={retirerTicket}><Icone nom="fermer" taille="0.9em" /></button>
           </div>
         {/if}
         <textarea
@@ -439,11 +491,11 @@
           use:agrandir
           rows="1"
           onkeydown={touche}
-          placeholder={chat.ticket ? "Précisez si besoin (compte, catégorie…)" : chat.courante ? "Écrivez votre message…" : "Posez votre question à Pointo…"}
+          placeholder={estPdfJoint ? "Que voulez-vous savoir sur ce document ?" : chat.ticket ? "Précisez si besoin (compte, catégorie…)" : chat.courante ? "Écrivez votre message…" : "Posez votre question à Pointo…"}
           aria-label="Votre message"
         ></textarea>
         <div class="outils-saisie">
-          <button type="button" class="bouton-icone" onclick={joindreTicket} title="Joindre la photo d'un ticket" aria-label="Joindre la photo d'un ticket">
+          <button type="button" class="bouton-icone" onclick={joindreTicket} title="Joindre la photo d'un ticket ou un PDF (facture, relevé…)" aria-label="Joindre la photo d'un ticket ou un PDF">
             <Icone nom="trombone" taille="1.15em" />
           </button>
           <button type="button" class="bouton-icone telephone" class:actif={telephoneActif} onclick={() => (fenetreTelephone = true)}
@@ -464,7 +516,7 @@
           {/if}
         </div>
       </form>
-      <p class="aide">Entrée pour envoyer, Maj+Entrée pour aller à la ligne. Vous pouvez changer d'onglet pendant que Pointo répond.</p>
+      <p class="aide">Entrée pour envoyer, Maj+Entrée pour aller à la ligne. Glissez ici un PDF ou une photo pour le joindre. Vous pouvez changer d'onglet pendant que Pointo répond.</p>
     </div>
   </section>
 </div>
@@ -639,6 +691,10 @@
 
   /* Zone de saisie */
   .pied { padding: 0.25rem 1.25rem 0.6rem; }
+  .depot { position: absolute; inset: 0.5rem; z-index: 5; display: grid; place-items: center; border: 2px dashed var(--encre-texte); border-radius: 14px; background: color-mix(in srgb, var(--papier) 88%, transparent); backdrop-filter: blur(2px); pointer-events: none; }
+  .depot-cadre { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; color: var(--encre-texte); padding: 1rem; }
+  .depot-cadre .doux { color: var(--texte-doux); font-size: 0.9em; }
+  .refus-depot { margin: 0 0 0.35rem; font-size: 0.85em; color: var(--avertissement); }
   .saisie {
     max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 0.2rem;
     border: 1px solid var(--bordure); border-radius: 20px; background: var(--surface); padding: 0.55rem 0.6rem 0.45rem 0.9rem;

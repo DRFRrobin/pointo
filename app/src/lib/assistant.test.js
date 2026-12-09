@@ -83,3 +83,18 @@ test("nom affiché d'une photo du téléphone", () => {
   assert.equal(nomPiece("C:\\Photos\\carrefour.jpg"), "carrefour.jpg");
   assert.equal(nomPiece(null), "");
 });
+
+import { pieceAcceptee, iconePiece, questionParDefaut } from "./assistant.js";
+
+test("un PDF se joint à la discussion comme une photo de ticket", () => {
+  assert.ok(pieceAcceptee("C:\\Factures\\EDF novembre.PDF"));
+  assert.ok(pieceAcceptee("/x/carrefour.jpeg"));
+  assert.ok(!pieceAcceptee("C:\\Relevés\\releve.ofx"));
+  assert.ok(!pieceAcceptee(null));
+  assert.equal(iconePiece("facture.pdf"), "document");
+  assert.equal(iconePiece("ticket.jpg"), "ticket");
+  assert.equal(messageAttente(5, "C:\\facture.pdf"), "Pointo lit le document");
+  assert.equal(messageAttente(5, "C:\\ticket.jpg"), "Pointo lit le ticket");
+  assert.match(questionParDefaut("facture.pdf"), /document PDF/);
+  assert.match(questionParDefaut("ticket.jpg"), /ticket de caisse/);
+});
