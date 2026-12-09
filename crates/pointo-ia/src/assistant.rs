@@ -824,6 +824,25 @@ mod tests {
         );
         assert!(question.contains("total_operations-1 (résultat) : {\"nombre\":2}"));
 
+        // Appel JSON au milieu d'une phrase et de restes de balises (cas réel de la 0.2.6) :
+        // exécuté quand même, et la phrase seule est gardée.
+        let t = lire_reponse_assistant(
+            &r,
+            200,
+            &corps_acp(
+                "<stringify>\n</stringify>\ner>\nJe cherche les opérations.\n\n\
+{\"appels\": [{\"nom\": \"total_operations\", \"arguments\": {\"texte\": \"Carrefour\"}}]}",
+            ),
+        )
+        .unwrap();
+        let Tour::Reponse { texte, appels, .. } = &t else {
+            panic!()
+        };
+        assert_eq!(texte, "Je cherche les opérations.");
+        assert_eq!(appels.len(), 1);
+        assert_eq!(appels[0].nom, "total_operations");
+        assert_eq!(appels[0].arguments["texte"], "Carrefour");
+
         // Réponse en texte : c'est la réponse finale, même si elle contient des accolades.
         let t = lire_reponse_assistant(&r, 200, &corps_acp("Deux achats {Carrefour} : 45,20 €."))
             .unwrap();
