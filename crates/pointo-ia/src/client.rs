@@ -337,6 +337,102 @@ pub fn requete_ticket(
     }
 }
 
+/// Consigne de transcription d'un PDF scanné (pages sans texte sélectionnable).
+const CONSIGNE_TRANSCRIPTION: &str = "Tu recopies le texte de pages de document scannées \
+(facture, relevé de compte, avis d'imposition, contrat…) pour un logiciel de comptes personnels \
+français. Recopie fidèlement tout ce qui est imprimé, dans l'ordre de lecture, page par page \
+(« --- Page n --- » avant chaque page), sans rien résumer ni inventer. Garde les montants, les \
+dates et les numéros exactement comme imprimés ; pour un tableau, une ligne par ligne du \
+tableau, les colonnes séparées par « | ». Si un passage est illisible, écris [illisible]. \
+Réponds uniquement par le texte recopié.";
+
+/// Requête de transcription des pages scannées d'un PDF (images JPEG déjà réduites), pour
+/// l'assistant : le texte obtenu lui est transmis comme celui d'un PDF ordinaire.
+pub fn requete_transcription(
+    reglages: &ReglagesIa,
+    cle: Option<&str>,
+    pages_jpeg: &[Vec<u8>],
+) -> Result<RequeteHttp, ErreurIa> {
+    let images: Vec<String> = pages_jpeg.iter().map(|p| base64(p)).collect();
+    let consigne = format!(
+        "{} {} page{} à recopier.",
+        CONSIGNE_TRANSCRIPTION,
+        images.len(),
+        if images.len() > 1 { "s" } else { "" }
+    );
+    match reglages {
+        ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
+        ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
+            let c = cible_openai(reglages, cle)?;
+            let mut contenu = vec![json!({"type": "text", "text": "Voici les pages."})];
+            contenu.extend(images.iter().map(|i| {
+                json!({"type": "image_url",
+                       "image_url": {"url": format!("data:image/jpeg;base64,{i}")}})
+            }));
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{}/chat/completions", c.racine),
+                entetes: c.entetes,
+                corps: Some(json!({
+                    "model": c.modele,
+                    "temperature": 0,
+                    "messages": [
+                        {"role": "system", "content": consigne},
+                        {"role": "user", "content": contenu}
+                    ]
+                })),
+            })
+        }
+        ReglagesIa::Claude { modele } => {
+            let mut entetes = entetes_anthropic(cle)?;
+            entetes.push(("anthropic-beta".into(), BETA_REPLI.into()));
+            let mut contenu: Vec<Value> = images
+                .iter()
+                .map(|i| {
+                    json!({"type": "image", "source": {
+                        "type": "base64", "media_type": "image/jpeg", "data": i
+                    }})
+                })
+                .collect();
+            contenu.push(json!({"type": "text", "text": "Voici les pages."}));
+            Ok(RequeteHttp {
+                methode: "POST",
+                url: format!("{API_ANTHROPIC}/v1/messages"),
+                entetes,
+                corps: Some(json!({
+                    "model": modele,
+                    "max_tokens": 16000,
+                    "fallbacks": "default",
+                    "system": consigne,
+                    "messages": [{"role": "user", "content": contenu}]
+                })),
+            })
+        }
+        ReglagesIa::AgentAcp { modele } => {
+            let mut blocs: Vec<Value> = images
+                .iter()
+                .map(|i| crate::acp::bloc_image_jpeg(i))
+                .collect();
+            blocs.push(crate::acp::bloc_texte("Voici les pages."));
+            crate::acp::requete(cle, modele, &consigne, blocs)
+        }
+    }
+}
+
+/// Lit la réponse à [`requete_transcription`] : le texte recopié.
+pub fn lire_reponse_transcription(
+    reglages: &ReglagesIa,
+    statut: u16,
+    corps: &str,
+) -> Result<String, ErreurIa> {
+    let texte = texte_de_reponse(reglages, statut, corps)?;
+    let texte = texte.trim();
+    if texte.is_empty() {
+        return Err(ErreurIa::ReponseInvalide("aucun texte recopié".into()));
+    }
+    Ok(texte.to_owned())
+}
+
 /// Consigne pour un modèle sans schéma imposé (agent ACP) : le schéma passe dans le texte, et
 /// la réponse est lue avec la même tolérance que [`sans_schema_strict`].
 pub(crate) fn consigne_json(consigne: &str, schema: &Value) -> String {
@@ -908,6 +1004,52 @@ mod tests {
         );
         assert_eq!(corps["response_format"]["type"], "json_schema");
         assert!(r.entetes.iter().all(|(n, _)| n != "x-api-key"));
+    }
+
+    #[test]
+    fn transcription_des_pages_scannees_pour_chaque_fournisseur() {
+        let pages = vec![b"jpeg".to_vec(), b"foo".to_vec()];
+        // LM Studio : deux images après le texte, sans schéma JSON imposé.
+        let r = requete_transcription(&lm(), None, &pages).unwrap();
+        assert_eq!(r.url, "http://localhost:1234/v1/chat/completions");
+        let corps = r.corps.unwrap();
+        let contenu = corps["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(contenu.len(), 3);
+        assert_eq!(
+            contenu[2]["image_url"]["url"],
+            "data:image/jpeg;base64,Zm9v"
+        );
+        assert!(corps.get("response_format").is_none());
+        assert!(corps["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("2 pages à recopier"));
+        // Claude : images puis texte, avec la clé.
+        let r = requete_transcription(&claude(), Some("sk-test"), &pages).unwrap();
+        let corps = r.corps.unwrap();
+        assert_eq!(corps["messages"][0]["content"][1]["type"], "image");
+        assert_eq!(corps["messages"][0]["content"][2]["type"], "text");
+        assert!(corps.get("output_config").is_none());
+        // Agent ACP : images en blocs, clé hors du corps.
+        let acp = ReglagesIa::AgentAcp {
+            modele: String::new(),
+        };
+        let r = requete_transcription(&acp, Some("sk-ant-secret"), &pages[..1]).unwrap();
+        let corps = r.corps.unwrap();
+        assert!(!corps.to_string().contains("sk-ant-secret"));
+        assert_eq!(corps["prompt"][0]["type"], "image");
+        assert!(corps["consigne"]
+            .as_str()
+            .unwrap()
+            .contains("1 page à recopier"));
+        // Réponse : le texte recopié, refusé s'il est vide.
+        let reponse = json!({"choices": [{"message": {"content": "  --- Page 1 ---\nEDF  "}}]});
+        assert_eq!(
+            lire_reponse_transcription(&lm(), 200, &reponse.to_string()).unwrap(),
+            "--- Page 1 ---\nEDF"
+        );
+        let vide = json!({"choices": [{"message": {"content": " "}}]});
+        assert!(lire_reponse_transcription(&lm(), 200, &vide.to_string()).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.1.98] - 2026-12-09
+## [0.1.99] - 2026-12-09
 
 Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'interface perd quelques doublons.
 
@@ -19,7 +19,18 @@ Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'inte
 ### Modifié
 
 - **Journal des modifications** : le titre n'apparaît plus deux fois (titre de la page puis titre de la carte) ; la carte commence directement par la recherche dans le journal.
-- **Barre du haut** : le bouton ⟳ « Rechercher une mise à jour » faisait doublon avec Paramètres › Mises à jour et le numéro de version affiché juste à côté. Il disparaît ; cliquez sur le numéro de version (v0.1.98) pour ouvrir Paramètres › Mises à jour (version installée, recherche, nouveautés). Pointo cherche toujours une mise à jour à chaque lancement.
+- **Barre du haut** : le bouton ⟳ « Rechercher une mise à jour » faisait doublon avec Paramètres › Mises à jour et le numéro de version affiché juste à côté. Il disparaît ; cliquez sur le numéro de version (v0.1.99) pour ouvrir Paramètres › Mises à jour (version installée, recherche, nouveautés). Pointo cherche toujours une mise à jour à chaque lancement.
+
+## [0.1.98] - 2026-12-09
+
+Donnez un PDF à l'assistant (facture, relevé, avis d'impôt, contrat…) : il le lit et répond à vos questions dessus.
+
+### Ajouté
+
+- **Joindre un PDF dans la discussion avec l'assistant** (onglet Questions) : le trombone accepte maintenant les PDF en plus des photos de tickets, et vous pouvez aussi glisser un PDF ou une photo depuis l'Explorateur directement dans la discussion. Posez votre question (« Quelle est la date d'échéance ? », « Ce montant correspond-il au prélèvement de novembre ? », « Ajoute cette facture à mes comptes ») ou envoyez le PDF seul : l'assistant en fait le résumé utile pour vos comptes.
+- **Le texte du PDF est lu sur le PC** : Pointo en extrait le texte page par page, puis le transmet à l'IA avec votre question, comme pour un ticket. Cela marche avec toutes les IA réglées (Claude, agent ACP, LM Studio, Ollama, Gemini, Groq, OpenRouter…). Jusqu'à 40 pages sont lues ; l'assistant est prévenu si la suite a été laissée de côté.
+- **PDF scanné** : les pages sans texte sélectionnable (un courrier scanné, par exemple) sont envoyées en image à l'IA, qui en recopie le texte (5 pages au plus). Il faut pour cela une IA qui lit les images, comme pour les photos de tickets.
+- Si l'assistant inscrit l'opération (« Ajoute cette facture à mes comptes »), le PDF est joint à l'opération, comme la photo d'un ticket.
 
 ## [0.1.97] - 2026-12-09
 

@@ -6,6 +6,7 @@ import {
   renommerDiscussion, supprimerDiscussion, deciderAction, annulerActionAssistant, modeAssistant,
   enregistrerModeAssistant, prendrePhotoTelephone,
 } from "./api.js";
+import { questionParDefaut } from "./assistant.js";
 
 export const ARRETEE = "Réponse arrêtée.";
 
@@ -128,7 +129,7 @@ export async function envoyer(q = chat.brouillon, ticket = chat.ticket) {
   if (q === chat.brouillon) chat.brouillon = "";
   if (ticket === chat.ticket) retirerTicket();
   await lancer(
-    { discussionId, question: question || "Voici un ticket de caisse : ajoute-le à mes comptes.", ticket, saisie: question },
+    { discussionId, question: question || questionParDefaut(ticket), ticket, saisie: question },
     () => poserQuestion(discussionId, question, ticket),
   );
 }
