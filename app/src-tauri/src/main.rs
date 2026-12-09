@@ -680,6 +680,8 @@ fn main() {
             registre::contenu_pdf,
             registre::enregistrer_piece,
             registre::ouvrir_piece,
+            registre::copie_piece,
+            registre::tourner_piece,
             bce::actualiser_taux_bce,
             bce::etat_taux_bce,
             bce::activer_taux_bce,

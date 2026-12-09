@@ -89,7 +89,10 @@ jamais un autre ; prends la catégorie habituelle du tiers connu, sinon celle pr
 Pointo, sinon la sous-catégorie la plus précise qui convient aux articles (une dépense pour un \
 achat). Compte : le compte indiqué par défaut, sauf si l'utilisateur en nomme un autre. Ne \
 pose une question que si c'est vraiment impossible à déduire ; même alors, prépare l'opération \
-avec tout ce que tu as déduit et demande seulement ce qui manque.";
+avec tout ce que tu as déduit et demande seulement ce qui manque. Montant d'un ticket ou d'une \
+facture : toujours le total final payé ou à payer, tel qu'il est imprimé (« Total TTC », « Net à \
+payer », « Montant prélevé », total payé par carte), après remises et acomptes ; jamais la \
+somme des lignes que tu ferais toi-même, ni un sous-total, ni le montant HT.";
 
 fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
     let base = format!(

@@ -22,7 +22,8 @@
   import { surChangement } from "./lib/telephone.svelte.js";
   import OperationEdition from "./OperationEdition.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
-  import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket } from "./lib/api.js";
+  import Visionneuse from "./Visionneuse.svelte";
+  import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket, imagePiece, tournerPiece } from "./lib/api.js";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
@@ -100,11 +101,19 @@
   }
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
   let pdfVu = $state(null); // { id, nom } du PDF joint ouvert depuis le trombone de la ligne
+  let photoVue = $state(null); // { id, titre, miniature } de la photo jointe ouverte de même
 
-  // Trombone d'une ligne : un PDF joint s'affiche directement, sinon le détail de l'opération.
-  function voirPieces(e, l) {
+  // Trombone d'une ligne : le PDF ou la photo joint s'affiche directement en grand ; sans l'un
+  // ni l'autre (pièce illisible), le détail de l'opération s'ouvre.
+  async function voirPieces(e, l) {
     e?.stopPropagation();
-    if (!l.pdf) return (edition = l.id);
+    if (!l.pdf) {
+      const liste = await listePieces(l.id).catch(() => []);
+      const photo = liste.find((p) => p.type_mime?.startsWith("image/"));
+      if (!photo) return (edition = l.id);
+      photoVue = { id: photo.id, miniature: photo.miniature, titre: `${l.tiers || "Opération"} du ${dateFr(l.date)} · ${photo.nom}` };
+      return;
+    }
     pdfVu = { id: l.pdf, nom: `${l.tiers || "Opération"} du ${dateFr(l.date)}` };
     // Vrai nom du fichier (titre, « Enregistrer sous… »).
     listePieces(l.id)
@@ -849,7 +858,7 @@
     ouvrirMenu(e, [
       !lectureSeule && { libelle: "Modifier", icone: "crayon", raccourci: "Entrée", action: () => formulaire?.focaliser() },
       { libelle: "Détails et pièces jointes…", icone: "oeil", action: () => (edition = l.id) },
-      l.pieces && { libelle: l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes", icone: "trombone", action: () => voirPieces(null, l) },
+      l.pieces && { libelle: l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe", icone: "trombone", action: () => voirPieces(null, l) },
       "-",
       !lectureSeule && !rapprochee && (l.etat === "pointe"
         ? { libelle: "Dépointer", icone: "coche", raccourci: "Espace", action: () => appliquerPointage([l], false) }
@@ -1157,8 +1166,8 @@
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}
-                title={l.pdf ? "Afficher le PDF joint" : `${l.pieces} pièce${l.pieces > 1 ? "s" : ""} jointe${l.pieces > 1 ? "s" : ""}`}
-                aria-label={l.pdf ? "Afficher le PDF joint" : "Voir les pièces jointes"}
+                title={l.pdf ? "Afficher le PDF joint" : `Voir la pièce jointe${l.pieces > 1 ? ` (${l.pieces} en tout)` : ""}`}
+                aria-label={l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe"}
               ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
             {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
           </td>
@@ -1387,6 +1396,17 @@
     onfermer={() => (pdfVu = null)}
     onouvrir={() => ouvrirPiece(p.id).catch((e) => (info = String(e)))}
     onenregistrer={() => enregistrerPieceSous({ id: p.id, nom: /\.pdf$/i.test(p.nom) ? p.nom : `${p.nom}.pdf` }).catch((e) => (info = String(e)))}
+  />
+{/if}
+
+{#if photoVue}
+  {@const p = photoVue}
+  <Visionneuse
+    src={p.miniature}
+    charger={() => imagePiece(p.id)}
+    titre={p.titre}
+    onfermer={() => (photoVue = null)}
+    onsens={(quarts) => tournerPiece(p.id, quarts)}
   />
 {/if}
 

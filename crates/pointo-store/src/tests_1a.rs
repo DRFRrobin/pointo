@@ -620,6 +620,53 @@ fn photo_reduite_a_environ_300_ko() {
         .is_err());
 }
 
+/// JPEG 40 × 20 (paysage) avec une étiquette EXIF « orientation » (6 : tourner de 90° à droite).
+fn jpeg_avec_orientation(orientation: u8) -> Vec<u8> {
+    use image::{ImageBuffer, Rgb};
+    let img: ImageBuffer<Rgb<u8>, Vec<u8>> =
+        ImageBuffer::from_fn(40, 20, |x, _| Rgb([(x * 6) as u8, 80, 160]));
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+        .encode_image(&img)
+        .unwrap();
+    // Segment APP1 « Exif » : en-tête TIFF petit-boutiste, un seul champ (0x0112, SHORT).
+    let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    exif.extend_from_slice(&[orientation, 0, 0, 0, 0, 0, 0, 0]);
+    let longueur = (exif.len() + 2) as u16;
+    let mut sortie = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    sortie.extend_from_slice(&longueur.to_be_bytes());
+    sortie.extend_from_slice(&exif);
+    sortie.extend_from_slice(&jpeg[2..]);
+    sortie
+}
+
+fn dimensions_piece(f: &Fichier, piece: i64) -> (u32, u32) {
+    let (_, contenu) = f.contenu_piece(piece).unwrap();
+    let img = image::load_from_memory(&contenu).unwrap();
+    (img.width(), img.height())
+}
+
+#[test]
+fn photo_de_telephone_enregistree_dans_le_bon_sens_et_tournable() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, "Courant", 0, Devise::EUR);
+    let id = f.ajouter_operation(&op(c, d(2026, 3, 5), -1_000)).unwrap();
+    // Prise en portrait : couchée dans le fichier, l'EXIF dit de la tourner.
+    let piece = f
+        .ajouter_piece_jointe(id, "IMG_7360.jpg", &jpeg_avec_orientation(6))
+        .unwrap();
+    assert_eq!(dimensions_piece(&f, piece), (20, 40));
+    // Tournée à la main (photo prise de travers, sans EXIF) : enregistrée ainsi.
+    f.tourner_piece_jointe(piece, 1).unwrap();
+    assert_eq!(dimensions_piece(&f, piece), (40, 20));
+    f.tourner_piece_jointe(piece, -1).unwrap();
+    assert_eq!(dimensions_piece(&f, piece), (20, 40));
+    let pdf = f
+        .ajouter_piece_jointe(id, "facture.pdf", b"%PDF-1.4 test")
+        .unwrap();
+    assert!(f.tourner_piece_jointe(pdf, 1).is_err());
+}
+
 #[test]
 fn operation_deplacee_vers_un_autre_compte_perd_son_pointage() {
     let mut f = Fichier::en_memoire().unwrap();

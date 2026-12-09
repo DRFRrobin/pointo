@@ -5,7 +5,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 ## [Non publié]
 
-_Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
+_Chaque pull request incrémente la version de patch (après la 0.1.100 vient la 0.2.0, puis 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
+
+## [0.2.0] - 2026-12-09
+
+Les photos et les PDF joints s'ouvrent en grand depuis le trombone, se zooment aux doigts, s'affichent dans le bon sens, et peuvent être relus par l'IA. Pour une facture ou un ticket, l'IA prend maintenant le total final.
+
+### Ajouté
+
+- **Zoom aux doigts dans les visionneuses** (photo et PDF) : sur un écran tactile, écartez ou rapprochez deux doigts pour zoomer autour d'eux ; sur le pavé tactile, le pincement zoome en douceur, au rythme du geste, au lieu de sauter d'un cran à chaque mouvement. Dans un PDF, un seul doigt fait toujours défiler les pages. La molette de la souris (photo) et Ctrl+molette (PDF) fonctionnent comme avant.
+- **Bouton « Réanalyser »** sous chaque pièce jointe, dans la fenêtre « Modifier l'opération » (et au clic droit sur la pièce) : l'IA relit la photo ou le PDF comme un nouveau ticket et vous montre ce qui diffère de l'opération (date, tiers, montant, moyen de paiement), avec l'ancienne valeur barrée. Cochez ce que vous voulez reprendre, « Appliquer à l'opération », puis « Enregistrer » : rien ne change sans votre accord. Le sens de l'opération est gardé (une dépense reste une dépense).
+- **Tourner une photo jointe pour de bon** : le bouton ⟳ sous la miniature (ou « Tourner à droite » au clic droit) la tourne d'un quart de tour et l'enregistre ainsi. Dans la visionneuse, après l'avoir tournée avec ⟲ ou ⟳, le bouton « Garder ce sens » fait de même. La miniature, la visionneuse et une nouvelle lecture par l'IA la voient ensuite droite.
+
+### Corrigé
+
+- **Le trombone d'une opération ouvre la photo en grand** : il n'ouvrait directement que les PDF ; pour une photo, il affichait seulement la fenêtre de modification de la dépense. La photo s'ouvre maintenant dans la visionneuse, comme un PDF (zoom, rotation, Échap pour fermer). La fenêtre de modification reste accessible par « Plus… » ou le clic droit.
+- **Photos prises au téléphone affichées dans le bon sens** : une photo prise en portrait est souvent enregistrée « couchée » avec une simple étiquette indiquant comment la tourner. Pointo perdait cette étiquette en réduisant la photo à l'ajout, d'où des tickets affichés sur le côté. Les nouvelles photos jointes sont maintenant enregistrées droites. Pour celles déjà jointes, utilisez ⟳ ou « Garder ce sens » une fois.
+- **L'IA prend le total final d'un ticket ou d'une facture**, et non la somme des lignes d'articles : la consigne lui demande le montant réellement payé ou à payer tel qu'il est imprimé (« Total TTC », « Net à payer », « Montant payé », total CB), après remises, bons et acomptes, jamais un sous-total, le HT ou une addition faite par elle. Elle doit aussi recopier la ligne imprimée du total : si le montant de cette ligne diffère de celui qu'elle a annoncé, c'est le montant imprimé qui est retenu. L'assistant (onglet Questions) suit la même règle quand il inscrit un ticket ou une facture.
 
 ## [0.1.100] - 2026-12-09
 

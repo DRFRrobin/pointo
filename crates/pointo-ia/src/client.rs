@@ -53,7 +53,14 @@ pied du ticket. Ce n'est jamais une mention de paiement ou de document (« Carte
 « CB », « Sans contact », « Visa », « Ticket client », « Débit », « Facturette »), ni le nom \
 de la banque. Sur une facturette de carte bancaire, le nom du magasin est en général sur la \
 ligne qui suit « CARTE BANCAIRE » ou au-dessus de la ville. Si aucun nom de magasin n'est \
-imprimé, mets null plutôt qu'une de ces mentions.";
+imprimé, mets null plutôt qu'une de ces mentions.\n\
+Le total est le montant final réellement payé ou à payer, tel qu'il est imprimé : « Total TTC », \
+« Net à payer », « Montant payé », « À payer », « Total CB » ou le montant débité de la carte, \
+après remises, bons de réduction, avantages fidélité et acomptes déjà versés. N'additionne \
+jamais toi-même les lignes d'articles pour le trouver, et ne prends ni un sous-total, ni le total \
+HT, ni la TVA, ni le rendu monnaie. Sur une facture de plusieurs pages, prends le total final \
+(en général sur la dernière page). Recopie dans ligne_total la ligne imprimée d'où vient ce total, \
+telle quelle (par exemple « NET A PAYER 42,17 »), ou null si aucun total n'est imprimé.";
 
 /// Schéma de la réponse attendue (identique pour les deux fournisseurs).
 pub fn schema_ticket() -> Value {
@@ -65,6 +72,7 @@ pub fn schema_ticket() -> Value {
             "commercant": texte_ou_nul,
             "date": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
             "total_centimes": {"type": "integer"},
+            "ligne_total": texte_ou_nul,
             "devise": {"type": "string"},
             "moyen_paiement": texte_ou_nul,
             "articles": {
@@ -92,7 +100,7 @@ pub fn schema_ticket() -> Value {
                 "additionalProperties": false
             }
         },
-        "required": ["commercant", "date", "total_centimes", "devise", "moyen_paiement",
+        "required": ["commercant", "date", "total_centimes", "ligne_total", "devise", "moyen_paiement",
                      "articles", "confiance"],
         "additionalProperties": false
     })
@@ -945,6 +953,9 @@ struct TicketBrut {
     commercant: Option<String>,
     date: Option<String>,
     total_centimes: i64,
+    /// Ligne imprimée d'où vient le total (« NET A PAYER 42,17 »).
+    #[serde(default)]
+    ligne_total: Option<String>,
     devise: String,
     moyen_paiement: Option<String>,
     articles: Vec<ArticleBrut>,
@@ -953,6 +964,54 @@ struct TicketBrut {
 
 pub(crate) fn non_vide(t: Option<String>) -> Option<String> {
     t.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+/// Dernier montant d'une ligne imprimée, en centimes : « NET A PAYER 1 234,56 EUR » donne
+/// 123456. Il faut des centimes (deux chiffres après la virgule ou le point).
+pub(crate) fn dernier_montant(ligne: &str) -> Option<i64> {
+    let c: Vec<char> = ligne.chars().collect();
+    let mut i = c.len();
+    while i > 0 {
+        i -= 1;
+        // Cherche « d,dd » ou « d.dd » en partant de la fin.
+        if i >= 3
+            && c[i].is_ascii_digit()
+            && c[i - 1].is_ascii_digit()
+            && matches!(c[i - 2], ',' | '.')
+            && c[i - 3].is_ascii_digit()
+            && c.get(i + 1).is_none_or(|n| !n.is_ascii_digit())
+        {
+            let centimes = (c[i - 1] as i64 - '0' as i64) * 10 + (c[i] as i64 - '0' as i64);
+            // Partie entière, avec séparateurs de milliers (espace ou point) suivis de 3 chiffres :
+            // « 3 12,50 » (quantité puis prix) donne 12,50, pas 312,50.
+            let mut euros = 0i64;
+            let mut puissance = 1i64;
+            let mut groupe = 0; // chiffres lus depuis le dernier séparateur
+            let mut j = i - 3;
+            loop {
+                let ch = c[j];
+                if ch.is_ascii_digit() {
+                    euros += (ch as i64 - '0' as i64) * puissance;
+                    puissance = puissance.checked_mul(10)?;
+                    groupe += 1;
+                } else if matches!(ch, ' ' | '\u{a0}' | '\u{202f}' | '.')
+                    && groupe == 3
+                    && j > 0
+                    && c[j - 1].is_ascii_digit()
+                {
+                    groupe = 0;
+                } else {
+                    break;
+                }
+                if j == 0 {
+                    break;
+                }
+                j -= 1;
+            }
+            return euros.checked_mul(100)?.checked_add(centimes);
+        }
+    }
+    None
 }
 
 fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
@@ -964,10 +1023,18 @@ fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
         .and_then(|d| d.trim().parse::<Date>().ok());
     let devise = Devise::nouvelle(brut.devise.trim()).unwrap_or(Devise::EUR);
     let borne = |c: i64| u8::try_from(c.clamp(0, 100)).unwrap_or(0);
+    // Contrôle de cohérence : le montant imprimé sur la ligne du total l'emporte sur celui que le
+    // modèle a mis à part (qui peut être une addition des articles ou un sous-total).
+    let total = brut
+        .ligne_total
+        .as_deref()
+        .and_then(dernier_montant)
+        .filter(|&m| m > 0)
+        .unwrap_or(brut.total_centimes);
     Ok(TicketExtrait {
         commercant: non_vide(brut.commercant),
         date,
-        total_ttc: Montant::centimes(brut.total_centimes),
+        total_ttc: Montant::centimes(total),
         devise,
         moyen_paiement: non_vide(brut.moyen_paiement),
         articles: brut
@@ -1080,6 +1147,37 @@ pub fn base64(octets: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dernier_montant_de_la_ligne_du_total() {
+        assert_eq!(dernier_montant("NET A PAYER 42,17"), Some(4217));
+        assert_eq!(dernier_montant("Total TTC : 1 234,56 EUR"), Some(123456));
+        assert_eq!(dernier_montant("TOTAL CB 1.234,50€"), Some(123450));
+        assert_eq!(dernier_montant("Montant payé 89.00"), Some(8900));
+        assert_eq!(dernier_montant("TOTAL"), None);
+        assert_eq!(dernier_montant("TOTAL 3 12,50"), Some(1250));
+    }
+
+    #[test]
+    fn le_total_imprime_l_emporte_sur_la_somme_des_articles() {
+        // Le modèle a additionné les articles (52,17) au lieu du net à payer après remise.
+        let t = ticket_depuis_json(
+            r#"{"commercant": "Carrefour", "date": "2026-11-28", "total_centimes": 5217,
+                "ligne_total": "NET A PAYER 42,17", "devise": "EUR", "moyen_paiement": "CB",
+                "articles": [{"libelle": "Lessive", "quantite": 1, "prix_centimes": 5217,
+                              "categorie": null}],
+                "confiance": {"commercant": 90, "date": 90, "total": 90}}"#,
+        )
+        .unwrap();
+        assert_eq!(t.total_ttc, Montant::centimes(4217));
+        // Sans ligne du total (ancienne réponse), le total du modèle reste.
+        let t = ticket_depuis_json(
+            r#"{"commercant": null, "date": null, "total_centimes": 1250, "devise": "EUR",
+                "moyen_paiement": null, "articles": [], "confiance": null}"#,
+        )
+        .unwrap();
+        assert_eq!(t.total_ttc, Montant::centimes(1250));
+    }
 
     #[test]
     fn titre_propre_nettoie_la_reponse_du_modele() {
