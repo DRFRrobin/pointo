@@ -613,7 +613,7 @@ pub struct LectureTicketDto {
     articles: Vec<ArticleDto>,
     /// Confiance par champ (commerçant, date, total), de 0 à 100.
     confiance: Vec<(String, u8)>,
-    alertes: Vec<String>,
+    pub(crate) alertes: Vec<String>,
     /// Dimensions de l'image réellement envoyée, pour information.
     image: (u32, u32),
     pub duree_ms: u64,
@@ -751,7 +751,20 @@ pub async fn lire_ticket_octets(
         }
     })
     .await?;
-    let mut dto = vers_dto(&essai.valeur, pointo_core::date::aujourd_hui());
+    // Comme pour le module local : mention « Carte Bancaire » écartée, tiers connu, catégorie.
+    let mut ticket = essai.valeur;
+    let complement = comptes
+        .avec(|s| {
+            Ok(crate::ocr::completer_avec_le_fichier(
+                s.fichier()?,
+                &mut ticket,
+                &[],
+                None,
+            ))
+        })
+        .unwrap_or_default();
+    let mut dto = vers_dto(&ticket, pointo_core::date::aujourd_hui());
+    complement.appliquer(&mut dto);
     dto.bascule = essai.bascule;
     dto.image = (photo.largeur, photo.hauteur);
     dto.duree_ms = u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX);

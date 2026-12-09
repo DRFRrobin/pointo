@@ -824,6 +824,21 @@ fn lecture_pour_modele(dto: &Value) -> String {
     if let Some(c) = dto.get("categorie_id").and_then(Value::as_i64) {
         lignes.push(format!("- catégorie suggérée par Pointo : numéro {c}"));
     }
+    let texte: Vec<&str> = dto
+        .get("texte")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|l| !l.trim().is_empty())
+        .take(60)
+        .collect();
+    if !texte.is_empty() {
+        lignes.push(format!(
+            "- texte lu sur le ticket, ligne par ligne : {}",
+            texte.join(" | ")
+        ));
+    }
     for a in dto
         .get("alertes")
         .and_then(Value::as_array)
@@ -833,6 +848,129 @@ fn lecture_pour_modele(dto: &Value) -> String {
         if let Some(a) = a.as_str() {
             lignes.push(format!("- attention : {a}"));
         }
+    }
+    lignes.join("\n")
+}
+
+/// Compte proposé par défaut pour un ticket : le premier compte courant ouvert, à défaut le
+/// premier compte du groupe « Comptes courants » (carte à débit différé, espèces).
+fn compte_par_defaut(comptes: &[pointo_core::Compte]) -> Option<&pointo_core::Compte> {
+    use pointo_core::compte::{GroupeCompte, TypeCompte};
+    let ouverts = || comptes.iter().filter(|c| !c.ferme);
+    ouverts()
+        .find(|c| c.type_compte == TypeCompte::CompteCourant)
+        .or_else(|| ouverts().find(|c| c.type_compte.groupe_par_defaut() == GroupeCompte::Courants))
+}
+
+/// Ce que l'assistant doit savoir du fichier pour inscrire un ticket sans rien demander : le
+/// compte proposé par défaut, les tiers connus proches du commerçant lu (avec leur catégorie
+/// habituelle) et les catégories disponibles. Rien du registre lui-même : seulement des noms.
+fn contexte_ticket(f: &mut Fichier, dto: &Value, aujourd_hui: Date) -> String {
+    let mut lignes = vec!["Ce que Pointo sait déjà, pour inscrire ce ticket :".to_owned()];
+    if let Ok(comptes) = f.lister_comptes() {
+        if let Some(c) = compte_par_defaut(&comptes) {
+            let autres: Vec<String> = comptes
+                .iter()
+                .filter(|a| !a.ferme && a.id != c.id)
+                .map(|a| format!("« {} » (n° {}, {})", a.nom, a.id.0, a.type_compte.libelle()))
+                .collect();
+            let autres = if autres.is_empty() {
+                String::new()
+            } else {
+                format!(" ; autres comptes : {}", autres.join(", "))
+            };
+            lignes.push(format!(
+                "- compte à utiliser par défaut : « {} » (n° {}, {}){autres}",
+                c.nom,
+                c.id.0,
+                c.type_compte.libelle()
+            ));
+        }
+    }
+    let categories = f.libelles_categories().unwrap_or_default();
+    if let Some(c) = dto.get("categorie_id").and_then(Value::as_i64) {
+        if let Some(l) = categories.get(&c) {
+            lignes.push(format!(
+                "- catégorie proposée par Pointo (vos règles, ce tiers, vos tickets corrigés) : \
+                 « {l} » (n° {c})"
+            ));
+        }
+    }
+    let commercant = dto
+        .get("commercant")
+        .and_then(Value::as_str)
+        .filter(|c| !c.trim().is_empty());
+    let mut tiers_trouves = false;
+    if let Some(c) = commercant {
+        let r = pointo_mcp::appeler(
+            f,
+            "chercher_tiers",
+            &json!({"texte": c, "limite": 5}),
+            aujourd_hui,
+            "Assistant",
+        );
+        let proches: Vec<String> = r
+            .ok()
+            .and_then(|v| v.get("tiers").and_then(Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .map(|t| {
+                let nom = t.get("nom").and_then(Value::as_str).unwrap_or_default();
+                let n = t.get("operations").and_then(Value::as_u64).unwrap_or(0);
+                let cat = t
+                    .pointer("/categorie_habituelle/libelle")
+                    .and_then(Value::as_str)
+                    .zip(
+                        t.pointer("/categorie_habituelle/id")
+                            .and_then(Value::as_i64),
+                    )
+                    .map(|(l, id)| format!(", catégorie habituelle « {l} » (n° {id})"))
+                    .unwrap_or_default();
+                format!("« {nom} » ({n} opérations{cat})")
+            })
+            .collect();
+        if !proches.is_empty() {
+            tiers_trouves = true;
+            lignes.push(format!(
+                "- tiers déjà connus proches de « {c} » : {}",
+                proches.join(" ; ")
+            ));
+        }
+    }
+    if !tiers_trouves {
+        lignes.push(
+            "- aucun tiers connu ne correspond au commerçant lu : cherche avec chercher_tiers \
+             (un mot du nom, de l'adresse ou des articles), sinon garde le nom lu tel qu'il \
+             est imprimé."
+                .into(),
+        );
+    }
+    // Toutes les catégories et sous-catégories (« Parent : Enfant »), avec leur nature : le
+    // modèle choisit parmi elles, et un numéro inventé serait refusé par ajouter_operation.
+    let mut liste: Vec<(i64, &String, bool)> = f
+        .lister_categories()
+        .unwrap_or_default()
+        .iter()
+        .filter(|c| c.nom != pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT)
+        .filter_map(|c| {
+            let revenu = c.nature == pointo_core::NatureCategorie::Revenu;
+            categories.get(&c.id.0).map(|l| (c.id.0, l, revenu))
+        })
+        .collect();
+    liste.sort_by_key(|(_, l, _)| l.to_lowercase());
+    if !liste.is_empty() {
+        lignes.push(format!(
+            "- les {} catégories du fichier (n° : libellé ; « revenu » si ce n'est pas une \
+             dépense) : {}",
+            liste.len(),
+            liste
+                .iter()
+                .map(|(id, l, revenu)| {
+                    format!("{id} : {l}{}", if *revenu { " (revenu)" } else { "" })
+                })
+                .collect::<Vec<_>>()
+                .join(" ; ")
+        ));
     }
     lignes.join("\n")
 }
@@ -866,11 +1004,26 @@ pub async fn poser_question(
                 .await
             {
                 Err(e) if e == REPONSE_ARRETEE => return Err(e),
-                Ok(dto) => lecture_pour_modele(&serde_json::to_value(&dto).map_err(msg)?),
-                Err(e) => format!(
-                    "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
-                         Demande les informations à l'utilisateur."
-                ),
+                Ok(dto) => {
+                    let dto = serde_json::to_value(&dto).map_err(msg)?;
+                    let contexte = comptes.avec(|s| {
+                        Ok(contexte_ticket(s.fichier_mut()?, &dto, date::aujourd_hui()))
+                    })?;
+                    format!("{}\n\n{contexte}", lecture_pour_modele(&dto))
+                }
+                Err(e) => {
+                    let contexte = comptes.avec(|s| {
+                        Ok(contexte_ticket(
+                            s.fichier_mut()?,
+                            &json!({}),
+                            date::aujourd_hui(),
+                        ))
+                    })?;
+                    format!(
+                        "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
+                         Demande le montant et la date à l'utilisateur.\n\n{contexte}"
+                    )
+                }
             };
             Some(TicketJoint {
                 nom: nom_fichier(&chemin),
@@ -1453,6 +1606,91 @@ mod tests {
         assert!(t.contains("Pommes : 3,20 € [Alimentation]"));
         assert!(t.contains("attention : La date"));
         assert!(t.contains("numéro 4"));
+    }
+
+    #[test]
+    fn contexte_du_ticket_compte_courant_tiers_et_toutes_les_categories() {
+        let etat = etat_demo();
+        etat.avec(|s| {
+            let f = s.fichier_mut()?;
+            let tiers = f.lister_tiers().unwrap();
+            let boulangerie = tiers
+                .iter()
+                .find(|t| t.nom.contains("Boulangerie"))
+                .unwrap()
+                .nom
+                .clone();
+            let dto = json!({"commercant": boulangerie.to_uppercase(), "categorie_id": null});
+            let t = contexte_ticket(f, &dto, jour());
+            // Compte courant par défaut.
+            let courant = f
+                .lister_comptes()
+                .unwrap()
+                .into_iter()
+                .find(|c| c.type_compte == pointo_core::TypeCompte::CompteCourant && !c.ferme)
+                .unwrap();
+            assert!(
+                t.contains(&format!(
+                    "compte à utiliser par défaut : « {} » (n° {}",
+                    courant.nom, courant.id.0
+                )),
+                "{t}"
+            );
+            // Tiers connu, écrit comme dans le fichier, avec sa catégorie habituelle.
+            assert!(t.contains(&format!("« {boulangerie} » (")), "{t}");
+            assert!(t.contains("catégorie habituelle « "), "{t}");
+            // Toutes les catégories et sous-catégories, sauf l'écart de rapprochement.
+            let toutes = f.lister_categories().unwrap();
+            let attendues = toutes
+                .iter()
+                .filter(|c| c.nom != pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT)
+                .count();
+            assert!(
+                t.contains(&format!("les {attendues} catégories du fichier")),
+                "{t}"
+            );
+            for (id, libelle) in f.libelles_categories().unwrap() {
+                if libelle.ends_with(pointo_core::categorie::CATEGORIE_ECART_RAPPROCHEMENT) {
+                    continue;
+                }
+                assert!(t.contains(&format!("{id} : {libelle}")), "{libelle}");
+            }
+            assert!(toutes.iter().any(|c| c.parent_id.is_some()));
+            // Commerçant non lu : l'assistant est invité à chercher, pas à demander.
+            let t = contexte_ticket(f, &json!({"commercant": null}), jour());
+            assert!(t.contains("cherche avec chercher_tiers"));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn compte_par_defaut_le_compte_courant() {
+        use pointo_core::{Compte, CompteId, Devise, Montant, TypeCompte};
+        let c = |id, nom: &str, t| {
+            Compte::nouveau(
+                CompteId(id),
+                nom,
+                t,
+                Devise::EUR,
+                Montant::centimes(0),
+                jour(),
+            )
+        };
+        let mut ferme = c(1, "Ancien", TypeCompte::CompteCourant);
+        ferme.ferme = true;
+        let comptes = vec![
+            c(2, "Livret", TypeCompte::LivretA),
+            ferme,
+            c(3, "Principal", TypeCompte::CompteCourant),
+        ];
+        assert_eq!(compte_par_defaut(&comptes).unwrap().nom, "Principal");
+        let sans = vec![
+            c(2, "Livret", TypeCompte::LivretA),
+            c(4, "Porte-monnaie", TypeCompte::Especes),
+        ];
+        assert_eq!(compte_par_defaut(&sans).unwrap().nom, "Porte-monnaie");
+        assert!(compte_par_defaut(&sans[..1]).is_none());
     }
 
     #[test]

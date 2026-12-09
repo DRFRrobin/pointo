@@ -46,7 +46,14 @@ date d'achat (AAAA-MM-JJ), total TTC payé et devise (code ISO, EUR par défaut)
 paiement s'il est indiqué, et chaque article avec son prix total de ligne. Tous les montants \
 sont en centimes entiers et positifs (12,34 € donne 1234). Pour chaque article, propose une \
 catégorie courte (par exemple « Alimentation », « Hygiène », « Maison ») ou null. Si un champ \
-est illisible, mets null et une confiance basse. La confiance va de 0 à 100.";
+est illisible, mets null et une confiance basse. La confiance va de 0 à 100.\n\
+Le commerçant est le nom du magasin ou de l'enseigne : cherche-le dans l'en-tête ou le logo, \
+puis sur la ligne du SIRET ou de la raison sociale, près de l'adresse, dans le site web ou le \
+pied du ticket. Ce n'est jamais une mention de paiement ou de document (« Carte Bancaire », \
+« CB », « Sans contact », « Visa », « Ticket client », « Débit », « Facturette »), ni le nom \
+de la banque. Sur une facturette de carte bancaire, le nom du magasin est en général sur la \
+ligne qui suit « CARTE BANCAIRE » ou au-dessus de la ville. Si aucun nom de magasin n'est \
+imprimé, mets null plutôt qu'une de ces mentions.";
 
 /// Schéma de la réponse attendue (identique pour les deux fournisseurs).
 pub fn schema_ticket() -> Value {

@@ -88,7 +88,17 @@ pub const OUTILS: &[Outil] = &[
     },
     Outil {
         nom: "lister_categories",
-        description: "Liste les catégories (« Parent : Enfant ») avec leur numéro.",
+        description: "Liste toutes les catégories et sous-catégories (« Parent : Enfant ») \
+                      avec leur numéro et leur nature (dépense ou revenu).",
+        ecriture: Ecriture::Aucune,
+    },
+    Outil {
+        nom: "chercher_tiers",
+        description: "Cherche parmi les tiers connus (magasins, organismes, personnes) ceux \
+                      dont le nom ou un libellé bancaire ressemble au texte donné, avec leur \
+                      nombre d'opérations et la catégorie de leur dernière opération. Sans \
+                      texte : les tiers les plus utilisés. Sert à écrire un tiers comme \
+                      l'utilisateur l'écrit déjà et à lui donner sa catégorie habituelle.",
         ecriture: Ecriture::Aucune,
     },
     Outil {
@@ -133,6 +143,14 @@ fn schema(nom: &str) -> Value {
                 "montant_min_centimes": {"type": "integer"},
                 "montant_max_centimes": {"type": "integer"},
                 "limite": {"type": "integer", "description": "100 par défaut, 500 au plus"}
+            }
+        }),
+        "chercher_tiers" => json!({
+            "type": "object",
+            "properties": {
+                "texte": {"type": "string",
+                          "description": "Nom lu (« CARREFOUR MKT », « Boulangerie »…)"},
+                "limite": {"type": "integer", "description": "15 par défaut, 50 au plus"}
             }
         }),
         "recapitulatif" => json!({
@@ -232,13 +250,101 @@ fn lister_comptes(f: &Fichier, aujourd_hui: Date) -> ResultatOutil {
 }
 
 fn lister_categories(f: &Fichier) -> ResultatOutil {
+    let natures: HashMap<i64, pointo_core::NatureCategorie> = f
+        .lister_categories()?
+        .into_iter()
+        .map(|c| (c.id.0, c.nature))
+        .collect();
     let mut libelles: Vec<(i64, String)> = f.libelles_categories()?.into_iter().collect();
     libelles.sort_by(|a, b| a.1.cmp(&b.1));
     Ok(json!({
         "categories": libelles
             .into_iter()
-            .map(|(id, libelle)| json!({"id": id, "libelle": libelle}))
+            .map(|(id, libelle)| json!({"id": id, "libelle": libelle, "nature": natures.get(&id)}))
             .collect::<Vec<_>>()
+    }))
+}
+
+/// Proximité d'un tiers avec le texte cherché (clés sans accents ni ponctuation) : 3 pour un
+/// nom identique, 2 si l'un contient l'autre, 1 si un mot du texte apparaît dans le nom ou un
+/// libellé bancaire, 0 sinon.
+fn proximite_tiers(t: &pointo_core::Tiers, cherche: &str, mots: &[String]) -> u8 {
+    use pointo_core::tiers::cle_tiers;
+    let nom = cle_tiers(&t.nom);
+    if nom == cherche {
+        return 3;
+    }
+    let cles: Vec<String> = std::iter::once(nom)
+        .chain(t.libelles_bancaires.iter().map(|l| cle_tiers(l)))
+        .filter(|c| c.len() >= 3)
+        .collect();
+    if cles
+        .iter()
+        .any(|c| c.contains(cherche) || (cherche.contains(c.as_str()) && c.len() >= 4))
+    {
+        return 2;
+    }
+    if mots
+        .iter()
+        .any(|m| cles.iter().any(|c| c.contains(m.as_str())))
+    {
+        return 1;
+    }
+    0
+}
+
+fn chercher_tiers(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
+    use pointo_core::tiers::cle_tiers;
+    let limite = entier(args, "limite")?.map_or(15, |l| l.clamp(1, 50) as usize);
+    let usages = f.emplois_tiers()?;
+    let categories = f.libelles_categories()?;
+    let cherche = texte(args, "texte");
+    let cle = cherche.as_deref().map(cle_tiers).unwrap_or_default();
+    // Mots d'au moins 4 lettres : « Carrefour » dans « CB CARREFOUR 0412 ».
+    let mots: Vec<String> = cherche
+        .as_deref()
+        .unwrap_or_default()
+        .split(|c: char| !c.is_alphanumeric())
+        .map(cle_tiers)
+        .filter(|m| m.chars().count() >= 4)
+        .collect();
+    let mut trouves: Vec<(u8, u32, Value)> = Vec::new();
+    for t in f.lister_tiers()? {
+        let proximite = if cherche.is_some() {
+            match proximite_tiers(&t, &cle, &mots) {
+                0 => continue,
+                p => p,
+            }
+        } else {
+            0
+        };
+        let usage = usages.get(&t.id);
+        let categorie = usage
+            .and_then(|u| u.derniere_categorie)
+            .or(t.categorie_par_defaut)
+            .and_then(|c| {
+                categories
+                    .get(&c.0)
+                    .map(|l| json!({"id": c.0, "libelle": l}))
+            });
+        let operations = usage.map_or(0, |u| u.operations);
+        trouves.push((
+            proximite,
+            operations,
+            json!({
+                "nom": t.nom,
+                "operations": operations,
+                "derniere_operation": usage.map(|u| u.derniere_date.clone()),
+                "categorie_habituelle": categorie,
+            }),
+        ));
+    }
+    trouves.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let total = trouves.len();
+    trouves.truncate(limite);
+    Ok(json!({
+        "tiers": trouves.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>(),
+        "nombre_trouve": total,
     }))
 }
 
@@ -498,6 +604,7 @@ fn appeler_outil(
     match nom {
         "lister_comptes" => lister_comptes(f, aujourd_hui),
         "lister_categories" => lister_categories(f),
+        "chercher_tiers" => chercher_tiers(f, args),
         "chercher_operations" => chercher_operations(f, args),
         "total_operations" => total_operations(f, args),
         "recapitulatif" => recapitulatif(f, args),
@@ -592,7 +699,10 @@ pub fn outils_exposes(mode: ModeEcriture) -> Vec<Value> {
                 "ajouter_operation" => "Inscrit une nouvelle opération au registre d'un compte \
                      (montant en centimes, négatif pour une dépense). Pour un ticket de caisse \
                      que l'utilisateur vous montre, lisez-le puis inscrivez l'opération \
-                     (date, commerçant comme tiers, total, catégorie)."
+                     (date, commerçant comme tiers, total, catégorie). Le commerçant est \
+                     l'enseigne (en-tête, SIRET, adresse), jamais « Carte Bancaire » ou \
+                     « CB » ; écrivez-le comme le tiers connu que donne chercher_tiers, avec \
+                     sa catégorie habituelle, et prenez par défaut le compte courant."
                     .to_owned(),
                 _ => description.to_owned(),
             };
@@ -647,8 +757,8 @@ fn consigne(mode: ModeEcriture) -> &'static str {
             "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
              Pointo. Les outils lisent les comptes ; les outils de modification (catégorie, \
              nouvelle opération, catégories) s'affichent dans Pointo, où l'utilisateur les \
-             applique ou les refuse. Trouvez les numéros avec chercher_operations et \
-             lister_categories avant de modifier. Montants en centimes, négatifs pour une \
+             applique ou les refuse. Trouvez les numéros avec chercher_operations, \
+             chercher_tiers et lister_categories avant de modifier. Montants en centimes, négatifs pour une \
              dépense."
         }
         ModeEcriture::Automatique => {
@@ -656,7 +766,7 @@ fn consigne(mode: ModeEcriture) -> &'static str {
              Pointo. Les outils lisent les comptes ; les outils de modification (catégorie, \
              nouvelle opération, catégories) sont appliqués tout de suite et restent \
              annulables dans Pointo : décrivez ce que vous faites. Trouvez les numéros avec \
-             chercher_operations et lister_categories avant de modifier. Montants en \
+             chercher_operations, chercher_tiers et lister_categories avant de modifier. Montants en \
              centimes, négatifs pour une dépense."
         }
     }

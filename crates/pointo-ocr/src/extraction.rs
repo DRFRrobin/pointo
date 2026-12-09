@@ -279,6 +279,77 @@ static REMERCIE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// La ligne ressemble-t-elle à un nom (assez de lettres, peu de bruit de lecture) ?
+/// Mots qui ne désignent jamais le magasin : moyen de paiement, type de document, mots vides.
+const MOTS_GENERIQUES: &[&str] = &[
+    "A",
+    "ACHAT",
+    "AMEX",
+    "AU",
+    "B",
+    "BANCAIRE",
+    "BANCAIRES",
+    "BANQUE",
+    "BOUTIQUE",
+    "C",
+    "CAISSE",
+    "CARTE",
+    "CARTES",
+    "CB",
+    "CHEQUE",
+    "CLIENT",
+    "COMMERCANT",
+    "COMMERCE",
+    "CONSERVER",
+    "CONTACT",
+    "CONTACTLESS",
+    "COPIE",
+    "CREDIT",
+    "D",
+    "DE",
+    "DEBIT",
+    "DES",
+    "DU",
+    "DUPLICATA",
+    "ELECTRON",
+    "ESPECES",
+    "EUR",
+    "EUROS",
+    "FACTURE",
+    "FACTURETTE",
+    "INCONNU",
+    "JUSTIFICATIF",
+    "L",
+    "LA",
+    "LE",
+    "LES",
+    "MAESTRO",
+    "MAGASIN",
+    "MASTERCARD",
+    "MONTANT",
+    "PAIEMENT",
+    "PAYE",
+    "PAYPAL",
+    "RECU",
+    "REGLEMENT",
+    "SANS",
+    "TICKET",
+    "TPE",
+    "TRANSACTION",
+    "VENTE",
+    "VISA",
+];
+
+/// Le « nom » lu n'est qu'une mention générique (« Carte Bancaire », « CB sans contact »,
+/// « Ticket client ») : ce n'est pas le nom du magasin, il faut le chercher ailleurs.
+pub fn mention_generique(nom: &str) -> bool {
+    let n = normaliser(nom);
+    let mut mots = n
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|m| !m.is_empty())
+        .peekable();
+    mots.peek().is_some() && mots.all(|m| MOTS_GENERIQUES.contains(&m))
+}
+
 fn ressemble_a_un_nom(n: &str) -> bool {
     let lettres = n.chars().filter(|c| c.is_alphabetic()).count();
     let visibles = n.chars().filter(|c| !c.is_whitespace()).count();
@@ -291,6 +362,7 @@ fn ressemble_a_un_nom(n: &str) -> bool {
         && mot_long
         && voyelle
         && !PAS_UN_NOM.is_match(n)
+        && !mention_generique(n)
         && montants(n).is_empty()
         && dates(n).is_empty()
 }
@@ -620,6 +692,32 @@ mod tests {
         assert_eq!(t.articles.len(), 3);
         assert_eq!(t.articles[1].libelle, "Lait Demi-Ecreme");
         assert!(pointo_ia::verifier_coherence(&t, jour(2026, 11, 29)).is_empty());
+    }
+
+    #[test]
+    fn facturette_cb_carte_bancaire_n_est_pas_le_commercant() {
+        assert!(mention_generique("Carte Bancaire"));
+        assert!(mention_generique("CB SANS CONTACT"));
+        assert!(mention_generique("Ticket client"));
+        assert!(mention_generique("C.B."));
+        assert!(!mention_generique("Carrefour Market"));
+        assert!(!mention_generique("La Carte des Vins"));
+        assert!(!mention_generique(""));
+        let t = extraire(
+            &lignes(
+                "CARTE BANCAIRE
+                 SANS CONTACT
+                 BOULANGERIE ANGE
+                 69002 LYON
+                 A0000000421010
+                 LE 04/12/26 A 10:12
+                 MONTANT 23,00 EUR
+                 DEBIT
+                 TICKET CLIENT A CONSERVER",
+            ),
+            jour(2026, 12, 8),
+        );
+        assert_eq!(t.commercant.as_deref(), Some("Boulangerie Ange"));
     }
 
     #[test]

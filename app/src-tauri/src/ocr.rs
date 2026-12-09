@@ -710,6 +710,70 @@ pub fn categorie_dans(
     genre.and_then(|g| categorie_du_genre(f, g))
 }
 
+/// Ce que le fichier ajoute à une lecture de ticket.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Complement {
+    /// Catégorie proposée sans IA ([`categorie_dans`]).
+    pub categorie_id: Option<i64>,
+    /// Mention générique lue à la place du nom du magasin (« Carte Bancaire »), écartée.
+    pub mention_ecartee: Option<String>,
+}
+
+impl Complement {
+    pub fn appliquer(self, dto: &mut crate::ia::LectureTicketDto) {
+        dto.categorie_id = self.categorie_id;
+        if let Some(m) = self.mention_ecartee {
+            dto.alertes.push(format!(
+                "« {m} » est une mention de paiement, pas le nom du magasin : à compléter."
+            ));
+        }
+    }
+}
+
+/// Complète un ticket lu (par le module local ou par l'IA) avec ce que Pointo connaît déjà :
+/// une mention générique (« Carte Bancaire ») n'est pas gardée comme commerçant, le nom lu est
+/// rapproché d'un tiers existant (« CARREFOUR MKT » devient « Carrefour Market »), et une
+/// catégorie est proposée d'après vos règles et les opérations passées de ce tiers.
+pub fn completer_avec_le_fichier(
+    f: &Fichier,
+    ticket: &mut pointo_ia::TicketExtrait,
+    lignes: &[String],
+    genre: Option<Genre>,
+) -> Complement {
+    let mut complement = Complement::default();
+    if let Some(c) = ticket
+        .commercant
+        .take_if(|c| pointo_ocr::extraction::mention_generique(c))
+    {
+        complement.mention_ecartee = Some(c);
+        for c in &mut ticket.confiance {
+            if c.0 == "commercant" {
+                c.1 = 0;
+            }
+        }
+    }
+    let connus = noms_connus(f);
+    if let Some(n) =
+        pointo_ocr::extraction::nom_connu(ticket.commercant.as_deref(), lignes, &connus)
+    {
+        ticket.commercant = Some(n);
+        for c in &mut ticket.confiance {
+            if c.0 == "commercant" {
+                c.1 = 90;
+            }
+        }
+    }
+    // Sans genre lu (lecture par l'IA), celui qu'indique le nom : « Pharmacie du Centre ».
+    let genre = genre.or_else(|| {
+        let n = pointo_ocr::extraction::normaliser(ticket.commercant.as_deref()?);
+        pointo_ocr::commerce::enseigne(std::slice::from_ref(&n))
+            .map(|(_, g)| g)
+            .or_else(|| pointo_ocr::commerce::metier(&n))
+    });
+    complement.categorie_id = categorie_dans(f, ticket.commercant.as_deref(), lignes, genre);
+    complement
+}
+
 /// Lecture par le module local, si l'utilisateur l'a activé. `None` : module inactif.
 pub async fn lire_si_actif(
     etat: &EtatOcr,
@@ -729,32 +793,18 @@ pub async fn lire_si_actif(
             .map_err(texte)?;
     let mut ticket = lecture.ticket;
     // Noms et catégories déjà appris par Pointo (fichier ouvert seulement).
-    let categorie = comptes
+    let complement = comptes
         .avec(|s| {
-            let f = s.fichier()?;
-            let connus = noms_connus(f);
-            if let Some(n) = pointo_ocr::extraction::nom_connu(
-                ticket.commercant.as_deref(),
-                &lecture.lignes,
-                &connus,
-            ) {
-                ticket.commercant = Some(n);
-                for c in &mut ticket.confiance {
-                    if c.0 == "commercant" {
-                        c.1 = 90;
-                    }
-                }
-            }
-            Ok(categorie_dans(
-                f,
-                ticket.commercant.as_deref(),
+            Ok(completer_avec_le_fichier(
+                s.fichier()?,
+                &mut ticket,
                 &lecture.lignes,
                 lecture.genre,
             ))
         })
-        .unwrap_or(None);
+        .unwrap_or_default();
     let mut dto = crate::ia::vers_dto(&ticket, aujourd_hui);
-    dto.categorie_id = categorie;
+    complement.appliquer(&mut dto);
     dto.source = "local";
     dto.texte = lecture.lignes;
     dto.duree_ms = u64::try_from(debut.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -827,6 +877,41 @@ mod tests {
             Some(carburant)
         );
         assert_eq!(categorie_dans(&f, Some("Inconnu"), &[], None), None);
+    }
+
+    #[test]
+    fn ticket_complete_mention_cb_ecartee_et_tiers_connu() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let boulangerie = categorie(&f, "Alimentation:Boulangerie");
+        let t = f.tiers_ou_creer("Boulangerie Ange").unwrap();
+        f.definir_categorie_du_tiers(t, Some(CategorieId(boulangerie)))
+            .unwrap();
+        let ticket = |nom: &str| pointo_ia::TicketExtrait {
+            commercant: Some(nom.into()),
+            date: None,
+            total_ttc: pointo_core::Montant::centimes(2_300),
+            devise: pointo_core::Devise::EUR,
+            moyen_paiement: Some("Carte bancaire".into()),
+            articles: Vec::new(),
+            confiance: vec![("commercant".into(), 60)],
+        };
+        // « Carte Bancaire » lu par l'IA : écarté, signalé, pas de catégorie au hasard.
+        let mut t = ticket("Carte Bancaire");
+        let c = completer_avec_le_fichier(&f, &mut t, &[], None);
+        assert_eq!(t.commercant, None);
+        assert_eq!(c.mention_ecartee.as_deref(), Some("Carte Bancaire"));
+        assert_eq!(c.categorie_id, None);
+        // Nom en capitales : rapproché du tiers connu, avec sa catégorie.
+        let mut t = ticket("BOULANGERIE ANGE");
+        let c = completer_avec_le_fichier(&f, &mut t, &[], None);
+        assert_eq!(t.commercant.as_deref(), Some("Boulangerie Ange"));
+        assert_eq!(t.confiance[0].1, 90);
+        assert_eq!(c.categorie_id, Some(boulangerie));
+        assert_eq!(c.mention_ecartee, None);
+        // Commerçant inconnu : le métier du nom donne la catégorie.
+        let mut t = ticket("Pharmacie du Centre");
+        let c = completer_avec_le_fichier(&f, &mut t, &[], None);
+        assert_eq!(c.categorie_id, Some(categorie(&f, "Santé:Pharmacie")));
     }
 
     #[test]

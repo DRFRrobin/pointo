@@ -23,6 +23,16 @@ pub struct SuggestionTiers {
     pub dernier_moyen: Option<MoyenPaiement>,
 }
 
+/// Emploi d'un tiers dans le fichier : combien d'opérations, et la dernière.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UsageTiers {
+    pub operations: u32,
+    /// Date de la dernière opération (AAAA-MM-JJ).
+    pub derniere_date: String,
+    /// Catégorie de la dernière opération catégorisée avec ce tiers.
+    pub derniere_categorie: Option<CategorieId>,
+}
+
 /// Dernière opération connue d'un tiers, pour préremplir la saisie.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct DerniereSaisie {
@@ -445,6 +455,29 @@ impl Fichier {
             });
         }
         Ok(suggestions)
+    }
+
+    /// Emploi de chaque tiers (ceux sans opération n'y sont pas) : nombre d'opérations, date
+    /// de la dernière et catégorie de la dernière opération catégorisée.
+    pub fn emplois_tiers(&self) -> ResultatStockage<HashMap<TiersId, UsageTiers>> {
+        let mut req = self.connexion.prepare(
+            "SELECT o.tiers_id, COUNT(*), MAX(o.date),
+                    (SELECT c.categorie_id FROM operation c
+                     WHERE c.tiers_id = o.tiers_id AND c.categorie_id IS NOT NULL
+                     ORDER BY c.date DESC, c.id DESC LIMIT 1)
+             FROM operation o WHERE o.tiers_id IS NOT NULL GROUP BY o.tiers_id",
+        )?;
+        let lignes = req.query_map([], |r| {
+            Ok((
+                TiersId(r.get(0)?),
+                UsageTiers {
+                    operations: r.get(1)?,
+                    derniere_date: r.get(2)?,
+                    derniere_categorie: r.get::<_, Option<i64>>(3)?.map(CategorieId),
+                },
+            ))
+        })?;
+        Ok(lignes.collect::<Result<_, _>>()?)
     }
 
     /// Tiers à proposer dans le champ Tiers d'un compte : ceux de ses opérations pointées
