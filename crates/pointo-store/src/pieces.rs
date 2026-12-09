@@ -8,7 +8,7 @@ use std::io::Cursor;
 use base64::Engine;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::ImageReader;
+use image::{ImageDecoder, ImageReader};
 use pointo_core::OperationId;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -53,12 +53,21 @@ fn encoder(image: &image::DynamicImage, qualite: u8) -> ResultatStockage<Vec<u8>
     Ok(sortie)
 }
 
+/// Décode une photo et la remet à l'endroit d'après son orientation EXIF (photo de téléphone
+/// prise en portrait, enregistrée « couchée » avec une étiquette de rotation) : la photo réduite
+/// et sa miniature n'ont plus cette étiquette, elles doivent donc déjà être dans le bon sens.
 fn decoder(octets: &[u8]) -> ResultatStockage<image::DynamicImage> {
-    ImageReader::new(Cursor::new(octets))
+    let illisible =
+        |e: image::ImageError| ErreurStockage::DonneeInvalide(format!("image illisible : {e}"));
+    let mut decodeur = ImageReader::new(Cursor::new(octets))
         .with_guessed_format()
         .map_err(ErreurStockage::Io)?
-        .decode()
-        .map_err(|e| ErreurStockage::DonneeInvalide(format!("image illisible : {e}")))
+        .into_decoder()
+        .map_err(illisible)?;
+    let orientation = decodeur.orientation().map_err(illisible)?;
+    let mut image = image::DynamicImage::from_decoder(decodeur).map_err(illisible)?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 /// Réduit une photo (JPEG ou PNG) en JPEG d'environ [`TAILLE_CIBLE`] octets.
@@ -182,6 +191,33 @@ impl Fichier {
             )
             .optional()?
             .ok_or_else(|| ErreurStockage::Introuvable(format!("pièce jointe {id}")))
+    }
+
+    /// Tourne une photo jointe d'un quart de tour (`quarts` > 0 : vers la droite, < 0 : vers la
+    /// gauche) et l'enregistre ainsi : miniature, visionneuse et lecture par l'IA la voient
+    /// ensuite dans ce sens.
+    pub fn tourner_piece_jointe(&mut self, id: i64, quarts: i32) -> ResultatStockage<()> {
+        let (mime, contenu) = self.contenu_piece(id)?;
+        if !mime.starts_with("image/") {
+            return Err(ErreurStockage::DonneeInvalide(
+                "seule une photo peut être tournée".into(),
+            ));
+        }
+        let image = decoder(&contenu)?;
+        let image = match quarts.rem_euclid(4) {
+            0 => return Ok(()),
+            1 => image.rotate90(),
+            2 => image.rotate180(),
+            _ => image.rotate270(),
+        };
+        let jpeg = encoder(&image, 90)?;
+        self.ecrire()?;
+        self.connexion.execute(
+            "UPDATE piece_jointe SET contenu = ?2, type_mime = 'image/jpeg', empreinte = ?3
+             WHERE id = ?1",
+            params![id, jpeg, empreinte(&jpeg)],
+        )?;
+        Ok(())
     }
 
     pub fn supprimer_piece_jointe(&mut self, id: i64) -> ResultatStockage<()> {

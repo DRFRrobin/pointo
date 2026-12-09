@@ -1361,6 +1361,85 @@ pub fn renommer_discussion(
     })
 }
 
+/// Le titre de la discussion est-il encore celui donné automatiquement à sa création (la
+/// première question, raccourcie) ? Sinon, l'utilisateur l'a renommée, ou l'IA l'a déjà titrée.
+fn titre_d_origine(titre: &str, c: &Conversation) -> bool {
+    c.messages
+        .first()
+        .is_some_and(|m| titre == nettoyer_titre(&m.question) || titre == "Nouvelle discussion")
+}
+
+/// Titre automatique : après la première réponse, l'IA résume la discussion en quelques mots
+/// (`generer` reçoit la première question et sa réponse). Rien n'est fait si l'utilisateur a
+/// déjà renommé la discussion, avant ou pendant la demande. Renvoie le nouveau titre, ou `None`.
+pub async fn titrer<G, F>(comptes: &Etat, id: i64, generer: G) -> Resultat<Option<String>>
+where
+    G: FnOnce(String, String) -> F,
+    F: Future<Output = Resultat<String>>,
+{
+    let lu = comptes.avec(|s| {
+        let f = s.fichier()?;
+        if f.lecture_seule() {
+            return Ok(None);
+        }
+        let (titre, c) = Conversation::charger(f, id)?;
+        if !titre_d_origine(&titre, &c) {
+            return Ok(None);
+        }
+        let m = &c.messages[0];
+        Ok(Some((titre, m.question.clone(), m.reponse.clone())))
+    })?;
+    let Some((avant, question, reponse)) = lu else {
+        return Ok(None);
+    };
+    let nouveau = nettoyer_titre(&generer(question, reponse).await?);
+    if nouveau.is_empty() || nouveau == avant {
+        return Ok(None);
+    }
+    comptes.avec(|s| {
+        let f = s.fichier_mut()?;
+        // Renommée par l'utilisateur pendant que l'IA cherchait : on n'y touche plus.
+        let actuel = f.obtenir_discussion(id).map_err(msg)?.titre;
+        if actuel != avant {
+            return Ok(None);
+        }
+        f.renommer_discussion(id, &nouveau).map_err(msg)?;
+        Ok(Some(nouveau))
+    })
+}
+
+/// Donne un titre court à une nouvelle discussion (appelé par l'interface après la première
+/// réponse). Une IA en panne n'est pas une erreur visible : le titre tiré de la question reste.
+#[tauri::command]
+pub async fn titrer_discussion(
+    etat_ia: tauri::State<'_, EtatIa>,
+    comptes: tauri::State<'_, Etat>,
+    id: i64,
+) -> Resultat<Option<String>> {
+    let candidats = etat_ia.candidats();
+    if candidats.is_empty() {
+        return Ok(None);
+    }
+    let comptes = comptes.inner();
+    titrer(comptes, id, |question, reponse| async move {
+        crate::ia::essayer_dans_l_ordre(&candidats, |reglages| {
+            let cle = cle_du_fichier(comptes, reglages);
+            let requete =
+                pointo_ia::client::requete_titre(reglages, cle.as_deref(), &question, &reponse)
+                    .map_err(|e| e.to_string());
+            let reglages = reglages.clone();
+            async move {
+                let (statut, corps) = envoyer(requete?, 60).await?;
+                pointo_ia::client::lire_reponse_titre(&reglages, statut, &corps)
+                    .map_err(|e| e.to_string())
+            }
+        })
+        .await
+        .map(|e| e.valeur)
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn supprimer_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     comptes.avec(|s| s.fichier_mut()?.supprimer_discussion(id).map_err(msg))
@@ -1514,6 +1593,60 @@ mod tests {
             },
         )
         .await
+    }
+
+    #[test]
+    fn titre_automatique_sans_ecraser_un_renommage() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut req = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Combien ai-je dépensé à la boulangerie ce mois-ci, à peu près ?",
+            vec![texte("12,40 € en 3 fois.")],
+            &mut req,
+        ))
+        .unwrap();
+        let titre = |id| etat.avec(|s| Ok(s.fichier()?.obtenir_discussion(id).unwrap().titre));
+        // La première question et la réponse sont transmises ; le titre proposé remplace l'ancien.
+        let r = tauri::async_runtime::block_on(titrer(&etat, v.id, |q, rep| async move {
+            assert!(q.contains("boulangerie") && rep.contains("12,40"));
+            Ok("Boulangerie ce mois-ci".to_owned())
+        }));
+        assert_eq!(r.unwrap().as_deref(), Some("Boulangerie ce mois-ci"));
+        assert_eq!(titre(v.id).unwrap(), "Boulangerie ce mois-ci");
+        // Déjà titrée : on ne redemande pas.
+        let r = tauri::async_runtime::block_on(titrer(
+            &etat,
+            v.id,
+            |_, _| -> std::future::Ready<Resultat<String>> { panic!("titre redemandé") },
+        ));
+        assert_eq!(r.unwrap(), None);
+        // Renommée par l'utilisateur pendant la demande : son titre reste.
+        let v2 = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Et au restaurant ?",
+            vec![texte("48,50 €.")],
+            &mut req,
+        ))
+        .unwrap();
+        let r = tauri::async_runtime::block_on(titrer(&etat, v2.id, |_, _| {
+            etat.avec(|s| {
+                s.fichier_mut()?
+                    .renommer_discussion(v2.id, "Mes restos")
+                    .map_err(msg)
+            })
+            .unwrap();
+            async { Ok("Dépenses au restaurant".to_owned()) }
+        }));
+        assert_eq!(r.unwrap(), None);
+        assert_eq!(titre(v2.id).unwrap(), "Mes restos");
     }
 
     fn premiere_operation(etat: &Etat) -> (i64, Option<i64>) {

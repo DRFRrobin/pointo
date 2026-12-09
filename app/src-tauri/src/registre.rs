@@ -941,11 +941,9 @@ pub fn nom_de_fichier_sur(nom: &str) -> String {
     }
 }
 
-/// Ouvre la pièce jointe avec le programme habituel de Windows (lecteur PDF, visionneuse de
-/// photos) : une copie est écrite dans le dossier temporaire, le fichier de comptes n'est pas
-/// touché.
-#[tauri::command]
-pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+/// Copie d'une pièce jointe dans le dossier temporaire de Pointo (le fichier de comptes n'est
+/// pas touché) : pour l'ouvrir avec un autre programme ou la faire relire par l'IA.
+fn copie_temporaire(etat: &Etat, id: i64) -> Resultat<std::path::PathBuf> {
     let (nom, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
     let dossier = std::env::temp_dir()
         .join("Pointo")
@@ -954,6 +952,31 @@ pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     std::fs::create_dir_all(&dossier).map_err(|e| format!("Copie impossible : {e}"))?;
     let chemin = dossier.join(nom_de_fichier_sur(&nom));
     std::fs::write(&chemin, contenu).map_err(|e| format!("Copie impossible : {e}"))?;
+    Ok(chemin)
+}
+
+/// « Réanalyser » : chemin d'une copie de la pièce, à relire comme un ticket.
+#[tauri::command]
+pub fn copie_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<String> {
+    Ok(copie_temporaire(&etat, id)?.to_string_lossy().into_owned())
+}
+
+/// Tourne une photo jointe d'un quart de tour et l'enregistre dans ce sens.
+#[tauri::command]
+pub fn tourner_piece(etat: tauri::State<'_, Etat>, id: i64, quarts: i32) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .tourner_piece_jointe(id, quarts)
+            .map_err(msg)
+    })
+}
+
+/// Ouvre la pièce jointe avec le programme habituel de Windows (lecteur PDF, visionneuse de
+/// photos) : une copie est écrite dans le dossier temporaire, le fichier de comptes n'est pas
+/// touché.
+#[tauri::command]
+pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
+    let chemin = copie_temporaire(&etat, id)?;
     #[cfg(windows)]
     let mut commande = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]

@@ -10,8 +10,10 @@
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, tiersDuCompte,
     listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece, listeComptes,
-    contenuPiece, ouvrirPiece, enregistrerPieceSous,
+    contenuPiece, ouvrirPiece, enregistrerPieceSous, copiePiece, tournerPiece, lireTicket,
   } from "./lib/api.js";
+  import { differences } from "./lib/reanalyse.js";
+  import Icone from "./Icone.svelte";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
 
@@ -126,6 +128,45 @@
     await supprimerPiece(pid);
     pieces = await listePieces(op.id);
   }
+  // Tourner une photo jointe (prise de travers) : enregistrée dans ce sens, miniature comprise.
+  async function tourner(pid, quarts = 1) {
+    try {
+      await tournerPiece(pid, quarts);
+      pieces = await listePieces(op.id);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  // « Réanalyser » : l'IA relit la pièce comme un ticket ; ce qui diffère de l'opération est
+  // proposé champ par champ, à appliquer au formulaire (rien n'est enregistré sans « Enregistrer »).
+  let reanalyse = $state(null); // { pid, nom, propositions, choisies: Set, message }
+  async function reanalyser(p) {
+    erreur = "";
+    reanalyse = null;
+    try {
+      const lecture = await lireTicket(await copiePiece(p.id));
+      const propositions = differences(op, lecture);
+      reanalyse = {
+        pid: p.id, nom: p.nom, propositions,
+        choisies: new Set(propositions.map((x) => x.champ)),
+        message: propositions.length ? "" : "L'IA a relu la pièce : elle correspond déjà à l'opération.",
+        alertes: lecture.alertes ?? [],
+      };
+    } catch (e) {
+      if (!/annul/i.test(String(e))) erreur = `Réanalyse impossible : ${e}`;
+    }
+  }
+  function appliquerReanalyse() {
+    for (const x of reanalyse.propositions) if (reanalyse.choisies.has(x.champ)) op[x.champ] = x.valeur;
+    reanalyse = null;
+  }
+  function basculer(champ) {
+    const c = new Set(reanalyse.choisies);
+    c.has(champ) ? c.delete(champ) : c.add(champ);
+    reanalyse.choisies = c;
+  }
+
   async function actionPiece(action) {
     try {
       await action();
@@ -140,6 +181,8 @@
   function menuPiece(e, p) {
     ouvrirMenu(e, [
       (p.miniature || estPdf(p)) && { libelle: estPdf(p) ? "Afficher le PDF" : "Voir en grand", icone: "oeil", action: () => (pieceVue = p) },
+      !lectureSeule && { libelle: "Réanalyser avec l'IA", icone: "etincelle", action: () => reanalyser(p) },
+      !lectureSeule && p.miniature && { libelle: "Tourner à droite", icone: "regenerer", action: () => tourner(p.id, 1) },
       { libelle: "Ouvrir avec l'application par défaut", action: () => actionPiece(() => ouvrirPiece(p.id)) },
       { libelle: "Enregistrer sous…", icone: "import", action: () => actionPiece(() => enregistrerPieceSous(p)) },
       "-",
@@ -234,12 +277,43 @@
               <button class="mini" onclick={() => (pieceVue = p)}>Afficher le PDF</button>
             {:else}<span>📄</span>{/if}
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
-              {#if !lectureSeule}<button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>{/if}
+              {#if !lectureSeule}
+                <span class="actions-piece">
+                  <button class="mini" onclick={() => reanalyser(p)} title="Faire relire cette pièce par l'IA et comparer avec l'opération"><Icone nom="etincelle" taille="0.95em" /> Réanalyser</button>
+                  {#if p.miniature}<button class="mini" onclick={() => tourner(p.id, 1)} title="Tourner la photo à droite (enregistrée dans ce sens)" aria-label="Tourner la photo à droite">⟳</button>{/if}
+                  <button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>
+                </span>
+              {/if}
             </figcaption>
           </figure>
         {/each}
         {#if !lectureSeule}<button onclick={joindre}>Joindre une photo ou un PDF…</button>{/if}
       </div>
+      {#if reanalyse}
+        <div class="reanalyse" role="status">
+          <strong><Icone nom="etincelle" taille="1em" /> Relu par l'IA : {reanalyse.nom}</strong>
+          {#if reanalyse.message}
+            <p>{reanalyse.message}</p>
+          {:else}
+            <ul>
+              {#each reanalyse.propositions as x (x.champ)}
+                <li>
+                  <label class="ligne proposition">
+                    <input type="checkbox" checked={reanalyse.choisies.has(x.champ)} onchange={() => basculer(x.champ)} />
+                    <span class="nom-champ">{x.libelle}</span>
+                    <span class="avant">{x.avant}</span> → <span class="apres">{x.apres}</span>
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#each reanalyse.alertes as a}<p class="alerte">{a}</p>{/each}
+          <div class="barre">
+            {#if !reanalyse.message}<button class="primaire" disabled={!reanalyse.choisies.size} onclick={appliquerReanalyse}>Appliquer à l'opération</button>{/if}
+            <button onclick={() => (reanalyse = null)}>{reanalyse.message ? "OK" : "Ignorer"}</button>
+          </div>
+        </div>
+      {/if}
     {/if}
 
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
@@ -266,7 +340,9 @@
     onretirer={lectureSeule ? null : () => { pieceVue = null; retirer(p.id); }}
   />
 {:else if pieceVue}
-  <Visionneuse src={pieceVue.miniature} charger={() => imagePiece(pieceVue.id)} titre={pieceVue.nom} onfermer={() => (pieceVue = null)} />
+  {@const p = pieceVue}
+  <Visionneuse src={p.miniature} charger={() => imagePiece(p.id)} titre={p.nom} onfermer={() => { pieceVue = null; listePieces(op.id).then((l) => (pieces = l)).catch(() => {}); }}
+    onsens={lectureSeule ? null : (quarts) => tournerPiece(p.id, quarts)} />
 {/if}
 
 <style>
@@ -274,6 +350,20 @@
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   .lecture { font-size: 0.95rem; color: var(--texte); padding: 0.35rem 0; font-variant-numeric: tabular-nums; }
   label.ligne { flex-direction: row; align-items: center; gap: 0.4rem; }
+  .actions-piece { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.2rem; }
+  .actions-piece .mini { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .reanalyse {
+    margin-top: 0.6rem; padding: 0.7rem 0.85rem; border: 1px solid color-mix(in srgb, var(--encre) 35%, var(--bordure));
+    border-radius: 10px; background: color-mix(in srgb, var(--encre) 6%, var(--surface));
+  }
+  .reanalyse strong { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .reanalyse ul { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.3rem; }
+  label.proposition { flex-wrap: wrap; font-size: 0.9rem; }
+  .reanalyse .nom-champ { min-width: 8.5rem; color: var(--texte-doux); }
+  .reanalyse .avant { text-decoration: line-through; color: var(--texte-doux); }
+  .reanalyse .apres { font-weight: 600; }
+  .reanalyse p { margin: 0.4rem 0; }
+  .reanalyse .alerte { color: var(--alerte, #b45309); font-size: 0.9em; }
   figure { margin: 0; max-width: 9rem; font-size: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
   figure img { max-width: 100%; border-radius: 4px; display: block; }
   .vignette { padding: 0; border: none; background: none; cursor: zoom-in; }
