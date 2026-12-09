@@ -111,6 +111,43 @@ const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: f
       actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
         preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] };
 
+/** Discussion « Ticket Carrefour » de l'aperçu navigateur : une photo de ticket puis un PDF. */
+const discussionTicketFactice = { id: 2, titre: "Ticket Carrefour du 28 novembre", modifie: false, brouillon_ajoute: false,
+  messages: [
+    { question: "Voici un ticket de caisse : ajoute-le à mes comptes.", outils: ["lister_comptes"], brouillon_ajoute: true, operations: [], actions: [],
+      ticket: { chemin: "C:\\Users\\Exemple\\Pointo\\ticket-telephone-20261128-101402-1.jpg", nom: "ticket-telephone-20261128-101402-1.jpg", lecture: "" },
+      reponse: "J'ai lu le ticket **Carrefour Market** du 28/11/2026 : **42,17 €** payés par carte. Je l'ai ajouté aux opérations à valider, en « Alimentation : Courses »." },
+    { question: "Et cette facture, elle est déjà prélevée ?", outils: ["chercher_operations"], brouillon_ajoute: false, operations: [], actions: [],
+      ticket: { chemin: "C:\\Users\\Exemple\\Documents\\Facture EDF novembre 2026.pdf", nom: "Facture EDF novembre 2026.pdf", lecture: "" },
+      reponse: "Oui : la facture EDF de **89,00 €** a été prélevée le 25/11/2026 sur le compte courant." },
+  ] };
+
+const detailEdfFactice = { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
+  categorie_id: 4, ventilation: [], etat: "non_pointe", virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "" };
+const detailCarrefourFactice = { ...detailEdfFactice, id: 1, date: "2026-11-24", tiers: "Carrefour Market", montant: "-42,10", moyen_paiement: "carte", memo: "", categorie_id: 1, etat: "pointe" };
+// Photo du ticket Carrefour joint dans le registre factice : prise « couchée » (un quart de
+// tour à gauche) ; « Tourner » la remet droite.
+let sensPhotoFactice = 3;
+
+/** Photo de ticket dessinée pour l'aperçu navigateur (miniature et visionneuse), tournée de
+ *  `quarts` quarts de tour vers la droite. */
+function photoTicketFactice(quarts = 0) {
+  const lignes = [["CARREFOUR MARKET", 34, 700], ["12 rue des Lilas - Paris", 22, 400], ["28/11/2026  10:14", 22, 400], ["", 0, 0],
+    ["Lait demi-écrémé x2      2,38", 22, 400], ["Pain de campagne         2,10", 22, 400], ["Pommes Golden 1,2 kg     3,59", 22, 400],
+    ["Poulet fermier          11,90", 22, 400], ["Café moulu               5,45", 22, 400], ["Fromage râpé             2,25", 22, 400],
+    ["Yaourts nature x8        3,20", 22, 400], ["Lessive                 11,30", 22, 400], ["", 0, 0], ["TOTAL           42,17 EUR", 30, 700], ["CB  ************4521", 22, 400]];
+  let y = 90;
+  const textes = lignes.map(([t, taille, poids]) => {
+    y += taille ? taille * 1.7 : 24;
+    return t ? `<text x="${taille > 25 ? 260 : 50}" y="${y}" font-family="monospace" font-size="${taille}" font-weight="${poids}"${taille > 25 ? ' text-anchor="middle"' : ""}>${t}</text>` : "";
+  }).join("");
+  const couche = quarts % 2 === 1;
+  const [l, h] = couche ? [900, 520] : [520, 900];
+  const tour = `translate(${l / 2} ${h / 2}) rotate(${quarts * 90}) translate(-260 -450)`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}" viewBox="0 0 ${l} ${h}"><g transform="${tour}"><rect width="520" height="900" fill="#8a7a66"/><rect x="20" y="30" width="480" height="840" fill="#fbfaf6" transform="rotate(-1.2 260 450)"/><g fill="#222" transform="rotate(-1.2 260 450)">${textes}</g></g></svg>`;
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
 /** Petite facture PDF de deux pages (aperçu navigateur de la visionneuse). */
 function pdfFactice() {
   const latin = (t) => t.replace(/[\\()]/g, (c) => `\\${c}`).replace(/[^\x20-\x7e]/g, (c) => `\\${c.charCodeAt(0).toString(8)}`);
@@ -151,7 +188,16 @@ function pdfFactice() {
   return Uint8Array.from(sortie, (c) => c.charCodeAt(0)).buffer;
 }
 
-const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500, lire_ticket: 8000 };
+// Titre automatique de l'aperçu navigateur : quelques mots tirés de la première question.
+let premiereQuestionFactice = null;
+function titreFactice(q) {
+  if (!q) return null;
+  if (!q.question?.trim()) return q.pdf ? "Analyse d'une facture PDF" : "Ticket de caisse à ajouter";
+  const mots = q.question.replace(/[?!.]+$/, "").replace(/^(combien|est-ce que|quel(le)?s?|peux-tu|pourrais-tu)\s+/i, "").split(/\s+/).slice(0, 6).join(" ");
+  return mots.charAt(0).toUpperCase() + mots.slice(1);
+}
+
+const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500, lire_ticket: 8000, titrer_discussion: 1200 };
 let arretFactice = null;
 function attendreFactice(ms, arret = "Réponse arrêtée.") {
   return new Promise((ok, ko) => {
@@ -404,7 +450,7 @@ const factice = {
     { id: 11, parent_id: null, nom: "Train", nature: "depense", libelle: "Transports : Train", usages: 4 },
   ],
   registre: [
-    { id: 1, date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10", centimes: -4210, solde: "1 457,90", solde_centimes: 145790, etat: "pointe", symbole: "C", moyen_paiement: "carte" },
+    { id: 1, date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10", centimes: -4210, solde: "1 457,90", solde_centimes: 145790, etat: "pointe", symbole: "C", moyen_paiement: "carte", pieces: 1, pdf: null },
     { id: 2, date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00", centimes: -8900, solde: "1 368,90", solde_centimes: 136890, etat: "non_pointe", symbole: "", moyen_paiement: "prelevement", pieces: 1, pdf: 7 },
     { id: 3, date: "2026-11-26", tiers: "SNCF", categorie: "Transports : Train", memo: "", montant: "-56,40", centimes: -5640, solde: "1 312,50", solde_centimes: 131250, etat: "non_pointe", symbole: "", moyen_paiement: "carte" },
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
@@ -486,14 +532,20 @@ const factice = {
     { tiers_id: 4, nom: "SNCF", total: "-153,70 €", centimes: -15370, nombre: 4 },
     { tiers_id: 5, nom: "Entreprise Exemple", total: "29 400,00 €", centimes: 2940000, nombre: 12 },
   ] },
-  detail_operation: { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
-    categorie_id: 4, ventilation: [], etat: "non_pointe", virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "" },
+  detail_operation: ({ id }) => structuredClone(id === 1 ? detailCarrefourFactice : detailEdfFactice),
+  image_piece: () => photoTicketFactice(sensPhotoFactice),
+  copie_piece: ({ id }) => (id === 8 ? "C:\\Temp\\Pointo\\pieces\\8\\IMG_7360.jpg" : "C:\\Temp\\Pointo\\pieces\\7\\Facture EDF novembre 2026.pdf"),
+  tourner_piece: ({ quarts }) => { sensPhotoFactice = (sensPhotoFactice + quarts + 4) % 4; return null; },
   contenu_piece: () => pdfFactice(),
   contenu_pdf: () => pdfFactice(),
-  lire_ticket: { date: "2026-11-25", commercant: "EDF", total_centimes: 8900, moyen_paiement: "prelevement", articles: [], confiance: [], alertes: [], texte: [], source: "local", duree_ms: 1800, image: [1600, 2263] },
+  lire_ticket: ({ chemin }) => /IMG_7360/.test(chemin ?? "")
+    ? { date: "2026-11-28", commercant: "Carrefour Market", total: "42,17", total_centimes: 4217, devise: "EUR", moyen_paiement: "CB", articles: [], confiance: [], alertes: [], texte: [], source: "ia", duree_ms: 2400, image: [900, 520] }
+    : { date: "2026-11-25", commercant: "EDF", total_centimes: 8900, moyen_paiement: "prelevement", articles: [], confiance: [], alertes: [], texte: [], source: "local", duree_ms: 1800, image: [1600, 2263] },
   arreter_lecture_ticket: () => { arretFactice?.(); return null; },
   ouvrir_piece: null,
-  liste_pieces: [{ id: 7, nom: "Facture EDF novembre 2026.pdf", type_mime: "application/pdf", taille: 2214, miniature: null }],
+  liste_pieces: ({ operationId }) => operationId === 1
+    ? [{ id: 8, nom: "IMG_7360.jpg", type_mime: "image/jpeg", taille: 207000, miniature: photoTicketFactice(sensPhotoFactice) }]
+    : [{ id: 7, nom: "Facture EDF novembre 2026.pdf", type_mime: "application/pdf", taille: 2214, miniature: null }],
   detail_virement: { id: 1, date: "2026-11-15", compte_source: 1, compte_destination: 2, montant_debite: "200,00", montant_credite: "200,00", memo: "Épargne" },
   operations_rapport: [
     { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
@@ -553,6 +605,7 @@ const factice = {
   fichier_protege_en_attente: null,
   poser_question: ({ discussionId, question, ticket, pdf }) => {
     const nom = ticket?.split(/[\\/]/).pop();
+    if (discussionId == null) premiereQuestionFactice = { question, pdf: !!pdf, ticket: !!ticket };
     const m = pdf ? reponsePdfFactice(question, ticket, nom, pdf) : { ...reponseFactice(question), ticket: ticket ? { chemin: ticket, nom, lecture: "" } : null };
     if (discussionId === 1) {
       const v = structuredClone(discussionFactice);
@@ -567,7 +620,9 @@ const factice = {
     { id: 4, titre: "Abonnements à résilier", cree_le: "2026-11-15 20:10:00", modifie_le: "2026-11-15 20:12:00" },
     { id: 5, titre: "Taxe foncière 2026", cree_le: "2026-10-05 09:00:00", modifie_le: "2026-10-05 09:03:00" },
   ],
-  get ouvrir_discussion() { return structuredClone(discussionFactice); },
+  ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : discussionFactice),
+  apercu_ticket: () => photoTicketFactice(),
+  image_ticket: () => photoTicketFactice(),
   arreter_question: () => { arretFactice?.(); return null; },
   regenerer_reponse: () => {
     const v = structuredClone(discussionFactice);
@@ -575,6 +630,7 @@ const factice = {
     return v;
   },
   renommer_discussion: null,
+  titrer_discussion: () => titreFactice(premiereQuestionFactice),
   supprimer_discussion: null,
   mode_assistant: "manuel",
   enregistrer_mode_assistant: null,
@@ -811,6 +867,10 @@ export const etatAnnuler = () => appeler("etat_annuler");
 export const annuler = () => appeler("annuler");
 export const refaire = () => appeler("refaire");
 export const listePieces = (operation_id) => appeler("liste_pieces", { operationId: operation_id });
+/** Copie temporaire d'une pièce jointe (chemin), pour la relire comme un ticket (« Réanalyser »). */
+export const copiePiece = (id) => appeler("copie_piece", { id });
+/** Tourne une photo jointe d'un quart de tour (1 : à droite, -1 : à gauche), enregistrée ainsi. */
+export const tournerPiece = (id, quarts) => appeler("tourner_piece", { id, quarts });
 export const ajouterPiece = (operation_id, chemin) => appeler("ajouter_piece", { operationId: operation_id, chemin });
 export const supprimerPiece = (id) => appeler("supprimer_piece", { id });
 /** Octets d'une pièce jointe (ArrayBuffer), pour la visionneuse PDF. */
@@ -1100,6 +1160,8 @@ export const arreterQuestion = () => appeler("arreter_question");
 export const listerDiscussions = () => appeler("lister_discussions");
 export const ouvrirDiscussion = (id) => appeler("ouvrir_discussion", { id });
 export const renommerDiscussion = (id, titre) => appeler("renommer_discussion", { id, titre });
+/** Titre court proposé par l'IA après la première réponse (null : titre inchangé). */
+export const titrerDiscussion = (id) => appeler("titrer_discussion", { id });
 export const supprimerDiscussion = (id) => appeler("supprimer_discussion", { id });
 export const deciderAction = (discussion_id, numero, appliquer) =>
   appeler("decider_action", { discussionId: discussion_id, numero, appliquer });

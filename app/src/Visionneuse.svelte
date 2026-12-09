@@ -5,10 +5,13 @@
   // corriger sans fermer la photo.
   import { onMount } from "svelte";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
+  import { facteurMolette, brancherPincement } from "./lib/pincement.js";
 
   // `charger` : fonction qui renvoie l'URL de l'image en grand ; `src` : image déjà prête,
   // affichée en attendant (ou seule si `charger` manque).
-  let { charger = null, src = null, titre = "Photo", onfermer, children = null } = $props();
+  // `onsens(quarts)` (facultatif) : enregistre la photo tournée de `quarts` quarts de tour à
+  // droite ; un bouton « Garder ce sens » apparaît alors dès qu'on la tourne.
+  let { charger = null, src = null, titre = "Photo", onfermer, children = null, onsens = null } = $props();
 
   const ZOOM_MIN = 0.05;
   const ZOOM_MAX = 8;
@@ -38,7 +41,15 @@
   $effect(() => {
     if (!scene) return;
     scene.addEventListener("wheel", molette, { passive: false });
-    return () => scene.removeEventListener("wheel", molette);
+    // Pincement à deux doigts (écran tactile) : zoom autour des doigts.
+    const debrancher = brancherPincement(scene, {
+      debut: () => (glisse = null),
+      zoom: (f, x, y) => zoomer(f, ...pointDeScene({ clientX: x, clientY: y })),
+    });
+    return () => {
+      scene.removeEventListener("wheel", molette);
+      debrancher();
+    };
   });
 
   onMount(() => {
@@ -114,7 +125,27 @@
   function molette(e) {
     e.preventDefault();
     const [px, py] = pointDeScene(e);
-    zoomer(e.deltaY < 0 ? PAS : 1 / PAS, px, py);
+    // Molette : un cran ; pavé tactile (pincement, Ctrl+molette à petits pas) : en continu.
+    zoomer(facteurMolette(e, PAS), px, py);
+  }
+
+  // « Garder ce sens » : la photo est enregistrée tournée, puis rechargée droite.
+  let enregistrementSens = $state(false);
+  async function garderSens() {
+    if (!onsens || !rotation) return;
+    enregistrementSens = true;
+    try {
+      await onsens(rotation === 270 ? -1 : rotation / 90);
+      rotation = 0;
+      base = null;
+      naturel = null;
+      ajuste = true;
+      if (charger) grande = await charger();
+    } catch (e) {
+      erreur = String(e);
+    } finally {
+      enregistrementSens = false;
+    }
   }
 
   function tourner(sens) {
@@ -132,7 +163,8 @@
   }
 
   function appui(e) {
-    if (e.button !== 0) return;
+    // Un second doigt ne déplace pas : il pince (zoom).
+    if (e.button !== 0 || !e.isPrimary) return;
     glisse = { x: e.clientX, y: e.clientY, dx, dy, id: e.pointerId };
     scene.setPointerCapture(e.pointerId);
   }
@@ -192,6 +224,9 @@
     <button onclick={taille100} title="Taille d'origine (1)">100 %</button>
     <button onclick={() => tourner(-1)} title="Tourner à gauche (Maj+R)" aria-label="Tourner à gauche">⟲</button>
     <button onclick={() => tourner(1)} title="Tourner à droite (R)" aria-label="Tourner à droite">⟳</button>
+    {#if onsens && rotation}
+      <button class="garder" onclick={garderSens} disabled={enregistrementSens} title="Enregistrer la photo tournée ainsi (miniature, lecture par l'IA)">Garder ce sens</button>
+    {/if}
     <span class="espace"></span>
     {#if children}
       <button onclick={() => (panneau = !panneau)} aria-pressed={panneau}>{panneau ? "Masquer les champs" : "Afficher les champs"}</button>
@@ -230,7 +265,7 @@
       {:else}
         <p class="message">Chargement de la photo…</p>
       {/if}
-      <p class="aide">Molette : zoom · Glisser : déplacer · Double-clic : agrandir ou ajuster</p>
+      <p class="aide">Molette ou deux doigts : zoom · Glisser : déplacer · Double-clic : agrandir ou ajuster</p>
     </div>
     {#if children && panneau}
       <aside class="panneau">{@render children()}</aside>
@@ -250,6 +285,7 @@
   }
   .barre-outils button { min-width: 2.2rem; }
   .barre-outils .actif { border-color: var(--encre); color: var(--encre-texte); }
+  .barre-outils .garder { border-color: var(--encre); background: var(--encre); color: #fff; }
   .titre { margin-right: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
   .zoom { min-width: 4ch; text-align: center; font-variant-numeric: tabular-nums; color: var(--texte-doux); }
   .espace { flex: 1; }

@@ -8,6 +8,7 @@
   import { onMount, onDestroy, tick } from "svelte";
   import { ouvrirPdf, dessinerPage, echelleAjustee, messagePdf } from "./lib/pdf.js";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
+  import { facteurMolette, brancherPincement, regrouperZoom } from "./lib/pincement.js";
 
   // `charger` : fonction qui renvoie les octets du PDF (ArrayBuffer).
   let {
@@ -79,7 +80,12 @@
   $effect(() => {
     if (!scene) return;
     scene.addEventListener("wheel", molette, { passive: false });
-    return () => scene.removeEventListener("wheel", molette);
+    // Pincement à deux doigts (écran tactile) : zoom ; un seul doigt fait défiler les pages.
+    const debrancher = brancherPincement(scene, { zoom: (f) => zoomDoux(f) });
+    return () => {
+      scene.removeEventListener("wheel", molette);
+      debrancher();
+    };
   });
 
   // La fenêtre change de taille : la page reste ajustée si elle l'était.
@@ -184,10 +190,15 @@
     scene.scrollTop = cy * r - scene.clientHeight / 2;
   }
 
+  // Geste continu (pavé tactile, deux doigts) : les petits zooms sont regroupés, chaque
+  // changement d'échelle redessinant les pages.
+  const zoomDoux = regrouperZoom((f) => zoomer(f));
+
+  // Ctrl+molette, ou pincement sur le pavé tactile (que Windows transmet comme Ctrl+molette).
   function molette(e) {
     if (!e.ctrlKey) return;
     e.preventDefault();
-    zoomer(e.deltaY < 0 ? PAS : 1 / PAS);
+    zoomDoux(facteurMolette(e, PAS));
   }
 
   // Clic droit sur le document : zoom, pages et actions du PDF (au lieu du menu du navigateur).
@@ -352,7 +363,7 @@
     {/if}
   </div>
   {#if total}
-    <p class="aide">Ctrl+molette : zoom · Page suiv./préc. : changer de page · Affiché sur ce PC, rien n'est envoyé</p>
+    <p class="aide">Ctrl+molette ou deux doigts : zoom · Page suiv./préc. : changer de page · Affiché sur ce PC, rien n'est envoyé</p>
   {/if}
 </dialog>
 
@@ -382,7 +393,7 @@
     .corps.avec-panneau { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   }
   .scene {
-    overflow: auto; background: #2b2f36; padding: 1rem 0 2.5rem; outline: none;
+    overflow: auto; background: #2b2f36; padding: 1rem 0 2.5rem; outline: none; touch-action: pan-x pan-y;
     display: flex; flex-direction: column; align-items: center; gap: 1rem;
   }
   .page { flex: none; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
