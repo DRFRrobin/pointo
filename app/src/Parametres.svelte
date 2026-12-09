@@ -3,7 +3,7 @@
   // une recherche dans tous les réglages, l'état des réglages importants à côté de chaque
   // catégorie et un bouton « Rétablir » par page pour les réglages d'affichage. Les clés de
   // configuration ne changent pas (lib/reglages.svelte.js, ia.json, mcp.json…).
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { reglages, appliquer, reinitialiser, parDefaut, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
   import { reglagesIa, reglagesMcp, etatModuleOcr } from "./lib/api.js";
   import { lireJournal, nouveautes } from "./lib/journal.js";
@@ -19,7 +19,10 @@
   import Journal from "./Journal.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
 
-  let { onfermer = () => {}, version = "", onchercher = () => {}, onaller = () => {} } = $props();
+  let {
+    onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true,
+    version = "", onchercher = () => {}, onaller = () => {},
+  } = $props();
 
   // Chaque changement est appliqué et mémorisé immédiatement.
   $effect(() => {
@@ -50,6 +53,11 @@
     return "apparence";
   }
   let page = $state(pageInitiale());
+  // Page demandée par un lien (la version dans la barre du haut ouvre « Mises à jour »).
+  $effect(() => {
+    const id = demande?.page;
+    if (id && PAGES_PARAMETRES.some((p) => p.id === id)) untrack(() => ouvrir(id));
+  });
   const courante = $derived(PAGES_PARAMETRES.find((p) => p.id === page));
   $effect(() => {
     try {
@@ -139,6 +147,7 @@
 <div class="cadre-parametres">
 <div class="parametres">
   <nav class="navigation" aria-label="Catégories des paramètres">
+    <button class="retour" onclick={onfermer} title="{retour} (Échap)"><Icone nom="precedent" /><span>{retour}</span></button>
     <div class="recherche">
       <Icone nom="recherche" />
       <input type="search" placeholder="Chercher un réglage" aria-label="Chercher un réglage" bind:value={recherche} />
@@ -324,21 +333,21 @@
           <p class="aide">Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ; si elle existe, une notification propose de l'installer.</p>
         </section>
       {:else if page === "journal"}
-        <Journal {version} />
+        <Journal {version} titre={false} />
       {:else if page === "donnees"}
         <section class="carte">
           <div class="reglage" id="reglage-exports">
             <span class="nom">Exports et sauvegardes</span>
             <div class="ligne">
-              <button onclick={() => onaller("exports")}><Icone nom="exports" /> Ouvrir Exports et sauvegardes</button>
-              <span class="aide-ligne">CSV, Excel, QIF, OFX, archive complète, sauvegardes automatiques.</span>
+              <button onclick={() => onaller("exports")} disabled={!fichierOuvert} title={fichierOuvert ? "" : "Ouvrez d'abord un fichier de comptes"}><Icone nom="exports" /> Ouvrir Exports et sauvegardes</button>
+              <span class="aide-ligne">{fichierOuvert ? "CSV, Excel, QIF, OFX, archive complète, sauvegardes automatiques." : "Ouvrez d'abord un fichier de comptes : les exports et les sauvegardes portent sur le fichier ouvert."}</span>
             </div>
           </div>
           <div class="reglage" id="reglage-chiffrement">
             <span class="nom">Chiffrement</span>
             <div class="ligne">
-              <button onclick={() => onaller("chiffrement")}><Icone nom="cadenas" /> Ouvrir Chiffrement</button>
-              <span class="aide-ligne">Mot de passe, fichier-clé.</span>
+              <button onclick={() => onaller("chiffrement")} disabled={!fichierOuvert} title={fichierOuvert ? "" : "Ouvrez d'abord un fichier de comptes"}><Icone nom="cadenas" /> Ouvrir Chiffrement</button>
+              <span class="aide-ligne">{fichierOuvert ? "Mot de passe, fichier-clé." : "Ouvrez d'abord un fichier de comptes : le mot de passe protège le fichier ouvert."}</span>
             </div>
           </div>
         </section>
@@ -355,6 +364,11 @@
     display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.25rem; align-items: start;
   }
   .navigation { position: sticky; top: 0.5rem; display: grid; gap: 0.5rem; min-width: 0; }
+  .retour {
+    display: flex; align-items: center; gap: 0.45rem; width: 100%; min-width: 0; text-align: left;
+    padding: 0.45rem 0.6rem; font-weight: 600;
+  }
+  .retour span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recherche {
     display: flex; align-items: center; gap: 0.4rem; padding: 0 0.6rem;
     border: 1px solid var(--bordure); border-radius: 8px; background: var(--surface); color: var(--texte-doux);
