@@ -7,6 +7,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.1.98] - 2026-12-09
+
+Les Paramètres ont enfin un bouton Retour, même sans fichier ouvert, et l'interface perd quelques doublons.
+
+### Corrigé
+
+- **Plus de blocage dans les Paramètres sans fichier ouvert** : ouverts depuis l'écran de démarrage, ils n'offraient aucun moyen d'y revenir. Un bouton « Retour au démarrage » est maintenant en haut de la colonne des Paramètres ; avec un fichier ouvert, il ramène à l'écran d'où vous veniez (« Retour : Registre », « Retour : Accueil »…). La touche Échap fait de même (hors d'un champ de saisie, d'un menu ou d'une fenêtre ouverte), et un nouveau clic sur ⚙ referme aussi les Paramètres.
+- **Données et sauvegardes sans fichier ouvert** : « Ouvrir Exports et sauvegardes » et « Ouvrir Chiffrement » sont grisés avec la raison (« Ouvrez d'abord un fichier de comptes ») au lieu de mener à un écran vide.
+
+### Modifié
+
+- **Journal des modifications** : le titre n'apparaît plus deux fois (titre de la page puis titre de la carte) ; la carte commence directement par la recherche dans le journal.
+- **Barre du haut** : le bouton ⟳ « Rechercher une mise à jour » faisait doublon avec Paramètres › Mises à jour et le numéro de version affiché juste à côté. Il disparaît ; cliquez sur le numéro de version (v0.1.98) pour ouvrir Paramètres › Mises à jour (version installée, recherche, nouveautés). Pointo cherche toujours une mise à jour à chaque lancement.
+
 ## [0.1.97] - 2026-12-09
 
 Envoyez la photo d'un ticket à l'assistant directement depuis votre téléphone, comme pour les relevés.
