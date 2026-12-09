@@ -410,17 +410,17 @@ pub const MESSAGE_DESACTIVEE: &str =
      PC, gratuit en ligne ou Claude) dans Paramètres › Intelligence artificielle.";
 
 /// Agent ACP partagé : l'adaptateur est lancé à la première demande, gardé pour les
-/// suivantes, puis arrêté après 5 minutes sans demande.
+/// suivantes, puis arrêté quand il reste inutilisé (délai selon le profil du PC, voir
+/// `memoire.rs` et `ressources.rs`).
 static AGENT_ACP: std::sync::OnceLock<pointo_ia::acp::Agent> = std::sync::OnceLock::new();
+
+/// Arrête l'adaptateur s'il n'a pas servi depuis `delai`. Vrai s'il a été arrêté.
+pub fn liberer_agent_acp_si_inactif(delai: std::time::Duration) -> bool {
+    AGENT_ACP.get().is_some_and(|a| a.liberer_si_inactif(delai))
+}
 
 fn agent_acp() -> &'static pointo_ia::acp::Agent {
     AGENT_ACP.get_or_init(|| {
-        std::thread::spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(60));
-            if let Some(a) = AGENT_ACP.get() {
-                a.liberer_si_inactif(std::time::Duration::from_secs(5 * 60));
-            }
-        });
         // Dossier de travail vide, propre à l'agent : il n'y trouve aucun fichier de l'utilisateur.
         let dossier = std::env::temp_dir().join("pointo-agent-acp");
         pointo_ia::acp::Agent::nouveau(

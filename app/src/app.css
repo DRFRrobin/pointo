@@ -104,6 +104,10 @@
   --taille-pastille: 1.45rem;
 }
 :root[data-animations="non"] { --vitesse: 0ms; }
+/* Affichage léger (PC modeste ou mémoire rare, voir Paramètres › Mémoire et processeur) : ni
+   transitions ni flous, qui sollicitent le processeur graphique. */
+:root[data-leger="oui"] { --vitesse: 0ms; }
+:root[data-leger="oui"] *, :root[data-leger="oui"] *::backdrop { backdrop-filter: none !important; }
 @media (prefers-reduced-motion: reduce) { :root { --vitesse: 0ms; } }
 
 /* Comme un logiciel, pas comme une page web : au pavé tactile, arriver en haut ou en bas d'une

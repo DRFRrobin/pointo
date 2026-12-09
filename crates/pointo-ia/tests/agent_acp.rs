@@ -19,6 +19,7 @@ fn lanceur(scenario: &str, dossier: &std::path::Path) -> Lanceur {
         programme: env!("CARGO_BIN_EXE_faux-adaptateur-acp").into(),
         arguments: vec![scenario.into()],
         dossier: dossier.to_path_buf(),
+        secours: None,
     }
 }
 
@@ -425,6 +426,7 @@ fn node_absent() {
             programme: "pointo-programme-qui-n-existe-pas".into(),
             arguments: Vec::new(),
             dossier: d.clone(),
+            secours: None,
         },
         delais_courts(),
     );
@@ -513,4 +515,60 @@ fn adaptateur_reel_abonnement() {
     }
     agent.arreter();
     let _ = std::fs::remove_dir_all(dossier);
+}
+
+#[test]
+fn lancement_direct_en_panne_npx_en_secours() {
+    avec_scenario("normal", |d, secours| {
+        // Lancement direct impossible (programme absent) : la version de secours répond.
+        let agent = Agent::nouveau(
+            Lanceur {
+                programme: "pointo-programme-qui-n-existe-pas".into(),
+                arguments: Vec::new(),
+                dossier: d.to_path_buf(),
+                secours: Some(Box::new(secours)),
+            },
+            delais_courts(),
+        );
+        let corps = agent
+            .executer(
+                &question(""),
+                Duration::from_secs(5),
+                &AtomicBool::new(false),
+                Politique::default(),
+            )
+            .unwrap();
+        assert!(acp::texte_du_corps(&corps).is_ok());
+        assert!(agent.en_marche());
+        agent.arreter();
+        assert!(!agent.en_marche());
+    });
+}
+
+#[test]
+fn adaptateur_trouve_dans_le_cache_de_npx() {
+    let cache = tempfile_dir();
+    assert_eq!(acp::adaptateur_en_cache(std::slice::from_ref(&cache)), None);
+    // Une copie sans son programme est ignorée.
+    let incomplet = cache.join("_npx/aaa/node_modules").join(acp::PAQUET);
+    std::fs::create_dir_all(&incomplet).unwrap();
+    std::fs::write(
+        incomplet.join("package.json"),
+        r#"{"bin":{"claude-agent-acp":"dist/index.js"}}"#,
+    )
+    .unwrap();
+    assert_eq!(acp::adaptateur_en_cache(std::slice::from_ref(&cache)), None);
+    let complet = cache.join("_npx/bbb/node_modules").join(acp::PAQUET);
+    std::fs::create_dir_all(complet.join("dist")).unwrap();
+    std::fs::write(
+        complet.join("package.json"),
+        r#"{"bin":{"claude-agent-acp":"dist/index.js"}}"#,
+    )
+    .unwrap();
+    std::fs::write(complet.join("dist/index.js"), "").unwrap();
+    assert_eq!(
+        acp::adaptateur_en_cache(&[cache.join("absent"), cache.clone()]),
+        Some(complet.join("dist/index.js"))
+    );
+    let _ = std::fs::remove_dir_all(&cache);
 }

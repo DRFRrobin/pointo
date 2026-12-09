@@ -33,3 +33,8 @@ test("« Rétablir » ne touche que des réglages d'affichage connus", () => {
   assert.ok(!cles.includes("accueil"), "les modules de l'Accueil ne sont pas remis à zéro");
   assert.equal(new Set(cles).size, cles.length);
 });
+
+test("le réglage de la mémoire se trouve", () => {
+  assert.equal(chercherReglages("ram")[0].page, "ressources");
+  assert.equal(chercherReglages("processeur")[0].libelle, "Mémoire et processeur");
+});

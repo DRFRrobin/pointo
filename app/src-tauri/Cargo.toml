@@ -41,6 +41,9 @@ base64.workspace = true
 # Chiffrement (1d.6) : empreinte du fichier-clé et octets aléatoires pour en créer un.
 sha2.workspace = true
 getrandom = "0.3"
+# Profil d'usage des ressources (Paramètres › Mémoire et processeur) : mémoire totale et libre
+# du PC, lue sans code `unsafe` dans Pointo.
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
 # Clé d'API Claude (2.1) : gestionnaire d'identifiants de Windows.
 [target.'cfg(windows)'.dependencies]

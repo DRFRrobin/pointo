@@ -23,7 +23,7 @@ use crate::{extraction, reconnaissance, ErreurOcr};
 /// Confiance minimale (0 à 1) d'un morceau lu pour le garder.
 const CONFIANCE_MIN: f32 = 0.5;
 /// Fils de calcul : quatre suffisent, et laissent le PC utilisable pendant la lecture.
-const FILS_MAX: usize = 4;
+pub const FILS_MAX: usize = 4;
 
 /// Les deux réseaux chargés, prêts à lire.
 pub struct Moteur {
@@ -49,11 +49,12 @@ fn panique(e: Box<dyn std::any::Any + Send>) -> String {
         .unwrap_or_else(|| "erreur inconnue".into())
 }
 
-fn session(chemin: &Path) -> Result<Session, ErreurOcr> {
+fn session(chemin: &Path, fils_max: usize) -> Result<Session, ErreurOcr> {
     let fils = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2)
-        .min(FILS_MAX);
+        .min(FILS_MAX)
+        .min(fils_max.max(1));
     Session::builder()
         .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
         .and_then(|b| b.with_intra_threads(fils))
@@ -62,9 +63,14 @@ fn session(chemin: &Path) -> Result<Session, ErreurOcr> {
 }
 
 impl Moteur {
-    /// Charge ONNX Runtime (`bibliotheque`) puis les deux réseaux du `dossier` du module.
+    /// Charge ONNX Runtime (`bibliotheque`) puis les deux réseaux du `dossier` du module,
+    /// avec `fils_max` fils de calcul au plus (moins sur un PC modeste, pour le garder réactif).
     /// À vérifier avant ([`crate::module::verifier`]) : ce fichier est exécuté.
-    pub fn charger(dossier: &Path, bibliotheque: &Path) -> Result<Self, ErreurOcr> {
+    pub fn charger(
+        dossier: &Path,
+        bibliotheque: &Path,
+        fils_max: usize,
+    ) -> Result<Self, ErreurOcr> {
         let dictionnaire = std::fs::read_to_string(dossier.join(DICTIONNAIRE))?;
         let chemin = bibliotheque.to_string_lossy().into_owned();
         // ONNX Runtime signale une bibliothèque introuvable ou trop ancienne par une panique.
@@ -74,8 +80,8 @@ impl Moteur {
                 .commit()
                 .map_err(|e| ErreurOcr::Demarrage(e.to_string()))?;
             Ok(Moteur {
-                detection: Mutex::new(session(&dossier.join(DETECTION))?),
-                reconnaissance: Mutex::new(session(&dossier.join(RECONNAISSANCE))?),
+                detection: Mutex::new(session(&dossier.join(DETECTION), fils_max)?),
+                reconnaissance: Mutex::new(session(&dossier.join(RECONNAISSANCE), fils_max)?),
                 dictionnaire,
             })
         }))
@@ -183,8 +189,12 @@ mod tests {
     fn lecture_reelle_d_un_ticket() {
         let var = |n: &str| std::env::var(n).unwrap_or_else(|_| panic!("{n} manque"));
         let dossier = std::path::PathBuf::from(var("POINTO_OCR_DOSSIER"));
-        let moteur = Moteur::charger(&dossier, Path::new(&var("POINTO_OCR_BIBLIOTHEQUE")))
-            .expect("chargement");
+        let moteur = Moteur::charger(
+            &dossier,
+            Path::new(&var("POINTO_OCR_BIBLIOTHEQUE")),
+            usize::MAX,
+        )
+        .expect("chargement");
         let photo = std::fs::read(var("POINTO_OCR_PHOTO")).unwrap();
         let attendu = var("POINTO_OCR_ATTENDU");
         let attendu: Vec<&str> = attendu.split(';').collect();

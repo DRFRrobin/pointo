@@ -63,6 +63,8 @@ pub struct EtatOcr {
     maj: Mutex<Option<Manifeste>>,
     en_cours: AtomicBool,
     annuler: AtomicBool,
+    /// Fils de calcul au plus, selon le profil du PC (Paramètres › Mémoire et processeur).
+    fils_max: std::sync::atomic::AtomicUsize,
 }
 
 /// Lit la clé publique de la mise à jour dans la configuration de l'application.
@@ -87,6 +89,7 @@ impl EtatOcr {
             maj: Mutex::new(None),
             en_cours: AtomicBool::new(false),
             annuler: AtomicBool::new(false),
+            fils_max: std::sync::atomic::AtomicUsize::new(pointo_ocr::moteur::FILS_MAX),
         };
         if let Some(d) = &etat.donnees {
             // Anciennes versions remplacées par une mise à jour, suppressions en attente.
@@ -173,7 +176,12 @@ impl EtatOcr {
             .ok_or_else(|| texte(ErreurOcr::NonInstalle))?;
         module::verifier(&dossier, &manifeste).map_err(texte)?;
         let m = Arc::new(
-            Moteur::charger(&dossier, &dossier.join(module::BIBLIOTHEQUE)).map_err(texte)?,
+            Moteur::charger(
+                &dossier,
+                &dossier.join(module::BIBLIOTHEQUE),
+                self.fils_max.load(Ordering::Relaxed),
+            )
+            .map_err(texte)?,
         );
         *garde = Some(MoteurCharge {
             version: v,
@@ -184,6 +192,11 @@ impl EtatOcr {
             r.get_or_insert(v);
         }
         Ok(m)
+    }
+
+    /// Fils de calcul du prochain moteur chargé.
+    pub fn definir_fils(&self, fils: usize) {
+        self.fils_max.store(fils.max(1), Ordering::Relaxed);
     }
 
     /// Retire le moteur de la mémoire s'il n'a pas servi depuis `delai` (zéro : tout de suite,

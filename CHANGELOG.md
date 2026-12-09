@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.6] - 2026-12-09
+
+Pointo adapte sa mémoire à votre PC et en prend beaucoup moins avec l'Agent ACP.
+
+### Amélioré
+
+- **Agent ACP : environ 100 Mo de moins.** Une fois l'adaptateur téléchargé, Pointo le lance directement avec Node.js, sans `npx` qui restait en mémoire pour rien (un Node.js de plus, environ 100 Mo). S'il n'y arrive pas, il repasse par `npx` comme avant. À l'arrêt, l'agent est fermé avec tous les programmes qu'il a lancés : sous Windows, des Node.js pouvaient rester en mémoire après lui.
+- **Mémoire et processeur selon votre PC** (Paramètres › Mémoire et processeur) : « Automatique » par défaut. Sur un PC de 8 Go ou moins (ou à 2 cœurs), Pointo est économe : l'agent IA et la lecture des tickets s'arrêtent après 1 minute sans usage, la lecture des tickets calcule sur 2 fils, et les animations et flous sont coupés. Sur un PC courant, l'agent s'arrête après 3 minutes et la lecture des tickets après 5. Sur un PC de 24 Go et plus, les deux restent prêts 20 minutes pour répondre plus vite. Vous pouvez aussi forcer Économe, Équilibré ou Confortable.
+- **Plus discret quand la mémoire manque** : Pointo regarde toutes les 15 secondes la mémoire libre du PC. Sous 12 % (ou 1 Go), il rend aussitôt ce qu'il peut (agent IA inutilisé, lecture des tickets, cache du fichier) et passe en mode économe, jusqu'à ce que la mémoire revienne.
+
+L'affichage (WebView2, le moteur d'Edge que Windows range sous Pointo dans le Gestionnaire des tâches) garde un socle de quelques centaines de Mo, que Pointo ne peut pas réduire. Le programme Pointo lui-même occupe toujours une quinzaine de Mo.
+
 ## [0.2.5] - 2026-12-09
 
 Le pincement à deux doigts sur le pavé tactile zoome enfin dans les visionneuses de photo et de PDF.
