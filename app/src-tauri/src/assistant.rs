@@ -428,6 +428,9 @@ where
     let mut operations = Vec::new();
     let mut outils = Vec::new();
     let mut brouillon_ajoute = false;
+    // Une réponse vide (par exemple des appels d'outils écrits en texte, retirés mais
+    // illisibles) est redemandée une fois.
+    let mut relancee = false;
     for _ in 0..=TOURS_MAX {
         let requete = requete_assistant(reglages, cle, &historique, &outils_def, aujourd_hui, mode)
             .map_err(msg)?;
@@ -437,6 +440,10 @@ where
             return Err("réponse inattendue du modèle".into());
         };
         let (texte, appels) = (texte.clone(), appels.clone());
+        if texte.is_empty() && appels.is_empty() && !relancee {
+            relancee = true;
+            continue;
+        }
         historique.push(tour);
         if appels.is_empty() {
             return Ok(ReponseAssistant {
@@ -454,7 +461,12 @@ where
         let mut resultats = Vec::new();
         for a in appels {
             outils.push(a.nom.clone());
-            let r = outil(&a.nom, &a.arguments);
+            // Arguments d'un appel écrit en texte : tous en chaînes, typés selon le schéma.
+            let arguments = pointo_ia::balisage::typer_arguments(
+                &a.arguments,
+                outils_def.iter().find(|o| o.nom == a.nom),
+            );
+            let r = outil(&a.nom, &arguments);
             if r.is_ok() && a.nom == "proposer_operation" {
                 brouillon_ajoute = true;
             }
@@ -2068,5 +2080,71 @@ mod tests {
         assert!(m.reponse.starts_with("Réponse arrêtée"));
         assert_eq!(m.actions[0].statut, Statut::Appliquee);
         assert_eq!(categorie_de(&etat, op), Some(cible));
+    }
+
+    /// Appels d'outils écrits en texte (balisage `<invoke>`, cas réel de la 0.1.98 après un
+    /// PDF) : jamais affichés, exécutés comme de vrais appels, puis la vraie réponse arrive.
+    #[test]
+    fn appels_ecrits_en_texte_executes_et_jamais_affiches() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let balisage = "<parameter name=\"chercher_tiers\">\n\
+<parameter name=\"texte\">Boulangerie</parameter>\n</invoke>\n\
+<invoke name=\"chercher_operations\">\n<parameter name=\"texte\">Boulangerie</parameter>\n\
+<parameter name=\"du\">2020-01-01</parameter>\n<parameter name=\"limite\">5</parameter>\n\
+</invoke>";
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Desactive,
+            None,
+            "Voici un document PDF",
+            vec![
+                texte(balisage),
+                texte("La facture est déjà dans vos comptes."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        let m = &v.messages[0];
+        assert_eq!(m.reponse, "La facture est déjà dans vos comptes.");
+        assert_eq!(m.outils, vec!["chercher_tiers", "chercher_operations"]);
+        // Le tour suivant rattache les résultats aux appels, sans balisage renvoyé.
+        let messages = requetes[1]["messages"].as_array().unwrap();
+        let assistant_msg = messages.iter().find(|m| m["role"] == "assistant").unwrap();
+        assert_eq!(assistant_msg["content"], "");
+        assert_eq!(assistant_msg["tool_calls"][1]["id"], "texte-2");
+        let resultats: Vec<&Value> = messages.iter().filter(|m| m["role"] == "tool").collect();
+        assert_eq!(resultats.len(), 2);
+        assert_eq!(resultats[1]["tool_call_id"], "texte-2");
+        // « limite » écrit "5" a été typé en entier : pas d'erreur de l'outil.
+        assert!(!resultats[1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("doit être un entier"));
+        // Rien du balisage n'est enregistré dans la discussion.
+        let json = serde_json::to_string(&v).unwrap();
+        assert!(!json.contains("<invoke") && !json.contains("<parameter"));
+    }
+
+    /// Balisage illisible (réponse vide une fois retiré) : le tour est redemandé une fois.
+    #[test]
+    fn reponse_vide_redemandee_une_fois() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Desactive,
+            None,
+            "Bonjour",
+            vec![texte("</invoke>\n</function_calls>"), texte("Bonjour !")],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert_eq!(requetes.len(), 2);
+        assert_eq!(v.messages[0].reponse, "Bonjour !");
     }
 }

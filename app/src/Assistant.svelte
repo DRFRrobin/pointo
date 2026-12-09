@@ -13,7 +13,7 @@
   import { telephone } from "./lib/telephone.svelte.js";
   import { choisirFichier } from "./lib/api.js";
   import { dateFr } from "./lib/format.js";
-  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece } from "./lib/assistant.js";
+  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
@@ -358,7 +358,7 @@
             <div class="reponse" in:fade={{ duration: 220 }}>
               <span class="avatar" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
               <div class="contenu">
-                <div class="md">{@html markdown(m.reponse)}</div>
+                <div class="md">{@html markdown(sansBalisageOutils(m.reponse))}</div>
 
                 {#each m.actions as a (a.numero)}
                   <div class="action {a.statut}">
@@ -404,7 +404,7 @@
                 {/if}
 
                 <div class="barre-message">
-                  <button class="bouton-icone" title={copie === i ? "Copié" : "Copier la réponse"} aria-label="Copier la réponse" onclick={() => copier(i, m.reponse)}>
+                  <button class="bouton-icone" title={copie === i ? "Copié" : "Copier la réponse"} aria-label="Copier la réponse" onclick={() => copier(i, sansBalisageOutils(m.reponse))}>
                     <Icone nom={copie === i ? "coche" : "copier"} taille="1.05em" />
                   </button>
                   {#if peutRegenerer(m, i)}
