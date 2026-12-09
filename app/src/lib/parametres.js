@@ -26,6 +26,10 @@ export const PAGES_PARAMETRES = [
     id: "tickets", titre: "Lecture des tickets", icone: "ticket", stockage: "Module rangé sur ce PC",
     intro: "Un module facultatif qui lit les tickets sur ce PC, sans IA ni connexion.",
   },
+  {
+    id: "ressources", titre: "Mémoire et processeur", court: "Mémoire", icone: "eclair", stockage: "Enregistré sur ce PC",
+    intro: "Pointo adapte sa consommation à ce PC, et se fait plus discret quand un autre programme a besoin de mémoire.",
+  },
   { id: "maj", titre: "Mises à jour", icone: "regenerer", separateur: true },
   { id: "journal", titre: "Journal des modifications", court: "Journal", icone: "journal" },
   {
@@ -57,6 +61,7 @@ export const INDEX_REGLAGES = [
   { libelle: "Jeton d'accès", detail: "Afficher, copier ou régénérer (« clé » d'accès de Claude Desktop)", page: "assistants", mots: "jeton token cle securite regenerer" },
   { libelle: "Brancher LM Studio", detail: "Configuration mcp.json à copier", page: "assistants", mots: "lm studio mcp json configuration" },
   { libelle: "Module de lecture locale", detail: "Télécharger, activer ou supprimer", page: "tickets", mots: "ocr tickets sans ia paddleocr telecharger module photo" },
+  { libelle: "Mémoire et processeur", detail: "Automatique, économe, équilibré ou confortable", page: "ressources", ancre: "reglage-ressources", mots: "ram memoire processeur cpu performances lent rapide ressources economie consommation" },
   { libelle: "Rechercher une mise à jour", detail: "Version installée", page: "maj", ancre: "reglage-maj", mots: "version mise a jour nouvelle" },
   { libelle: "Journal des modifications", detail: "Ce qui a changé à chaque version", page: "journal", mots: "nouveautes changelog versions" },
   { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde csv excel xlsx qif ofx archive" },

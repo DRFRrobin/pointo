@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
   import { erreurProtege } from "./lib/chiffrement.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
@@ -38,9 +38,13 @@
   import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant } from "./lib/discussion.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
+  import { appliquerAffichageLeger } from "./lib/ressources.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
 
   appliquer();
+  // Affichage léger sur un PC modeste ou quand la mémoire libre devient rare (ressources.rs).
+  etatRessources().then(appliquerAffichageLeger).catch(() => {});
+  ecouterRessources(appliquerAffichageLeger);
 
   // Les grandes zones (barre latérale, Ctrl+1 à Ctrl+7, dans cet ordre de raccourcis) et les
   // réglages occasionnels rangés sous « Gérer ». Les comptes eux-mêmes sont listés dans la barre.

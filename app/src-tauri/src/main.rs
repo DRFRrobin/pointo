@@ -40,6 +40,7 @@ mod rapports;
 mod rapprochement;
 mod recapitulatif;
 mod registre;
+mod ressources;
 mod session;
 mod telephone;
 mod ticket;
@@ -555,11 +556,16 @@ fn main() {
             icone_fichiers::verifier(app.path().resource_dir().ok());
             association::verifier();
             mcp::brancher(app);
+            app.manage(ressources::EtatRessources::nouveau(
+                donnees.as_ref().map(|d| d.join("ressources.json")),
+            ));
             memoire::brancher(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             version,
+            ressources::etat_ressources,
+            ressources::regler_ressources,
             demarrage::demarrage_pret,
             demarrage::fermer_demarrage,
             accueil,

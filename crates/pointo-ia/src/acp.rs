@@ -583,18 +583,115 @@ pub struct Lanceur {
     pub arguments: Vec<OsString>,
     /// Dossier de travail de l'agent : vide, sans fichier de l'utilisateur.
     pub dossier: PathBuf,
+    /// Autre façon de le lancer si celle-ci échoue au démarrage (lancement direct par Node.js
+    /// d'un adaptateur déjà téléchargé : `npx` en secours).
+    pub secours: Option<Box<Lanceur>>,
 }
 
 impl Lanceur {
     /// L'adaptateur Claude via `npx`, dans `dossier`.
-    pub fn adaptateur_claude(dossier: PathBuf) -> Self {
+    pub fn npx(dossier: PathBuf) -> Self {
         let (programme, arguments) = commande_adaptateur();
         Self {
             programme: programme.into(),
             arguments: arguments.iter().map(OsString::from).collect(),
             dossier,
+            secours: None,
         }
     }
+
+    /// L'adaptateur Claude, dans `dossier`. Déjà téléchargé par `npx` (cache de npm), il est
+    /// lancé directement par Node.js : `npx` resterait sinon en mémoire tout du long (un
+    /// second Node.js d'environ 80 Mo qui ne fait qu'attendre). Sinon, ou si ce lancement
+    /// direct échoue, `npx` le télécharge et le lance comme avant.
+    pub fn adaptateur_claude(dossier: PathBuf) -> Self {
+        let npx = Self::npx(dossier.clone());
+        match adaptateur_en_cache(&caches_npm()) {
+            Some(script) => Self {
+                programme: "node".into(),
+                arguments: vec![script.into_os_string()],
+                dossier,
+                secours: Some(Box::new(npx)),
+            },
+            None => npx,
+        }
+    }
+}
+
+/// Dossiers de cache de npm où `npx` range les paquets qu'il télécharge (`_npx`).
+fn caches_npm() -> Vec<PathBuf> {
+    let mut caches: Vec<PathBuf> = ["npm_config_cache", "NPM_CONFIG_CACHE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let defaut = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("npm-cache"))
+    } else {
+        std::env::var_os("HOME").map(|d| PathBuf::from(d).join(".npm"))
+    };
+    caches.extend(defaut);
+    caches
+}
+
+/// Script de l'adaptateur déjà téléchargé par `npx` dans l'un des `caches` de npm
+/// (`<cache>/_npx/<empreinte>/node_modules/<paquet>`, programme déclaré par `bin` dans son
+/// `package.json`). Plusieurs copies : la plus récemment installée, comme celle qu'utiliserait
+/// `npx`.
+pub fn adaptateur_en_cache(caches: &[PathBuf]) -> Option<PathBuf> {
+    let mut trouves: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    for cache in caches {
+        let Ok(entrees) = std::fs::read_dir(cache.join("_npx")) else {
+            continue;
+        };
+        for entree in entrees.flatten() {
+            let paquet = entree.path().join("node_modules").join(PAQUET);
+            let manifeste = paquet.join("package.json");
+            let Ok(texte) = std::fs::read_to_string(&manifeste) else {
+                continue;
+            };
+            let Some(script) = script_du_paquet(&texte).map(|s| paquet.join(s)) else {
+                continue;
+            };
+            if !script.is_file() {
+                continue;
+            }
+            let date = std::fs::metadata(&manifeste)
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            trouves.push((date, script));
+        }
+    }
+    trouves.into_iter().max_by_key(|(d, _)| *d).map(|(_, s)| s)
+}
+
+/// Programme déclaré par le `package.json` de l'adaptateur (`bin`, texte ou table : celle du
+/// nom du paquet, sinon la seule entrée). Chemin relatif au paquet, sans remontée.
+pub fn script_du_paquet(package_json: &str) -> Option<PathBuf> {
+    let v: Value = serde_json::from_str(package_json).ok()?;
+    let bin = v.get("bin")?;
+    let chemin = match bin {
+        Value::String(s) => s.as_str(),
+        Value::Object(o) => {
+            let nom = PAQUET.rsplit('/').next().unwrap_or(PAQUET);
+            match o.get(nom).and_then(Value::as_str) {
+                Some(s) => s,
+                None if o.len() == 1 => o.values().next()?.as_str()?,
+                None => return None,
+            }
+        }
+        _ => return None,
+    };
+    let chemin = PathBuf::from(chemin.trim());
+    let sur = !chemin.as_os_str().is_empty()
+        && chemin.components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        });
+    sur.then_some(chemin)
 }
 
 /// Ce que l'agent a dit de lui à l'initialisation et à la dernière session.
@@ -965,9 +1062,27 @@ impl Drop for Connexion {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        let _ = self.enfant.kill();
-        let _ = self.enfant.wait();
+        tuer_arbre(&mut self.enfant);
     }
+}
+
+/// Tue le processus et, sous Windows, tous ceux qu'il a lancés : `kill` n'y arrête que le
+/// premier (`cmd` ou `node`), et ses Node.js resteraient en mémoire, orphelins.
+fn tuer_arbre(enfant: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const SANS_FENETRE: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args(["/PID", &enfant.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(SANS_FENETRE)
+            .status();
+    }
+    let _ = enfant.kill();
+    let _ = enfant.wait();
 }
 
 /// Lit la sortie ligne par ligne dans un fil à part ; le canal se ferme avec le processus.
@@ -1121,8 +1236,20 @@ impl Agent {
         };
         if !garder {
             *place = None;
-            let connexion = Connexion::demarrer(&self.lanceur, cle_facultative, self.delais, arret)
-                .map_err(|err| sans_cle(nettoyer(err, cle)))?;
+            let mut demarrage =
+                Connexion::demarrer(&self.lanceur, cle_facultative, self.delais, arret);
+            // Lancement direct impossible (copie de l'adaptateur abîmée, Node.js trop ancien…) :
+            // `npx` s'en charge. Une clé refusée ou un arrêt demandé le seraient aussi.
+            if let (Err(err), Some(secours)) = (&demarrage, &self.lanceur.secours) {
+                if !matches!(
+                    err,
+                    ErreurAcp::CleRefusee | ErreurAcp::ConnexionRequise | ErreurAcp::Annulee
+                ) && !arret.load(Ordering::Relaxed)
+                {
+                    demarrage = Connexion::demarrer(secours, cle_facultative, self.delais, arret);
+                }
+            }
+            let connexion = demarrage.map_err(|err| sans_cle(nettoyer(err, cle)))?;
             *place = Some(Actif {
                 connexion,
                 empreinte: e,
@@ -1195,6 +1322,31 @@ fn nettoyer(err: ErreurAcp, cle: &str) -> ErreurAcp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programme_de_l_adaptateur_lu_dans_son_package_json() {
+        let lu = |t: &str| script_du_paquet(t);
+        assert_eq!(
+            lu(r#"{"bin":{"claude-agent-acp":"dist/index.js"}}"#),
+            Some(PathBuf::from("dist/index.js"))
+        );
+        assert_eq!(
+            lu(r#"{"bin":"./dist/index.js"}"#),
+            Some(PathBuf::from("./dist/index.js"))
+        );
+        assert_eq!(
+            lu(r#"{"bin":{"autre":"cli.js"}}"#),
+            Some(PathBuf::from("cli.js"))
+        );
+        assert_eq!(lu(r#"{"bin":{"a":"a.js","b":"b.js"}}"#), None);
+        assert_eq!(lu(r#"{"bin":"../../ailleurs.js"}"#), None);
+        assert_eq!(
+            lu(r#"{"bin":"C:/ailleurs.js"}"#).filter(|_| cfg!(windows)),
+            None
+        );
+        assert_eq!(lu(r#"{"name":"x"}"#), None);
+        assert_eq!(lu("pas du json"), None);
+    }
 
     #[test]
     fn commande_fixe_sans_texte_variable() {

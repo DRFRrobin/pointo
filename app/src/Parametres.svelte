@@ -5,7 +5,8 @@
   // configuration ne changent pas (lib/reglages.svelte.js, ia.json, mcp.json…).
   import { onMount, tick, untrack } from "svelte";
   import { reglages, appliquer, reinitialiser, parDefaut, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
-  import { reglagesIa, reglagesMcp, etatModuleOcr } from "./lib/api.js";
+  import { reglagesIa, reglagesMcp, etatModuleOcr, etatRessources, reglerRessources } from "./lib/api.js";
+  import { CHOIX_RESSOURCES, NOMS_PROFILS, resumeMachine, profilEnVigueur, appliquerAffichageLeger } from "./lib/ressources.js";
   import { lireJournal, nouveautes } from "./lib/journal.js";
   import { PAGES_PARAMETRES, chercherReglages } from "./lib/parametres.js";
   import brutJournal from "../../CHANGELOG.md?raw";
@@ -126,7 +127,25 @@
     return v.actif ? { texte: "Activé", type: "ok" } : { texte: "Désactivé", type: "" };
   }
 
+  // Mémoire et processeur : profil choisi et état du PC.
+  let ressources = $state(null);
+  let erreurRessources = $state("");
+  function voirRessources(v) {
+    ressources = v;
+    appliquerAffichageLeger(v);
+    etats.ressources = { texte: (v.penurie ? "Mémoire rare · " : "") + (NOMS_PROFILS[v.profil] ?? v.profil), type: v.penurie ? "alerte" : "" };
+  }
+  async function choisirRessources(choix) {
+    erreurRessources = "";
+    try {
+      voirRessources(await reglerRessources(choix));
+    } catch (e) {
+      erreurRessources = String(e);
+    }
+  }
+
   function actualiserEtats() {
+    etatRessources().then(voirRessources).catch(() => {});
     reglagesIa().then((v) => (etats.ia = etatIa(v))).catch(() => {});
     reglagesMcp().then((v) => (etats.assistants = etatMcp(v))).catch(() => {});
     etatModuleOcr().then((v) => (etats.tickets = etatOcr(v))).catch(() => {});
@@ -331,6 +350,27 @@
             </div>
           </div>
           <p class="aide">Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ; si elle existe, une notification propose de l'installer.</p>
+        </section>
+      {:else if page === "ressources"}
+        <section class="carte">
+          <div class="reglage" id="reglage-ressources">
+            <span class="nom">Utilisation de la mémoire et du processeur <Aide titre="À propos de ce réglage">Sur un PC bien doté, Pointo garde l'agent IA et la lecture des tickets prêts plus longtemps pour répondre plus vite. Sur un PC modeste, il les arrête vite et allège l'affichage. Dans tous les cas, si la mémoire libre du PC devient rare, il rend aussitôt ce qu'il peut. L'affichage (WebView2, le moteur d'Edge) garde toujours un socle de quelques centaines de Mo.</Aide></span>
+            <div>
+            <div class="choix-ligne" role="radiogroup" aria-label="Utilisation de la mémoire et du processeur">
+              {#each CHOIX_RESSOURCES as [code, libelle, aide]}
+                <label class:choisi={(ressources?.choix ?? "automatique") === code} title={aide}>
+                  <input type="radio" name="ressources" value={code} checked={(ressources?.choix ?? "automatique") === code} onchange={() => choisirRessources(code)} />
+                  {libelle}
+                </label>
+              {/each}
+            </div>
+            <p class="aide">{CHOIX_RESSOURCES.find(([c]) => c === (ressources?.choix ?? "automatique"))?.[2]}</p>
+            {#if ressources}
+              <p class="aide"><strong>En ce moment : {profilEnVigueur(ressources)}</strong>{#if resumeMachine(ressources)}<br />Ce PC : {resumeMachine(ressources)}.{/if}</p>
+            {/if}
+            {#if erreurRessources}<p class="erreur" role="alert">{erreurRessources}</p>{/if}
+            </div>
+          </div>
         </section>
       {:else if page === "journal"}
         <Journal {version} titre={false} />

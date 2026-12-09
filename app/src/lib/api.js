@@ -350,8 +350,17 @@ const fauteNodeFactice = () => {
   );
 };
 
+// Profil d'usage des ressources (aperçu navigateur) : un PC de 16 Go, réglé sur Automatique.
+const RESSOURCES_FACTICES = { choix: "automatique", profil: "equilibre", auto: "equilibre", penurie: false, affichage_leger: false, machine: { ram_totale_mo: 16_256, ram_libre_mo: 9_830, coeurs: 8 } };
+const ressourcesFactices = (choix) => {
+  const profil = choix === "automatique" ? RESSOURCES_FACTICES.auto : choix;
+  return Object.assign(RESSOURCES_FACTICES, { choix, profil, affichage_leger: profil === "econome" });
+};
+
 const factice = {
   version: "dev",
+  etat_ressources: () => ({ ...RESSOURCES_FACTICES }),
+  regler_ressources: ({ choix } = {}) => ({ ...ressourcesFactices(choix) }),
   // Paramètres › Fichiers .pointo (version portable).
   association_fichiers: () => structuredClone(associationFactice),
   associer_fichiers: () => {
@@ -729,6 +738,14 @@ const factice = {
 };
 
 export const version = () => appeler("version");
+// Profil d'usage de la mémoire et du processeur (Paramètres › Mémoire et processeur).
+export const etatRessources = () => appeler("etat_ressources");
+export const reglerRessources = (choix) => appeler("regler_ressources", { choix });
+/** Profil en vigueur changé (pénurie de mémoire, autre réglage) : renvoie l'arrêt de l'écoute. */
+export async function ecouterRessources(rappel) {
+  if (!dansTauri) return () => {};
+  return window.__TAURI__.event.listen("ressources", (e) => rappel(e.payload));
+}
 /** Interface prête : l'écran de démarrage peut céder la place à la fenêtre principale. */
 export const demarragePret = () => (dansTauri ? appeler("demarrage_pret") : Promise.resolve());
 export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
