@@ -80,8 +80,9 @@
   $effect(() => {
     if (!scene) return;
     scene.addEventListener("wheel", molette, { passive: false });
-    // Pincement à deux doigts (écran tactile) : zoom ; un seul doigt fait défiler les pages.
-    const debrancher = brancherPincement(scene, { zoom: (f) => zoomDoux(f) });
+    // Pincement à deux doigts (écran tactile) : zoom autour des doigts ; un seul doigt fait
+    // défiler les pages.
+    const debrancher = brancherPincement(scene, { zoom: (f, x, y) => zoomDoux(f, ...pointDeScene(x, y)) });
     return () => {
       scene.removeEventListener("wheel", molette);
       debrancher();
@@ -175,30 +176,56 @@
     echelle = echelleAjustee(p.page, largeurScene, hauteurScene, nouveau, rotation);
   }
 
-  async function zoomer(facteur) {
+  // `ax`, `ay` : point de la scène (par rapport à son coin visible) qui reste en place, le
+  // curseur ou les doigts ; par défaut le centre. Le repère est la page sous ce point : le même
+  // endroit de la page reste sous le curseur, même si les pages étaient centrées ou espacées.
+  async function zoomer(facteur, ax = scene.clientWidth / 2, ay = scene.clientHeight / 2) {
     const avant = echelle;
     const nouvelle = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, echelle * facteur));
     if (nouvelle === avant) return;
-    // Le point regardé (centre de la scène) reste en place.
-    const cx = scene.scrollLeft + scene.clientWidth / 2;
-    const cy = scene.scrollTop + scene.clientHeight / 2;
+    const boite = scene.getBoundingClientRect();
+    const [x, y] = [boite.left + ax, boite.top + ay];
+    const page = pageVers(y);
+    const r = page?.getBoundingClientRect();
+    const fx = r?.width ? (x - r.left) / r.width : 0;
+    const fy = r?.height ? (y - r.top) / r.height : 0;
     echelle = nouvelle;
     mode = "libre";
     await tick();
-    const r = nouvelle / avant;
-    scene.scrollLeft = cx * r - scene.clientWidth / 2;
-    scene.scrollTop = cy * r - scene.clientHeight / 2;
+    if (!page?.isConnected) return;
+    const r2 = page.getBoundingClientRect();
+    scene.scrollLeft += r2.left + fx * r2.width - x;
+    scene.scrollTop += r2.top + fy * r2.height - y;
+  }
+
+  // Page affichée à la hauteur `y` (coordonnées de la fenêtre), ou la plus proche.
+  function pageVers(y) {
+    let meilleure = null;
+    let distance = Infinity;
+    for (const el of scene.querySelectorAll(".page")) {
+      const r = el.getBoundingClientRect();
+      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d < distance) [meilleure, distance] = [el, d];
+      if (!d) break;
+    }
+    return meilleure;
+  }
+
+  function pointDeScene(x, y) {
+    const r = scene.getBoundingClientRect();
+    return [x - r.left, y - r.top];
   }
 
   // Geste continu (pavé tactile, deux doigts) : les petits zooms sont regroupés, chaque
   // changement d'échelle redessinant les pages.
-  const zoomDoux = regrouperZoom((f) => zoomer(f));
+  const zoomDoux = regrouperZoom((f, ax, ay) => zoomer(f, ax, ay));
 
-  // Ctrl+molette, ou pincement sur le pavé tactile (que Windows transmet comme Ctrl+molette).
+  // Ctrl+molette, ou pincement sur le pavé tactile (que Windows transmet comme Ctrl+molette) :
+  // zoom autour du curseur. La molette seule fait défiler les pages.
   function molette(e) {
     if (!e.ctrlKey) return;
     e.preventDefault();
-    zoomDoux(facteurMolette(e, PAS));
+    zoomDoux(facteurMolette(e, PAS), ...pointDeScene(e.clientX, e.clientY));
   }
 
   // Clic droit sur le document : zoom, pages et actions du PDF (au lieu du menu du navigateur).
@@ -394,7 +421,9 @@
   }
   .scene {
     overflow: auto; background: #2b2f36; padding: 1rem 0 2.5rem; outline: none; touch-action: pan-x pan-y;
-    display: flex; flex-direction: column; align-items: center; gap: 1rem;
+    /* « safe center » : zoomée plus large que la scène, la page reste visible jusqu'à son bord
+       gauche (avec « center », ce bord sortait de la zone qu'on peut faire défiler). */
+    display: flex; flex-direction: column; align-items: safe center; gap: 1rem;
   }
   .page { flex: none; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
   .page canvas { display: block; }

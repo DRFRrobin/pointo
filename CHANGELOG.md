@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.5] - 2026-12-09
+
+Le pincement à deux doigts sur le pavé tactile zoome enfin dans les visionneuses de photo et de PDF.
+
+### Corrigé
+
+- **Zoom au pavé tactile** : écarter ou rapprocher deux doigts sur le pavé tactile d'un PC portable Windows ne faisait rien dans la visionneuse de photo ni dans celle des PDF. Windows ne transmettait pas ce geste à Pointo ; c'est réglé, et le zoom suit maintenant le geste en continu, centré sur le curseur.
+- Dans la visionneuse PDF, Ctrl+molette et le pincement zooment autour du curseur (ou des doigts) au lieu du centre de l'écran, et une page très agrandie se fait défiler jusqu'à son bord gauche (il restait coupé).
+- Ailleurs dans Pointo, le pincement, Ctrl+molette et Ctrl++ / Ctrl+− ne grossissent pas toute la fenêtre : pour agrandir le texte, utilisez Paramètres › Apparence › Taille du texte.
+
 ## [0.2.4] - 2026-12-09
 
 L'assistant et Claude Desktop peuvent maintenant lire les pièces justificatives jointes aux opérations.

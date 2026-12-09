@@ -56,3 +56,22 @@ test("les petits zooms d'un geste sont regroupés", async () => {
   assert.equal(appliques.length, 1);
   assert.ok(Math.abs(appliques[0] - 1.1) < 1e-9);
 });
+
+test("regroupement : le zoom garde le dernier point reçu (curseur)", async () => {
+  const appliques = [];
+  const zoom = regrouperZoom((...a) => appliques.push(a), 10);
+  zoom(1.1, 10, 20);
+  zoom(1.1, 30, 40);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(appliques.length, 1);
+  assert.ok(Math.abs(appliques[0][0] - 1.21) < 1e-9);
+  assert.deepEqual(appliques[0].slice(1), [30, 40]);
+});
+
+test("pincement du pavé tactile (Ctrl+molette à petits pas) : zoom continu proportionnel à deltaY", () => {
+  // Chromium envoie deltaY = -100 × ln(échelle) : le facteur rendu suit exactement le geste.
+  for (const echelle of [1.02, 1.05, 0.97]) {
+    const f = facteurMolette({ deltaY: -100 * Math.log(echelle), deltaMode: 0, ctrlKey: true }, 1.2);
+    assert.ok(Math.abs(f - echelle) < 1e-9, `${f} ≠ ${echelle}`);
+  }
+});

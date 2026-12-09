@@ -58,21 +58,24 @@ export function brancherPincement(element, { zoom, debut = () => {} }) {
 }
 
 /**
- * Regroupe les petits zooms d'un geste continu (pavé tactile, pincement) : `appliquer(facteur)`
- * est appelé au plus toutes les `ms` millisecondes avec le produit des facteurs reçus. Sert à la
- * visionneuse PDF, dont chaque changement d'échelle redessine les pages.
+ * Regroupe les petits zooms d'un geste continu (pavé tactile, pincement) : `appliquer(facteur, ...point)`
+ * est appelé au plus toutes les `ms` millisecondes avec le produit des facteurs reçus et le
+ * dernier point reçu (par exemple la position du curseur). Sert à la visionneuse PDF, dont chaque
+ * changement d'échelle redessine les pages.
  */
 export function regrouperZoom(appliquer, ms = 90) {
   let cumul = 1;
+  let point = [];
   let minuteur = null;
-  return (facteur) => {
+  return (facteur, ...ou) => {
     cumul *= facteur;
+    point = ou;
     if (minuteur) return;
     minuteur = setTimeout(() => {
       const f = cumul;
       cumul = 1;
       minuteur = null;
-      appliquer(f);
+      appliquer(f, ...point);
     }, ms);
   };
 }
