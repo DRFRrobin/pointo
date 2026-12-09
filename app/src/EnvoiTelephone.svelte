@@ -3,11 +3,13 @@
   // bouton Arrêter. Le téléphone peut être en 4G : la page du téléphone et cette fenêtre ouvrent
   // une liaison directe (WebRTC), les photos y passent chiffrées avec le code. La réception
   // continue fenêtre fermée (lib/telephone.svelte.js). `ontraiter(chemins)` lance la validation
-  // des photos reçues dans le registre.
+  // des photos reçues dans le registre. Ouverte depuis la discussion avec l'IA, `preneur(chemin)`
+  // reçoit chaque photo à la place de la file du registre (elle se joint au message).
   import { onMount } from "svelte";
-  import { telephone, demarrer, arreter, actualiser, surChangement, enMarche, reprendre } from "./lib/telephone.svelte.js";
+  import { telephone, demarrer, arreter, actualiser, surChangement, enMarche, reprendre, destiner } from "./lib/telephone.svelte.js";
 
-  let { onferme, ontraiter } = $props();
+  let { onferme, ontraiter = () => {}, preneur = null } = $props();
+  const pourAssistant = !!preneur;
 
   let dialogue;
   let erreur = $state("");
@@ -40,6 +42,7 @@
   }
 
   onMount(() => {
+    destiner(preneur);
     dialogue.showModal();
     const desabonner = surChangement(() => (restant = telephone.vue?.restant_s ?? restant));
     const minuterie = setInterval(() => {
@@ -67,7 +70,10 @@
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme} class="telephone">
-  <h2>Envoyer des tickets depuis le téléphone</h2>
+  <h2>{pourAssistant ? "Envoyer une photo depuis le téléphone" : "Envoyer des tickets depuis le téléphone"}</h2>
+  {#if pourAssistant}
+    <p class="intro">Prenez la photo sur le téléphone : elle arrive jointe à votre message, prête à être envoyée à l'assistant.</p>
+  {/if}
 
   {#if vue?.en_marche}
     <div class="colonnes">
@@ -109,7 +115,7 @@
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 
   <div class="barre">
-    {#if attente}
+    {#if attente && !pourAssistant}
       <button class="primaire" onclick={traiter}>Traiter {attente} ticket{attente > 1 ? "s" : ""} reçu{attente > 1 ? "s" : ""}</button>
     {/if}
     {#if vue?.en_marche}
@@ -135,6 +141,7 @@
   .pastille { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--bordure); margin-right: 0.2rem; }
   .pastille.ok { background: #1fa363; }
   .pastille.attend { background: #e0a100; }
+  .intro { margin: -0.2rem 0 0.9rem; color: var(--texte-doux); }
   .note { color: var(--texte-doux); font-size: 0.92em; }
   .alerte { color: var(--avertissement); }
   progress { width: 100%; height: 0.5rem; }

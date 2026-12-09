@@ -9,13 +9,15 @@
   import { onMount, onDestroy, tick } from "svelte";
   import { fly, fade } from "svelte/transition";
   import Icone from "./Icone.svelte";
+  import EnvoiTelephone from "./EnvoiTelephone.svelte";
+  import { telephone } from "./lib/telephone.svelte.js";
   import { choisirFichier } from "./lib/api.js";
   import { dateFr } from "./lib/format.js";
-  import { MODES, STATUTS, filtrerDiscussions, grouperParDate, messageAttente } from "./lib/assistant.js";
+  import { MODES, STATUTS, filtrerDiscussions, grouperParDate, messageAttente, nomPiece } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
-    annulerAction, renommer, supprimer, changerMode, envoiIci,
+    annulerAction, renommer, supprimer, changerMode, envoiIci, retirerTicket, joindreDuTelephone,
   } from "./lib/discussion.svelte.js";
 
   let { fichier = "", onaller = () => {}, onoperation = () => {} } = $props();
@@ -63,7 +65,7 @@
   const vide = $derived(!messages.length && !ici);
   const modeCourant = $derived(MODES.find(([m]) => m === chat.mode) ?? MODES[0]);
   const secondes = $derived(chat.envoi ? Math.max(0, Math.floor((maintenant - chat.envoi.debut) / 1000)) : 0);
-  const nomTicket = (chemin) => chemin?.split(/[\\/]/).pop() ?? "";
+  const nomTicket = nomPiece;
   // « Ouvrir les Paramètres » après une erreur d'IA : directement sur la page Intelligence artificielle.
   function ouvrirParametresIa() {
     try {
@@ -137,6 +139,18 @@
   async function joindreTicket() {
     const chemin = await choisirFichier("Photo du ticket", ["jpg", "jpeg", "png"]);
     if (chemin) chat.ticket = chemin;
+    saisie?.focus();
+  }
+
+  // Photo depuis le téléphone : même QR code et même liaison que pour les tickets du registre,
+  // mais la photo reçue se joint au message. La fenêtre se ferme dès la première photo ; les
+  // suivantes continuent d'arriver (jointes aux messages d'après) tant que la réception tourne.
+  let fenetreTelephone = $state(false);
+  const telephoneActif = $derived(telephone.versDiscussion && telephone.vue?.en_marche);
+  async function photoDuTelephone(chemin) {
+    await joindreDuTelephone(chemin);
+    fenetreTelephone = false;
+    await tick();
     saisie?.focus();
   }
 
@@ -297,7 +311,7 @@
         {#each messages as m, i (i)}
           <div class="tour">
             <div class="question" in:fly={{ y: 8, duration: 180 }}>
-              {#if m.ticket}<span class="piece"><Icone nom="ticket" taille="1em" /> {m.ticket.nom}</span>{/if}
+              {#if m.ticket}<span class="piece"><Icone nom="ticket" taille="1em" /> {nomPiece(m.ticket.nom)}</span>{/if}
               <div class="bulle">{m.question}</div>
             </div>
             <div class="reponse" in:fade={{ duration: 220 }}>
@@ -415,7 +429,8 @@
           <div class="joint" transition:fly={{ y: 6, duration: 140 }}>
             <Icone nom="ticket" />
             <span>{nomTicket(chat.ticket)}</span>
-            <button type="button" class="bouton-icone" aria-label="Retirer le ticket" title="Retirer le ticket" onclick={() => (chat.ticket = null)}><Icone nom="fermer" taille="0.9em" /></button>
+            {#if chat.suivants.length}<span class="doux suivants" title="Photos du téléphone jointes aux messages suivants">+{chat.suivants.length} ensuite</span>{/if}
+            <button type="button" class="bouton-icone" aria-label="Retirer le ticket" title="Retirer le ticket" onclick={retirerTicket}><Icone nom="fermer" taille="0.9em" /></button>
           </div>
         {/if}
         <textarea
@@ -430,6 +445,11 @@
         <div class="outils-saisie">
           <button type="button" class="bouton-icone" onclick={joindreTicket} title="Joindre la photo d'un ticket" aria-label="Joindre la photo d'un ticket">
             <Icone nom="trombone" taille="1.15em" />
+          </button>
+          <button type="button" class="bouton-icone telephone" class:actif={telephoneActif} onclick={() => (fenetreTelephone = true)}
+            title={telephoneActif ? "Réception depuis le téléphone en cours : les photos se joignent au message" : "Envoyer une photo depuis le téléphone (QR code)"}
+            aria-label="Envoyer une photo depuis le téléphone">
+            <Icone nom="telephone" taille="1.15em" />
           </button>
           <span class="espace"></span>
           {#if ici}
@@ -448,6 +468,10 @@
     </div>
   </section>
 </div>
+
+{#if fenetreTelephone}
+  <EnvoiTelephone preneur={photoDuTelephone} onferme={() => { fenetreTelephone = false; saisie?.focus(); }} />
+{/if}
 
 <style>
   .doux { color: var(--texte-doux); }
@@ -630,6 +654,9 @@
   .joint .bouton-icone { width: 1.5rem; height: 1.5rem; }
   .outils-saisie { display: flex; align-items: center; margin-left: -0.45rem; }
   .espace { flex: 1; }
+  .suivants { font-size: 0.9em; }
+  .telephone { position: relative; }
+  .telephone.actif::after { content: ""; position: absolute; top: 0.3rem; right: 0.3rem; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #1fa363; box-shadow: 0 0 0 2px var(--surface); }
   .rond {
     width: 2.1rem; height: 2.1rem; padding: 0; border-radius: 50%; display: grid; place-items: center;
     background: var(--texte); color: var(--surface); border: 0; box-shadow: none;

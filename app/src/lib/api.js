@@ -337,6 +337,12 @@ const factice = {
   fichiers_recents: [],
   erreur_lancement: null,
   etat_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
+  // Aperçu : un faux code (le QR est un simple motif), la liaison ne s'ouvre pas.
+  demarrer_envoi_telephone: {
+    en_marche: true, code: "K7QM-2XPA-9FDT-H4NC", url: "https://drfrrobin.github.io/pointo/envoi", pair: "pointo-apercu",
+    qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><path d="M1 1h7v7H1zM21 1h7v7h-7zM1 21h7v7H1zM3 3v3h3V3zM23 3v3h3V3zM3 23v3h3v-3zM10 2h2v2h-2zM14 4h3v2h-3zM10 10h4v2h-4zM16 12h3v3h-3zM12 16h2v4h-2zM20 18h4v2h-4zM22 22h3v3h-3zM16 24h3v2h-3z"/></svg>',
+    restant_s: 600, recues: 0, refusees: 0, photos_max: 50, en_attente: [],
+  },
   etat_envoi_telephone: { en_marche: false, code: null, url: null, qr: null, pair: null, restant_s: 0, recues: 0, refusees: 0, photos_max: 50, en_attente: [] },
   rechercher_maj_module_ocr: { module: { etat: "absent" }, actif: false, taille: 31_000_000, en_cours: false, version: 1, redemarrage: false, maj: null },
   ouverture_en_cours: null,
@@ -1031,6 +1037,9 @@ export async function recevoirPhotoTelephone(id, octets) {
   }
 }
 export const retirerPhotoTelephone = (chemin) => appeler("retirer_photo_telephone", { chemin });
+/** Photo reçue pour la discussion avec l'IA : elle quitte la file du registre. Renvoie son
+ *  nouveau chemin, à joindre à la question. */
+export const prendrePhotoTelephone = (chemin) => appeler("prendre_photo_telephone", { chemin });
 export async function choisirPhotos(titre) {
   if (!dansTauri) return [];
   const r = await window.__TAURI__.dialog.open({

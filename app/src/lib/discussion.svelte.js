@@ -4,7 +4,7 @@
 import {
   poserQuestion, regenererReponse, arreterQuestion, listerDiscussions, ouvrirDiscussion,
   renommerDiscussion, supprimerDiscussion, deciderAction, annulerActionAssistant, modeAssistant,
-  enregistrerModeAssistant,
+  enregistrerModeAssistant, prendrePhotoTelephone,
 } from "./api.js";
 
 export const ARRETEE = "Réponse arrêtée.";
@@ -20,6 +20,8 @@ export const chat = $state({
   /** Brouillon de la zone de saisie et photo de ticket jointe. */
   brouillon: "",
   ticket: null,
+  /** Autres photos reçues du téléphone : chacune sera jointe au message suivant. */
+  suivants: [],
   /** Dernier échec : { texte, discussionId, question, ticket, regeneration }. */
   erreur: null,
   mode: "manuel",
@@ -124,11 +126,26 @@ export async function envoyer(q = chat.brouillon, ticket = chat.ticket) {
   if ((!question && !ticket) || chat.envoi) return;
   const discussionId = idCourant();
   if (q === chat.brouillon) chat.brouillon = "";
-  if (ticket === chat.ticket) chat.ticket = null;
+  if (ticket === chat.ticket) retirerTicket();
   await lancer(
     { discussionId, question: question || "Voici un ticket de caisse : ajoute-le à mes comptes.", ticket, saisie: question },
     () => poserQuestion(discussionId, question, ticket),
   );
+}
+
+/** Retire le ticket joint ; la photo suivante reçue du téléphone prend sa place. */
+export function retirerTicket() {
+  chat.ticket = chat.suivants[0] ?? null;
+  chat.suivants = chat.suivants.slice(1);
+}
+
+/** Photo arrivée du téléphone pendant que la discussion l'attendait : elle quitte la file du
+ *  registre et se joint au message en cours (ou au suivant, si un ticket est déjà joint). */
+export async function joindreDuTelephone(chemin) {
+  const pris = await prendrePhotoTelephone(chemin);
+  if (pris === chat.ticket || chat.suivants.includes(pris)) return;
+  if (chat.ticket) chat.suivants = [...chat.suivants, pris];
+  else chat.ticket = pris;
 }
 
 /** Nouvelle réponse à la dernière question (remplace l'ancienne). */

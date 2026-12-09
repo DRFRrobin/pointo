@@ -23,6 +23,8 @@ export const telephone = $state({
   telephones: 0,
   /** Photo en cours de réception : part reçue, de 0 à 1 (null si aucune). */
   progression: null,
+  /** Les photos vont à la discussion avec l'IA (et non à la file du registre). */
+  versDiscussion: false,
 });
 
 let peer = null;
@@ -33,6 +35,16 @@ let surveillance = null;
 let rappel = null;
 let essais = 0;
 const abonnes = new Set();
+// Qui reçoit les photos : null = la file des tickets reçus du registre (par défaut) ; sinon une
+// fonction (chemin) => Promise, branchée par la discussion avec l'IA qui a ouvert la fenêtre.
+let preneur = null;
+
+/** Les photos qui arrivent vont à `rappel(chemin)` (discussion avec l'IA), ou à la file du
+ *  registre si `rappel` est null. La session et le code restent les mêmes. */
+export function destiner(rappel) {
+  preneur = rappel;
+  telephone.versDiscussion = !!rappel;
+}
 
 /** Prévient les écrans (registre, fenêtre) qu'une photo est arrivée ou que l'état a changé. */
 export function surChangement(rappelEcran) {
@@ -116,8 +128,10 @@ function accueillir(liaison) {
     // Photo complète : acquittée seulement une fois rangée par Rust.
     file = file.then(async () => {
       try {
-        await recevoirPhotoTelephone(m.id, r.octets);
+        const chemin = await recevoirPhotoTelephone(m.id, r.octets);
         envoyer(liaison, { t: "ok", id: m.id });
+        // Une photo renvoyée (déjà prise) n'est plus dans la file : le preneur l'ignore.
+        if (preneur) await preneur(chemin).catch(() => {});
       } catch (e) {
         envoyer(liaison, { t: "refus", id: m.id, raison: String(e) });
       }
