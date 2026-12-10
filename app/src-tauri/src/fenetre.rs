@@ -19,7 +19,7 @@ use tauri::{
 };
 
 /// Taille minimale, comme dans `tauri.conf.json` (en pixels logiques).
-const MINIMUM: (u32, u32) = (900, 600);
+const MINIMUM: (u32, u32) = (640, 600);
 /// Taille de la première ouverture.
 const DEFAUT: (u32, u32) = (1200, 800);
 
@@ -295,7 +295,7 @@ mod tests {
         // Trop petite : ramenée au minimum.
         assert_eq!(
             placement((300, 200), MINIMUM, ZONE),
-            ((510, 220), (900, 600))
+            ((640, 220), (640, 600))
         );
         // Écran plus petit que le minimum : la zone l'emporte.
         assert_eq!(

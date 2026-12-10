@@ -18,6 +18,7 @@
   import { choisirFichier, imageTicket, contenuPdf, ouvrirPdfDiscussion } from "./lib/api.js";
   import { partagerEnPdf } from "./lib/partageDiscussion.js";
   import { dateFr } from "./lib/format.js";
+  import { sens as sensCarte, genre as genreCarte, symbole as symboleCarte, montantAffiche as montantCarte, champs as champsCarte, sousTitre as sousTitreCarte, boutonAppliquer } from "./lib/carteAction.js";
   import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
@@ -47,6 +48,9 @@
     modifier_operation: "modification d'opération",
     ajouter_operation: "ajout d'opération",
     faire_virement: "virement entre comptes",
+    creer_echeance: "création d'échéance",
+    consulter_guide: "lecture du guide",
+    proposer_reponses: "réponses proposées",
     creer_categorie: "création de catégorie",
     renommer_categorie: "renommage de catégorie",
   };
@@ -418,6 +422,69 @@
                 <div class="md" translate="no">{@html markdown(sansBalisageOutils(m.reponse))}</div>
 
                 {#each m.actions as a (a.numero)}
+                  {@const carte = a.preparee.carte}
+                  {#if carte}
+                    <!-- Ajout, virement ou échéance : chaque information dans sa case, le montant en
+                         grand (rouge pour une dépense, vert pour une entrée d'argent). -->
+                    <div class="carte-ia {a.statut} sens-{sensCarte(carte)}">
+                      <div class="haut-carte">
+                        <span class="statut"><Icone nom={ICONES_STATUT[a.statut] ?? "outil"} taille="1em" /> {STATUTS[a.statut] ?? a.statut} · {genreCarte(carte)}</span>
+                        <small class="doux">n°{a.numero}</small>
+                      </div>
+                      <div class="vedette">
+                        <span class="pastille" aria-hidden="true">{symboleCarte(carte)}</span>
+                        <div class="qui">
+                          <strong translate="no">{carte.titre || carte.compte}</strong>
+                          <span>{sousTitreCarte(carte)}</span>
+                        </div>
+                        <span class="somme" translate="no">{montantCarte(carte)}</span>
+                      </div>
+                      {#if carte.destination}
+                        <div class="trajet">
+                          <span class="cpt"><small>Depuis</small><span translate="no">{carte.compte}</span></span>
+                          <span class="fleche" aria-hidden="true">→</span>
+                          <span class="cpt"><small>Vers</small><span translate="no">{carte.destination}</span></span>
+                        </div>
+                      {/if}
+                      {#if champsCarte(carte).length}
+                        <dl class="champs">
+                          {#each champsCarte(carte) as [libelle, valeur, donnee]}
+                            <div><dt>{libelle}</dt><dd translate={donnee ? "no" : undefined}>{valeur}</dd></div>
+                          {/each}
+                        </dl>
+                      {/if}
+                      {#if carte.parts?.length}
+                        <div class="parts">
+                          {#each carte.parts as p}<div><span translate="no">{p.categorie}</span><b translate="no">{p.montant.replace(/^-/, "−")}</b></div>{/each}
+                        </div>
+                      {/if}
+                      {#if carte.prochaines?.length}
+                        <div class="prochaines">
+                          <span class="etiquette-prochaines">Prochaines dates</span>
+                          {#each carte.prochaines as d}<span class="puce">{dateFr(d)}</span>{/each}
+                        </div>
+                      {/if}
+                      {#if a.detail && a.statut !== "proposee"}<p class="detail">{a.detail}</p>{/if}
+                      {#if a.statut === "proposee" || (a.statut === "appliquee" && (a.appliquee || a.operation)) || carte.piece}
+                        <div class="pied">
+                          {#if a.statut === "proposee"}
+                            <button class="primaire" onclick={() => decider(a.numero, true)} disabled={chat.actionEnCours !== null}><Icone nom="coche" taille="1em" /> {boutonAppliquer(carte)}</button>
+                            <button onclick={() => decider(a.numero, false)} disabled={chat.actionEnCours !== null}><Icone nom="fermer" taille="1em" /> Refuser</button>
+                          {:else if a.statut === "appliquee"}
+                            {#if a.appliquee}
+                              <button onclick={() => annulerAction(a.numero)} disabled={chat.actionEnCours !== null}><Icone nom="annuler" taille="1em" /> Annuler</button>
+                            {/if}
+                            {#if a.operation}
+                              <button class="lien" onclick={() => onoperation(a.operation)}><Icone nom="oeil" taille="1em" /> Voir dans le registre</button>
+                            {:else if carte.genre === "echeance"}
+                              <button class="lien" onclick={() => onaller("echeances")}><Icone nom="echeancier" taille="1em" /> Voir l'échéancier</button>
+                            {/if}
+                          {/if}
+                          {#if carte.piece}<span class="piece-jointe"><Icone nom="trombone" taille="1em" /> {carte.piece === "pdf" ? "PDF joint" : "Ticket joint"}</span>{/if}
+                        </div>
+                      {/if}
+                    </div>
+                  {:else}
                   <div class="action {a.statut}">
                     <div class="entete-action">
                       <span class="statut"><Icone nom={ICONES_STATUT[a.statut] ?? "outil"} taille="1em" /> {STATUTS[a.statut] ?? a.statut}</span>
@@ -441,7 +508,19 @@
                       </div>
                     {/if}
                   </div>
+                  {/if}
                 {/each}
+
+                {#if m.choix?.length && i === messages.length - 1 && !ici}
+                  <!-- Réponses toutes prêtes à la question de l'IA : un clic l'envoie. On peut
+                       toujours écrire autre chose dans la zone de saisie. -->
+                  <div class="choix" role="group" aria-label="Réponses proposées">
+                    {#each m.choix as c}
+                      <button onclick={() => { enBas = true; envoyer(c, null); }} disabled={!!chat.envoi}><span translate="no">{c}</span></button>
+                    {/each}
+                  </div>
+                  <p class="choix-libre">Ou répondez librement ci-dessous.</p>
+                {/if}
 
                 {#if m.brouillon_ajoute}
                   <p class="note"><Icone nom="import" taille="1em" /> Une opération attend votre validation : bouton « À valider » en haut de la fenêtre.</p>
@@ -729,6 +808,49 @@
   .detail { margin: 0 0 0.35rem; color: var(--texte-doux); font-size: 0.9em; }
   .boutons { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.5rem; }
   .boutons button { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+
+  /* Carte d'un ajout, d'un virement ou d'une échéance proposés par l'IA */
+  .carte-ia { --sens: var(--crayon); margin: 0.75rem 0 0; border: 1px solid var(--bordure); border-radius: 14px; background: var(--surface); overflow: hidden; box-shadow: var(--ombre); max-width: 40rem; }
+  .carte-ia.sens-positif { --sens: var(--succes); }
+  .carte-ia.sens-neutre { --sens: var(--encre-texte); }
+  .carte-ia.refusee, .carte-ia.annulee { opacity: 0.7; }
+  .haut-carte { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0.85rem; background: color-mix(in srgb, var(--encre) 7%, var(--surface)); border-bottom: 1px solid var(--bordure); }
+  .carte-ia.appliquee .haut-carte { background: color-mix(in srgb, var(--succes) 9%, var(--surface)); }
+  .carte-ia.appliquee .statut { color: var(--succes); }
+  .carte-ia.echec .statut { color: var(--crayon); }
+  .carte-ia.refusee .statut, .carte-ia.annulee .statut { color: var(--texte-doux); }
+  .vedette { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem 0.5rem; }
+  .pastille { width: 2.4rem; height: 2.4rem; flex: none; display: grid; place-items: center; border-radius: 12px; font-size: 1.2rem; font-weight: 800; color: var(--sens); background: color-mix(in srgb, var(--sens) 13%, transparent); }
+  .qui { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .qui strong { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qui span { font-size: 0.82rem; color: var(--texte-doux); }
+  .somme { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 800; font-size: 1.35rem; color: var(--sens); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .trajet { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0 0.9rem 0.65rem; }
+  .cpt { display: flex; flex-direction: column; padding: 0.3rem 0.7rem; border: 1px solid var(--bordure); border-radius: 10px; background: var(--papier); font-weight: 600; }
+  .cpt small { font-weight: 400; font-size: 0.75rem; color: var(--texte-doux); }
+  .fleche { color: var(--encre-texte); font-size: 1.2rem; }
+  .champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0 0.9rem; margin: 0; padding: 0 0.9rem 0.6rem; }
+  .champs div { padding: 0.3rem 0; border-top: 1px dashed color-mix(in srgb, var(--bordure) 80%, transparent); min-width: 0; }
+  .champs dt { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texte-doux); }
+  .champs dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+  .parts { margin: 0 0.9rem 0.6rem; border: 1px solid var(--bordure); border-radius: 10px; font-size: 0.9rem; }
+  .parts div { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.3rem 0.6rem; border-top: 1px solid var(--bordure); }
+  .parts div:first-child { border-top: 0; }
+  .parts b { color: var(--sens); font-weight: 600; white-space: nowrap; }
+  .prochaines { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0 0.9rem 0.65rem; }
+  .etiquette-prochaines { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texte-doux); margin-right: 0.2rem; }
+  .puce { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--brume); color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+  .carte-ia .detail { padding: 0 0.9rem; }
+  .pied { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; padding: 0.5rem 0.9rem; border-top: 1px solid var(--bordure); background: color-mix(in srgb, var(--brume) 50%, var(--surface)); }
+  .pied button { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .piece-jointe { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--brume); color: var(--texte-doux); }
+
+  /* Réponses toutes prêtes */
+  .choix { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.7rem 0 0.2rem; }
+  .choix button { border-radius: 999px; padding: 0.35rem 0.9rem; border: 1px solid color-mix(in srgb, var(--encre) 35%, var(--bordure)); color: var(--encre-texte); background: color-mix(in srgb, var(--encre) 5%, var(--surface)); box-shadow: none; }
+  .choix button:hover:not(:disabled) { background: var(--encre); color: var(--sur-encre); transform: none; }
+  .choix-libre { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--texte-doux); }
 
   .note { display: flex; align-items: center; gap: 0.4rem; margin: 0.7rem 0 0; font-size: 0.9em; color: var(--texte-doux); }
   .ops { margin-top: 0.7rem; border: 1px solid var(--bordure); border-radius: 10px; padding: 0.15rem 0.6rem; }

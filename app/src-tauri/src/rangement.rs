@@ -83,6 +83,8 @@ pub struct RubriqueDto {
 #[derive(Debug, Serialize)]
 pub struct RangementDto {
     pub tri: TriComptes,
+    /// Compte par défaut (utilisé par l'assistant pour ajouter une opération).
+    pub defaut: Option<i64>,
     pub rubriques: Vec<RubriqueDto>,
 }
 
@@ -103,6 +105,7 @@ pub fn construire_rangement(f: &Fichier) -> Resultat<RangementDto> {
         .collect();
     Ok(RangementDto {
         tri: f.tri_comptes().map_err(msg)?,
+        defaut: f.compte_par_defaut().map_err(msg)?.map(|c| c.0),
         rubriques: regrouper(f, elements, TriComptes::Manuel, |_| 0)?
             .into_iter()
             .map(|(r, comptes)| RubriqueDto {
@@ -174,6 +177,19 @@ pub fn supprimer_rubrique(
     etat.avec(|s| {
         let f = s.fichier_mut()?;
         f.supprimer_rubrique(id, destination).map_err(msg)?;
+        construire_rangement(f)
+    })
+}
+
+/// Choisit le compte par défaut (`None` : aucun).
+#[tauri::command]
+pub fn definir_compte_par_defaut(
+    etat: tauri::State<'_, Etat>,
+    id: Option<i64>,
+) -> Resultat<RangementDto> {
+    etat.avec(|s| {
+        let f = s.fichier_mut()?;
+        f.definir_compte_par_defaut(id.map(CompteId)).map_err(msg)?;
         construire_rangement(f)
     })
 }

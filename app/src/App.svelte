@@ -39,7 +39,8 @@
   import { zoneDefilement, defilementClavier } from "./lib/defilement.js";
   import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { champEditable } from "./lib/menuContextuel.js";
-  import { brancherAssistant } from "./lib/discussion.svelte.js";
+  import { brancherAssistant, nouvelle as nouvelleDiscussion, chat } from "./lib/discussion.svelte.js";
+  import { t } from "./lib/traduction.js";
   import { reglages } from "./lib/reglages.svelte.js";
   import { appliquerAffichageLeger } from "./lib/ressources.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
@@ -538,6 +539,15 @@
   // Guide (F1, bouton « ? ») et visite guidée, proposée d'office à la première démonstration.
   let guideOuvert = $state(false);
   let visiteOuverte = $state(false);
+  /** Guide › « Demander de l'aide à l'IA » : une nouvelle discussion, la recherche du guide
+   *  déjà écrite dans la question ; l'IA consulte le guide pour répondre. */
+  function demanderAideIa(recherche) {
+    guideOuvert = false;
+    nouvelleDiscussion();
+    chat.brouillon = recherche ? t(`Comment faire dans Pointo : ${recherche} ?`) : "";
+    aller("assistant");
+  }
+
   function lancerVisite() {
     guideOuvert = false;
     aller("accueil");
@@ -942,6 +952,7 @@
     onglet={fichier?.ouvert ? onglet : "bienvenue"}
     onfermer={() => (guideOuvert = false)}
     onvisite={fichier?.ouvert ? lancerVisite : null}
+    onaide={fichier?.ouvert ? demanderAideIa : null}
   />
 {/if}
 {#if visiteOuverte}
@@ -1002,7 +1013,7 @@
     align-items: center;
     gap: 0.6rem;
     min-width: 0;
-    flex-shrink: 1;
+    flex-shrink: 3;
   }
   h1 {
     font-family: "Archivo Variable", "Archivo", sans-serif;
@@ -1045,8 +1056,9 @@
     gap: 0.25rem;
     margin-left: auto;
     /* Filet de sécurité : s'il manque encore de la place, ces boutons se rognent plutôt que de
-       pousser ceux de la fenêtre hors de l'écran. */
-    flex-shrink: 1;
+       pousser ceux de la fenêtre hors de l'écran ; mais le nom du fichier et la recherche se
+       raccourcissent bien avant eux. */
+    flex-shrink: 0.05;
     min-width: 0;
     overflow: clip;
     overflow-clip-margin: 0.4rem;
@@ -1111,32 +1123,32 @@
   .corps { display: block; }
   .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   /* Bandeau étroit : les éléments secondaires cèdent la place, du moins utile au plus utile, pour
-     que les boutons de la fenêtre (Réduire, Agrandir, Fermer) restent toujours dans le coin. Les
-     seuils sont en rem et mesurés sur le bandeau lui-même (requêtes de conteneur) : ils suivent
-     la taille du texte choisie dans les Paramètres (à 175 %, la place manque bien plus tôt).
-     À 100 %, 56,25rem = 900 px, 47,5rem = 760 px, 40rem = 640 px. */
-  @container bandeau (max-width: 56.25rem) {
-    .version, .texte-chercher, .chercher kbd { display: none; }
-    .chercher { flex: none; }
+     que les boutons de la fenêtre (Réduire, Agrandir, Fermer) restent toujours dans le coin :
+     d'abord le mot « Pointo » (le logo reste), puis Ctrl+K et la version, puis la recherche se
+     réduit à une loupe, puis Annuler/Rétablir et le mot « Fichier », enfin Précédent/Suivant et
+     le nom du fichier. Tout reste accessible au clavier (Ctrl+K, Ctrl+Z, Alt+←) et dans le menu
+     Fichier. Les seuils sont en rem et mesurés sur le bandeau lui-même (requêtes de conteneur) :
+     ils suivent la taille du texte choisie dans les Paramètres. À 100 %, 70rem = 1 120 px. */
+  @container bandeau (max-width: 70rem) {
+    h1 { display: none; }
   }
-  @container bandeau (max-width: 47.5rem) {
-    h1,
-    .fichier {
-      display: none;
-    }
+  @container bandeau (max-width: 64rem) {
+    .version, .chercher kbd { display: none; }
+    .chercher { flex-basis: 11rem; }
+    .fichier { max-width: 12rem; }
+  }
+  @container bandeau (max-width: 56rem) {
+    .texte-chercher { display: none; }
+    .chercher { flex: none; padding: 0.35rem 0.55rem; }
+    .fichier { max-width: 10rem; }
+  }
+  @container bandeau (max-width: 48rem) {
+    .annuler-refaire, .texte-fichier { display: none; }
+    .fichier-menu { min-width: 0; padding: 0.35rem 0.5rem; }
+    .fichier { max-width: 7rem; }
   }
   @container bandeau (max-width: 40rem) {
-    .fermer {
-      padding: 0.35rem 0.5rem;
-      font-size: 0.85rem;
-    }
-    .fichier-menu { min-width: 0; }
-  }
-  @container bandeau (max-width: 34rem) {
-    .naviguer { display: none; }
-  }
-  @container bandeau (max-width: 28rem) {
-    .annuler-refaire, .texte-fichier { display: none; }
+    .naviguer, .fichier { display: none; }
   }
   @container bandeau (max-width: 22rem) {
     .logo, .chercher { display: none; }

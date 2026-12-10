@@ -6,6 +6,7 @@
   import {
     listeComptes, typesDeCompte, enregistrerCompte, fermerCompte, supprimerCompte,
     rangementComptes, rangerComptes, creerRubrique, renommerRubrique, supprimerRubrique, definirTriComptes,
+    definirCompteParDefaut,
   } from "./lib/api.js";
   import CompteFormulaire from "./CompteFormulaire.svelte";
   import Icone from "./Icone.svelte";
@@ -23,6 +24,9 @@
       { libelle: "Ouvrir le registre", icone: "registre", action: () => { compteActif.id = c.id; onaller("registre"); } },
       "-",
       !lectureSeule && { libelle: "Modifier…", icone: "crayon", desactive: !detail, action: () => (edition = { ...detail, rubrique_id: r.id }) },
+      !lectureSeule && !c.ferme && (rangement.defaut === c.id
+        ? { libelle: "Ne plus utiliser par défaut", icone: "etoile", action: () => choisirParDefaut(c) }
+        : { libelle: "Définir comme compte par défaut", icone: "etoile", action: () => choisirParDefaut(c) }),
       !lectureSeule && { libelle: "Monter", icone: "chevron-haut", desactive: i === 0 && k === 0, action: () => decalerCompte(r, k, -1) },
       !lectureSeule && { libelle: "Descendre", icone: "chevron-bas", desactive: i === n - 1 && k === r.comptes.length - 1, action: () => decalerCompte(r, k, 1) },
       "-",
@@ -32,7 +36,7 @@
   }
   let comptes = $state([]);
   let types = $state([]);
-  let rangement = $state({ tri: "manuel", rubriques: [] });
+  let rangement = $state({ tri: "manuel", defaut: null, rubriques: [] });
   let edition = $state(null); // compte en cours d'édition, ou null
   let erreur = $state("");
   let annonce = $state(""); // lue par les lecteurs d'écran après un déplacement
@@ -206,49 +210,75 @@
   const revenirAuManuel = () => action(() => definirTriComptes("manuel"));
 
   // --- Glisser-déposer ------------------------------------------------------------------------
+  // Avec les événements du pointeur plutôt que le glisser-déposer HTML : dans la fenêtre Pointo,
+  // Windows réserve ce dernier aux fichiers déposés (photo de ticket, relevé), et le
+  // déplacement d'un compte n'arrivait jamais. Souris, stylet et doigt marchent pareil.
+
+  const SEUIL = 4; // pixels avant de commencer à déplacer (un simple clic ne fait rien)
+  let depart = null; // { type, id, x, y, pointeur }
 
   function debutGlisse(e, type, id) {
-    if (lectureSeule) return e.preventDefault();
-    glisse = { type, id };
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", `${type}:${id}`);
+    if (lectureSeule || e.button !== 0) return;
+    e.preventDefault();
+    depart = { type, id, x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+
+  const apres = (el, y) => {
+    const b = el.getBoundingClientRect();
+    return y > b.top + b.height / 2;
+  };
+
+  function bougeGlisse(e) {
+    if (!depart) return;
+    if (!glisse) {
+      if (Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < SEUIL) return;
+      glisse = { type: depart.type, id: depart.id };
+    }
+    const sous = document.elementFromPoint(e.clientX, e.clientY);
+    if (glisse.type === "compte") {
+      const li = sous?.closest("[data-compte]");
+      const sec = sous?.closest("[data-rubrique]");
+      if (li) cible = { type: "compte", id: Number(li.dataset.compte), apres: apres(li, e.clientY) };
+      else if (sec && !rangement.rubriques.find((r) => r.id === Number(sec.dataset.rubrique))?.comptes.length) {
+        cible = { type: "vide", id: Number(sec.dataset.rubrique) };
+      } else if (sec) {
+        // En-tête ou bord de la catégorie : au début ou à la fin de sa liste.
+        const r = rangement.rubriques.find((x) => x.id === Number(sec.dataset.rubrique));
+        const premier = r.comptes[0], dernier = r.comptes.at(-1);
+        const enHaut = e.clientY < sec.getBoundingClientRect().top + 48;
+        cible = enHaut ? { type: "compte", id: premier.id, apres: false } : { type: "compte", id: dernier.id, apres: true };
+      }
+    } else {
+      const sec = sous?.closest("[data-rubrique]");
+      if (sec) cible = { type: "rubrique", id: Number(sec.dataset.rubrique), apres: apres(sec, e.clientY) };
+    }
+    // Près des bords de la zone qui défile, la page suit.
+    const zone = document.getElementById("defilement");
+    if (zone) {
+      const b = zone.getBoundingClientRect();
+      if (e.clientY < b.top + 40) zone.scrollBy(0, -12);
+      else if (e.clientY > b.bottom - 40) zone.scrollBy(0, 12);
+    }
   }
 
   function finGlisse() {
+    depart = null;
     glisse = null;
     cible = null;
   }
 
-  const apres = (e) => {
-    const b = e.currentTarget.getBoundingClientRect();
-    return e.clientY > b.top + b.height / 2;
-  };
-
-  function survolCompte(e, c) {
-    if (glisse?.type !== "compte") return;
-    e.preventDefault();
-    e.stopPropagation();
-    cible = { type: "compte", id: c.id, apres: apres(e) };
-  }
-
-  function survolRubrique(e, r) {
-    if (!glisse) return;
-    e.preventDefault();
-    if (glisse.type === "rubrique") cible = { type: "rubrique", id: r.id, apres: apres(e) };
-    else if (!r.comptes.length) cible = { type: "vide", id: r.id };
-  }
-
-  function deposer(e) {
-    e.preventDefault();
+  function lacheGlisse() {
     const g = glisse, c = cible;
     finGlisse();
-    if (!g || !c) return;
+    if (g && c) deposer(g, c);
+  }
+
+  function deposer(g, c) {
     if (g.type === "rubrique" && c.type === "rubrique") {
-      const ids = rangement.rubriques.map((r) => r.id);
-      const sans = ids.filter((id) => id !== g.id);
-      let i = sans.indexOf(c.id) + (c.apres ? 1 : 0);
       if (c.id === g.id) return;
-      deplacerRubrique(g.id, i);
+      const sans = rangement.rubriques.map((r) => r.id).filter((id) => id !== g.id);
+      deplacerRubrique(g.id, sans.indexOf(c.id) + (c.apres ? 1 : 0));
     } else if (g.type === "compte" && c.type === "vide") {
       deplacerCompte(g.id, c.id, 0);
     } else if (g.type === "compte" && c.type === "compte" && c.id !== g.id) {
@@ -258,7 +288,32 @@
       deplacerCompte(g.id, dest.id, i);
     }
   }
+
+  // Échap pendant un déplacement : on annule.
+  function clavierGlisse(e) {
+    if (glisse && e.key === "Escape") {
+      e.stopPropagation();
+      finGlisse();
+    }
+  }
+
+  // --- Compte par défaut ------------------------------------------------------------------
+
+  async function choisirParDefaut(c) {
+    if (lectureSeule) return;
+    const id = rangement.defaut === c.id ? null : c.id;
+    erreur = "";
+    try {
+      rangement = await definirCompteParDefaut(id);
+      annonce = id ? `${c.nom} est maintenant le compte par défaut.` : "Plus de compte par défaut.";
+      onmodifie();
+    } catch (e) {
+      erreur = String(e?.message ?? e);
+    }
+  }
 </script>
+
+<svelte:window onkeydowncapture={clavierGlisse} />
 
 <div class="entete">
   <h2>Comptes</h2>
@@ -286,6 +341,7 @@
   <p class="aide">
     Les comptes sont rangés par catégorie, dans cet ordre, dans la barre latérale et sur l'Accueil.
     Faites glisser un compte ou une catégorie par sa poignée <Icone nom="poignee" taille="1em" />, ou utilisez les flèches.
+    L'étoile <Icone nom="etoile" taille="1em" /> choisit le compte par défaut, où l'IA ajoute une opération quand vous ne nommez pas de compte.
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.
   </p>
 
@@ -309,8 +365,7 @@
     </form>
   {/if}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="categories" ondrop={deposer} ondragover={(e) => glisse && e.preventDefault()}>
+  <div class="categories" class:en-glisse={glisse}>
     {#each rangement.rubriques as r, i (r.id)}
       <section
         class="categorie"
@@ -318,14 +373,16 @@
         class:avant={cible?.type === "rubrique" && cible.id === r.id && !cible.apres}
         class:apres={cible?.type === "rubrique" && cible.id === r.id && cible.apres}
         aria-labelledby="rubrique-{r.id}"
-        ondragover={(e) => survolRubrique(e, r)}
+        data-rubrique={r.id}
       >
         <header>
           <span
             class="poignee"
-            draggable={!lectureSeule}
-            ondragstart={(e) => debutGlisse(e, "rubrique", r.id)}
-            ondragend={finGlisse}
+            class:inactive={lectureSeule}
+            onpointerdown={(e) => debutGlisse(e, "rubrique", r.id)}
+            onpointermove={bougeGlisse}
+            onpointerup={lacheGlisse}
+            onpointercancel={finGlisse}
             title="Faire glisser pour déplacer la catégorie"
             aria-hidden="true"
           ><Icone nom="poignee" /></span>
@@ -383,18 +440,29 @@
                 class:tiree={glisse?.type === "compte" && glisse.id === c.id}
                 class:avant={cible?.type === "compte" && cible.id === c.id && !cible.apres}
                 class:apres={cible?.type === "compte" && cible.id === c.id && cible.apres}
-                ondragover={(e) => survolCompte(e, c)}
+                data-compte={c.id}
                 oncontextmenu={(e) => { if (!e.target.closest("select")) menuCompte(e, r, i, k, c); }}
               >
                 <span
                   class="poignee"
-                  draggable={!lectureSeule}
-                  ondragstart={(e) => debutGlisse(e, "compte", c.id)}
-                  ondragend={finGlisse}
+                  class:inactive={lectureSeule}
+                  onpointerdown={(e) => debutGlisse(e, "compte", c.id)}
+                  onpointermove={bougeGlisse}
+                  onpointerup={lacheGlisse}
+                  onpointercancel={finGlisse}
                   title="Faire glisser pour déplacer le compte"
                   aria-hidden="true"
                 ><Icone nom="poignee" /></span>
-                <span class="nom">{c.nom}{#if c.ferme}<span class="etiquette">fermé</span>{/if}</span>
+                <button
+                  class="etoile"
+                  class:choisie={rangement.defaut === c.id}
+                  aria-pressed={rangement.defaut === c.id}
+                  aria-label={rangement.defaut === c.id ? `${c.nom} : compte par défaut` : `Définir ${c.nom} comme compte par défaut`}
+                  title={rangement.defaut === c.id ? "Compte par défaut : l'IA y ajoute les opérations quand vous ne nommez pas de compte. Cliquer pour le retirer." : "Définir comme compte par défaut"}
+                  disabled={lectureSeule || c.ferme}
+                  onclick={() => choisirParDefaut(c)}
+                ><Icone nom="etoile" taille="1em" /></button>
+                <span class="nom"><span translate="no">{c.nom}</span>{#if rangement.defaut === c.id}<span class="etiquette defaut">par défaut</span>{/if}{#if c.ferme}<span class="etiquette">fermé</span>{/if}</span>
                 <span class="type">{c.libelle_type}{#if detail?.banque} · {detail.banque}{/if}{#if detail?.numero_masque} · {detail.numero_masque}{/if}</span>
                 <span class="outils">
                   <button class="icone" data-focus="compte-{c.id}-haut" aria-label="Monter {c.nom}" title="Monter"
@@ -493,7 +561,19 @@
     color: var(--texte-doux); cursor: grab; border-radius: 5px;
   }
   .poignee:hover { background: color-mix(in srgb, var(--encre) 10%, transparent); color: var(--texte); }
-  .poignee:active { cursor: grabbing; }
+  .poignee:active, .en-glisse, .en-glisse * { cursor: grabbing; }
+  .poignee { touch-action: none; }
+  .poignee.inactive { cursor: default; opacity: 0.4; }
+  .en-glisse { user-select: none; }
+  button.etoile {
+    display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; padding: 0; flex: none;
+    border: 0; background: none; box-shadow: none; transform: none; color: var(--texte-doux); opacity: 0.45;
+  }
+  button.etoile:hover:not(:disabled) { opacity: 1; color: #d39b00; background: color-mix(in srgb, #f5b400 14%, transparent); }
+  button.etoile.choisie { opacity: 1; color: #e0a800; }
+  button.etoile.choisie :global(svg) { fill: currentColor; }
+  button.etoile:disabled { opacity: 0.2; }
+  .etiquette.defaut { background: color-mix(in srgb, #f5b400 22%, var(--surface)); color: var(--texte); }
   .confirmer {
     display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.55rem 0.8rem;
     background: color-mix(in srgb, var(--crayon) 8%, var(--surface)); border-bottom: 1px solid var(--bordure); font-size: 0.9rem;

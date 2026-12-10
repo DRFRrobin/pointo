@@ -16,8 +16,9 @@ use std::collections::HashMap;
 
 use pointo_core::date::Date;
 use pointo_core::{
-    CategorieId, CompteId, LigneVentilation, Montant, MoyenPaiement, NatureCategorie, Operation,
-    OperationId, VirementId,
+    CategorieId, CompteId, Duree, Echeance, EcheanceId, Frequence, JourEcheance, LigneVentilation,
+    ModeEcheance, Montant, MoyenPaiement, NatureCategorie, Operation, OperationId, Periode,
+    VirementId,
 };
 use pointo_store::brouillons::PartBrouillon;
 use pointo_store::virements::DemandeVirement;
@@ -59,6 +60,15 @@ pub const ACTIONS: &[(&str, &str)] = &[
          et supprimées ensemble, ni dépense ni revenu). À utiliser pour « verse 100 € sur mon \
          livret », « vire 50 € du livret au compte courant »… au lieu de deux ajouter_operation. \
          Montant positif en centimes ; montant_credite_centimes seulement entre deux devises.",
+    ),
+    (
+        "creer_echeance",
+        "Crée une opération récurrente dans l'échéancier (abonnement, loyer, salaire, \
+         épargne mensuelle…) : une dépense ou une entrée d'argent qui revient (montant en \
+         centimes, négatif pour une dépense), ou un virement récurrent entre deux comptes de \
+         l'utilisateur avec compte_destination_id (montant positif). date_debut est la \
+         première date ; frequence vaut mensuelle par défaut. Par défaut Pointo rappelle \
+         chaque échéance à valider ; mode automatique l'inscrit tout seul le jour venu.",
     ),
     (
         "creer_categorie",
@@ -152,6 +162,33 @@ fn schema(nom: &str) -> Value {
             },
             "required": ["compte_source_id", "compte_destination_id", "date", "montant_centimes"]
         }),
+        "creer_echeance" => json!({
+            "type": "object",
+            "properties": {
+                "compte_id": {"type": "integer",
+                              "description": "Compte de l'opération, ou compte d'où part le \
+                                              virement"},
+                "compte_destination_id": {"type": "integer",
+                                          "description": "Seulement pour un virement \
+                                                          récurrent : compte qui reçoit"},
+                "date_debut": date,
+                "montant_centimes": {"type": "integer",
+                                     "description": "Négatif pour une dépense ; positif pour \
+                                                     un virement"},
+                "tiers": {"type": "string"},
+                "categorie_id": {"type": "integer"},
+                "memo": {"type": "string"},
+                "frequence": {"type": "string", "enum": FREQUENCES.iter().map(|(c, _)| *c)
+                    .collect::<Vec<_>>()},
+                "fin": {"type": "string", "description": "Dernière date possible \
+                                                          (AAAA-MM-JJ), sinon sans fin"},
+                "nombre": {"type": "integer",
+                           "description": "Nombre de fois, si la fin est un nombre"},
+                "mode": {"type": "string", "enum": ["rappel", "automatique"],
+                         "description": "rappel (par défaut) : à valider dans l'échéancier"}
+            },
+            "required": ["compte_id", "date_debut", "montant_centimes"]
+        }),
         "creer_categorie" => json!({
             "type": "object",
             "properties": {
@@ -223,6 +260,11 @@ pub enum Action {
         montant_credite_centimes: i64,
         memo: String,
     },
+    CreerEcheance {
+        echeance: Echeance,
+        /// Tiers à créer s'il n'existe pas encore (le numéro est fixé à l'application).
+        tiers: Option<String>,
+    },
     CreerCategorie {
         nom: String,
         parent_id: Option<i64>,
@@ -239,6 +281,54 @@ pub enum Action {
 pub struct ActionPreparee {
     pub action: Action,
     pub resume: String,
+    /// Ce que la carte de l'écran affiche case par case (ajout, virement, échéance) ; absent
+    /// des autres actions et de celles enregistrées avant elle (l'écran montre alors `resume`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carte: Option<Carte>,
+}
+
+/// Une part d'opération ventilée, pour la carte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartCarte {
+    pub categorie: String,
+    pub montant: String,
+}
+
+/// Les éléments d'une opération, d'un virement ou d'une échéance proposés par l'assistant,
+/// rangés pour que l'écran les présente chacun à sa place (montant en grand, en rouge pour une
+/// dépense, en vert pour une entrée d'argent). Les codes (mode de paiement, fréquence) sont
+/// mis en mots par l'écran, dans la langue de l'interface.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Carte {
+    /// « operation », « virement » ou « echeance ».
+    pub genre: String,
+    /// Montant en centimes : négatif pour une dépense, positif pour un virement.
+    pub centimes: i64,
+    /// Le même, écrit avec sa devise (« -45,20 € »).
+    pub montant: String,
+    /// Date de l'opération, ou première date de l'échéance (AAAA-MM-JJ).
+    pub date: String,
+    /// Tiers (à défaut le mémo d'un virement).
+    pub titre: Option<String>,
+    pub compte: String,
+    /// Compte qui reçoit l'argent (virement, virement récurrent).
+    pub destination: Option<String>,
+    pub categorie: Option<String>,
+    pub parts: Vec<PartCarte>,
+    /// Code du mode de paiement (carte, prelevement…).
+    pub moyen_paiement: Option<String>,
+    pub memo: Option<String>,
+    /// Justificatif joint : « photo » ou « pdf ».
+    pub piece: Option<String>,
+    /// Échéance : période (jours, semaines, mois) et intervalle.
+    pub frequence: Option<Frequence>,
+    /// Échéance : dernière date, ou nombre de fois.
+    pub fin: Option<String>,
+    pub occurrences: Option<u32>,
+    /// Échéance : « automatique » ou « rappel ».
+    pub mode: Option<String>,
+    /// Échéance : les trois prochaines dates.
+    pub prochaines: Vec<String>,
 }
 
 /// De quoi défaire une action appliquée. `apres` sert à vérifier que rien n'a changé depuis.
@@ -259,6 +349,10 @@ pub enum Annulation {
     },
     SupprimerCategorie {
         categorie_id: i64,
+    },
+    SupprimerEcheance {
+        echeance_id: i64,
+        apres: Box<Echeance>,
     },
     RenommerCategorie {
         categorie_id: i64,
@@ -459,6 +553,7 @@ pub fn preparer(
                 resume.push_str(&format!("\n• … et {} autres", n - 5));
             }
             Ok(ActionPreparee {
+                carte: None,
                 action: Action::ChangerCategorie {
                     operations: ids,
                     categorie_id,
@@ -537,6 +632,7 @@ pub fn preparer(
                 return Err("rien à changer : l'opération a déjà ces valeurs".into());
             }
             Ok(ActionPreparee {
+                carte: None,
                 resume: format!(
                     "Modifier l'opération du {} : {}",
                     ctx.operation(f, &op),
@@ -622,6 +718,7 @@ pub fn preparer(
             )
         }
         "faire_virement" => preparer_virement(f, args),
+        "creer_echeance" => preparer_echeance(f, &ctx, args),
         "creer_categorie" => {
             let nom = texte(args, "nom").ok_or("« nom » est obligatoire")?;
             let parent_id = entier(args, "parent_id")?
@@ -644,6 +741,7 @@ pub fn preparer(
                 return Err(format!("la catégorie « {libelle} » existe déjà"));
             }
             Ok(ActionPreparee {
+                carte: None,
                 resume: format!("Créer la catégorie « {libelle} »"),
                 action: Action::CreerCategorie {
                     nom,
@@ -661,6 +759,7 @@ pub fn preparer(
                 );
             }
             Ok(ActionPreparee {
+                carte: None,
                 resume: format!(
                     "Renommer la catégorie {} en « {nom} »",
                     ctx.categorie(Some(id))
@@ -741,7 +840,18 @@ fn preparer_virement(f: &Fichier, args: &Map<String, Value>) -> Result<ActionPre
     if !memo.is_empty() {
         resume.push_str(&format!(" (mémo « {memo} »)"));
     }
+    let carte = Carte {
+        genre: "virement".into(),
+        centimes: debite,
+        montant: Montant::centimes(debite).formater(source.devise),
+        date: jour.to_string(),
+        titre: (!memo.is_empty()).then(|| memo.clone()),
+        compte: source.nom.clone(),
+        destination: Some(destination.nom.clone()),
+        ..Carte::default()
+    };
     Ok(ActionPreparee {
+        carte: Some(carte),
         action: Action::FaireVirement {
             compte_source_id: source.id.0,
             compte_destination_id: destination.id.0,
@@ -751,6 +861,187 @@ fn preparer_virement(f: &Fichier, args: &Map<String, Value>) -> Result<ActionPre
             memo,
         },
         resume,
+    })
+}
+
+/// Fréquences proposées au modèle : code et période.
+const FREQUENCES: &[(&str, Frequence)] = &[
+    ("quotidienne", Frequence::QUOTIDIENNE),
+    ("hebdomadaire", Frequence::HEBDOMADAIRE),
+    ("toutes_les_2_semaines", Frequence::BIMENSUELLE),
+    ("mensuelle", Frequence::MENSUELLE),
+    ("bimestrielle", Frequence::BIMESTRIELLE),
+    ("trimestrielle", Frequence::TRIMESTRIELLE),
+    ("semestrielle", Frequence::SEMESTRIELLE),
+    ("annuelle", Frequence::ANNUELLE),
+];
+
+/// « tous les mois », « toutes les 2 semaines »…
+fn frequence_fr(f: Frequence) -> String {
+    match (f.periode, f.intervalle) {
+        (Periode::Jours, 1) => "tous les jours".into(),
+        (Periode::Semaines, 1) => "toutes les semaines".into(),
+        (Periode::Mois, 1) => "tous les mois".into(),
+        (Periode::Mois, 12) => "tous les ans".into(),
+        (Periode::Jours, n) => format!("tous les {n} jours"),
+        (Periode::Semaines, n) => format!("toutes les {n} semaines"),
+        (Periode::Mois, n) => format!("tous les {n} mois"),
+    }
+}
+
+fn preparer_echeance(
+    f: &Fichier,
+    ctx: &Contexte,
+    args: &Map<String, Value>,
+) -> Result<ActionPreparee, String> {
+    let compte = compte_ouvert(f, obligatoire(args, "compte_id")?)?;
+    let destination = entier(args, "compte_destination_id")?
+        .map(|d| compte_ouvert(f, d))
+        .transpose()?;
+    if let Some(d) = &destination {
+        if d.id == compte.id {
+            return Err("le compte source et le compte destination doivent être différents".into());
+        }
+        if d.devise != compte.devise {
+            return Err("un virement récurrent doit relier deux comptes de même devise".into());
+        }
+    }
+    let debut = date(args, "date_debut")?.ok_or("« date_debut » est obligatoire")?;
+    let mut centimes = obligatoire(args, "montant_centimes")?;
+    if centimes == 0 {
+        return Err("le montant ne peut pas être nul".into());
+    }
+    if destination.is_some() {
+        // Le sens d'un virement vient des comptes.
+        centimes = centimes.abs();
+    }
+    let code = texte(args, "frequence").unwrap_or_else(|| "mensuelle".into());
+    let frequence = FREQUENCES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map(|(_, f)| *f)
+        .ok_or_else(|| {
+            format!(
+                "fréquence « {code} » inconnue : {}",
+                FREQUENCES
+                    .iter()
+                    .map(|(c, _)| *c)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })?;
+    let fin = date(args, "fin")?;
+    let nombre = entier(args, "nombre")?;
+    let duree = match (fin, nombre) {
+        (Some(_), Some(_)) => return Err("indiquez « fin » ou « nombre », pas les deux".into()),
+        (Some(d), None) if d < debut => {
+            return Err("la date de fin précède la première date".into())
+        }
+        (Some(d), None) => Duree::JusquAu(d),
+        (None, Some(n)) if !(1..=1000).contains(&n) => {
+            return Err("« nombre » : entre 1 et 1000".into())
+        }
+        (None, Some(n)) => Duree::Occurrences(n as u32),
+        (None, None) => Duree::SansFin,
+    };
+    let mode = match texte(args, "mode").as_deref() {
+        None | Some("rappel") => ModeEcheance::Rappel,
+        Some("automatique") => ModeEcheance::Automatique,
+        Some(m) => return Err(format!("mode « {m} » inconnu : rappel ou automatique")),
+    };
+    let categorie_id = entier(args, "categorie_id")?
+        .filter(|_| destination.is_none())
+        .map(|c| ctx.verifier_categorie(c))
+        .transpose()?;
+    let tiers = texte(args, "tiers").filter(|_| destination.is_none());
+    let tiers_id = tiers.as_ref().and_then(|t| {
+        ctx.tiers
+            .iter()
+            .find(|(_, n)| n.to_lowercase() == t.to_lowercase())
+            .map(|(id, _)| pointo_core::TiersId(*id))
+    });
+    let memo = texte(args, "memo").unwrap_or_default();
+    let echeance = Echeance {
+        id: EcheanceId(0),
+        compte_id: compte.id,
+        compte_destination: destination.as_ref().map(|d| d.id),
+        tiers_id,
+        categorie_id: categorie_id.map(CategorieId),
+        ventilation: Vec::new(),
+        montant: Montant::centimes(centimes),
+        memo: memo.clone(),
+        frequence,
+        jour: JourEcheance::CommeLaDateDeDebut,
+        date_debut: debut,
+        duree,
+        mode,
+        report_jour_ouvre: false,
+    };
+    echeance.valider().map_err(erreur)?;
+    let prochaines: Vec<Date> = (0..3).filter_map(|n| echeance.date_occurrence(n)).collect();
+    let prochaines: Vec<Date> = match duree {
+        Duree::Occurrences(n) => prochaines.into_iter().take(n as usize).collect(),
+        Duree::JusquAu(fin) => prochaines.into_iter().filter(|d| *d <= fin).collect(),
+        Duree::SansFin => prochaines,
+    };
+    let montant = Montant::centimes(centimes).formater(compte.devise);
+    let quoi = match &destination {
+        Some(d) => format!(
+            "Virement récurrent de {montant} du compte « {} » vers « {} »",
+            compte.nom, d.nom
+        ),
+        None => format!(
+            "Opération récurrente au compte « {} » : {}, {montant}, {}",
+            compte.nom,
+            tiers
+                .as_deref()
+                .unwrap_or(if memo.is_empty() { "sans tiers" } else { &memo }),
+            ctx.categorie(categorie_id)
+        ),
+    };
+    let fin_texte = match duree {
+        Duree::SansFin => String::new(),
+        Duree::JusquAu(d) => format!(", jusqu'au {}", date_fr(d)),
+        Duree::Occurrences(n) => format!(", {n} fois"),
+    };
+    let resume = format!(
+        "{quoi}, {} à partir du {}{fin_texte} ({})",
+        frequence_fr(frequence),
+        date_fr(debut),
+        match mode {
+            ModeEcheance::Rappel => "à valider à chaque fois",
+            ModeEcheance::Automatique => "inscrite automatiquement",
+        }
+    );
+    let carte = Carte {
+        genre: "echeance".into(),
+        centimes,
+        montant,
+        date: debut.to_string(),
+        titre: tiers
+            .clone()
+            .or_else(|| (!memo.is_empty()).then(|| memo.clone())),
+        compte: compte.nom.clone(),
+        destination: destination.as_ref().map(|d| d.nom.clone()),
+        categorie: categorie_id.and_then(|c| ctx.categories.get(&c).cloned()),
+        memo: (!memo.is_empty()).then(|| memo.clone()),
+        frequence: Some(frequence),
+        fin: fin.map(|d| d.to_string()),
+        occurrences: nombre.map(|n| n as u32),
+        mode: Some(
+            match mode {
+                ModeEcheance::Rappel => "rappel",
+                ModeEcheance::Automatique => "automatique",
+            }
+            .into(),
+        ),
+        prochaines: prochaines.iter().map(|d| d.to_string()).collect(),
+        ..Carte::default()
+    };
+    Ok(ActionPreparee {
+        action: Action::CreerEcheance { echeance, tiers },
+        resume,
+        carte: Some(carte),
     })
 }
 
@@ -801,14 +1092,42 @@ fn preparer_ajout(
     if !memo.is_empty() {
         resume.push_str(&format!(" (mémo « {memo} »)"));
     }
+    let pdf = piece
+        .as_deref()
+        .is_some_and(|p| p.to_ascii_lowercase().ends_with(".pdf"));
     match piece.as_deref() {
-        Some(p) if p.to_ascii_lowercase().ends_with(".pdf") => {
-            resume.push_str("\nDocument PDF joint.")
-        }
+        Some(_) if pdf => resume.push_str("\nDocument PDF joint."),
         Some(_) => resume.push_str("\nPhoto du ticket jointe."),
         None => {}
     }
+    let carte = Carte {
+        genre: "operation".into(),
+        centimes,
+        montant: Montant::centimes(centimes).formater(compte.devise),
+        date: jour.to_string(),
+        titre: tiers.clone(),
+        compte: compte.nom.clone(),
+        categorie: categorie_id.and_then(|c| ctx.categories.get(&c).cloned()),
+        parts: ventilation
+            .iter()
+            .map(|p| PartCarte {
+                categorie: ctx
+                    .categories
+                    .get(&p.categorie_id)
+                    .cloned()
+                    .unwrap_or_default(),
+                montant: Montant::centimes(p.centimes).formater(compte.devise),
+            })
+            .collect(),
+        moyen_paiement: moyen_paiement.map(|m| m.code().to_owned()),
+        memo: (!memo.is_empty()).then(|| memo.clone()),
+        piece: piece
+            .as_ref()
+            .map(|_| if pdf { "pdf" } else { "photo" }.to_owned()),
+        ..Carte::default()
+    };
     Ok(ActionPreparee {
+        carte: Some(carte),
         action: Action::AjouterOperation {
             compte_id: compte.id.0,
             date: jour,
@@ -1020,6 +1339,28 @@ pub fn appliquer(
                 },
             })
         }
+        Action::CreerEcheance { echeance, tiers } => {
+            let mut e = echeance.clone();
+            if let (None, Some(t)) = (e.tiers_id, tiers) {
+                e.tiers_id = Some(f.tiers_ou_creer(t)?);
+            }
+            let id = f.creer_echeance(&e)?;
+            let apres = f.obtenir_echeance(id)?.echeance;
+            f.tracer_action(
+                "IA : créer une échéance",
+                &format!("echeance {}", id.0),
+                None,
+                en_json(&apres).as_deref(),
+            )?;
+            Ok(ActionAppliquee {
+                message: "Échéance créée : elle apparaît dans l'Échéancier".into(),
+                operation_id: None,
+                annulation: Annulation::SupprimerEcheance {
+                    echeance_id: id.0,
+                    apres: Box::new(apres),
+                },
+            })
+        }
         Action::CreerCategorie {
             nom,
             parent_id,
@@ -1128,6 +1469,20 @@ pub fn annuler(f: &mut Fichier, annulation: &Annulation) -> Result<String, Strin
                     None,
                 )?;
                 Ok("Virement retiré".to_owned())
+            }
+            Annulation::SupprimerEcheance { echeance_id, apres } => {
+                match f.obtenir_echeance(EcheanceId(*echeance_id)) {
+                    Ok(actuelle) if actuelle.echeance == **apres => {}
+                    _ => return echec(DEJA_CHANGE),
+                }
+                f.supprimer_echeance(EcheanceId(*echeance_id))?;
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("echeance {echeance_id} supprimée"),
+                    en_json(apres).as_deref(),
+                    None,
+                )?;
+                Ok("Échéance retirée".to_owned())
             }
             Annulation::SupprimerCategorie { categorie_id } => {
                 f.supprimer_categorie(CategorieId(*categorie_id))?;
@@ -1560,6 +1915,107 @@ mod tests {
             panic!()
         };
         assert_eq!((moyen_paiement, retirer_moyen_paiement), (None, false));
+    }
+
+    #[test]
+    fn creer_echeance_puis_annuler() {
+        let (mut f, compte, _) = fichier();
+        let livret = f
+            .creer_compte(&pointo_core::Compte::nouveau(
+                CompteId(0),
+                "Livret",
+                pointo_core::TypeCompte::LivretA,
+                pointo_core::Devise::EUR,
+                Montant::ZERO,
+                jour(1, 1),
+            ))
+            .unwrap();
+        let loisirs = categorie(&f, "Loisirs");
+        // Abonnement mensuel : dépense, catégorie, tiers nouveau, trois prochaines dates.
+        let p = preparer(
+            &f,
+            "creer_echeance",
+            &json!({"compte_id": compte.0, "date_debut": "2026-12-12", "montant_centimes": -1399,
+                    "tiers": "Netflix", "categorie_id": loisirs}),
+            None,
+        )
+        .unwrap();
+        let carte = p.carte.clone().unwrap();
+        assert_eq!(carte.genre, "echeance");
+        assert_eq!(carte.titre.as_deref(), Some("Netflix"));
+        assert_eq!(carte.prochaines, ["2026-12-12", "2027-01-12", "2027-02-12"]);
+        assert_eq!(carte.mode.as_deref(), Some("rappel"));
+        assert!(p.resume.contains("tous les mois"), "{}", p.resume);
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        let liste = f.lister_echeances().unwrap();
+        assert_eq!(liste.len(), 1);
+        let e = &liste[0].echeance;
+        assert_eq!(e.montant, Montant::centimes(-1399));
+        assert_eq!(e.categorie_id, Some(CategorieId(loisirs)));
+        assert!(e.tiers_id.is_some());
+        assert_eq!(annuler(&mut f, &a.annulation).unwrap(), "Échéance retirée");
+        assert!(f.lister_echeances().unwrap().is_empty());
+
+        // Virement récurrent trimestriel, 4 fois : montant rendu positif, sans catégorie.
+        let p = preparer(
+            &f,
+            "creer_echeance",
+            &json!({"compte_id": compte.0, "compte_destination_id": livret.0,
+                    "date_debut": "2026-12-05", "montant_centimes": -10000,
+                    "frequence": "trimestrielle", "nombre": 4, "mode": "automatique",
+                    "categorie_id": loisirs}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            p.carte.as_ref().unwrap().destination.as_deref(),
+            Some("Livret")
+        );
+        appliquer(&mut f, &p.action, None).unwrap();
+        let e = &f.lister_echeances().unwrap()[0].echeance;
+        assert_eq!(e.compte_destination, Some(livret));
+        assert_eq!(e.montant, Montant::centimes(10000));
+        assert_eq!(e.categorie_id, None);
+        assert_eq!(e.duree, Duree::Occurrences(4));
+        assert_eq!(e.mode, ModeEcheance::Automatique);
+
+        // Refus : fréquence inconnue, fin et nombre ensemble, même compte des deux côtés.
+        let refus = |args: Value| preparer(&f, "creer_echeance", &args, None).unwrap_err();
+        assert!(
+            refus(json!({"compte_id": compte.0, "date_debut": "2026-12-01",
+                              "montant_centimes": -100, "frequence": "parfois"}))
+            .contains("inconnue")
+        );
+        assert!(
+            refus(json!({"compte_id": compte.0, "date_debut": "2026-12-01",
+                              "montant_centimes": -100, "fin": "2027-01-01", "nombre": 3}))
+            .contains("pas les deux")
+        );
+        assert!(refus(
+            json!({"compte_id": compte.0, "compte_destination_id": compte.0,
+                              "date_debut": "2026-12-01", "montant_centimes": 100})
+        )
+        .contains("différents"));
+    }
+
+    #[test]
+    fn carte_d_ajout_et_de_virement() {
+        let (f, compte, _) = fichier();
+        let p = preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": compte.0, "date": "2026-11-28", "montant_centimes": -4520,
+                    "tiers": "Carrefour", "moyen_paiement": "carte", "memo": "semaine"}),
+            None,
+        )
+        .unwrap();
+        let c = p.carte.unwrap();
+        assert_eq!((c.genre.as_str(), c.centimes), ("operation", -4520));
+        assert_eq!(c.titre.as_deref(), Some("Carrefour"));
+        assert_eq!(c.moyen_paiement.as_deref(), Some("carte"));
+        assert_eq!(c.memo.as_deref(), Some("semaine"));
+        assert_eq!(c.date, "2026-11-28");
+        assert!(c.montant.contains("45,20"), "{}", c.montant);
     }
 
     #[test]

@@ -1566,7 +1566,7 @@
   tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
   tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
   tr.choisie { background: color-mix(in srgb, var(--encre-texte) 20%, transparent); }
-  tbody tr { cursor: default; user-select: none; }
+  tbody tr, tbody td { cursor: default; user-select: none; }
   /* « Plus… » n'apparaît que sur la ligne survolée ou active. */
   td.col-action button { visibility: hidden; }
   tr:hover td.col-action button, tr.active td.col-action button, tr.choisie td.col-action button { visibility: visible; }
