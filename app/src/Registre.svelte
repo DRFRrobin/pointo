@@ -1179,10 +1179,10 @@
                 title={l.pdf ? "Afficher le PDF joint" : `Voir la pièce jointe${l.pieces > 1 ? ` (${l.pieces} en tout)` : ""}`}
                 aria-label={l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe"}
               ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
-            {#if reglages.memo_seconde_ligne && l.memo}<small class="memo">{l.memo}</small>{/if}
+            {#if reglages.memo_seconde_ligne && l.memo}<small class="memo" translate="no">{l.memo}</small>{/if}
           </td>
-          <td>{l.categorie}</td>
-          {#if !reglages.memo_seconde_ligne}<td>{l.memo}</td>{/if}
+          <td translate="no">{l.categorie}</td>
+          {#if !reglages.memo_seconde_ligne}<td translate="no">{l.memo}</td>{/if}
           {#if debitCredit}
             <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
             <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>

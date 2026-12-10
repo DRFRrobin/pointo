@@ -365,7 +365,7 @@
             <div class="reponse" in:fade={{ duration: 220 }}>
               <span class="avatar" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
               <div class="contenu">
-                <div class="md">{@html markdown(sansBalisageOutils(m.reponse))}</div>
+                <div class="md" translate="no">{@html markdown(sansBalisageOutils(m.reponse))}</div>
 
                 {#each m.actions as a (a.numero)}
                   <div class="action {a.statut}">

@@ -15,6 +15,7 @@ pub mod assistant;
 pub mod balisage;
 pub mod categorisation;
 pub mod client;
+pub mod langue;
 pub mod node;
 pub mod photo;
 

@@ -206,7 +206,7 @@
       {/if}
 
       <div class="colonnes">
-        {#each [["Débits", debits], ["Crédits", credits]] as [titre, liste]}
+        {#each [["Débits (sorties)", debits], ["Crédits (entrées)", credits]] as [titre, liste]}
           {@const pointees = liste.filter((o) => o.pointee).length}
           {@const toutes = liste.length > 0 && pointees === liste.length}
           <section class="colonne" aria-label={titre}>

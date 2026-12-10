@@ -7,6 +7,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.9] - 2026-12-10
+
+Pointo parle maintenant anglais, espagnol, portugais, roumain, allemand, italien et néerlandais, et l'IA répond dans la langue choisie.
+
+### Ajouté
+
+- **Langue de l'interface** (Paramètres › Apparence › Langue) : français, English, Español, Português, Română, Deutsch, Italiano ou Nederlands. Le changement s'applique tout de suite, sans redémarrer. Au premier lancement, Pointo prend la langue de Windows si elle est proposée, sinon le français.
+- Menus, écrans, boutons, messages, bulles d'aide, visite guidée et guide (F1) sont traduits, ainsi que les noms des mois et des jours.
+- **L'IA suit la langue choisie** : l'assistant (onglet Questions) répond dans cette langue, et les titres automatiques des discussions y sont rédigés.
+- La recherche des Paramètres trouve aussi un réglage par son nom traduit.
+
+### À savoir
+
+- Vos données ne sont jamais traduites : noms de comptes, catégories, tiers, mémos et réponses déjà enregistrées restent tels que vous les avez saisis.
+- Restent en français pour l'instant : le détail du journal des modifications, certains messages d'erreur venus du moteur de Pointo, les fenêtres Windows (choix de fichier, installateur) et les nombres, toujours écrits à la française (1 234,56).
+
 ## [0.2.8] - 2026-12-10
 
 L'IA connaît maintenant les modes de paiement : elle les voit sur vos opérations, sait les choisir et les reprend de vos tickets.

@@ -441,10 +441,14 @@ pub fn lire_reponse_transcription(
     Ok(texte.to_owned())
 }
 
-/// Consigne du titre automatique d'une discussion avec l'assistant.
+/// Consigne du titre automatique d'une discussion avec l'assistant (dans la langue de Pointo).
+fn consigne_titre() -> String {
+    CONSIGNE_TITRE.replace("{langue}", crate::langue::nom_langue())
+}
+
 const CONSIGNE_TITRE: &str = "Tu donnes un titre à une discussion entre un utilisateur et \
 l'assistant d'un logiciel de comptes personnels français. Le titre résume le sujet en 2 à 6 mots, \
-en français, comme un objet de message : précis (commerçant, mois, catégorie, montant si utile), \
+en {langue}, comme un objet de message : précis (commerçant, mois, catégorie, montant si utile), \
 sans guillemets, sans point final, sans emoji, sans « Discussion sur ». Réponds uniquement par le \
 titre.";
 
@@ -484,7 +488,7 @@ pub fn requete_titre(
                     "model": c.modele,
                     "temperature": 0.2,
                     "messages": [
-                        {"role": "system", "content": CONSIGNE_TITRE},
+                        {"role": "system", "content": consigne_titre()},
                         {"role": "user", "content": texte}
                     ]
                 })),
@@ -501,7 +505,7 @@ pub fn requete_titre(
                     "model": modele,
                     "max_tokens": 200,
                     "fallbacks": "default",
-                    "system": CONSIGNE_TITRE,
+                    "system": consigne_titre(),
                     "messages": [{"role": "user", "content": texte}]
                 })),
             })
@@ -509,7 +513,7 @@ pub fn requete_titre(
         ReglagesIa::AgentAcp { modele } => crate::acp::requete(
             cle,
             modele,
-            CONSIGNE_TITRE,
+            &consigne_titre(),
             vec![crate::acp::bloc_texte(&texte)],
         ),
     }

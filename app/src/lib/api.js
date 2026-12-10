@@ -99,6 +99,7 @@ async function executer(commande, args) {
   }
   throw new ErreurPointo(`« ${commande} » n'est disponible que dans l'application Pointo (aperçu dans un navigateur).`);
 }
+// traduction: ignorer (données factices de l'aperçu navigateur, jamais traduites)
 
 const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: false, brouillon_ajoute: false,
     messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null,
@@ -736,8 +737,11 @@ const factice = {
     ],
   },
 };
+// traduction: reprendre
 
 export const version = () => appeler("version");
+// Langue de l'interface, transmise à l'IA pour qu'elle réponde dans la même langue.
+export const definirLangue = (code) => (dansTauri ? appeler("definir_langue", { code }) : Promise.resolve());
 // Profil d'usage de la mémoire et du processeur (Paramètres › Mémoire et processeur).
 export const etatRessources = () => appeler("etat_ressources");
 export const reglerRessources = (choix) => appeler("regler_ressources", { choix });

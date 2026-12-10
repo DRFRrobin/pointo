@@ -19,6 +19,8 @@
   import ReglagesFichiers from "./ReglagesFichiers.svelte";
   import Journal from "./Journal.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
+  import { LANGUES, langueValide } from "./lib/langues/index.js";
+  import { changerLangue, langueCourante, t } from "./lib/traduction.js";
 
   let {
     onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true,
@@ -38,6 +40,12 @@
     reglages.barre;
     reglages.noel;
     appliquer();
+  });
+
+  // Langue : l'interface est retraduite aussitôt, sans redémarrer.
+  $effect(() => {
+    const code = langueValide(reglages.langue);
+    if (code !== langueCourante()) changerLangue(code).catch(() => {});
   });
 
   const personnalisee = $derived(!PALETTE.some(([c]) => c === reglages.accent));
@@ -70,7 +78,7 @@
 
   // Recherche dans les réglages.
   let recherche = $state("");
-  const resultats = $derived(chercherReglages(recherche));
+  const resultats = $derived(chercherReglages(recherche, undefined, reglages.langue && reglages.langue !== "fr" ? t : null));
   let enEvidence = $state("");
 
   async function ouvrir(id, ancre = "") {
@@ -226,6 +234,14 @@
 
       {#if page === "apparence"}
         <section class="carte">
+          <div class="reglage" id="reglage-langue">
+            <span class="nom">Langue <Aide titre="À propos de la langue">Langue des menus, des écrans et des messages. Vos comptes, catégories et notes ne sont pas traduits. Au premier lancement, Pointo reprend la langue de Windows.</Aide></span>
+            <div class="ligne">
+              <select bind:value={reglages.langue} aria-label="Langue" translate="no">
+                {#each LANGUES as l (l.code)}<option value={l.code} lang={l.code}>{l.nom}</option>{/each}
+              </select>
+            </div>
+          </div>
           <div class="reglage" id="reglage-theme">
             <span class="nom">Thème</span>
             <div class="themes" role="radiogroup" aria-label="Thème">

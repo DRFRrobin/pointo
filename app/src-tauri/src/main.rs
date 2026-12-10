@@ -374,6 +374,12 @@ fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     })
 }
 
+/// Langue de l'interface (Paramètres › Apparence) : l'IA répond dans cette langue.
+#[tauri::command]
+fn definir_langue(code: String) {
+    pointo_ia::langue::definir_langue(&code);
+}
+
 #[tauri::command]
 fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -564,6 +570,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             version,
+            definir_langue,
             ressources::etat_ressources,
             ressources::regler_ressources,
             demarrage::demarrage_pret,

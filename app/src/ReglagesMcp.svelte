@@ -126,7 +126,7 @@
 
   <div class="claude">
     {#if vue?.claude_desktop.connecte && (vue.claude_desktop.jeton_a_jour || !vue.fichier)}
-      <span class="succes">✓ Claude Desktop est connecté{vue.fichier ? ` à « ${vue.fichier} »` : " à Pointo"}</span>
+      <span class="succes">{#if vue.fichier}✓ Claude Desktop est connecté à <strong translate="no">{vue.fichier}</strong>{:else}✓ Claude Desktop est connecté à Pointo{/if}</span>
       <button class="mini" onclick={deconnecter}>Déconnecter</button>
     {:else if vue?.claude_desktop.connecte}
       <span class="attention">Claude Desktop est relié à un autre fichier de comptes (ou à une version sans jeton) : il ne peut pas lire « {vue.fichier} ».</span>
