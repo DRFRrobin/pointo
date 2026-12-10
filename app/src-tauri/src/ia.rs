@@ -1157,7 +1157,7 @@ mod tests {
         assert_eq!(dto.articles[0].centimes, 1_000);
         assert_eq!(dto.alertes.len(), 1);
         assert!(
-            dto.alertes[0].contains("somme des articles"),
+            dto.alertes[0].contains("de moins que le total payé"),
             "{:?}",
             dto.alertes
         );
