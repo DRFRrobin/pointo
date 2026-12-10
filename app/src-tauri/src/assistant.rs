@@ -164,6 +164,9 @@ pub struct TicketJoint {
     pub nom: String,
     /// Ce que Pointo y a lu, tel que transmis au modèle.
     pub lecture: String,
+    /// La pièce n'a pas pu être lue du tout : pourquoi, affiché sous la photo dans le fil.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erreur: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1158,6 +1161,43 @@ fn lecture_pdf(nom: &str, pdf: &PdfJoint, recopie: Option<&Resultat<String>>) ->
     lignes.join("\n")
 }
 
+/// Photo jointe que Pointo n'a pas pu lire comme un ticket (`erreur_ticket`) : ce que reçoit
+/// le modèle (le texte recopié de l'image si la recopie a marché), et la raison à afficher
+/// sous la photo quand l'image n'a pas pu être lue du tout.
+fn lecture_image_non_lue(
+    erreur_ticket: &str,
+    recopie: Resultat<String>,
+    contexte: &str,
+) -> (String, Option<String>) {
+    match recopie {
+        Ok(t) if !t.trim().is_empty() => (
+            format!(
+                "Image jointe. Pointo n'a pas pu la lire comme un ticket de caisse \
+                 ({erreur_ticket}) : ce n'en est peut-être pas un (capture d'écran d'une \
+                 commande, facture…). Voici tout le texte recopié de l'image :\n<<<\n{}\n>>>\n\
+                 Sers-t'en comme si tu voyais l'image ; demande seulement ce qui n'y figure pas.\
+                 \n\n{contexte}",
+                t.trim()
+            ),
+            None,
+        ),
+        r => {
+            let raison = match r {
+                Err(e) if e != erreur_ticket => format!("{erreur_ticket} ; puis : {e}"),
+                _ => erreur_ticket.to_owned(),
+            };
+            (
+                format!(
+                    "Image jointe, mais Pointo n'a pas pu la lire et tu ne peux pas la voir. \
+                     Raison exacte : {raison}. Dis-le à l'utilisateur en citant cette raison, \
+                     puis demande le montant et la date.\n\n{contexte}"
+                ),
+                Some(raison),
+            )
+        }
+    }
+}
+
 /// Fait recopier par l'IA les pages scannées d'un PDF (comme la lecture d'un ticket : IA par
 /// défaut, puis celles de secours).
 async fn recopier_pages(
@@ -1247,6 +1287,7 @@ pub async fn poser_question(
                 lecture: lecture_pdf(&nom, &pdf, recopie.as_ref()),
                 nom,
                 chemin,
+                erreur: None,
             })
         }
         (Some(chemin), None) if est_pdf(&chemin) => {
@@ -1255,9 +1296,12 @@ pub async fn poser_question(
         (Some(chemin), None) => {
             let octets =
                 std::fs::read(&chemin).map_err(|e| format!("Photo du ticket illisible : {e}"))?;
-            let lecture = match arret
+            let (lecture, erreur) = match arret
                 .ou_arret(crate::ia::lire_ticket_octets(
-                    &etat_ia, &ocr, &comptes, octets,
+                    &etat_ia,
+                    &ocr,
+                    &comptes,
+                    octets.clone(),
                 ))
                 .await
             {
@@ -1267,9 +1311,20 @@ pub async fn poser_question(
                     let contexte = comptes.avec(|s| {
                         Ok(contexte_ticket(s.fichier_mut()?, &dto, date::aujourd_hui()))
                     })?;
-                    format!("{}\n\n{contexte}", lecture_pour_modele(&dto))
+                    (format!("{}\n\n{contexte}", lecture_pour_modele(&dto)), None)
                 }
+                // Pas lisible comme un ticket de caisse (capture d'écran d'une commande en
+                // ligne, facture photographiée, réponse de l'IA hors du format attendu…) :
+                // l'image est recopiée telle quelle par l'IA, pour que l'assistant en ait
+                // quand même le contenu au lieu de travailler à l'aveugle.
                 Err(e) => {
+                    let recopie = match arret
+                        .ou_arret(recopier_images(&etat_ia, &comptes, vec![octets]))
+                        .await
+                    {
+                        Err(e2) if e2 == REPONSE_ARRETEE => return Err(e2),
+                        r => r,
+                    };
                     let contexte = comptes.avec(|s| {
                         Ok(contexte_ticket(
                             s.fichier_mut()?,
@@ -1277,16 +1332,14 @@ pub async fn poser_question(
                             date::aujourd_hui(),
                         ))
                     })?;
-                    format!(
-                        "Ticket de caisse joint, mais Pointo n'a pas pu le lire ({e}). \
-                         Demande le montant et la date à l'utilisateur.\n\n{contexte}"
-                    )
+                    lecture_image_non_lue(&e, recopie, &contexte)
                 }
             };
             Some(TicketJoint {
                 nom: nom_fichier(&chemin),
                 chemin,
                 lecture,
+                erreur,
             })
         }
     };
@@ -2053,6 +2106,37 @@ mod tests {
         // Coupe sur une limite de caractère (accents).
         assert_eq!(couper("éèà", 2), ("éè", true));
         assert_eq!(couper("éè", 5), ("éè", false));
+    }
+
+    #[test]
+    fn image_non_lue_comme_ticket_mais_recopiee() {
+        let (lecture, erreur) = lecture_image_non_lue(
+            "réponse invalide",
+            Ok("Commande HOP149001\nTotal 23,40 €".into()),
+            "Contexte.",
+        );
+        assert!(lecture.contains("Total 23,40 €"));
+        assert!(lecture.contains("réponse invalide"));
+        assert!(lecture.ends_with("Contexte."));
+        assert_eq!(erreur, None);
+    }
+
+    #[test]
+    fn image_illisible_raison_exacte_pour_le_modele_et_l_utilisateur() {
+        let (lecture, erreur) = lecture_image_non_lue(
+            "délai dépassé",
+            Err("l'agent n'a rien répondu".into()),
+            "Contexte.",
+        );
+        let raison = "délai dépassé ; puis : l'agent n'a rien répondu";
+        assert!(lecture.contains(raison));
+        assert_eq!(erreur.as_deref(), Some(raison));
+        // Même erreur deux fois : citée une seule fois.
+        let (_, erreur) = lecture_image_non_lue("x", Err("x".into()), "");
+        assert_eq!(erreur.as_deref(), Some("x"));
+        // Recopie vide : comme un échec.
+        let (_, erreur) = lecture_image_non_lue("x", Ok("  ".into()), "");
+        assert_eq!(erreur.as_deref(), Some("x"));
     }
 
     #[test]

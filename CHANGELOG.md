@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.13] - 2026-12-10
+
+Une discussion avec l'assistant se partage en PDF, pièces jointes comprises, et une photo que Pointo ne sait pas lire comme un ticket n'aveugle plus l'assistant.
+
+### Ajouté
+
+- **Partager une discussion en PDF** : bouton « Partager en PDF » en haut de la discussion. Pointo demande où enregistrer le fichier (boîte « Enregistrer sous » de Windows), puis compose un PDF aux couleurs de Pointo : bandeau bleu et logo, titre de la discussion, vos questions dans des bulles, les réponses de l'assistant (titres, listes, tableaux mis en forme), les modifications qu'il a faites et les opérations consultées. Les photos et PDF joints y figurent en petit, mais en pleine définition : la photo est reprise telle quelle, sans réduction, et les pages d'un PDF joint restent nettes à tout zoom (12 premières pages). Un bandeau « PDF enregistré » propose ensuite de l'ouvrir. Les textes du PDF suivent la langue de l'interface.
+
+### Corrigé
+
+- **Photo envoyée depuis le téléphone que l'assistant « ne voyait pas »** : quand Pointo ne parvient pas à lire une image comme un ticket de caisse (capture d'écran d'une commande en ligne, facture photographiée, réponse de l'IA hors du format attendu…), l'IA en recopie maintenant tout le texte, et l'assistant s'en sert comme s'il voyait l'image au lieu de redemander le montant et la date. Si l'image reste illisible, la vraie raison s'affiche sous la photo dans la discussion (« Pointo n'a pas pu lire cette image : … »), au lieu d'un vague « le service d'IA a échoué ».
+- Le titre d'une discussion (liste et en-tête) n'est plus traduit mot à mot quand l'interface est dans une autre langue : c'est votre texte.
+
 ## [0.2.12] - 2026-12-10
 
 L'assistant fait de vrais virements entre vos comptes, le registre montre d'où part et où arrive chaque virement, et un double clic ouvre la fenêtre d'une opération.
