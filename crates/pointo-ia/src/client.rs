@@ -60,7 +60,16 @@ après remises, bons de réduction, avantages fidélité et acomptes déjà vers
 jamais toi-même les lignes d'articles pour le trouver, et ne prends ni un sous-total, ni le total \
 HT, ni la TVA, ni le rendu monnaie. Sur une facture de plusieurs pages, prends le total final \
 (en général sur la dernière page). Recopie dans ligne_total la ligne imprimée d'où vient ce total, \
-telle quelle (par exemple « NET A PAYER 42,17 »), ou null si aucun total n'est imprimé.";
+telle quelle (par exemple « NET A PAYER 42,17 »), ou null si aucun total n'est imprimé.\n\
+Sur une commande en ligne, une confirmation de commande ou une facture de site marchand, le \
+« Sous-total » ne compte que les articles : le total payé est la ligne « Total » (ou « Total \
+EUR », « Payé », « Montant débité », « Total de la commande ») qui vient après lui et ajoute \
+l'expédition, la livraison, les frais de service ou d'emballage et retire les réductions et \
+offres. Les taxes « incluses » sont déjà dans ce total : ne les ajoute pas. Si le sous-total et \
+le total diffèrent, c'est toujours le total qu'il faut, jamais le sous-total ; en cas de doute, \
+c'est le montant indiqué comme payé ou débité de la carte. Les frais d'expédition, de livraison \
+ou de service s'ajoutent aux articles comme une ligne de plus (par exemple « Expédition », \
+catégorie null), pour que la somme des lignes retombe sur le total.";
 
 /// Schéma de la réponse attendue (identique pour les deux fournisseurs).
 pub fn schema_ticket() -> Value {
@@ -1028,13 +1037,22 @@ fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
     let devise = Devise::nouvelle(brut.devise.trim()).unwrap_or(Devise::EUR);
     let borne = |c: i64| u8::try_from(c.clamp(0, 100)).unwrap_or(0);
     // Contrôle de cohérence : le montant imprimé sur la ligne du total l'emporte sur celui que le
-    // modèle a mis à part (qui peut être une addition des articles ou un sous-total).
+    // modèle a mis à part (qui peut être une addition des articles). Une ligne de sous-total, de
+    // frais ou de taxes recopiée par erreur n'est pas le total : elle est écartée.
+    let ligne_douteuse = brut
+        .ligne_total
+        .as_deref()
+        .filter(|l| pas_une_ligne_de_total(l));
     let total = brut
         .ligne_total
         .as_deref()
+        .filter(|l| !pas_une_ligne_de_total(l))
         .and_then(dernier_montant)
         .filter(|&m| m > 0)
         .unwrap_or(brut.total_centimes);
+    // Le modèle a pris le sous-total (même montant que la ligne écartée) : le total passe en
+    // orange sur l'écran de validation pour être vérifié.
+    let total_douteux = ligne_douteuse.and_then(dernier_montant) == Some(total);
     Ok(TicketExtrait {
         commercant: non_vide(brut.commercant),
         date,
@@ -1057,11 +1075,66 @@ fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
                 vec![
                     ("commercant".into(), borne(c.commercant)),
                     ("date".into(), borne(c.date)),
-                    ("total".into(), borne(c.total)),
+                    (
+                        "total".into(),
+                        if total_douteux {
+                            borne(c.total).min(30)
+                        } else {
+                            borne(c.total)
+                        },
+                    ),
                 ]
             })
             .unwrap_or_default(),
     })
+}
+
+/// La ligne recopiée comme « ligne du total » est en fait un sous-total, des frais, une remise
+/// ou une ligne de taxes (« Sous-total 31,92 € », « Expédition 3,90 € », « TVA 20 % 5,97 »).
+pub(crate) fn pas_une_ligne_de_total(ligne: &str) -> bool {
+    let l: String = ligne
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            '-' | '/' | '_' | '.' | ':' => ' ',
+            c => c,
+        })
+        .collect();
+    let mots: Vec<&str> = l.split_whitespace().collect();
+    let debut = |m: &[&str]| mots.starts_with(m);
+    debut(&["sous", "total"])
+        || debut(&["s", "total"])
+        || debut(&["subtotal"])
+        || debut(&["sub", "total"])
+        || [
+            "expedition",
+            "livraison",
+            "port",
+            "tva",
+            "ht",
+            "taxes",
+            "taxe",
+            "remise",
+            "remises",
+            "economies",
+            "economie",
+            "rendu",
+            "reduction",
+            "offre",
+        ]
+        .iter()
+        .any(|m| mots.first() == Some(m))
+        || debut(&["frais", "de", "port"])
+        || debut(&["frais", "d", "expedition"])
+        || debut(&["frais", "de", "livraison"])
+        || debut(&["total", "ht"])
+        || debut(&["montant", "ht"])
 }
 
 /// Lit la réponse à [`requete_ticket`].
@@ -1181,6 +1254,58 @@ mod tests {
         )
         .unwrap();
         assert_eq!(t.total_ttc, Montant::centimes(1250));
+    }
+
+    #[test]
+    fn commande_en_ligne_le_total_paye_pas_le_sous_total() {
+        // Capture d'une commande en ligne : sous-total 31,92 €, expédition 3,90 €, total payé
+        // 35,82 €. Le modèle a recopié la ligne du sous-total : elle est écartée.
+        let reponse = |total: i64, ligne: &str| {
+            ticket_depuis_json(&format!(
+                r#"{{"commercant": "Hopoli", "date": "2026-12-10", "total_centimes": {total},
+                    "ligne_total": "{ligne}", "devise": "EUR", "moyen_paiement": "MasterCard",
+                    "articles": [{{"libelle": "Enfile-couette", "quantite": 1,
+                                  "prix_centimes": 3192, "categorie": null}}],
+                    "confiance": {{"commercant": 90, "date": 90, "total": 90}}}}"#
+            ))
+            .unwrap()
+        };
+        let total = |t: &TicketExtrait| t.confiance.iter().find(|c| c.0 == "total").unwrap().1;
+        // Total juste mais mauvaise ligne recopiée : le total du modèle est gardé.
+        let t = reponse(3582, "Sous-total 31,92 €");
+        assert_eq!(t.total_ttc, Montant::centimes(3582));
+        assert_eq!(total(&t), 90);
+        // Le modèle a pris le sous-total : il reste, mais en orange (confiance basse).
+        let t = reponse(3192, "Sous-total 31,92 €");
+        assert_eq!(t.total_ttc, Montant::centimes(3192));
+        assert!(total(&t) <= 30);
+        // Ligne du total payé : elle l'emporte sur un sous-total mis à part.
+        for ligne in ["Total EUR 35,82 €", "35,82 € EUR · Payé · 10 déc."] {
+            let t = reponse(3192, ligne);
+            assert_eq!(t.total_ttc, Montant::centimes(3582), "{ligne}");
+            assert_eq!(total(&t), 90);
+        }
+        for ligne in [
+            "Sous-total 31,92 €",
+            "SOUS TOTAL 31,92",
+            "S/TOTAL 31,92",
+            "Subtotal 31.92",
+            "Expédition 3,90 €",
+            "Frais de port 3,90",
+            "TVA 20% 5,97",
+            "Total HT 29,85",
+        ] {
+            assert!(pas_une_ligne_de_total(ligne), "{ligne}");
+        }
+        for ligne in [
+            "Total EUR 35,82 €",
+            "NET A PAYER 42,17",
+            "Montant payé 89.00",
+            "TOTAL TTC 4,50",
+            "Total de la commande 35,82 €",
+        ] {
+            assert!(!pas_une_ligne_de_total(ligne), "{ligne}");
+        }
     }
 
     #[test]

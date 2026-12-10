@@ -7,6 +7,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.14] - 2026-12-10
+
+La lecture d'une commande en ligne retient le total payé, frais d'expédition compris, et non plus le sous-total.
+
+### Corrigé
+
+- **Commande en ligne lue au sous-total** : sur une capture de commande (sous-total 31,92 €, expédition 3,90 €, total payé 35,82 €), la lecture du ticket pouvait retenir 31,92 €. L'IA reçoit maintenant une consigne précise pour les commandes en ligne : le montant est le « Total » ou le « Payé » qui suit le sous-total et ajoute la livraison et les frais, les taxes « incluses » étant déjà comptées ; si le sous-total et le total diffèrent, c'est le total. Les frais d'expédition sont ajoutés comme une ligne de plus pour que la somme des lignes tombe juste. Si l'IA recopie quand même la ligne du sous-total, des frais ou de la TVA comme ligne du total, Pointo l'écarte, et un total qui reste égal au sous-total s'affiche en orange pour être vérifié. L'assistant suit la même règle pour une photo jointe.
+- **Lecture locale (sans IA)** : « Payé » et « Montant débité » sont reconnus comme le montant final, et un total dont le montant est sur la ligne suivante (« Total » puis « EUR 35,82 € ») est bien retenu.
+
 ## [0.2.13] - 2026-12-10
 
 Une discussion avec l'assistant se partage en PDF, pièces jointes comprises, et une photo que Pointo ne sait pas lire comme un ticket n'aveugle plus l'assistant.
