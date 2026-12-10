@@ -211,6 +211,10 @@ pub struct Message {
     /// dernière réponse (absent des discussions enregistrées avant cette version).
     #[serde(default)]
     pub historique_avant: Option<usize>,
+    /// Réponses toutes prêtes proposées par le modèle (`proposer_reponses`), affichées en
+    /// boutons sous la réponse ; absent des discussions enregistrées avant elles.
+    #[serde(default)]
+    pub choix: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -416,6 +420,7 @@ pub fn definitions(mode: ModeActions) -> Vec<DefinitionOutil> {
             description: description.into(),
             schema,
         })
+        .chain(std::iter::once(definition_proposer_reponses()))
         .collect()
 }
 
@@ -426,6 +431,53 @@ pub struct ReponseAssistant {
     pub operations: Vec<OperationCitee>,
     pub outils: Vec<String>,
     pub brouillon_ajoute: bool,
+    pub choix: Vec<String>,
+}
+
+/// Outil propre à l'écran de discussion : des réponses toutes prêtes, en boutons.
+pub const PROPOSER_REPONSES: &str = "proposer_reponses";
+/// Réponses toutes prêtes : 6 au plus, de 60 caractères au plus.
+const CHOIX_MAX: usize = 6;
+const CHOIX_LONGUEUR: usize = 60;
+
+/// Lit les réponses proposées par le modèle : des textes courts, sans doublon.
+fn lire_choix(args: &Value) -> Result<Vec<String>, String> {
+    let liste = args
+        .get("reponses")
+        .and_then(Value::as_array)
+        .ok_or("« reponses » : liste de textes courts attendue")?;
+    let mut choix: Vec<String> = Vec::new();
+    for r in liste {
+        let t = r.as_str().map(str::trim).unwrap_or_default();
+        if t.is_empty() || choix.iter().any(|c| c.eq_ignore_ascii_case(t)) {
+            continue;
+        }
+        choix.push(t.chars().take(CHOIX_LONGUEUR).collect());
+    }
+    if choix.is_empty() {
+        return Err("« reponses » est vide".into());
+    }
+    choix.truncate(CHOIX_MAX);
+    Ok(choix)
+}
+
+fn definition_proposer_reponses() -> DefinitionOutil {
+    DefinitionOutil {
+        nom: PROPOSER_REPONSES.into(),
+        description: "Affiche sous ta réponse des boutons de réponse toute prête à la question \
+                      que tu poses (par exemple les noms des comptes, ou Oui / Non). \
+                      L'utilisateur en choisit un d'un clic, ou répond librement. Appelle-le \
+                      avant d'écrire ta question ; 2 à 6 réponses courtes."
+            .into(),
+        schema: json!({
+            "type": "object",
+            "properties": {
+                "reponses": {"type": "array", "items": {"type": "string"},
+                             "description": "Réponses courtes, la plus probable d'abord"}
+            },
+            "required": ["reponses"]
+        }),
+    }
 }
 
 /// Ce que rend un outil : le résultat pour le modèle, et les images (JPEG) d'un justificatif
@@ -463,6 +515,7 @@ where
     let mut operations = Vec::new();
     let mut outils = Vec::new();
     let mut brouillon_ajoute = false;
+    let mut choix = Vec::new();
     // Une réponse vide (par exemple des appels d'outils écrits en texte, retirés mais
     // illisibles) est redemandée une fois.
     let mut relancee = false;
@@ -491,6 +544,7 @@ where
                 operations,
                 outils,
                 brouillon_ajoute,
+                choix,
             });
         }
         let mut resultats = Vec::new();
@@ -501,6 +555,30 @@ where
                 &a.arguments,
                 outils_def.iter().find(|o| o.nom == a.nom),
             );
+            if a.nom == PROPOSER_REPONSES {
+                let r = lire_choix(&arguments);
+                if let Ok(c) = &r {
+                    choix = c.clone();
+                }
+                resultats.push(match r {
+                    Ok(c) => ResultatAppel {
+                        id: a.id,
+                        contenu: json!({
+                            "affichees": c,
+                            "suite": "Les réponses s'affichent en boutons sous ton message : \
+                                      écris maintenant ta question, sans répéter la liste."
+                        })
+                        .to_string(),
+                        erreur: false,
+                    },
+                    Err(m) => ResultatAppel {
+                        id: a.id,
+                        contenu: m,
+                        erreur: true,
+                    },
+                });
+                continue;
+            }
             let r = match outil(&a.nom, &arguments) {
                 // Photo ou pages scannées d'un justificatif : recopiées par l'IA, pour que
                 // tous les modèles (même sans lecture d'image) en aient le texte.
@@ -814,6 +892,7 @@ where
                 brouillon_ajoute: r.brouillon_ajoute,
                 actions: faites,
                 historique_avant: Some(historique_avant),
+                choix: r.choix,
             }
         }
         // Le modèle n'a pas conclu, mais des modifications ont pu être faites : elles restent
@@ -832,6 +911,7 @@ where
             outils: Vec::new(),
             brouillon_ajoute: false,
             historique_avant: None,
+            choix: Vec::new(),
             actions: faites
                 .into_iter()
                 .map(|mut a| {
@@ -942,13 +1022,18 @@ fn lecture_pour_modele(dto: &Value) -> String {
     lignes.join("\n")
 }
 
-/// Compte proposé par défaut pour un ticket : le premier compte courant ouvert, à défaut le
-/// premier compte du groupe « Comptes courants » (carte à débit différé, espèces).
-fn compte_par_defaut(comptes: &[pointo_core::Compte]) -> Option<&pointo_core::Compte> {
+/// Compte proposé par défaut pour un ticket : celui choisi dans Gérer › Comptes (`choisi`),
+/// sinon le premier compte courant ouvert, à défaut le premier compte du groupe « Comptes
+/// courants » (carte à débit différé, espèces).
+fn compte_par_defaut(
+    comptes: &[pointo_core::Compte],
+    choisi: Option<pointo_core::CompteId>,
+) -> Option<&pointo_core::Compte> {
     use pointo_core::compte::{GroupeCompte, TypeCompte};
     let ouverts = || comptes.iter().filter(|c| !c.ferme);
     ouverts()
-        .find(|c| c.type_compte == TypeCompte::CompteCourant)
+        .find(|c| Some(c.id) == choisi)
+        .or_else(|| ouverts().find(|c| c.type_compte == TypeCompte::CompteCourant))
         .or_else(|| ouverts().find(|c| c.type_compte.groupe_par_defaut() == GroupeCompte::Courants))
 }
 
@@ -958,7 +1043,8 @@ fn compte_par_defaut(comptes: &[pointo_core::Compte]) -> Option<&pointo_core::Co
 fn contexte_ticket(f: &mut Fichier, dto: &Value, aujourd_hui: Date) -> String {
     let mut lignes = vec!["Ce que Pointo sait déjà, pour inscrire ce ticket :".to_owned()];
     if let Ok(comptes) = f.lister_comptes() {
-        if let Some(c) = compte_par_defaut(&comptes) {
+        let choisi = f.compte_par_defaut().ok().flatten();
+        if let Some(c) = compte_par_defaut(&comptes, choisi) {
             let autres: Vec<String> = comptes
                 .iter()
                 .filter(|a| !a.ferme && a.id != c.id)
@@ -1846,6 +1932,46 @@ mod tests {
     }
 
     #[test]
+    fn reponses_toutes_pretes_en_boutons() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Ajoute 12 € de pain",
+            vec![
+                appel(
+                    "proposer_reponses",
+                    json!({"reponses": ["Compte courant", " compte courant ", "Livret A", ""]}),
+                ),
+                texte("Sur quel compte ?"),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        let noms: Vec<&str> = requetes[0]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
+        assert!(noms.contains(&"proposer_reponses") && noms.contains(&"consulter_guide"));
+        assert!(noms.contains(&"creer_echeance"));
+        // Doublons et textes vides écartés ; rien n'est demandé au fichier.
+        assert_eq!(v.messages[0].choix, ["Compte courant", "Livret A"]);
+        assert_eq!(v.messages[0].reponse, "Sur quel compte ?");
+        assert!(lire_choix(&json!({"reponses": []})).is_err());
+        let longs: Vec<String> = (0..10).map(|i| format!("Choix {i}")).collect();
+        assert_eq!(
+            lire_choix(&json!({ "reponses": longs })).unwrap().len(),
+            CHOIX_MAX
+        );
+    }
+
+    #[test]
     fn question_outil_reponse_et_discussion_enregistree() {
         let etat = etat_demo();
         let assistant = EtatAssistant::default();
@@ -2239,13 +2365,22 @@ mod tests {
             ferme,
             c(3, "Principal", TypeCompte::CompteCourant),
         ];
-        assert_eq!(compte_par_defaut(&comptes).unwrap().nom, "Principal");
+        assert_eq!(compte_par_defaut(&comptes, None).unwrap().nom, "Principal");
+        // Le compte choisi dans Gérer › Comptes passe avant, s'il est ouvert.
+        assert_eq!(
+            compte_par_defaut(&comptes, Some(CompteId(2))).unwrap().nom,
+            "Livret"
+        );
+        assert_eq!(
+            compte_par_defaut(&comptes, Some(CompteId(1))).unwrap().nom,
+            "Principal"
+        );
         let sans = vec![
             c(2, "Livret", TypeCompte::LivretA),
             c(4, "Porte-monnaie", TypeCompte::Especes),
         ];
-        assert_eq!(compte_par_defaut(&sans).unwrap().nom, "Porte-monnaie");
-        assert!(compte_par_defaut(&sans[..1]).is_none());
+        assert_eq!(compte_par_defaut(&sans, None).unwrap().nom, "Porte-monnaie");
+        assert!(compte_par_defaut(&sans[..1], None).is_none());
     }
 
     #[test]
@@ -2620,6 +2755,7 @@ Pour identifier vos plus grosses dépenses individuelles, je cherche les opérat
                 brouillon_ajoute: false,
                 actions: Vec::new(),
                 historique_avant: None,
+                choix: Vec::new(),
             }],
         };
         c.nettoyer();

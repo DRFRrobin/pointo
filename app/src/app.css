@@ -148,6 +148,18 @@ dialog::backdrop { top: var(--haut-bandeau); }
 html { touch-action: pan-x pan-y; }
 body { overscroll-behavior: none; }
 :where(dialog, nav, [role="menu"], [role="listbox"], textarea) { overscroll-behavior: contain; }
+/* Comme dans une application Windows : les libellés, boutons, titres et menus ne se
+   sélectionnent pas au glisser de la souris. Les données restent sélectionnables et copiables :
+   champs de saisie, tableaux, montants, réponses de l'IA et tout ce qui vient du fichier (noms
+   de comptes, tiers, mémos : zones translate="no"), ou ce qui porte la classe « selectionnable ». */
+body { -webkit-user-select: none; user-select: none; }
+:where(input, textarea, [contenteditable="true"], td, dd, pre, code, .montant, .md, .selectionnable, [translate="no"]) {
+  -webkit-user-select: text; user-select: text;
+}
+:where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, select, option) :where(*),
+:where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, select, option) {
+  -webkit-user-select: none; user-select: none;
+}
 /* Les images ne se glissent pas hors de la fenêtre (vignette fantôme du navigateur). */
 img { -webkit-user-drag: none; user-select: none; }
 body { margin: 0; background: var(--papier); color: var(--texte); transition: background var(--vitesse), color var(--vitesse); }

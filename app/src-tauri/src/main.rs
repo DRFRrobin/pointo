@@ -659,6 +659,7 @@ fn main() {
             navigation::resume_comptes,
             navigation::rechercher_operations,
             rangement::rangement_comptes,
+            rangement::definir_compte_par_defaut,
             rangement::ranger_comptes,
             rangement::creer_rubrique,
             rangement::renommer_rubrique,

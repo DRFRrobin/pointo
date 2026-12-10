@@ -124,7 +124,17 @@ pour dire ce que contient un justificatif ou vérifier un montant. Chaque opéra
 chercher_operations porte son mode de paiement (moyen_paiement, null s'il n'est pas renseigné) ; \
 les modes disponibles dans Pointo sont carte (Carte), prelevement (Prélèvement), virement \
 (Virement), cheque (Chèque), especes (Espèces) et tip (TIP). Pour « combien ai-je payé en \
-espèces », filtre chercher_operations ou total_operations avec moyen_paiement."
+espèces », filtre chercher_operations ou total_operations avec moyen_paiement. Pour une \
+question sur l'utilisation de Pointo (où trouver un réglage, comment importer, pointer, \
+rapprocher, créer une échéance, que fait un bouton…), appelle consulter_guide avec quelques \
+mots de la question et réponds d'après le guide, en citant le chemin dans l'interface \
+(« Gérer › Comptes ») ; n'invente aucun écran ni bouton qui n'y figure pas. Le compte par \
+défaut est celui que lister_comptes marque par_defaut : c'est là qu'on ajoute une opération \
+quand l'utilisateur ne nomme pas de compte. Quand tu dois poser une question à \
+l'utilisateur et que les réponses possibles sont connues (ses comptes, ses catégories, \
+oui ou non, deux ou trois options), appelle d'abord proposer_reponses avec ces réponses \
+courtes, dans l'ordre le plus probable (le compte par défaut d'abord) : elles s'affichent en \
+boutons sous ton message ; puis écris ta question, sans répéter la liste."
     ) + CONSIGNE_TICKET;
     let suite = match mode {
         ModeActions::Desactive => {
@@ -136,18 +146,21 @@ par l'assistant s'activent dans les Paramètres."
         }
         ModeActions::Manuel => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
-ajouter_operation, faire_virement, creer_categorie et renommer_categorie, mais seulement ce que l'utilisateur \
+ajouter_operation, faire_virement, creer_echeance, creer_categorie et renommer_categorie, mais seulement ce que l'utilisateur \
 demande. Chaque modification lui est présentée pour qu'il la confirme ou la refuse : l'outil \
 répond qu'elle attend sa confirmation, donc dis ce que tu proposes sans prétendre que c'est \
 fait. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true, \
 un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement. Pour un virement entre deux comptes de l'utilisateur (« verse 100 € sur mon livret A »), \
 appelle une seule fois faire_virement (compte source, compte destination, montant positif) : \
-jamais deux ajouter_operation. Sans compte source précisé, prends le compte courant."
+jamais deux ajouter_operation. Sans compte source précisé, prends le compte par défaut. Pour \
+quelque chose qui revient (abonnement, loyer, salaire, « vire 50 € sur mon livret tous les \
+mois »), appelle creer_echeance (avec compte_destination_id pour un virement récurrent) au \
+lieu d'ajouter une seule opération."
         }
         ModeActions::Automatique => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
-ajouter_operation, faire_virement, creer_categorie et renommer_categorie : les modifications sont appliquées \
+ajouter_operation, faire_virement, creer_echeance, creer_categorie et renommer_categorie : les modifications sont appliquées \
 tout de suite, et l'utilisateur peut les annuler depuis l'écran. Ne modifie que ce qu'il \
 demande clairement ; en cas de doute (plusieurs opérations possibles, compte incertain), \
 demande-lui avant. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
@@ -155,7 +168,10 @@ lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre
 un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement. Dis ensuite brièvement ce qui \
 a été fait. Pour un virement entre deux comptes de l'utilisateur (« verse 100 € sur mon livret A »), \
 appelle une seule fois faire_virement (compte source, compte destination, montant positif) : \
-jamais deux ajouter_operation. Sans compte source précisé, prends le compte courant."
+jamais deux ajouter_operation. Sans compte source précisé, prends le compte par défaut. Pour \
+quelque chose qui revient (abonnement, loyer, salaire, « vire 50 € sur mon livret tous les \
+mois »), appelle creer_echeance (avec compte_destination_id pour un virement récurrent) au \
+lieu d'ajouter une seule opération."
         }
     };
     base + suite
@@ -661,7 +677,11 @@ mod tests {
                 );
             }
             assert!(c.contains("« Visa » : carte"));
+            assert!(c.contains("consulter_guide"));
+            assert!(c.contains("proposer_reponses"));
+            assert!(c.contains("par_defaut"));
         }
+        assert!(consigne(jour(), ModeActions::Manuel).contains("creer_echeance"));
         assert_eq!(ModeActions::default(), ModeActions::Manuel);
         assert_eq!(
             serde_json::to_string(&ModeActions::Automatique).unwrap(),

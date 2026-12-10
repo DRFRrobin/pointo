@@ -48,6 +48,7 @@ pub struct Place {
 }
 
 const CLE_TRI: &str = "tri_comptes";
+const CLE_DEFAUT: &str = "compte_par_defaut";
 
 fn nom_valide(nom: &str) -> ResultatStockage<&str> {
     let nom = nom.trim();
@@ -361,6 +362,45 @@ impl Fichier {
         self.ecrire_parametre(CLE_TRI, &vers_texte(&tri)?)
     }
 
+    /// Compte par défaut choisi dans Gérer › Comptes (utilisé par l'assistant pour ajouter une
+    /// opération quand aucun compte n'est nommé). `None` s'il n'y en a pas, ou si le compte
+    /// choisi a été supprimé ou fermé depuis.
+    pub fn compte_par_defaut(&self) -> ResultatStockage<Option<CompteId>> {
+        let Some(id) = self
+            .parametre(CLE_DEFAUT)?
+            .and_then(|t| t.parse::<i64>().ok())
+        else {
+            return Ok(None);
+        };
+        Ok(match self.obtenir_compte(CompteId(id)) {
+            Ok(c) if !c.ferme => Some(c.id),
+            _ => None,
+        })
+    }
+
+    /// Choisit le compte par défaut (`None` : plus de compte par défaut). Préférence du
+    /// fichier, hors annulation, comme le mode de tri.
+    pub fn definir_compte_par_defaut(&mut self, compte: Option<CompteId>) -> ResultatStockage<()> {
+        if let Some(c) = compte {
+            let c = self.obtenir_compte(c)?;
+            if c.ferme {
+                return Err(ErreurStockage::DonneeInvalide(format!(
+                    "le compte « {} » est fermé : il ne peut pas être le compte par défaut",
+                    c.nom
+                )));
+            }
+        }
+        self.ecrire_hors_annulation()?;
+        match compte {
+            Some(c) => self.ecrire_parametre(CLE_DEFAUT, &c.0.to_string()),
+            None => {
+                self.connexion
+                    .execute("DELETE FROM parametre WHERE cle = ?1", [CLE_DEFAUT])?;
+                Ok(())
+            }
+        }
+    }
+
     /// Date de la dernière opération de chaque compte (tri « dernière activité »).
     pub fn dernieres_activites(&self) -> ResultatStockage<HashMap<CompteId, String>> {
         let mut req = self
@@ -435,6 +475,23 @@ pub(crate) mod tests {
 
     fn noms(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn compte_par_defaut_choisi_puis_oublie_s_il_est_ferme() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let a = compte(&mut f, "Courant", TypeCompte::CompteCourant);
+        let b = compte(&mut f, "Joint", TypeCompte::CompteCourant);
+        assert_eq!(f.compte_par_defaut().unwrap(), None);
+        f.definir_compte_par_defaut(Some(b)).unwrap();
+        assert_eq!(f.compte_par_defaut().unwrap(), Some(b));
+        // Fermé : il n'est plus le compte par défaut, et ne peut pas le redevenir.
+        f.fermer_compte(b, true).unwrap();
+        assert_eq!(f.compte_par_defaut().unwrap(), None);
+        assert!(f.definir_compte_par_defaut(Some(b)).is_err());
+        f.definir_compte_par_defaut(Some(a)).unwrap();
+        f.definir_compte_par_defaut(None).unwrap();
+        assert_eq!(f.compte_par_defaut().unwrap(), None);
     }
 
     #[test]

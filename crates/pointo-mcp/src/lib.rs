@@ -10,14 +10,15 @@
 //! - **lecture seule** : les outils lisent ; `proposer_operation` dépose une proposition dans la
 //!   boîte « À valider », que l'utilisateur valide ou rejette dans Pointo ;
 //! - **à confirmer** ou **automatique** : en plus, quelques actions typées et vérifiées
-//!   ([`ACTIONS_MCP`] : catégoriser, ajouter une opération, faire un virement, créer ou renommer
-//!   une catégorie),
+//!   ([`ACTIONS_MCP`] : catégoriser, ajouter une opération, faire un virement, créer une
+//!   échéance, créer ou renommer une catégorie),
 //!   les mêmes que celles de l'assistant intégré ([`actions`]). [`traiter_avec`] les vérifie et
 //!   les rend à l'application, qui demande la confirmation si besoin, fait une sauvegarde, les
 //!   applique en un seul lot (journal d'audit, annulation), puis répond avec
 //!   [`reponse_action`]. Aucun outil ne supprime rien.
 
 pub mod actions;
+pub mod guide;
 pub mod pieces;
 
 use std::collections::HashMap;
@@ -56,6 +57,7 @@ pub const ACTIONS_MCP: &[&str] = &[
     "changer_categorie",
     "ajouter_operation",
     "faire_virement",
+    "creer_echeance",
     "creer_categorie",
     "renommer_categorie",
 ];
@@ -86,7 +88,9 @@ pub const OUTILS: &[Outil] = &[
     Outil {
         nom: "lister_comptes",
         description: "Liste les comptes ouverts avec leur type, leur devise et leurs soldes \
-                      (actuel, pointé, à venir).",
+                      (actuel, pointé, à venir). par_defaut marque le compte par défaut \
+                      choisi par l'utilisateur : c'est là qu'on ajoute une opération quand \
+                      aucun compte n'est nommé.",
         ecriture: Ecriture::Aucune,
     },
     Outil {
@@ -134,6 +138,14 @@ pub const OUTILS: &[Outil] = &[
         nom: "recapitulatif",
         description: "Totaux par catégorie sur une période (virements exclus), tous comptes \
                       ou un seul.",
+        ecriture: Ecriture::Aucune,
+    },
+    Outil {
+        nom: "consulter_guide",
+        description: "Cherche dans le guide de Pointo (touche F1) comment utiliser le \
+                      logiciel : écrans, boutons, réglages, raccourcis, import, pointage, \
+                      échéances, budgets… Donner quelques mots de la question ; sans \
+                      recherche, la liste des rubriques.",
         ecriture: Ecriture::Aucune,
     },
     Outil {
@@ -230,6 +242,13 @@ fn schema(nom: &str) -> Value {
                 "limite": {"type": "integer", "description": "15 par défaut, 50 au plus"}
             }
         }),
+        "consulter_guide" => json!({
+            "type": "object",
+            "properties": {
+                "recherche": {"type": "string",
+                              "description": "Mots de la question (« rapprocher un compte »)"}
+            }
+        }),
         "recapitulatif" => json!({
             "type": "object",
             "properties": {"du": date, "au": date, "compte_id": {"type": "integer"}},
@@ -312,10 +331,12 @@ fn montant(m: Montant, devise: pointo_core::Devise) -> Value {
 
 fn lister_comptes(f: &Fichier, aujourd_hui: Date) -> ResultatOutil {
     let mut comptes = Vec::new();
+    let defaut = f.compte_par_defaut()?;
     for c in f.lister_comptes()?.into_iter().filter(|c| !c.ferme) {
         let s = f.soldes_du_compte(&c, aujourd_hui)?;
         comptes.push(json!({
             "id": c.id.0,
+            "par_defaut": Some(c.id) == defaut,
             "nom": c.nom,
             "type": c.type_compte.libelle(),
             "devise": c.devise.code(),
@@ -722,6 +743,10 @@ fn appeler_outil(
     aujourd_hui: Date,
     source: &str,
 ) -> ResultatOutil {
+    if nom == "consulter_guide" {
+        let recherche = args.get("recherche").and_then(Value::as_str);
+        return Ok(guide::consulter(recherche));
+    }
     if nom == "fichier_ouvert" {
         return Ok(match fichier {
             None => json!({"ouvert": false, "message": AUCUN_FICHIER}),

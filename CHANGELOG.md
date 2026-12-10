@@ -7,6 +7,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.16] - 2026-12-10
+
+L'assistant présente ses propositions plus lisiblement, crée des opérations récurrentes, répond aux questions sur Pointo et propose des réponses toutes prêtes ; les comptes ont un compte par défaut et se déplacent enfin à la souris.
+
+### Ajouté
+
+- **Compte par défaut** (Gérer › Comptes) : l'étoile devant un compte en fait le compte par défaut (aussi par clic droit). C'est là que l'assistant ajoute une opération quand vous ne nommez pas de compte, et le compte proposé pour un ticket. Un compte fermé ne peut pas l'être.
+- **Opérations récurrentes par l'assistant** : « ajoute Netflix 13,99 € tous les mois », « vire 100 € sur mon livret chaque mois » : l'assistant prépare une échéance (dépense, entrée d'argent ou virement récurrent ; fréquence, fin ou nombre de fois, rappel à valider ou inscription automatique), à confirmer comme ses autres modifications, et annulable. Elle apparaît ensuite dans l'Échéancier.
+- **L'assistant connaît le guide** : pour une question sur l'utilisation de Pointo (« comment rapprocher mon compte ? »), il consulte le guide intégré (F1) et répond en citant le chemin dans l'interface. Dans le guide, un nouveau bouton « Demander de l'aide à l'IA », à côté de « Visite guidée », ouvre une discussion avec votre recherche déjà écrite.
+- **Réponses toutes prêtes** : quand l'assistant vous pose une question (« Sur quel compte ? »), il propose des boutons de réponse (vos comptes, Oui / Non…) ; un clic suffit, et vous pouvez toujours répondre librement.
+
+### Modifié
+
+- **Carte des propositions de l'assistant** : une opération à ajouter n'est plus une longue phrase. Le tiers est en titre, le montant en grand (rouge pour une dépense, vert pour une entrée d'argent, bleu pour un virement), puis le compte, la catégorie, le mode de paiement et le mémo chacun dans sa case ; un virement montre « Depuis → Vers », une échéance sa fréquence et ses trois prochaines dates.
+- **Petites aides « ? »** (Paramètres et ailleurs) : l'explication s'ouvre dans une bulle centrée sous le « ? », par-dessus la page, sans plus décaler la ligne ; Échap, un clic ailleurs ou un nouveau clic la ferme.
+- **Textes de l'interface non sélectionnables** : les libellés, boutons, titres et menus ne se sélectionnent plus au glisser de la souris, comme dans une application Windows. Les données (tableaux, montants, champs, réponses de l'assistant, noms de comptes et de tiers) restent sélectionnables.
+- **Barre du haut plus souple** : quand la fenêtre rétrécit, le mot « Pointo » s'efface d'abord (le logo reste), puis Ctrl+K et la version, puis la recherche se réduit à une loupe, puis Annuler/Rétablir et le mot « Fichier », enfin Précédent/Suivant et le nom du fichier. La fenêtre peut maintenant descendre à 640 pixels de large (900 auparavant).
+
+### Corrigé
+
+- **Glisser-déposer des comptes et des catégories** (Gérer › Comptes) : la poignée ne déplaçait rien dans l'application, car Windows réserve le glisser-déposer de la fenêtre aux fichiers (tickets, relevés). Le déplacement se fait maintenant directement à la souris, au stylet ou au doigt, avec un repère bleu à l'endroit du dépôt ; Échap annule.
+
 ## [0.2.15] - 2026-12-10
 
 La page d'envoi depuis le téléphone envoie aussi des PDF (factures, relevés…), qui arrivent dans Pointo comme les photos.

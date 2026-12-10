@@ -123,6 +123,29 @@ const discussionVirementFactice = { id: 6, titre: "Virement vers le livret A", m
         preparee: { resume: "Virement du 10/12/2026 : 100,00 € du compte « Compte courant (factice) » vers le compte « Livret A (factice) »", action: { type: "faire_virement" } } }] },
   ] };
 
+/** Discussion « Ajouts » de l'aperçu navigateur : cartes de dépense, d'entrée d'argent,
+ *  d'échéance, puis une question avec des réponses toutes prêtes. */
+const carteFactice = (numero, statut, resume, carte) => ({ numero, statut, detail: statut === "appliquee" ? "Opération ajoutée" : "", appliquee: null, operation: null, signalee: true,
+  preparee: { resume, action: { type: carte.genre === "echeance" ? "creer_echeance" : carte.genre === "virement" ? "faire_virement" : "ajouter_operation" }, carte } });
+const discussionAjoutsFactice = { id: 7, titre: "Ticket Carrefour et abonnement", modifie: false, brouillon_ajoute: false,
+  messages: [
+    { question: "Ajoute mon ticket Carrefour et mon salaire", ticket: null, outils: ["lister_comptes", "ajouter_operation"], brouillon_ajoute: false, operations: [], choix: [],
+      reponse: "Je vous propose d'ajouter ces deux opérations au compte par défaut :",
+      actions: [
+        carteFactice(1, "proposee", "Ajouter au compte « Compte courant (factice) » : 28/11/2026, Carrefour, -45,20 €", { genre: "operation", centimes: -4520, montant: "-45,20 €", date: "2026-11-28", titre: "Carrefour", compte: "Compte courant (factice)", destination: null, categorie: "Alimentation : Courses", parts: [], moyen_paiement: "carte", memo: "courses de la semaine", piece: "photo", frequence: null, fin: null, occurrences: null, mode: null, prochaines: [] }),
+        carteFactice(2, "proposee", "Ajouter au compte « Compte courant (factice) » : 05/12/2026, Entreprise Exemple, 2 450,00 €", { genre: "operation", centimes: 245000, montant: "2 450,00 €", date: "2026-12-05", titre: "Entreprise Exemple", compte: "Compte courant (factice)", destination: null, categorie: "Salaires", parts: [], moyen_paiement: "virement", memo: null, piece: null, frequence: null, fin: null, occurrences: null, mode: null, prochaines: [] }),
+      ] },
+    { question: "Et Netflix tous les mois, et 100 € vers le livret chaque mois", ticket: null, outils: ["creer_echeance"], brouillon_ajoute: false, operations: [], choix: [],
+      reponse: "Voici les deux échéances, à confirmer :",
+      actions: [
+        carteFactice(3, "proposee", "Opération récurrente : Netflix, -13,99 €, tous les mois", { genre: "echeance", centimes: -1399, montant: "-13,99 €", date: "2026-12-12", titre: "Netflix", compte: "Compte courant (factice)", destination: null, categorie: "Loisirs", parts: [], moyen_paiement: null, memo: null, piece: null, frequence: { periode: "mois", intervalle: 1 }, fin: null, occurrences: null, mode: "rappel", prochaines: ["2026-12-12", "2027-01-12", "2027-02-12"] }),
+        carteFactice(4, "appliquee", "Virement récurrent de 100,00 €", { genre: "echeance", centimes: 10000, montant: "100,00 €", date: "2026-12-15", titre: "Épargne mensuelle", compte: "Compte courant (factice)", destination: "Livret A (factice)", categorie: null, parts: [], moyen_paiement: null, memo: "Épargne mensuelle", piece: null, frequence: { periode: "mois", intervalle: 1 }, fin: null, occurrences: 12, mode: "automatique", prochaines: ["2026-12-15", "2027-01-15", "2027-02-15"] }),
+      ] },
+    { question: "Ajoute 12 € de pain", ticket: null, outils: ["lister_comptes", "proposer_reponses"], brouillon_ajoute: false, operations: [], actions: [],
+      choix: ["Compte courant (factice)", "Livret A (factice)", "PEA (factice)"],
+      reponse: "Sur quel compte voulez-vous ajouter ces **12,00 €** de pain ?" },
+  ] };
+
 /** Discussion « Ticket Carrefour » de l'aperçu navigateur : une photo de ticket puis un PDF. */
 const discussionTicketFactice = { id: 2, titre: "Ticket Carrefour du 28 novembre", modifie: false, brouillon_ajoute: false,
   messages: [
@@ -310,6 +333,7 @@ const ORDRE_TYPES = ["compte_courant", "carte_debit_differe", "especes", "livret
 function vueRangementFactice() {
   return structuredClone({
     tri: rangementFactice.tri,
+    defaut: rangementFactice.defaut ?? null,
     rubriques: rangementFactice.rubriques.map((r) => ({
       id: r.id, nom: r.nom,
       comptes: r.comptes.map((id) => ({ id, nom: resumesFactices[id].nom, libelle_type: resumesFactices[id].libelle_type, ferme: false })),
@@ -539,6 +563,7 @@ const factice = {
     return vueRangementFactice();
   },
   definir_tri_comptes: ({ tri }) => { rangementFactice.tri = tri; },
+  definir_compte_par_defaut: ({ id }) => { rangementFactice.defaut = id; return vueRangementFactice(); },
   rechercher_operations: [
     { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
   ],
@@ -653,13 +678,14 @@ const factice = {
     return { id: 3, titre: (m.question || nom).slice(0, 60), modifie: false, brouillon_ajoute: false, messages: [m] };
   },
   lister_discussions: [
+    { id: 7, titre: "Ticket Carrefour et abonnement", cree_le: "2026-12-10 20:40:00", modifie_le: "2026-12-10 20:41:00" },
     { id: 6, titre: "Virement vers le livret A", cree_le: "2026-12-10 09:40:00", modifie_le: "2026-12-10 09:40:30" },
     { id: 1, titre: "Restaurants cette année", cree_le: "2026-12-01 18:02:11", modifie_le: "2026-12-01 18:03:40" },
     { id: 2, titre: "Ticket Carrefour du 28 novembre", cree_le: "2026-11-28 10:15:00", modifie_le: "2026-11-28 10:16:20" },
     { id: 4, titre: "Abonnements à résilier", cree_le: "2026-11-15 20:10:00", modifie_le: "2026-11-15 20:12:00" },
     { id: 5, titre: "Taxe foncière 2026", cree_le: "2026-10-05 09:00:00", modifie_le: "2026-10-05 09:03:00" },
   ],
-  ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : id === 6 ? discussionVirementFactice : discussionFactice),
+  ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : id === 6 ? discussionVirementFactice : id === 7 ? discussionAjoutsFactice : discussionFactice),
   apercu_ticket: () => photoTicketFactice(),
   image_ticket: () => photoTicketFactice(),
   photo_discussion: () => photoFacticeEnOctets(),
@@ -875,6 +901,7 @@ export const creerRubrique = (nom) => appeler("creer_rubrique", { nom });
 export const renommerRubrique = (id, nom) => appeler("renommer_rubrique", { id, nom });
 export const supprimerRubrique = (id, destination = null) => appeler("supprimer_rubrique", { id, destination });
 export const definirTriComptes = (tri) => appeler("definir_tri_comptes", { tri });
+export const definirCompteParDefaut = (id) => appeler("definir_compte_par_defaut", { id });
 
 const FILTRE = [{ name: "Fichier de comptes Pointo", extensions: ["pointo"] }];
 

@@ -3,8 +3,9 @@
   import { fly, fade } from "svelte/transition";
   import { chercher, RUBRIQUES } from "./lib/guide.js";
   import { duree } from "./lib/reglages.svelte.js";
+  import Icone from "./Icone.svelte";
 
-  let { onglet, onfermer, onvisite } = $props();
+  let { onglet, onfermer, onvisite, onaide } = $props();
   let recherche = $state("");
   let champ = $state(null);
   const resultats = $derived(chercher(recherche, onglet));
@@ -28,8 +29,15 @@
     placeholder="Rechercher : rapprocher, échéance, devise…"
     aria-label="Rechercher dans le guide"
   />
-  {#if onvisite}
-    <button class="visite" onclick={onvisite}>▶ Visite guidée</button>
+  {#if onvisite || onaide}
+    <div class="lancer">
+      {#if onvisite}<button class="visite" onclick={onvisite}>▶ Visite guidée</button>{/if}
+      {#if onaide}
+        <button class="ia" onclick={() => onaide(recherche.trim())} title="Poser votre question à l'IA : elle connaît ce guide et vos comptes">
+          <Icone nom="assistant" taille="1.05em" /> Demander de l'aide à l'IA
+        </button>
+      {/if}
+    </div>
   {/if}
   {#if !resultats.length}
     <p class="aide">Aucune rubrique ne contient « {recherche} ».</p>
@@ -116,7 +124,6 @@
   .aide {
     color: var(--texte-doux);
   }
-  .visite {
-    align-self: flex-start;
-  }
+  .lancer { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .lancer button { display: inline-flex; align-items: center; gap: 0.4rem; }
 </style>
