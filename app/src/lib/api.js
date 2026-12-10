@@ -132,6 +132,9 @@ const discussionTicketFactice = { id: 2, titre: "Ticket Carrefour du 28 novembre
     { question: "Et cette facture, elle est déjà prélevée ?", outils: ["chercher_operations"], brouillon_ajoute: false, operations: [], actions: [],
       ticket: { chemin: "C:\\Users\\Exemple\\Documents\\Facture EDF novembre 2026.pdf", nom: "Facture EDF novembre 2026.pdf", lecture: "" },
       reponse: "Oui : la facture EDF de **89,00 €** a été prélevée le 25/11/2026 sur le compte courant." },
+    { question: "Et cette commande en ligne ?", outils: [], brouillon_ajoute: false, operations: [], actions: [],
+      ticket: { chemin: "C:\\Users\\Exemple\\Pointo\\ticket-telephone-20261210-174102-1.jpg", nom: "ticket-telephone-20261210-174102-1.jpg", lecture: "", erreur: "délai dépassé (120 s)" },
+      reponse: "Je ne peux pas voir cette image : Pointo n'a pas pu la lire (délai dépassé). Indiquez-moi le montant et la date, et je l'inscris." },
   ] };
 
 const detailEdfFactice = { id: 2, compte_id: 1, date: "2026-11-25", tiers: "EDF", montant: "-89,00", moyen_paiement: "prelevement", numero: "", memo: "Novembre",
@@ -158,6 +161,18 @@ function photoTicketFactice(quarts = 0) {
   const tour = `translate(${l / 2} ${h / 2}) rotate(${quarts * 90}) translate(-260 -450)`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${l}" height="${h}" viewBox="0 0 ${l} ${h}"><g transform="${tour}"><rect width="520" height="900" fill="#8a7a66"/><rect x="20" y="30" width="480" height="840" fill="#fbfaf6" transform="rotate(-1.2 260 450)"/><g fill="#222" transform="rotate(-1.2 260 450)">${textes}</g></g></svg>`;
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
+/** Photo factice en PNG (octets), comme une photo jointe lue sur le disque. */
+async function photoFacticeEnOctets() {
+  const image = new Image();
+  image.src = photoTicketFactice();
+  await image.decode();
+  const toile = document.createElement("canvas");
+  [toile.width, toile.height] = [image.naturalWidth * 2, image.naturalHeight * 2];
+  toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+  const blob = await new Promise((ok) => toile.toBlob(ok, "image/png"));
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Petite facture PDF de deux pages (aperçu navigateur de la visionneuse). */
@@ -647,6 +662,8 @@ const factice = {
   ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : id === 6 ? discussionVirementFactice : discussionFactice),
   apercu_ticket: () => photoTicketFactice(),
   image_ticket: () => photoTicketFactice(),
+  photo_discussion: () => photoFacticeEnOctets(),
+  ouvrir_pdf_discussion: null,
   arreter_question: () => { arretFactice?.(); return null; },
   regenerer_reponse: () => {
     const v = structuredClone(discussionFactice);
@@ -1193,6 +1210,26 @@ export const regenererReponse = (discussion_id) => appeler("regenerer_reponse", 
 /** Bouton « Stop » : interrompt la question en cours. */
 export const arreterQuestion = () => appeler("arreter_question");
 export const listerDiscussions = () => appeler("lister_discussions");
+/** Photo jointe à la discussion, en octets bruts (pleine définition), pour le PDF partagé. */
+export const photoDiscussion = (chemin) => appeler("photo_discussion", { chemin });
+export const ouvrirPdfDiscussion = (chemin) => appeler("ouvrir_pdf_discussion", { chemin });
+/** Écrit le PDF d'une discussion (octets passés tels quels, chemin dans un en-tête). Dans
+ *  l'aperçu navigateur, le PDF est téléchargé. */
+export async function enregistrerPdfDiscussion(chemin, octets) {
+  if (!dansTauri) {
+    const lien = document.createElement("a");
+    lien.href = URL.createObjectURL(new Blob([octets], { type: "application/pdf" }));
+    lien.download = chemin;
+    lien.click();
+    setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+    return;
+  }
+  try {
+    await window.__TAURI__.core.invoke("enregistrer_pdf_discussion", octets, { headers: { "x-chemin": encodeURIComponent(chemin) } });
+  } catch (e) {
+    throw new ErreurPointo(messageErreur(e));
+  }
+}
 export const ouvrirDiscussion = (id) => appeler("ouvrir_discussion", { id });
 export const renommerDiscussion = (id, titre) => appeler("renommer_discussion", { id, titre });
 /** Titre court proposé par l'IA après la première réponse (null : titre inchangé). */

@@ -15,7 +15,8 @@
   import Visionneuse from "./Visionneuse.svelte";
   import VisionneusePdf from "./VisionneusePdf.svelte";
   import { telephone } from "./lib/telephone.svelte.js";
-  import { choisirFichier, imageTicket, contenuPdf } from "./lib/api.js";
+  import { choisirFichier, imageTicket, contenuPdf, ouvrirPdfDiscussion } from "./lib/api.js";
+  import { partagerEnPdf } from "./lib/partageDiscussion.js";
   import { dateFr } from "./lib/format.js";
   import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
@@ -251,6 +252,34 @@
     if (r) renommer(r.id, r.titre);
   }
 
+  // « Partager en PDF » : la discussion affichée, avec ses pièces jointes, dans un PDF aux
+  // couleurs de Pointo, enregistré où l'on veut (boîte « Enregistrer sous » de Windows).
+  let partage = $state(null); // { enCours } puis { chemin, nom }
+  const peutPartager = $derived(!!chat.courante?.messages?.length && !(ici && !chat.courante?.id));
+  async function partager() {
+    if (partage?.enCours || !chat.courante) return;
+    partage = { enCours: true };
+    try {
+      const chemin = await partagerEnPdf($state.snapshot(chat.courante));
+      partage = chemin ? { chemin, nom: chemin.split(/[\\/]/).pop() } : null;
+    } catch (e) {
+      partage = null;
+      chat.erreur = { texte: `Le PDF n'a pas pu être créé : ${String(e?.message ?? e)}` };
+    }
+  }
+  async function ouvrirPdf() {
+    try {
+      await ouvrirPdfDiscussion(partage.chemin);
+    } catch (e) {
+      chat.erreur = { texte: String(e?.message ?? e) };
+    }
+  }
+  $effect(() => {
+    void chat.courante?.id;
+    // Autre discussion : le bandeau « PDF enregistré » de la précédente disparaît.
+    return () => { if (!partage?.enCours) partage = null; };
+  });
+
   const peutRegenerer = (m, i) =>
     i === messages.length - 1 && !chat.envoi && m.historique_avant != null && !m.actions.some((a) => a.statut === "appliquee");
 </script>
@@ -296,7 +325,7 @@
                 </div>
               {:else}
                 <button class="titre" onclick={() => ouvrirDiscussion(d.id)} title={d.titre}>
-                  <span class="texte-titre">{d.titre}</span>
+                  <span class="texte-titre" translate="no">{d.titre}</span>
                   {#if chat.envoi?.discussionId === d.id}
                     <span class="travail" title="Pointo prépare une réponse" aria-label="Réponse en cours"></span>
                   {:else if chat.nonLues.includes(d.id)}
@@ -317,7 +346,15 @@
 
   <section class="discussion">
     <header>
-      <h2 title={chat.courante?.titre}>{#key chat.courante?.titre}<span class="titre-fil" in:fade={{ duration: 260 }}>{chat.courante?.titre ?? "Nouvelle discussion"}</span>{/key}</h2>
+      <h2 title={chat.courante?.titre}>{#key chat.courante?.titre}<span class="titre-fil" translate={chat.courante ? "no" : undefined} in:fade={{ duration: 260 }}>{chat.courante?.titre ?? "Nouvelle discussion"}</span>{/key}</h2>
+      <div class="actions-entete">
+      {#if peutPartager}
+        <button class="pilule partager" onclick={partager} disabled={partage?.enCours}
+          title="Partager la discussion en PDF, avec ses pièces jointes" aria-label="Partager la discussion en PDF">
+          <Icone nom="exports" taille="1em" />
+          <span class="libelle-partager">{partage?.enCours ? "Création du PDF…" : "Partager en PDF"}</span>
+        </button>
+      {/if}
       <div class="mode">
         <button class="pilule" aria-haspopup="menu" aria-expanded={menuMode}
           title="Ce que l'assistant peut modifier (aussi dans les Paramètres)"
@@ -339,7 +376,16 @@
           </div>
         {/if}
       </div>
+      </div>
     </header>
+    {#if partage?.chemin}
+      <div class="partage-fait" role="status" transition:fly={{ y: -6, duration: 160 }}>
+        <Icone nom="coche" taille="1em" />
+        <span class="texte-partage">PDF enregistré : <span class="nom-pdf" translate="no" title={partage.chemin}>{partage.nom}</span></span>
+        <button class="mini" onclick={ouvrirPdf}>Ouvrir</button>
+        <button class="bouton-icone" title="Fermer" aria-label="Fermer" onclick={() => (partage = null)}><Icone nom="fermer" taille="0.9em" /></button>
+      </div>
+    {/if}
 
     <div class="fil" bind:this={fil} onscroll={surDefilement}>
       <div class="colonne">
@@ -363,6 +409,7 @@
           <div class="tour">
             <div class="question" in:fly={{ y: 8, duration: 180 }}>
               {#if m.ticket}<PieceDiscussion chemin={m.ticket.chemin || m.ticket.nom} nom={nomPiece(m.ticket.nom)} onvoir={(p) => (pieceVue = p)} />{/if}
+              {#if m.ticket?.erreur}<p class="piece-non-lue" role="note"><Icone nom="fermer" taille="0.9em" /> <span>Pointo n'a pas pu lire cette image :</span> <span translate="no">{m.ticket.erreur}</span></p>{/if}
               <div class="bulle">{m.question}</div>
             </div>
             <div class="reponse" in:fade={{ duration: 220 }}>
@@ -604,6 +651,19 @@
   header { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--bordure); }
   header h2 { margin: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .mode { position: relative; flex: none; }
+  .actions-entete { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+  .partager:disabled { cursor: progress; }
+  .partage-fait {
+    display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 1rem; font-size: 0.88em;
+    border-bottom: 1px solid var(--bordure); background: color-mix(in srgb, var(--encre) 7%, var(--surface)); color: var(--texte);
+  }
+  .partage-fait > :global(svg) { color: var(--encre-texte); flex: none; }
+  .texte-partage { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nom-pdf { font-weight: 600; }
+  .piece-non-lue {
+    display: flex; align-items: baseline; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; margin: 0; max-width: 100%;
+    font-size: 0.82em; color: var(--crayon, #c43c3c); text-align: right;
+  }
   .pilule { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.88em; }
   .menu {
     position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 20; width: 22rem; max-width: 80vw;
@@ -749,5 +809,9 @@
     .suggestions { grid-template-columns: 1fr; }
     .colonne { padding: 1rem 0.75rem 0.5rem; }
     .pied { padding: 0.25rem 0.75rem 0.5rem; }
+  }
+  /* Encore plus étroit : le bouton de partage garde seulement son icône. */
+  @media (max-width: 640px) {
+    .libelle-partager { display: none; }
   }
 </style>

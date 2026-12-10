@@ -32,6 +32,7 @@ mod money;
 mod navigation;
 mod nouveau_fichier;
 mod ocr;
+mod partage;
 mod placements;
 mod prets;
 mod prevision;
@@ -636,6 +637,9 @@ fn main() {
             telephone::retirer_photo_telephone,
             telephone::prendre_photo_telephone,
             telephone::recevoir_photo_telephone,
+            partage::photo_discussion,
+            partage::enregistrer_pdf_discussion,
+            partage::ouvrir_pdf_discussion,
             enregistrer_fichier,
             enregistrer_copie,
             enregistrer_et_quitter,
