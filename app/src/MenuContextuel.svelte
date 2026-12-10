@@ -6,6 +6,7 @@
   import Icone from "./Icone.svelte";
   import { menuContextuel, fermerMenu } from "./lib/menuContextuel.svelte.js";
   import { SEPARATEUR, placerMenu, entreeSuivante } from "./lib/menuContextuel.js";
+  import { zoneDefilement } from "./lib/defilement.js";
 
   let boite = $state();
   let position = $state({ gauche: -9999, haut: -9999 });
@@ -86,10 +87,15 @@
   function defilement() {
     if (performance.now() - ouvertLe > 250) fermerMenu();
   }
+  // Défilement de la page (la zone sous la barre bleue) : le menu se ferme.
+  $effect(() => {
+    const zone = zoneDefilement();
+    zone?.addEventListener("scroll", defilement);
+    return () => zone?.removeEventListener("scroll", defilement);
+  });
 </script>
 
 <svelte:window onpointerdown={dehors} onblur={fermer} onresize={fermer} onwheel={fermer} />
-<svelte:document onscroll={defilement} />
 
 {#if menuContextuel.ouvert}
   <div

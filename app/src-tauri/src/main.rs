@@ -523,6 +523,12 @@ fn main() {
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
         .plugin(tauri_plugin_dialog::init())
+        // Survol du bouton Agrandir de la barre bleue : dispositions d'ancrage de Windows 11.
+        .plugin(
+            tauri_plugin_snap_layout::init()
+                .button_id("fenetre-agrandir")
+                .build(),
+        )
         .setup(|app| {
             // Les fenêtres existent déjà quand `setup` s'exécute : l'état est installé en
             // premier, sinon l'interface peut l'interroger avant qu'il existe (écran bloqué sur
@@ -575,6 +581,7 @@ fn main() {
             ressources::regler_ressources,
             demarrage::demarrage_pret,
             demarrage::fermer_demarrage,
+            fenetre::menu_fenetre,
             accueil,
             etat_fichier,
             fichiers_recents,

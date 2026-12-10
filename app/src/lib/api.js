@@ -1205,3 +1205,31 @@ export const supprimerTiers = (id) => appeler("supprimer_tiers", { id });
 export const definirCategorieTiers = (id, categorie_id) => appeler("definir_categorie_tiers", { id, categorieId: categorie_id });
 export const ficheCategorie = (id) => appeler("fiche_categorie", { id });
 export const ficheTiers = (id) => appeler("fiche_tiers", { id });
+
+// --- Fenêtre (boutons Réduire / Agrandir / Fermer de la barre bleue) -------------------------
+// La fenêtre n'a pas de barre de titre Windows (tauri.conf.json, decorations: false). Dans
+// l'aperçu navigateur, ces fonctions ne font rien.
+const fenetreTauri = () => (dansTauri ? window.__TAURI__?.window?.getCurrentWindow?.() : null);
+export const reduireFenetre = () => fenetreTauri()?.minimize().catch(() => {});
+export const basculerAgrandissement = () => fenetreTauri()?.toggleMaximize().catch(() => {});
+export const fermerFenetre = () => fenetreTauri()?.close().catch(() => {});
+/** Appelle `rappel(agrandie, active)` maintenant puis à chaque changement ; renvoie la fonction qui arrête. */
+export async function suivreFenetre(rappel) {
+  const f = fenetreTauri();
+  if (!f) return () => {};
+  let agrandie = false;
+  let active = true;
+  const lire = async () => {
+    agrandie = await f.isMaximized().catch(() => agrandie);
+    rappel(agrandie, active);
+  };
+  await lire();
+  const arrets = await Promise.all([
+    f.onResized(lire),
+    f.onFocusChanged(({ payload }) => { active = payload; rappel(agrandie, active); }),
+  ]);
+  return () => arrets.forEach((a) => a());
+}
+/** Menu de la fenêtre (Restaurer, Réduire, Agrandir, Fermer) à la position du pointeur. */
+export const menuFenetre = (x, y, libelles) =>
+  dansTauri ? appeler("menu_fenetre", { x, y, libelles }).catch(() => {}) : Promise.resolve();

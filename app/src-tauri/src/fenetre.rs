@@ -1,12 +1,22 @@
 //! Fenêtre principale : elle se rouvre comme à la dernière fermeture (agrandie ou non, même
 //! taille), mais toujours **sur l'écran principal**, centrée dans sa zone de travail : jamais
 //! sur un écran débranché depuis.
+//!
+//! La fenêtre n'a pas de barre de titre Windows : ses boutons Réduire / Agrandir / Fermer sont
+//! dans la barre bleue de l'interface (glisser, double-clic, ancrage aux bords et redimensionnement
+//! sont assurés par Tauri ; le survol du bouton Agrandir ouvre les dispositions de Windows 11
+//! grâce au module `tauri-plugin-snap-layout`). Le clic droit sur la barre ouvre le menu de la
+//! fenêtre ci-dessous, comme le menu système de Windows.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::{
+    LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    WindowEvent,
+};
 
 /// Taille minimale, comme dans `tauri.conf.json` (en pixels logiques).
 const MINIMUM: (u32, u32) = (900, 600);
@@ -93,6 +103,7 @@ pub fn brancher(app: &tauri::App, donnees: Option<&Path>) {
     if let Some(w) = app.get_webview_window("main") {
         placer(&w, etat);
         suivre(&w);
+        brancher_menu(&w);
     }
     if let Some(w) = app.get_webview_window(crate::demarrage::FENETRE) {
         centrer_sur_principal(&w);
@@ -196,6 +207,63 @@ fn enregistrer(w: &WebviewWindow) {
     if let Ok(json) = serde_json::to_string(&*etat) {
         let _ = crate::session::ecrire_sans_risque(chemin, json.as_bytes());
     }
+}
+
+/// Libellés du menu de la fenêtre, dans la langue de l'interface.
+#[derive(Debug, Deserialize)]
+pub struct LibellesMenuFenetre {
+    pub restaurer: String,
+    pub reduire: String,
+    pub agrandir: String,
+    pub fermer: String,
+}
+
+const MENU_RESTAURER: &str = "fenetre-restaurer";
+const MENU_REDUIRE: &str = "fenetre-reduire";
+const MENU_AGRANDIR: &str = "fenetre-agrandir";
+const MENU_FERMER: &str = "fenetre-fermer";
+
+/// Menu de la fenêtre (clic droit sur une zone libre de la barre bleue), à la position du
+/// pointeur (`x`, `y` en pixels de la page) : Restaurer, Réduire, Agrandir, Fermer, comme le
+/// menu système d'une fenêtre Windows. Menu natif : il prend l'apparence de Windows.
+#[tauri::command]
+pub fn menu_fenetre(
+    webview_window: WebviewWindow,
+    x: f64,
+    y: f64,
+    libelles: LibellesMenuFenetre,
+) -> Result<(), String> {
+    let agrandie = webview_window.is_maximized().unwrap_or(false);
+    let app = webview_window.app_handle();
+    let element = |id: &str, texte: &str, actif: bool, raccourci: Option<&str>| {
+        MenuItem::with_id(app, id, texte, actif, raccourci).map_err(|e| e.to_string())
+    };
+    let restaurer = element(MENU_RESTAURER, &libelles.restaurer, agrandie, None)?;
+    let reduire = element(MENU_REDUIRE, &libelles.reduire, true, None)?;
+    let agrandir = element(MENU_AGRANDIR, &libelles.agrandir, !agrandie, None)?;
+    let separateur = PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?;
+    let fermer = element(MENU_FERMER, &libelles.fermer, true, Some("Alt+F4"))?;
+    let menu = Menu::with_items(
+        app,
+        &[&restaurer, &reduire, &agrandir, &separateur, &fermer],
+    )
+    .map_err(|e| e.to_string())?;
+    webview_window
+        .popup_menu_at(&menu, LogicalPosition::new(x, y))
+        .map_err(|e| e.to_string())
+}
+
+/// Actions du menu de la fenêtre.
+fn brancher_menu(w: &WebviewWindow) {
+    w.on_menu_event(|fenetre, evenement| {
+        let _ = match evenement.id().as_ref() {
+            MENU_RESTAURER => fenetre.unmaximize(),
+            MENU_REDUIRE => fenetre.minimize(),
+            MENU_AGRANDIR => fenetre.maximize(),
+            MENU_FERMER => fenetre.close(),
+            _ => Ok(()),
+        };
+    });
 }
 
 #[cfg(test)]

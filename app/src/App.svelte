@@ -34,6 +34,10 @@
   import BarreLaterale from "./BarreLaterale.svelte";
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
+  import BoutonsFenetre from "./BoutonsFenetre.svelte";
+  import { menuFenetre } from "./lib/api.js";
+  import { libellesFenetre } from "./lib/fenetre.js";
+  import { zoneDefilement, defilementClavier } from "./lib/defilement.js";
   import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant } from "./lib/discussion.svelte.js";
@@ -551,6 +555,9 @@
   });
 
   function clavier(e) {
+    // Page préc./suiv., Début, Fin, flèches, Espace : la page défile même si le focus est dans la
+    // barre bleue ou nulle part (la zone qui défile n'est plus la page entière).
+    if (defilementClavier(e, zoneDefilement())) return;
     if (e.key === "F1") {
       e.preventDefault();
       if (!visiteOuverte) guideOuvert = !guideOuvert;
@@ -619,6 +626,14 @@
   // Clic droit hors des lignes (qui ont leur propre menu) : menu général de Pointo à la place de
   // celui du navigateur (Précédent, Actualiser, Enregistrer l'image sous…). Les champs de saisie
   // gardent le menu du système (Couper, Copier, Coller).
+  /** Clic droit sur une zone libre de la barre bleue : menu de la fenêtre (Restaurer, Réduire…). */
+  function menuBarre(e) {
+    if (e.target.closest("button, a, input, select, textarea, [role=button]")) return;
+    e.preventDefault();
+    const { restaurer, reduire, agrandir, fermer } = libellesFenetre(reglages.langue);
+    menuFenetre(e.clientX, e.clientY, { restaurer, reduire, agrandir, fermer });
+  }
+
   function menuGeneral(e) {
     if (e.defaultPrevented) return;
     if (champEditable(e.target) && !e.target.disabled) return;
@@ -696,9 +711,12 @@
   <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} onouvert={(e) => { protegeExterne = null; protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; }} />
 {/if}
 
-<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} onscroll={() => (defile = window.scrollY > 4)} oncontextmenu={menuGeneral} />
+<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} oncontextmenu={menuGeneral} />
 
-<header class:defile>
+<!-- La barre bleue sert de barre de titre : on y fait glisser la fenêtre et un double-clic
+     l'agrandit ou la restaure (zones libres, logo et nom du fichier ; jamais les boutons ni la
+     recherche). Clic droit sur une zone libre : menu de la fenêtre, comme dans Windows. -->
+<header class:defile data-tauri-drag-region="deep" oncontextmenu={menuBarre}>
   {#if fichier?.ouvert && etroite}
     <button class="icone menu" bind:this={boutonMenu} aria-expanded={tiroirOuvert} aria-controls="navigation" onclick={() => (tiroirOuvert = !tiroirOuvert)} aria-label="Menu" title="Menu">
       <span class="hamburger" class:croix={tiroirOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
@@ -749,8 +767,12 @@
          installée, recherche, nouveautés). Pointo cherche déjà une mise à jour à chaque lancement. -->
     <button class="version" onclick={() => aller("parametres", { page: "maj" })} title="Pointo v{numero} : rechercher une mise à jour, voir les nouveautés" aria-label="Version {numero}, mises à jour">v{numero}</button>
   </div>
+  <BoutonsFenetre />
 </header>
 
+<!-- Tout ce qui est sous la barre bleue défile ici : l'ascenseur commence sous la barre, et les
+     boutons de la fenêtre restent dans le coin, comme dans une fenêtre Windows. -->
+<div class="defilement" id="defilement" onscroll={(e) => (defile = e.currentTarget.scrollTop > 4)}>
 <!-- Mise à jour : notification flottante en bas à droite (recherche à chaque lancement). -->
 <div class="notifs" aria-live="polite" {@attach enregistrerZoneNotifs}>
   {#if maj?.statut === "disponible" && !majMasquee}
@@ -917,6 +939,7 @@
   </div>
   {/key}
 </main>
+</div>
 </div>
 
 {#if paletteOuverte}
@@ -1094,11 +1117,15 @@
     .version, .texte-chercher, .chercher kbd { display: none; }
     .chercher { flex: none; }
   }
-  @media (max-width: 640px) {
+  /* Fenêtre étroite : le nom « Pointo » et celui du fichier cèdent la place (les boutons de la
+     fenêtre occupent la droite de la barre). */
+  @media (max-width: 759px) {
     h1,
     .fichier {
       display: none;
     }
+  }
+  @media (max-width: 640px) {
     .fermer {
       padding: 0.35rem 0.5rem;
       font-size: 0.85rem;

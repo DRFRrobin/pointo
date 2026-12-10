@@ -218,7 +218,7 @@
 <style>
   .laterale {
     position: sticky;
-    top: var(--hauteur-barre);
+    top: 0;
     height: calc(100vh - var(--hauteur-barre));
     width: var(--largeur-barre);
     box-sizing: border-box;
