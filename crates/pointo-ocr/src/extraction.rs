@@ -45,7 +45,7 @@ static EXCLUSIONS: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TOTAL_FORT: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"\b(NET A PAYER|A PAYER|TOTAL TTC|MONTANT TTC|TOTAL EUR|TOTAL EUROS?|MONTANT DU|TOTAL A REGLER|TOTAL DU)\b",
+        r"\b(NET A PAYER|A PAYER|PAYE|MONTANT DEBITE|TOTAL TTC|MONTANT TTC|TOTAL EUR|TOTAL EUROS?|MONTANT DU|TOTAL A REGLER|TOTAL DU)\b",
     )
 });
 static TOTAL: LazyLock<Regex> = LazyLock::new(|| re(r"\bTOTAL\b"));
@@ -146,7 +146,7 @@ fn total(lignes: &[String]) -> Option<(i64, u8, usize)> {
         let montant = montants(l).last().copied().or_else(|| {
             lignes
                 .get(i + 1)
-                .filter(|s| !a_des_lettres(s, 3))
+                .filter(|s| !a_des_lettres(&s.replace("EUR", ""), 3))
                 .and_then(|s| montants(s).last().copied())
         });
         if let Some(m) = montant.filter(|m| *m > 0 && *m < TOTAL_MAX) {
@@ -662,6 +662,47 @@ mod tests {
         assert_eq!(montants("TOTAL 1O,5O"), vec![1_050]);
         assert!(montants("TEL 04 78 12 34 56").is_empty());
         assert!(montants("28/11/2026 14:32").is_empty());
+    }
+
+    #[test]
+    fn commande_en_ligne_le_total_paye_pas_le_sous_total() {
+        // Capture d'une commande en ligne : sous-total 31,92 €, expédition 3,90 €, payé 35,82 €.
+        let commande = |total: &str| {
+            extraire(
+                &lignes(&format!(
+                    "Commande HOP149001
+                     Confirmée le 10 déc.
+                     Enfile-couette Hopoli 39,90 €
+                     Bleu / Standard 31,92 €
+                     OFFRE DE NOËL (-7,98 €)
+                     Sous-total 31,92 €
+                     Expédition 3,90 €
+                     {total}
+                     Taxes de 5,97 € incluses
+                     ÉCONOMIES TOTALES 7,98 €
+                     Paiement
+                     MasterCard · 8777
+                     35,82 € EUR · Payé · 10 déc."
+                )),
+                jour(2026, 12, 10),
+            )
+        };
+        // Le libellé et le montant du total sur la même ligne, ou sur deux lignes.
+        for total in [
+            "Total EUR 35,82 €",
+            "Total\n EUR 35,82 €",
+            "Total\nEUR 35,82 €",
+        ] {
+            let t = commande(total);
+            assert_eq!(t.total_ttc, Montant::centimes(3_582), "{total}");
+        }
+        // Sans ligne « Total » lisible : le montant payé.
+        let t = commande("");
+        assert_eq!(t.total_ttc, Montant::centimes(3_582));
+        assert_eq!(
+            confiance(&commande("Total\nEUR 35,82 €"), "total"),
+            Some(95)
+        );
     }
 
     #[test]

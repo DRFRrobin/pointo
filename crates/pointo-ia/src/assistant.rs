@@ -92,7 +92,10 @@ pose une question que si c'est vraiment impossible à déduire ; même alors, pr
 avec tout ce que tu as déduit et demande seulement ce qui manque. Montant d'un ticket ou d'une \
 facture : toujours le total final payé ou à payer, tel qu'il est imprimé (« Total TTC », « Net à \
 payer », « Montant prélevé », total payé par carte), après remises et acomptes ; jamais la \
-somme des lignes que tu ferais toi-même, ni un sous-total, ni le montant HT. Mode de paiement : \
+somme des lignes que tu ferais toi-même, ni un sous-total, ni le montant HT. Sur une commande \
+en ligne, c'est la ligne « Total » ou « Payé » qui suit le « Sous-total » et ajoute l'expédition, \
+la livraison ou les frais (taxes incluses déjà comptées) : si le sous-total et le total \
+diffèrent, prends toujours le total. Mode de paiement : \
 toujours un des six modes de Pointo dans moyen_paiement, d'après ce que le ticket imprime \
 (« CB », « Carte bancaire », « Sans contact », « Visa » : carte ; « Espèces » : especes ; \
 « Chèque » : cheque) ; s'il n'est pas lisible, ne le mets pas.";

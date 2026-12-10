@@ -230,11 +230,28 @@ impl Alerte {
     /// Message affiché à côté du champ concerné.
     pub fn message(&self, devise: Devise) -> String {
         match self {
-            Alerte::SommeDesLignesDifferente { somme, total } => format!(
-                "La somme des articles ({}) ne correspond pas au total ({}).",
-                somme.formater(devise),
-                total.formater(devise)
-            ),
+            // Le total imprimé est gardé : l'écart vient souvent de frais ou d'une remise que la
+            // lecture n'a pas mis en ligne (commande en ligne : expédition après le sous-total).
+            Alerte::SommeDesLignesDifferente { somme, total } => {
+                let ecart = Montant::centimes((total.en_centimes() - somme.en_centimes()).abs());
+                if somme.en_centimes() < total.en_centimes() {
+                    format!(
+                        "Les articles font {}, soit {} de moins que le total payé ({}) : \
+                         frais de livraison ou de service non détaillés ? Le total payé est gardé.",
+                        somme.formater(devise),
+                        ecart.formater(devise),
+                        total.formater(devise)
+                    )
+                } else {
+                    format!(
+                        "Les articles font {}, soit {} de plus que le total payé ({}) : \
+                         remise ou réduction non détaillée ? Le total payé est gardé.",
+                        somme.formater(devise),
+                        ecart.formater(devise),
+                        total.formater(devise)
+                    )
+                }
+            }
             Alerte::DateDansLeFutur(d) => format!("La date lue ({d}) est dans le futur."),
             Alerte::DateTropAncienne(d) => format!("La date lue ({d}) a plus d'un an."),
             Alerte::TotalNulOuNegatif => "Le total lu est nul ou négatif.".into(),
@@ -295,6 +312,22 @@ mod tests {
             prix: Montant::centimes(prix),
             categorie_proposee: None,
         }
+    }
+
+    #[test]
+    fn ecart_avec_le_total_explique() {
+        let m = |somme, total| {
+            Alerte::SommeDesLignesDifferente {
+                somme: Montant::centimes(somme),
+                total: Montant::centimes(total),
+            }
+            .message(Devise::EUR)
+        };
+        // Commande en ligne : 31,92 € d'articles, 3,90 € d'expédition, 35,82 € payés.
+        let texte = m(3_192, 3_582);
+        assert!(texte.contains("3,90"), "{texte}");
+        assert!(texte.contains("livraison"), "{texte}");
+        assert!(m(4_000, 3_500).contains("remise"));
     }
 
     #[test]
