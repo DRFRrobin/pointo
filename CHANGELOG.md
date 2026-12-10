@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.15] - 2026-12-10
+
+La page d'envoi depuis le téléphone envoie aussi des PDF (factures, relevés…), qui arrivent dans Pointo comme les photos.
+
+### Ajouté
+
+- **Envoyer un PDF depuis le téléphone** : sur la page ouverte par le QR code (drfrrobin.github.io/pointo/envoi), un nouveau bouton « 📄 Choisir des PDF » permet de choisir un ou plusieurs PDF sur le téléphone (25 Mo au plus chacun). Ils partent comme les photos : chiffrés avec le code, directement vers le PC, gardés sur le téléphone tant que Pointo ne les a pas reçus. Dans Pointo, le PDF arrive dans « Tickets reçus » et s'ouvre dans l'écran de validation (première page affichée et lue, PDF joint tel quel à l'opération) ; envoyé depuis la discussion avec l'assistant, il se joint au message sous le nom « PDF du téléphone, 10 déc. à 19:45 ». Pointo vérifie que le fichier est bien un PDF complet : un PDF coupé en route est refusé et le téléphone affiche la raison.
+
+### Corrigé
+
+- **Vignette vide sur la page d'envoi** : la petite image d'une photo envoyée depuis le téléphone restait blanche ; elle s'affiche maintenant dès que la photo est prête.
+
 ## [0.2.14] - 2026-12-10
 
 La lecture d'une commande en ligne retient le total payé, frais d'expédition compris, et non plus le sous-total.

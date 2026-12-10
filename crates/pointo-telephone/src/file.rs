@@ -1,5 +1,5 @@
-//! File des tickets reçus du téléphone : un dossier dans les données de Pointo. Chaque photo y
-//! reste jusqu'à ce qu'elle soit validée (elle est alors jointe à l'opération, dans le fichier de
+//! File des tickets reçus du téléphone : un dossier dans les données de Pointo. Chaque photo (ou
+//! PDF) y reste jusqu'à ce qu'elle soit validée (elle est alors jointe à l'opération, dans le fichier de
 //! comptes) ou écartée.
 
 use std::fs::OpenOptions;
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::photo::Format;
 
 const PREFIXE: &str = "ticket-telephone-";
+const EXTENSIONS: [&str; 3] = ["jpg", "png", "pdf"];
 
 /// Range une photo vérifiée : écrite à côté sous un nom temporaire, puis renommée, pour qu'une
 /// photo à moitié écrite n'apparaisse jamais dans la file.
@@ -21,7 +22,12 @@ pub fn enregistrer(dossier: &Path, octets: &[u8], format: Format) -> io::Result<
         let nom = format!("{PREFIXE}{horodatage}-{n:02}.{}", format.extension());
         let chemin = dossier.join(&nom);
         let partiel = dossier.join(format!("{nom}.part"));
-        if chemin.exists() {
+        // Numéro déjà pris, quelle que soit l'extension : la file reste dans l'ordre d'arrivée.
+        if EXTENSIONS.iter().any(|e| {
+            dossier
+                .join(format!("{PREFIXE}{horodatage}-{n:02}.{e}"))
+                .exists()
+        }) {
             continue;
         }
         let mut f = match OpenOptions::new()
@@ -48,7 +54,10 @@ pub fn enregistrer(dossier: &Path, octets: &[u8], format: Format) -> io::Result<
 
 fn est_dans_la_file(chemin: &Path) -> bool {
     let nom = chemin.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    nom.starts_with(PREFIXE) && (nom.ends_with(".jpg") || nom.ends_with(".png"))
+    nom.starts_with(PREFIXE)
+        && EXTENSIONS
+            .iter()
+            .any(|e| nom.strip_suffix(e).is_some_and(|n| n.ends_with('.')))
 }
 
 /// Photos en attente, de la plus ancienne à la plus récente.
@@ -125,10 +134,13 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let a = enregistrer(d.path(), b"a", Format::Jpeg).unwrap();
         let b = enregistrer(d.path(), b"b", Format::Png).unwrap();
+        let c = enregistrer(d.path(), b"%PDF-", Format::Pdf).unwrap();
+        assert!(c.to_string_lossy().ends_with(".pdf"));
         std::fs::write(d.path().join("autre.jpg"), b"x").unwrap();
         std::fs::write(d.path().join("ticket-telephone-x.jpg.part"), b"x").unwrap();
-        assert_eq!(en_attente(d.path()), vec![a.clone(), b.clone()]);
+        assert_eq!(en_attente(d.path()), vec![a.clone(), b.clone(), c.clone()]);
         retirer(d.path(), &a).unwrap();
+        retirer(d.path(), &c).unwrap();
         assert_eq!(en_attente(d.path()), vec![b]);
     }
 

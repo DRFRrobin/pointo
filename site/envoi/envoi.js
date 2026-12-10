@@ -1,6 +1,6 @@
 // Page « Envoyer des tickets » : le téléphone retrouve la fenêtre de Pointo grâce au service
 // public de mise en relation PeerJS (identifiant dérivé du code), ouvre une liaison directe
-// WebRTC et y envoie chaque photo, chiffrée avec la clé dérivée du code. Rien n'est envoyé au
+// WebRTC et y envoie chaque photo ou PDF, chiffré avec la clé dérivée du code. Rien n'est envoyé au
 // site lui-même (GitHub Pages ne fait que servir cette page) : le code reste dans la partie
 // « # » de l'adresse, et ni le code ni la clé ne quittent le téléphone.
 //
@@ -21,6 +21,20 @@ export const SEL = "pointo-ticket-v1";
 /** Côté long des photos réduites (un long ticket reste net) et poids visé. */
 export const COTE_MAX = 3000;
 export const POIDS_VISE = 3_000_000;
+/** Nature d'un fichier choisi : "pdf" (d'après son type ou son nom), sinon "image". */
+export const natureFichier = (fichier) =>
+  fichier?.type === "application/pdf" || /\.pdf$/i.test(fichier?.name ?? "") ? "pdf" : "image";
+
+/** Vrai si les octets sont ceux d'un PDF (en-tête « %PDF- »), comme le vérifie Pointo. */
+export const octetsPdf = (o) => o?.length >= 5 && o[0] === 0x25 && o[1] === 0x50 && o[2] === 0x44 && o[3] === 0x46 && o[4] === 0x2d;
+
+/** PDF à envoyer tel quel : ses octets, ou la raison du refus (montrée sur le téléphone). */
+export function preparerPdf(octets) {
+  if (!octetsPdf(octets)) return { raison: "Ce fichier n'est pas un PDF lisible." };
+  if (octets.length + 28 > TAILLE_MAX) return { raison: "PDF trop lourd : 25 Mo au plus." };
+  return { octets };
+}
+
 /** Délai de mise en relation, puis attente entre deux essais (croissante). */
 export const DELAI_CONNEXION_MS = 20_000;
 export const ATTENTES_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
@@ -260,14 +274,25 @@ function demarrerPage() {
       const li = document.createElement("li");
       const vignette = document.createElement("img");
       vignette.alt = "";
-      if (p.vignette) vignette.src = URL.createObjectURL(new Blob([p.vignette], { type: "image/jpeg" }));
       const span = document.createElement("span");
       li.append(vignette, span);
       $("liste").prepend(li);
-      l = { li, texte: span };
+      l = { li, vignette, texte: span };
       lignes.set(p.id, l);
     }
-    l.texte.textContent = texte;
+    // Vignette : la photo dès qu'elle est prête (la ligne apparaît pendant la préparation) ;
+    // pour un PDF, une icône de document à la place.
+    if (p.pdf && l.vignette.localName === "img") {
+      const icone = document.createElement("span");
+      icone.className = "vignette-pdf";
+      icone.textContent = "PDF";
+      icone.setAttribute("aria-hidden", "true");
+      l.vignette.replaceWith(icone);
+      l.vignette = icone;
+    } else if (p.vignette && !l.vignette.src && l.vignette.localName === "img") {
+      l.vignette.src = URL.createObjectURL(new Blob([p.vignette], { type: "image/jpeg" }));
+    }
+    l.texte.textContent = p.nom ? `${p.nom} · ${texte}` : texte;
     l.li.className = classe;
   }
 
@@ -275,8 +300,8 @@ function demarrerPage() {
     const restantes = [...lignes.values()].filter((l) => !l.li.className).length;
     const recues = [...lignes.values()].filter((l) => l.li.className === "ok").length;
     const morceaux = [];
-    if (recues) morceaux.push(`${recues} photo${recues > 1 ? "s" : ""} reçue${recues > 1 ? "s" : ""} par Pointo, dans « Tickets reçus »`);
-    if (restantes) morceaux.push(`${restantes} en attente, gardée${restantes > 1 ? "s" : ""} sur ce téléphone jusqu'à l'envoi`);
+    if (recues) morceaux.push(`${recues} ticket${recues > 1 ? "s" : ""} reçu${recues > 1 ? "s" : ""} par Pointo, dans « Tickets reçus »`);
+    if (restantes) morceaux.push(`${restantes} en attente, gardé${restantes > 1 ? "s" : ""} sur ce téléphone jusqu'à l'envoi`);
     $("statut").textContent = morceaux.join(" · ");
   }
 
@@ -330,7 +355,7 @@ function demarrerPage() {
             attendreBienvenue?.();
           } else if (m.t === "fin") {
             arretee = true;
-            etat("Pointo a arrêté la réception. Les photos non envoyées restent sur ce téléphone : dans Pointo, cliquez sur « Nouveau code », puis scannez-le.", false);
+            etat("Pointo a arrêté la réception. Les photos et PDF non envoyés restent sur ce téléphone : dans Pointo, cliquez sur « Nouveau code », puis scannez-le.", false);
             couper();
           } else if (expedition) {
             const issue = expedition.recevoir(m);
@@ -395,7 +420,7 @@ function demarrerPage() {
             essai = 0;
           } catch (e) {
             const attente = ATTENTES_MS[Math.min(essai++, ATTENTES_MS.length - 1)];
-            etat(`${e.message} Nouvel essai dans ${Math.round(attente / 1000)} s ; vos photos sont gardées sur ce téléphone.`, false);
+            etat(`${e.message} Nouvel essai dans ${Math.round(attente / 1000)} s ; vos photos et PDF sont gardés sur ce téléphone.`, false);
             await new Promise((r) => setTimeout(r, attente));
             continue;
           }
@@ -409,7 +434,7 @@ function demarrerPage() {
         const r = await envoyerPhoto(p, await chiffrer(cle, p.octets, p.nonce));
         if (r.issue === "ok") {
           await fileEnvoi.retirer(p.id);
-          ligne(p, "✓ Reçue par Pointo", "ok");
+          ligne(p, p.pdf ? "✓ Reçu par Pointo" : "✓ Reçue par Pointo", "ok");
         } else if (r.issue === "refus") {
           await fileEnvoi.retirer(p.id);
           ligne(p, `✗ ${r.raison}`, "echec");
@@ -481,6 +506,21 @@ function demarrerPage() {
     const original = $("original").checked;
     for (const f of fichiers) {
       const p = { id: nouvelIdentifiant(), cree: Date.now(), octets: null, vignette: null, nonce: crypto.getRandomValues(new Uint8Array(12)) };
+      if (natureFichier(f) === "pdf") {
+        // PDF (facture, relevé…) : envoyé tel quel, sans vignette ; Pointo l'affiche et le lit.
+        p.pdf = true;
+        p.nom = f.name || "Document.pdf";
+        ligne(p, "Préparation…");
+        const r = preparerPdf(new Uint8Array(await f.arrayBuffer()));
+        if (!r.octets) {
+          ligne(p, `✗ ${r.raison}`, "echec");
+          continue;
+        }
+        p.octets = r.octets;
+        await fileEnvoi.ajouter(p);
+        ligne(p, "En attente d'envoi…");
+        continue;
+      }
       ligne(p, "Préparation…");
       const octets = await preparer(f, original);
       if (!octets) {
@@ -505,7 +545,7 @@ function demarrerPage() {
     }
     connecter(saisi);
   });
-  for (const id of ["photo", "galerie"]) {
+  for (const id of ["photo", "galerie", "pdf"]) {
     $(id).addEventListener("change", (e) => {
       ajouter([...e.target.files]);
       e.target.value = "";

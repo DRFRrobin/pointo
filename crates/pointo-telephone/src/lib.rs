@@ -1,4 +1,5 @@
-//! Envoi de photos de tickets depuis un téléphone, par QR code ou par code à taper.
+//! Envoi de photos de tickets et de PDF (factures…) depuis un téléphone, par QR code ou par code
+//! à taper.
 //!
 //! Pointo affiche un QR code et un code de 16 caractères (`K7QM-2XPA-9FDT-H4NC`). Le QR code
 //! ouvre la page « Envoyer des tickets » du site de Pointo (GitHub Pages) ; sans QR code, on y
@@ -15,8 +16,8 @@
 //!   `#…` de l'adresse du QR code, que le navigateur n'envoie jamais au site ;
 //! - **session éphémère** : nouveau code à chaque fois, durée et nombre de photos limités,
 //!   bouton Arrêter ; aucun port du PC n'est ouvert ;
-//! - chaque photo reçue est authentifiée, puis vérifiée (JPEG ou PNG lisible, dimensions
-//!   raisonnables) avant d'entrer dans la file des tickets à traiter.
+//! - chaque fichier reçu est authentifié, puis vérifié (JPEG ou PNG lisible aux dimensions
+//!   raisonnables, ou PDF complet) avant d'entrer dans la file des tickets à traiter.
 
 pub mod chiffrement;
 pub mod file;
@@ -52,6 +53,7 @@ pub enum Refus {
     ImageIllisible,
     ImageTropPetite,
     ImageTropGrande,
+    PdfIncomplet,
     Enregistrement(String),
 }
 
@@ -65,19 +67,22 @@ impl fmt::Display for Refus {
                 )
             }
             Refus::Hasard => write!(f, "Impossible de tirer un code aléatoire."),
-            Refus::TropGrande => write!(f, "Photo trop volumineuse (25 Mo au plus)."),
+            Refus::TropGrande => write!(f, "Fichier trop volumineux (25 Mo au plus)."),
             Refus::Indechiffrable => write!(
                 f,
-                "Photo indéchiffrable : elle ne vient pas du téléphone de cette session."
+                "Fichier indéchiffrable : il ne vient pas du téléphone de cette session."
             ),
-            Refus::PasUneImage => write!(f, "Ce fichier n'est pas une photo JPEG ou PNG."),
+            Refus::PasUneImage => {
+                write!(f, "Ce fichier n'est ni une photo JPEG ou PNG, ni un PDF.")
+            }
             Refus::ImageIllisible => write!(f, "Photo illisible ou abîmée."),
             Refus::ImageTropPetite => write!(f, "Image trop petite pour être un ticket."),
             Refus::ImageTropGrande => write!(
                 f,
                 "Image trop grande (100 millions de pixels au plus) : envoyez-la réduite."
             ),
-            Refus::Enregistrement(e) => write!(f, "Enregistrement de la photo impossible : {e}"),
+            Refus::PdfIncomplet => write!(f, "PDF incomplet ou abîmé : renvoyez-le."),
+            Refus::Enregistrement(e) => write!(f, "Enregistrement du fichier impossible : {e}"),
         }
     }
 }
@@ -204,7 +209,7 @@ impl Session {
         &self.pair
     }
 
-    /// Déchiffre une photo reçue, la vérifie et la range dans la file des tickets.
+    /// Déchiffre une photo ou un PDF reçu, le vérifie et le range dans la file des tickets.
     pub fn recevoir(&self, chiffree: &[u8], dossier: &Path) -> Result<PathBuf, Refus> {
         if chiffree.len() as u64 > TAILLE_MAX {
             return Err(Refus::TropGrande);
@@ -288,6 +293,22 @@ mod tests {
             )
             .unwrap();
         assert_eq!(std::fs::read(&chemin).unwrap(), jpeg);
+        assert_eq!(file::en_attente(dossier.path()), vec![chemin]);
+    }
+
+    #[test]
+    fn pdf_recu_dechiffre_et_range() {
+        let dossier = tempfile::tempdir().unwrap();
+        let s = Session::nouvelle(P).unwrap();
+        let pdf = b"%PDF-1.4\nfacture\n%%EOF\n".to_vec();
+        let chemin = s
+            .recevoir(
+                &chiffrement::chiffrer(s.cle(), &pdf).unwrap(),
+                dossier.path(),
+            )
+            .unwrap();
+        assert_eq!(chemin.extension().unwrap(), "pdf");
+        assert_eq!(std::fs::read(&chemin).unwrap(), pdf);
         assert_eq!(file::en_attente(dossier.path()), vec![chemin]);
     }
 

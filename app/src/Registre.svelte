@@ -1022,9 +1022,9 @@
       {#if !lectureSeule}
         <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire">{infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
         <button onclick={photographie} title="Une ou plusieurs photos ou PDF (20 au plus) : créer les opérations, ou joindre chaque ticket à une opération existante">📷 Tickets…</button>
-        <button onclick={() => (fenetreTelephone = true)} title="Envoyer des photos de tickets depuis le téléphone, même en 4G : QR code ou code à taper">📱 Depuis le téléphone…</button>
+        <button onclick={() => (fenetreTelephone = true)} title="Envoyer des photos de tickets ou des PDF depuis le téléphone, même en 4G : QR code ou code à taper">📱 Depuis le téléphone…</button>
         {#if recuesTelephone}
-          <button class="primaire" onclick={() => traiterRecues()} title="Photos envoyées depuis le téléphone, en attente de validation">Tickets reçus ({recuesTelephone})</button>
+          <button class="primaire" onclick={() => traiterRecues()} title="Photos et PDF envoyés depuis le téléphone, en attente de validation">Tickets reçus ({recuesTelephone})</button>
         {/if}
         <button onclick={() => onaller("import")} title="Importer un relevé OFX, QIF ou CSV">Importer…</button>
         {#if compte?.groupe === "credits"}

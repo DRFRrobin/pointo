@@ -23,7 +23,7 @@ export const STATUTS = {
 export function quand(horodatage, maintenant = new Date()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(horodatage ?? "");
   if (!m) return "";
-  const [, a, mo, j, h, mi] = m;
+  const [, a, mo, j, h, mi, ext] = m;
   const d = new Date(+a, +mo - 1, +j, +h, +mi);
   const memeJour = d.toDateString() === maintenant.toDateString();
   if (memeJour) return `${h} h ${mi}`;
@@ -73,14 +73,15 @@ export function messageAttente(secondes, piece = false) {
 }
 
 /** Nom affiché d'un ticket joint : une photo reçue du téléphone (« ticket-telephone-
- *  20261209-134512-01.jpg ») devient « Photo du téléphone, 9 déc. à 13:45 ». */
+ *  20261209-134512-01.jpg ») devient « Photo du téléphone, 9 déc. à 13:45 », un PDF
+ *  « PDF du téléphone, 9 déc. à 13:45 ». */
 export function nomPiece(chemin) {
   const nom = chemin?.split(/[\\/]/).pop() ?? "";
-  const m = /^ticket-telephone-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}-\d+\.(jpg|png)$/.exec(nom);
+  const m = /^ticket-telephone-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}-\d+\.(jpg|png|pdf)$/.exec(nom);
   if (!m) return nom;
-  const [, a, mo, j, h, mi] = m;
+  const [, a, mo, j, h, mi, ext] = m;
   const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-  return `Photo du téléphone, ${Number(j)} ${MOIS[Number(mo) - 1]}${a === String(new Date().getFullYear()) ? "" : ` ${a}`} à ${h}:${mi}`;
+  return `${ext === "pdf" ? "PDF" : "Photo"} du téléphone, ${Number(j)} ${MOIS[Number(mo) - 1]}${a === String(new Date().getFullYear()) ? "" : ` ${a}`} à ${h}:${mi}`;
 }
 
 /** Pièces que l'on peut joindre à une question : photo de ticket ou document PDF. */
