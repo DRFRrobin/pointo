@@ -466,7 +466,7 @@
                       {/if}
                       {#if a.detail && a.statut !== "proposee"}<p class="detail">{a.detail}</p>{/if}
                       {#if a.statut === "proposee" || (a.statut === "appliquee" && (a.appliquee || a.operation)) || carte.piece}
-                        <div class="pied">
+                        <div class="pied-carte">
                           {#if a.statut === "proposee"}
                             <button class="primaire" onclick={() => decider(a.numero, true)} disabled={chat.actionEnCours !== null}><Icone nom="coche" taille="1em" /> {boutonAppliquer(carte)}</button>
                             <button onclick={() => decider(a.numero, false)} disabled={chat.actionEnCours !== null}><Icone nom="fermer" taille="1em" /> Refuser</button>
@@ -594,12 +594,6 @@
       </div>
     </div>
 
-    {#if !enBas && !vide}
-      <button class="vers-le-bas" title="Aller en bas" aria-label="Aller en bas" transition:fade={{ duration: 120 }} onclick={() => { enBas = true; defiler(); }}>
-        <Icone nom="fleche-bas" />
-      </button>
-    {/if}
-
     {#if survol}
       <div class="depot" transition:fade={{ duration: 120 }} aria-hidden="true">
         <div class="depot-cadre">
@@ -611,6 +605,12 @@
     {/if}
 
     <div class="pied">
+      <!-- Accroché au-dessus de la zone de saisie, quelle que soit sa hauteur : jamais par-dessus. -->
+      {#if !enBas && !vide}
+        <button class="vers-le-bas" title="Aller en bas" aria-label="Aller en bas" transition:fade={{ duration: 120 }} onclick={() => { enBas = true; defiler(); }}>
+          <Icone nom="fleche-bas" />
+        </button>
+      {/if}
       {#if refus}<p class="refus-depot" role="status" transition:fade={{ duration: 120 }}>{refus}</p>{/if}
       <form class="saisie" class:active={!!chat.brouillon.trim() || !!chat.ticket} onsubmit={(ev) => { ev.preventDefault(); envoyerSaisie(); }}>
         {#if chat.ticket}
@@ -842,8 +842,8 @@
   .etiquette-prochaines { font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texte-doux); margin-right: 0.2rem; }
   .puce { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--brume); color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .carte-ia .detail { padding: 0 0.9rem; }
-  .pied { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; padding: 0.5rem 0.9rem; border-top: 1px solid var(--bordure); background: color-mix(in srgb, var(--brume) 50%, var(--surface)); }
-  .pied button { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .pied-carte { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; padding: 0.5rem 0.9rem; border-top: 1px solid var(--bordure); background: color-mix(in srgb, var(--brume) 50%, var(--surface)); }
+  .pied-carte button { display: inline-flex; align-items: center; gap: 0.35rem; }
   .piece-jointe { margin-left: auto; display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--brume); color: var(--texte-doux); }
 
   /* Réponses toutes prêtes */
@@ -879,14 +879,14 @@
   .suggestions button :global(svg) { color: var(--encre-texte); margin-top: 0.1rem; }
 
   .vers-le-bas {
-    position: absolute; left: 50%; bottom: 7.5rem; transform: translateX(-50%); z-index: 5;
+    position: absolute; left: 50%; bottom: calc(100% + 0.5rem); transform: translateX(-50%); z-index: 5;
     width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; display: grid; place-items: center;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
   }
   .vers-le-bas:not(:disabled):hover { transform: translateX(-50%) translateY(-1px); }
 
   /* Zone de saisie */
-  .pied { padding: 0.25rem 1.25rem 0.6rem; }
+  .pied { position: relative; padding: 0.25rem 1.25rem 0.6rem; }
   .depot { position: absolute; inset: 0.5rem; z-index: 5; display: grid; place-items: center; border: 2px dashed var(--encre-texte); border-radius: 14px; background: color-mix(in srgb, var(--papier) 88%, transparent); backdrop-filter: blur(2px); pointer-events: none; }
   .depot-cadre { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; color: var(--encre-texte); padding: 1rem; }
   .depot-cadre .doux { color: var(--texte-doux); font-size: 0.9em; }
