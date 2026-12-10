@@ -16,12 +16,15 @@ use std::collections::HashMap;
 
 use pointo_core::date::Date;
 use pointo_core::{
-    CategorieId, CompteId, LigneVentilation, Montant, NatureCategorie, Operation, OperationId,
+    CategorieId, CompteId, LigneVentilation, Montant, MoyenPaiement, NatureCategorie, Operation,
+    OperationId,
 };
 use pointo_store::brouillons::PartBrouillon;
 use pointo_store::Fichier;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+
+use crate::{lire_mode_de_paiement, schema_mode_de_paiement};
 
 /// Nombre maximal d'opérations changées d'un coup par `changer_categorie`.
 pub const OPERATIONS_MAX: usize = 200;
@@ -37,13 +40,15 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (
         "modifier_operation",
         "Modifie une opération existante : date, montant (centimes, négatif pour une dépense), \
-         tiers ou mémo. Seuls les champs fournis changent. Une opération rapprochée, un \
+         tiers, mémo ou mode de paiement (carte, prelevement, virement, cheque, especes, tip ; \
+         \"aucun\" pour le retirer). Seuls les champs fournis changent. Une opération rapprochée, un \
          virement ou un mouvement de titres ne peuvent pas changer de date ni de montant.",
     ),
     (
         "ajouter_operation",
         "Inscrit une nouvelle opération au registre d'un compte (montant en centimes, négatif \
-         pour une dépense). Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
+         pour une dépense), avec son mode de paiement s'il est connu (carte, prelevement, \
+         virement, cheque, especes, tip ; « CB » sur un ticket = carte). Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
          true pour attacher la photo ou le PDF à l'opération.",
     ),
     (
@@ -79,7 +84,14 @@ fn schema(nom: &str) -> Value {
                 "date": date,
                 "montant_centimes": {"type": "integer"},
                 "tiers": {"type": "string"},
-                "memo": {"type": "string"}
+                "memo": {"type": "string"},
+                "moyen_paiement": {
+                    "type": "string",
+                    "enum": MoyenPaiement::TOUS.iter().map(|m| m.code()).chain(["aucun"])
+                        .collect::<Vec<_>>(),
+                    "description": format!("Mode de paiement : {} ; aucun pour le retirer",
+                                           crate::modes_de_paiement()),
+                }
             },
             "required": ["operation_id"]
         }),
@@ -93,6 +105,7 @@ fn schema(nom: &str) -> Value {
                 "tiers": {"type": "string"},
                 "categorie_id": {"type": "integer"},
                 "memo": {"type": "string"},
+                "moyen_paiement": schema_mode_de_paiement("Mode de paiement"),
                 "ventilation": {
                     "type": "array",
                     "description": "Répartition sur plusieurs catégories ; la somme doit \
@@ -152,6 +165,12 @@ pub enum Action {
         montant_centimes: Option<i64>,
         tiers: Option<String>,
         memo: Option<String>,
+        /// Nouveau mode de paiement ; absent des actions enregistrées avant lui.
+        #[serde(default)]
+        moyen_paiement: Option<MoyenPaiement>,
+        /// Retirer le mode de paiement (« aucun »).
+        #[serde(default)]
+        retirer_moyen_paiement: bool,
     },
     AjouterOperation {
         compte_id: i64,
@@ -161,6 +180,9 @@ pub enum Action {
         categorie_id: Option<i64>,
         memo: String,
         ventilation: Vec<PartBrouillon>,
+        /// Mode de paiement ; absent des actions enregistrées avant lui.
+        #[serde(default)]
+        moyen_paiement: Option<MoyenPaiement>,
         /// Chemin de la photo du ticket à joindre (renseigné par l'application, pas le modèle).
         piece: Option<String>,
     },
@@ -422,6 +444,16 @@ pub fn preparer(
             }
             let tiers = texte_brut(args, "tiers");
             let memo = texte_brut(args, "memo").filter(|m| *m != op.memo);
+            // « aucun » retire le mode de paiement ; sinon un des six modes de Pointo.
+            let aucun =
+                texte(args, "moyen_paiement").is_some_and(|t| t.eq_ignore_ascii_case("aucun"));
+            let retirer_moyen = aucun && op.moyen_paiement.is_some();
+            let moyen = if aucun {
+                None
+            } else {
+                lire_mode_de_paiement(args, "moyen_paiement")?
+                    .filter(|m| Some(*m) != op.moyen_paiement)
+            };
             let mut changements = Vec::new();
             if let Some(d) = nouvelle_date {
                 changements.push(format!("date {} → {}", date_fr(op.date), date_fr(d)));
@@ -449,6 +481,16 @@ pub fn preparer(
                     format!("mémo « {m} »")
                 });
             }
+            if let Some(m) = moyen {
+                changements.push(format!(
+                    "mode de paiement {} → {}",
+                    op.moyen_paiement.map_or("aucun", MoyenPaiement::libelle),
+                    m.libelle()
+                ));
+            }
+            if retirer_moyen {
+                changements.push("mode de paiement retiré".to_owned());
+            }
             if changements.is_empty() {
                 return Err("rien à changer : l'opération a déjà ces valeurs".into());
             }
@@ -464,6 +506,8 @@ pub fn preparer(
                     montant_centimes: montant,
                     tiers,
                     memo,
+                    moyen_paiement: moyen,
+                    retirer_moyen_paiement: retirer_moyen,
                 },
             })
         }
@@ -610,6 +654,7 @@ fn preparer_ajout(
     };
     let tiers = texte(args, "tiers");
     let memo = texte(args, "memo").unwrap_or_default();
+    let moyen_paiement = lire_mode_de_paiement(args, "moyen_paiement")?;
     let mut resume = format!(
         "Ajouter au compte « {} » : {}, {}, {}",
         compte.nom,
@@ -627,6 +672,9 @@ fn preparer_ajout(
                 Montant::centimes(p.centimes).formater(compte.devise)
             ));
         }
+    }
+    if let Some(m) = moyen_paiement {
+        resume.push_str(&format!(", payé par {}", m.libelle().to_lowercase()));
     }
     if !memo.is_empty() {
         resume.push_str(&format!(" (mémo « {memo} »)"));
@@ -647,6 +695,7 @@ fn preparer_ajout(
             categorie_id,
             memo,
             ventilation,
+            moyen_paiement,
             piece,
         },
         resume,
@@ -714,6 +763,8 @@ pub fn appliquer(
             montant_centimes,
             tiers,
             memo,
+            moyen_paiement,
+            retirer_moyen_paiement,
         } => {
             let avant = f.obtenir_operation(OperationId(*operation_id))?;
             let mut op = avant.clone();
@@ -732,6 +783,9 @@ pub fn appliquer(
             }
             if let Some(m) = memo {
                 op.memo = m.clone();
+            }
+            if moyen_paiement.is_some() || *retirer_moyen_paiement {
+                op.moyen_paiement = *moyen_paiement;
             }
             f.modifier_operation(&op, false)?;
             let apres = f.obtenir_operation(op.id)?;
@@ -758,6 +812,7 @@ pub fn appliquer(
             categorie_id,
             memo,
             ventilation,
+            moyen_paiement,
             piece: _,
         } => {
             let mut op = Operation::nouvelle(
@@ -767,6 +822,7 @@ pub fn appliquer(
                 Montant::centimes(*montant_centimes),
             );
             op.memo = memo.clone();
+            op.moyen_paiement = *moyen_paiement;
             if let Some(t) = tiers {
                 op.tiers_id = Some(f.tiers_ou_creer(t)?);
             }
@@ -1080,7 +1136,7 @@ mod tests {
             &f,
             "ajouter_operation",
             &json!({"compte_id": c.0, "date": "2026-11-28", "montant_centimes": -6150,
-            "tiers": "Carrefour", "joindre_ticket": true,
+            "tiers": "Carrefour", "joindre_ticket": true, "moyen_paiement": "carte",
             "ventilation": [
                 {"categorie_id": alim, "montant_centimes": -5000},
                 {"categorie_id": autre, "montant_centimes": -1150}
@@ -1090,6 +1146,7 @@ mod tests {
         .unwrap();
         assert!(p.resume.contains("Carrefour"));
         assert!(p.resume.contains("Photo du ticket jointe"));
+        assert!(p.resume.contains("payé par carte"), "{}", p.resume);
         let Action::AjouterOperation { piece, .. } = &p.action else {
             panic!()
         };
@@ -1101,6 +1158,7 @@ mod tests {
         let id = OperationId(a.operation_id.unwrap());
         let op = f.obtenir_operation(id).unwrap();
         assert_eq!(op.ventilation.len(), 2);
+        assert_eq!(op.moyen_paiement, Some(MoyenPaiement::Carte));
         assert_eq!(f.pieces_jointes(id).unwrap().len(), 1);
 
         // La somme de la ventilation doit faire le montant.
@@ -1153,6 +1211,74 @@ mod tests {
         f.modifier_operation(&touchee, false).unwrap();
         assert!(annuler(&mut f, &a.annulation).is_err());
         assert_eq!(f.obtenir_operation(ids[1]).unwrap().memo, "à la main");
+    }
+
+    #[test]
+    fn mode_de_paiement_ajoute_change_retire_ou_refuse() {
+        let (mut f, c, ids) = fichier();
+        // Un mode inconnu est refusé, avec la liste des modes disponibles.
+        let e = preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": c.0, "date": "2026-11-12", "montant_centimes": -10,
+                    "moyen_paiement": "bitcoin"}),
+            None,
+        )
+        .unwrap_err();
+        assert!(e.contains("cheque (Chèque)"), "{e}");
+
+        let p = preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": ids[0].0, "moyen_paiement": "cheque"}),
+            None,
+        )
+        .unwrap();
+        assert!(
+            p.resume.contains("mode de paiement aucun → Chèque"),
+            "{}",
+            p.resume
+        );
+        appliquer(&mut f, &p.action, None).unwrap();
+        assert_eq!(
+            f.obtenir_operation(ids[0]).unwrap().moyen_paiement,
+            Some(MoyenPaiement::Cheque)
+        );
+        // Déjà par chèque : rien à changer.
+        assert!(preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": ids[0].0, "moyen_paiement": "Chèque"}),
+            None,
+        )
+        .is_err());
+        // « aucun » le retire.
+        let p = preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": ids[0].0, "moyen_paiement": "aucun"}),
+            None,
+        )
+        .unwrap();
+        assert!(p.resume.contains("mode de paiement retiré"), "{}", p.resume);
+        appliquer(&mut f, &p.action, None).unwrap();
+        assert_eq!(f.obtenir_operation(ids[0]).unwrap().moyen_paiement, None);
+
+        // Une action enregistrée avant le mode de paiement se relit toujours.
+        let ancienne: Action = serde_json::from_value(json!({
+            "type": "modifier_operation", "operation_id": 1, "date": null,
+            "montant_centimes": null, "tiers": null, "memo": "x"
+        }))
+        .unwrap();
+        let Action::ModifierOperation {
+            moyen_paiement,
+            retirer_moyen_paiement,
+            ..
+        } = ancienne
+        else {
+            panic!()
+        };
+        assert_eq!((moyen_paiement, retirer_moyen_paiement), (None, false));
     }
 
     #[test]

@@ -22,7 +22,7 @@ pub mod pieces;
 use std::collections::HashMap;
 
 use pointo_core::date::Date;
-use pointo_core::{CategorieId, CompteId, Montant};
+use pointo_core::{CategorieId, CompteId, Montant, MoyenPaiement};
 use pointo_store::brouillons::{Brouillon, PartBrouillon};
 use pointo_store::operations::{ColonneTri, Filtre};
 use pointo_store::Fichier;
@@ -105,8 +105,11 @@ pub const OUTILS: &[Outil] = &[
     Outil {
         nom: "chercher_operations",
         description: "Cherche des opérations par compte, période (AAAA-MM-JJ), texte (tiers, \
-                      mémo, libellé), catégorie ou montant en centimes (valeur absolue). Les \
-                      dépenses sont négatives.",
+                      mémo, libellé), catégorie, mode de paiement (carte, prelevement, \
+                      virement, cheque, especes, tip) ou montant en centimes (valeur \
+                      absolue). Chaque opération indique son mode de paiement \
+                      (moyen_paiement, null s'il n'est pas renseigné). Les dépenses sont \
+                      négatives.",
         ecriture: Ecriture::Aucune,
     },
     Outil {
@@ -135,10 +138,56 @@ pub const OUTILS: &[Outil] = &[
         nom: "proposer_operation",
         description: "Propose une opération : elle arrive dans la boîte « À valider » de \
                       Pointo, où l'utilisateur la valide ou la rejette. Rien n'est inscrit au \
-                      registre sans son accord. Montant en centimes, négatif pour une dépense.",
+                      registre sans son accord. Montant en centimes, négatif pour une dépense ; \
+                      mode de paiement parmi carte, prelevement, virement, cheque, especes, \
+                      tip.",
         ecriture: Ecriture::BrouillonSeulement,
     },
 ];
+
+/// Les modes de paiement de Pointo, pour les consignes : « carte (Carte), prelevement
+/// (Prélèvement)… ».
+pub fn modes_de_paiement() -> String {
+    MoyenPaiement::TOUS
+        .iter()
+        .map(|m| format!("{} ({})", m.code(), m.libelle()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Schéma JSON d'un mode de paiement : un des six codes de Pointo.
+pub fn schema_mode_de_paiement(description: &str) -> Value {
+    json!({
+        "type": "string",
+        "enum": MoyenPaiement::TOUS.iter().map(|m| m.code()).collect::<Vec<_>>(),
+        "description": format!("{description} : {}", modes_de_paiement()),
+    })
+}
+
+/// Mode de paiement donné à un outil : un code (`carte`…) ou un libellé (« Espèces »), ou ce
+/// qu'imprime un ticket (« CB »). Toujours un des six modes de Pointo, sinon une erreur.
+pub fn lire_mode_de_paiement(
+    args: &Map<String, Value>,
+    cle: &str,
+) -> Result<Option<MoyenPaiement>, String> {
+    match args.get(cle) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(t)) if t.trim().is_empty() => Ok(None),
+        Some(Value::String(t)) => MoyenPaiement::depuis_code(t)
+            .or_else(|| MoyenPaiement::depuis_ticket(t))
+            .map(Some)
+            .ok_or_else(|| {
+                format!(
+                    "« {cle} » : mode de paiement « {t} » inconnu ; modes disponibles : {}",
+                    modes_de_paiement()
+                )
+            }),
+        Some(_) => Err(format!(
+            "« {cle} » : texte attendu ({})",
+            modes_de_paiement()
+        )),
+    }
+}
 
 fn schema(nom: &str) -> Value {
     let date = json!({"type": "string", "description": "AAAA-MM-JJ"});
@@ -150,6 +199,7 @@ fn schema(nom: &str) -> Value {
                 "du": date, "au": date,
                 "texte": {"type": "string"},
                 "categorie_id": {"type": "integer"},
+                "moyen_paiement": schema_mode_de_paiement("Seulement ce mode de paiement"),
                 "montant_min_centimes": {"type": "integer"},
                 "montant_max_centimes": {"type": "integer"},
                 "avec_pieces_jointes": {"type": "boolean",
@@ -193,6 +243,7 @@ fn schema(nom: &str) -> Value {
                 "tiers": {"type": "string"},
                 "categorie_id": {"type": "integer"},
                 "memo": {"type": "string"},
+                "moyen_paiement": schema_mode_de_paiement("Mode de paiement"),
                 "ventilation": {
                     "type": "array",
                     "description": "Répartition sur plusieurs catégories ; la somme doit \
@@ -413,6 +464,7 @@ impl Pieces {
 
 fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     let pieces = Pieces::charger(f, args)?;
+    let mode = lire_mode_de_paiement(args, "moyen_paiement").map_err(ErreurOutil)?;
     let filtre = Filtre {
         texte: texte(args, "texte"),
         montant_min: entier(args, "montant_min_centimes")?.map(i64::abs),
@@ -432,7 +484,7 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
     for c in &comptes {
         for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
             let o = &l.operation;
-            if !pieces.retenue(o.id) {
+            if !pieces.retenue(o.id) || mode.is_some_and(|m| o.moyen_paiement != Some(m)) {
                 continue;
             }
             let mut v = json!({
@@ -444,9 +496,14 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
                     "categorie": l.categorie,
                     "memo": o.memo,
                     "montant": montant(o.montant, c.devise),
+                    "moyen_paiement": o.moyen_paiement.map(MoyenPaiement::code),
                     "etat": o.etat,
                     "virement": o.est_virement(),
             });
+            if let Some(n) = o.numero.as_deref().filter(|n| !n.is_empty()) {
+                // N° de chèque ou référence.
+                v["numero"] = json!(n);
+            }
             // Seulement quand il y en a : un justificatif à lire avec lire_piece_jointe.
             let n = pieces.nombre(o.id);
             if n > 0 {
@@ -467,6 +524,7 @@ fn chercher_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil 
 
 fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     let pieces = Pieces::charger(f, args)?;
+    let mode = lire_mode_de_paiement(args, "moyen_paiement").map_err(ErreurOutil)?;
     let mut sans_limite = args.clone();
     sans_limite.insert("limite".into(), json!(LIMITE_RECHERCHE));
     // Toutes les opérations : la recherche est refaite sans plafond d'affichage.
@@ -504,7 +562,10 @@ fn total_operations(f: &Fichier, args: &Map<String, Value>) -> ResultatOutil {
     for c in &comptes {
         for l in f.registre(c.id, &filtre, ColonneTri::Date, true)? {
             let o = &l.operation;
-            if o.est_virement() || !pieces.retenue(o.id) {
+            if o.est_virement()
+                || !pieces.retenue(o.id)
+                || mode.is_some_and(|m| o.moyen_paiement != Some(m))
+            {
                 continue;
             }
             nombre += 1;
@@ -637,6 +698,7 @@ fn proposer_operation(f: &mut Fichier, args: &Map<String, Value>, source: &str) 
             .map(CategorieId),
         memo: texte(args, "memo").unwrap_or_default(),
         ventilation,
+        moyen_paiement: lire_mode_de_paiement(args, "moyen_paiement").map_err(ErreurOutil)?,
     };
     let id = f.ajouter_brouillon(&brouillon)?;
     Ok(json!({
@@ -838,8 +900,14 @@ pub fn reponse_action(id: &Value, resultat: Result<Value, String>) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": resultat_outil(resultat)})
 }
 
-fn consigne(mode: ModeEcriture) -> &'static str {
-    match mode {
+/// Les modes de paiement, rappelés dans les consignes (même liste que [`modes_de_paiement`]).
+pub const CONSIGNE_MODES_DE_PAIEMENT: &str =
+    " Modes de paiement (moyen_paiement) disponibles dans Pointo : carte (Carte), prelevement \
+     (Prélèvement), virement (Virement), cheque (Chèque), especes (Espèces), tip (TIP). \
+     chercher_operations indique celui de chaque opération et peut filtrer dessus.";
+
+fn consigne(mode: ModeEcriture) -> String {
+    let texte = match mode {
         ModeEcriture::LectureSeule => {
             "Pointo tient les comptes personnels de l'utilisateur, dans le fichier ouvert dans \
              Pointo. Les outils lisent les comptes ; proposer_operation ne fait que déposer une \
@@ -865,7 +933,8 @@ fn consigne(mode: ModeEcriture) -> &'static str {
              centimes, négatifs pour une dépense. Les justificatifs (photos, PDF) joints aux \
              opérations se lisent avec lire_piece_jointe."
         }
-    }
+    };
+    format!("{texte}{CONSIGNE_MODES_DE_PAIEMENT}")
 }
 
 /// Traite un message JSON-RPC du client MCP en **lecture seule** (plus brouillons). Renvoie la

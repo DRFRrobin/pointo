@@ -387,6 +387,9 @@ pub(crate) mod tests {
     /// Ramène un fichier au format 13 (avant le rangement des comptes et les clés d'API de la
     /// migration 15).
     pub(crate) const DEFAIRE_MIGRATION_14: &str = "
+        DROP TRIGGER annuler_brouillon_del;
+        DROP TRIGGER annuler_brouillon_upd;
+        ALTER TABLE brouillon DROP COLUMN moyen_paiement;
         DROP TABLE cle_api;
         DROP TABLE compte_rangement;
         DROP TABLE rubrique_compte;

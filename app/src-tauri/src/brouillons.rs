@@ -35,6 +35,8 @@ pub struct BrouillonDto {
     categorie_id: Option<i64>,
     memo: String,
     ventilation: Vec<PartDto>,
+    /// Mode de paiement proposé (`carte`, `cheque`…), comme dans le formulaire d'opération.
+    moyen_paiement: Option<pointo_core::MoyenPaiement>,
 }
 
 fn en_dto(f: &Fichier, b: Brouillon) -> Resultat<BrouillonDto> {
@@ -52,6 +54,7 @@ fn en_dto(f: &Fichier, b: Brouillon) -> Resultat<BrouillonDto> {
         tiers: b.tiers,
         categorie_id: b.categorie_id.map(|c| c.0),
         memo: b.memo,
+        moyen_paiement: b.moyen_paiement,
         ventilation: b
             .ventilation
             .into_iter()
@@ -134,18 +137,28 @@ mod tests {
                 categorie_id: None,
                 memo: String::new(),
                 ventilation: vec![],
+                moyen_paiement: Some(pointo_core::MoyenPaiement::Carte),
             })
             .unwrap();
         let dto = en_dto(&f, f.obtenir_brouillon(id).unwrap()).unwrap();
         assert_eq!(dto.montant, "-18,90");
+        assert_eq!(
+            serde_json::to_value(&dto).unwrap()["moyen_paiement"],
+            "carte"
+        );
         let form: OperationForm = serde_json::from_value(serde_json::json!({
             "id": 0, "compte_id": c.0, "date": dto.date, "tiers": "Pharmacie du centre",
-            "montant": dto.montant
+            "montant": dto.montant, "moyen_paiement": dto.moyen_paiement
         }))
         .unwrap();
         valider_dans(&mut f, id, &form).unwrap();
         assert!(f.lister_brouillons().unwrap().is_empty());
-        assert_eq!(f.operations_du_compte(c).unwrap().len(), 1);
+        let ops = f.operations_du_compte(c).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(
+            ops[0].moyen_paiement,
+            Some(pointo_core::MoyenPaiement::Carte)
+        );
         assert!(f.annuler().unwrap());
         assert!(f.operations_du_compte(c).unwrap().is_empty());
         assert_eq!(f.lister_brouillons().unwrap().len(), 1);

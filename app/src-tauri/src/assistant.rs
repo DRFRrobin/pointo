@@ -882,7 +882,15 @@ fn lecture_pour_modele(dto: &Value) -> String {
         t("devise").unwrap_or_default()
     ));
     if let Some(m) = t("moyen_paiement") {
-        lignes.push(format!("- payé par : {m}"));
+        // Le mode de Pointo qui correspond, à reprendre tel quel dans moyen_paiement.
+        match pointo_core::MoyenPaiement::depuis_ticket(&m) {
+            Some(mode) => lignes.push(format!(
+                "- payé par : {m} (mode de paiement Pointo : {}, soit moyen_paiement « {} »)",
+                mode.libelle(),
+                mode.code()
+            )),
+            None => lignes.push(format!("- payé par : {m}")),
+        }
     }
     let articles = dto
         .get("articles")
@@ -2060,6 +2068,15 @@ mod tests {
         assert!(t.contains("Pommes : 3,20 € [Alimentation]"));
         assert!(t.contains("attention : La date"));
         assert!(t.contains("numéro 4"));
+        // « CB » lu sur le ticket : l'IA reçoit le mode de Pointo à reprendre.
+        assert!(
+            t.contains(
+                "payé par : CB (mode de paiement Pointo : Carte, soit moyen_paiement « carte »)"
+            ),
+            "{t}"
+        );
+        let t = lecture_pour_modele(&json!({"moyen_paiement": "Bon d'achat"}));
+        assert!(t.contains("payé par : Bon d'achat\n") || t.ends_with("payé par : Bon d'achat"));
     }
 
     #[test]
