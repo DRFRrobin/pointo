@@ -1,6 +1,7 @@
-//! Vérification d'une photo reçue : seuls des JPEG et PNG lisibles, aux dimensions d'une photo
-//! de ticket, entrent dans la file. Rien d'autre (programme, document, image piégée) n'arrive
-//! jusqu'à l'écran de validation.
+//! Vérification d'un fichier reçu : seuls des JPEG et PNG lisibles, aux dimensions d'une photo
+//! de ticket, et des PDF complets entrent dans la file. Rien d'autre (programme, autre document,
+//! image piégée) n'arrive jusqu'à l'écran de validation. Un PDF n'est pas interprété ici : il est
+//! affiché et lu sur le PC par pdf.js, comme un PDF choisi sur le disque.
 
 use std::io::Cursor;
 
@@ -19,6 +20,7 @@ pub const PIXELS_MAX: u64 = 100_000_000;
 pub enum Format {
     Jpeg,
     Png,
+    Pdf,
 }
 
 impl Format {
@@ -26,6 +28,7 @@ impl Format {
         match self {
             Format::Jpeg => "jpg",
             Format::Png => "png",
+            Format::Pdf => "pdf",
         }
     }
 }
@@ -36,9 +39,18 @@ pub fn format(octets: &[u8]) -> Option<Format> {
         Some(Format::Jpeg)
     } else if octets.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(Format::Png)
+    } else if octets.starts_with(b"%PDF-") {
+        Some(Format::Pdf)
     } else {
         None
     }
+}
+
+/// Un PDF complet se termine par `%%EOF` (suivi au plus de quelques octets de fin de ligne ou
+/// de remplissage) : un PDF coupé en route est refusé ici plutôt qu'à l'affichage.
+fn pdf_complet(octets: &[u8]) -> bool {
+    let fin = &octets[octets.len().saturating_sub(1024)..];
+    fin.windows(5).any(|w| w == b"%%EOF")
 }
 
 pub fn verifier(octets: &[u8]) -> Result<Format, Refus> {
@@ -46,6 +58,8 @@ pub fn verifier(octets: &[u8]) -> Result<Format, Refus> {
     let image_format = match format {
         Format::Jpeg => ImageFormat::Jpeg,
         Format::Png => ImageFormat::Png,
+        Format::Pdf if pdf_complet(octets) => return Ok(Format::Pdf),
+        Format::Pdf => return Err(Refus::PdfIncomplet),
     };
     let (largeur, hauteur) = ImageReader::with_format(Cursor::new(octets), image_format)
         .into_dimensions()
@@ -92,8 +106,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn pdf_complet_accepte_pdf_coupe_refuse() {
+        let pdf = b"%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n";
+        assert_eq!(verifier(pdf), Ok(Format::Pdf));
+        // Quelques octets après %%EOF (fin de ligne, remplissage) : toujours complet.
+        let mut avec_fin = pdf.to_vec();
+        avec_fin.extend_from_slice(&[0; 200]);
+        assert_eq!(verifier(&avec_fin), Ok(Format::Pdf));
+        assert_eq!(verifier(&pdf[..30]), Err(Refus::PdfIncomplet));
+        assert_eq!(verifier(b"%PDF-1.7"), Err(Refus::PdfIncomplet));
+        // « %PDF » sans tiret ni version : pas un PDF.
+        assert_eq!(verifier(b"%PDF %%EOF"), Err(Refus::PasUneImage));
+    }
+
+    #[test]
     fn autres_fichiers_refuses() {
-        assert_eq!(verifier(b"%PDF-1.7"), Err(Refus::PasUneImage));
         assert_eq!(verifier(b"GIF89a"), Err(Refus::PasUneImage));
         assert_eq!(verifier(b""), Err(Refus::PasUneImage));
         // En-tête JPEG, puis n'importe quoi.

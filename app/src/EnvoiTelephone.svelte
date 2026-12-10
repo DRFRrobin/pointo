@@ -1,5 +1,5 @@
 <script>
-  // Fenêtre « Envoyer depuis le téléphone » : QR code et code à taper, photos reçues en direct,
+  // Fenêtre « Envoyer depuis le téléphone » : QR code et code à taper, photos et PDF reçus en direct,
   // bouton Arrêter. Le téléphone peut être en 4G : la page du téléphone et cette fenêtre ouvrent
   // une liaison directe (WebRTC), les photos y passent chiffrées avec le code. La réception
   // continue fenêtre fermée (lib/telephone.svelte.js). `ontraiter(chemins)` lance la validation
@@ -70,9 +70,9 @@
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme} class="telephone">
-  <h2>{pourAssistant ? "Envoyer une photo depuis le téléphone" : "Envoyer des tickets depuis le téléphone"}</h2>
+  <h2>{pourAssistant ? "Envoyer une photo ou un PDF depuis le téléphone" : "Envoyer des tickets depuis le téléphone"}</h2>
   {#if pourAssistant}
-    <p class="intro">Prenez la photo sur le téléphone : elle arrive jointe à votre message, prête à être envoyée à l'assistant.</p>
+    <p class="intro">Prenez la photo ou choisissez le PDF sur le téléphone : il arrive joint à votre message, prêt à être envoyé à l'assistant.</p>
   {/if}
 
   {#if vue?.en_marche}
@@ -97,17 +97,17 @@
           · encore {minutes} min
         </p>
         {#if telephone.progression !== null}
-          <progress max="1" value={telephone.progression} aria-label="Photo en cours de réception"></progress>
+          <progress max="1" value={telephone.progression} aria-label="Fichier en cours de réception"></progress>
         {/if}
         <p class="compteur">
-          <strong>{vue.recues}</strong> photo{vue.recues > 1 ? "s" : ""} reçue{vue.recues > 1 ? "s" : ""}{#if vue.refusees}, {vue.refusees} refusée{vue.refusees > 1 ? "s" : ""} (illisible ou d'un autre appareil){/if}
+          <strong>{vue.recues}</strong> ticket{vue.recues > 1 ? "s" : ""} reçu{vue.recues > 1 ? "s" : ""}{#if vue.refusees}, {vue.refusees} refusé{vue.refusees > 1 ? "s" : ""} (illisible ou d'un autre appareil){/if}
         </p>
         {#if telephone.erreur}<p class="alerte">{telephone.erreur}</p>{/if}
       </div>
     </div>
-    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos arrivent directement sur ce PC, chiffrées avec ce code ; rien n'est stocké en chemin. Ne montrez le code qu'à vos appareils. La réception continue si vous fermez cette fenêtre, et reprend d'elle-même si Pointo redémarre : une photo coupée en route repart là où elle s'était arrêtée.</p>
+    <p class="note">🔒 Le téléphone peut être en 4G ou sur un autre Wi-Fi. Les photos et PDF arrivent directement sur ce PC, chiffrés avec ce code ; rien n'est stocké en chemin. Ne montrez le code qu'à vos appareils. La réception continue si vous fermez cette fenêtre, et reprend d'elle-même si Pointo redémarre : un envoi coupé en route repart là où il s'était arrêté.</p>
   {:else if vue}
-    <p>La réception est arrêtée. Cliquez sur « Nouveau code » pour envoyer d'autres photos.</p>
+    <p>La réception est arrêtée. Cliquez sur « Nouveau code » pour envoyer d'autres photos ou PDF.</p>
   {:else}
     <p>Préparation du code…</p>
   {/if}

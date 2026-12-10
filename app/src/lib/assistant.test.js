@@ -80,6 +80,8 @@ test("nom affiché d'une photo du téléphone", () => {
   const annee = new Date().getFullYear();
   assert.equal(nomPiece(`C:\\Pointo\\tickets-assistant\\ticket-telephone-${annee}1209-134512-01.jpg`), "Photo du téléphone, 9 déc. à 13:45");
   assert.equal(nomPiece("/x/ticket-telephone-20200301-080000-02.png"), "Photo du téléphone, 1 mars 2020 à 08:00");
+  assert.equal(nomPiece("/x/ticket-telephone-20200301-080000-03.pdf"), "PDF du téléphone, 1 mars 2020 à 08:00");
+  assert.equal(iconePiece("/x/ticket-telephone-20200301-080000-03.pdf"), "document");
   assert.equal(nomPiece("C:\\Photos\\carrefour.jpg"), "carrefour.jpg");
   assert.equal(nomPiece(null), "");
 });

@@ -537,7 +537,7 @@
         {#if chat.ticket}
           <div class="joint" transition:fly={{ y: 6, duration: 140 }}>
             <PieceDiscussion compacte chemin={chat.ticket} nom={nomTicket(chat.ticket)} onvoir={(p) => (pieceVue = p)} />
-            {#if chat.suivants.length}<span class="doux suivants" title="Photos du téléphone jointes aux messages suivants">+{chat.suivants.length} ensuite</span>{/if}
+            {#if chat.suivants.length}<span class="doux suivants" title="Photos et PDF du téléphone joints aux messages suivants">+{chat.suivants.length} ensuite</span>{/if}
             <button type="button" class="bouton-icone" aria-label={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} title={estPdfJoint ? "Retirer le PDF" : "Retirer le ticket"} onclick={retirerTicket}><Icone nom="fermer" taille="0.9em" /></button>
           </div>
         {/if}
@@ -555,8 +555,8 @@
             <Icone nom="trombone" taille="1.15em" />
           </button>
           <button type="button" class="bouton-icone telephone" class:actif={telephoneActif} onclick={() => (fenetreTelephone = true)}
-            title={telephoneActif ? "Réception depuis le téléphone en cours : les photos se joignent au message" : "Envoyer une photo depuis le téléphone (QR code)"}
-            aria-label="Envoyer une photo depuis le téléphone">
+            title={telephoneActif ? "Réception depuis le téléphone en cours : les photos et PDF se joignent au message" : "Envoyer une photo ou un PDF depuis le téléphone (QR code)"}
+            aria-label="Envoyer une photo ou un PDF depuis le téléphone">
             <Icone nom="telephone" taille="1.15em" />
           </button>
           <span class="espace"></span>

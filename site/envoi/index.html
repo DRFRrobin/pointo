@@ -17,7 +17,7 @@
 
   <main>
     <section id="saisie" hidden>
-      <p>Dans Pointo, ouvrez un compte puis <strong>📱 Depuis le téléphone…</strong> : scannez le QR code, ou tapez ici le code affiché.</p>
+      <p>Dans Pointo, ouvrez un compte puis <strong>📱 Depuis le téléphone…</strong> : scannez le QR code, ou tapez ici le code affiché. Vous pourrez ensuite envoyer des photos de tickets et des PDF (factures, relevés…).</p>
       <form id="form-code">
         <label for="code">Code</label>
         <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="K7QM-2XPA-9FDT-H4NC" maxlength="24">
@@ -34,6 +34,9 @@
       <label class="bouton">🖼️ Choisir des photos
         <input id="galerie" type="file" accept="image/*" multiple>
       </label>
+      <label class="bouton">📄 Choisir des PDF
+        <input id="pdf" type="file" accept="application/pdf,.pdf" multiple>
+      </label>
       <label class="option"><input id="original" type="checkbox"> Envoyer les photos d'origine, sans les réduire (plus lent ; 25 Mo au plus)</label>
       <p id="statut" role="status"></p>
       <ul id="liste"></ul>
@@ -41,8 +44,8 @@
   </main>
 
   <footer>
-    <p>🔒 Les photos vont directement de ce téléphone à votre PC (liaison WebRTC), chiffrées avec le code : seul votre PC peut les lire, et rien n'est stocké en chemin. Le service PeerJS ne sert qu'à mettre les deux appareils en relation.</p>
-    <p>Une photo reste sur ce téléphone tant que Pointo ne l'a pas reçue : si la connexion coupe, l'envoi reprend tout seul là où il s'était arrêté, même après une mise en veille.</p>
+    <p>🔒 Les photos et PDF vont directement de ce téléphone à votre PC (liaison WebRTC), chiffrées avec le code : seul votre PC peut les lire, et rien n'est stocké en chemin. Le service PeerJS ne sert qu'à mettre les deux appareils en relation.</p>
+    <p>Une photo ou un PDF reste sur ce téléphone tant que Pointo ne l'a pas reçu : si la connexion coupe, l'envoi reprend tout seul là où il s'était arrêté, même après une mise en veille.</p>
   </footer>
   <script src="peerjs.min.js"></script>
   <script type="module" src="envoi.js"></script>

@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normaliserCode, lireFragment, deriverOctets, deriver, chiffrer, dechiffrer, messageErreur,
+  natureFichier, octetsPdf, preparerPdf,
 } from "./envoi.js";
+import { TAILLE_MAX } from "./protocole.js";
 
 const hex = (o) => Array.from(o, (x) => x.toString(16).padStart(2, "0")).join("");
 
@@ -48,4 +50,19 @@ test("erreurs lisibles", () => {
   assert.match(messageErreur("peer-unavailable"), /Code inconnu/);
   assert.match(messageErreur("network"), /connexion/);
   assert.match(messageErreur("inattendu"), /Réessayez/);
+});
+
+test("PDF reconnu à son type ou à son nom, vérifié à ses octets", () => {
+  assert.equal(natureFichier({ type: "application/pdf", name: "x" }), "pdf");
+  assert.equal(natureFichier({ type: "", name: "Facture EDF.PDF" }), "pdf");
+  assert.equal(natureFichier({ type: "image/jpeg", name: "ticket.jpg" }), "image");
+  const pdf = new TextEncoder().encode("%PDF-1.7\n%%EOF\n");
+  assert.ok(octetsPdf(pdf));
+  assert.ok(!octetsPdf(new TextEncoder().encode("%PDF")));
+  assert.ok(!octetsPdf(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])));
+  assert.equal(preparerPdf(pdf).octets, pdf);
+  assert.match(preparerPdf(new TextEncoder().encode("MZ programme")).raison, /pas un PDF/);
+  const lourd = new Uint8Array(TAILLE_MAX);
+  lourd.set(pdf);
+  assert.match(preparerPdf(lourd).raison, /25 Mo/);
 });
