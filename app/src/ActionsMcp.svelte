@@ -92,7 +92,7 @@
 {/if}
 
 <style>
-  .voile { position: fixed; inset: 0; background: rgba(10, 14, 30, 0.45); display: grid; place-items: center; z-index: 60; padding: 1rem; }
+  .voile { position: fixed; inset: var(--haut-bandeau) 0 0 0; background: rgba(10, 14, 30, 0.45); display: grid; place-items: center; z-index: 60; padding: 1rem; }
   .boite { width: min(32rem, 100%); display: grid; gap: 0.7rem; }
   h3 { margin: 0; }
   .doux { color: var(--texte-doux); margin: 0; font-size: 0.9rem; }

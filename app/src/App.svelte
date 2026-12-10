@@ -35,8 +35,7 @@
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
   import BoutonsFenetre from "./BoutonsFenetre.svelte";
-  import { menuFenetre } from "./lib/api.js";
-  import { libellesFenetre } from "./lib/fenetre.js";
+  import { menuFenetreAuClic, suivreHauteurBandeau } from "./lib/bandeauModal.js";
   import { zoneDefilement, defilementClavier } from "./lib/defilement.js";
   import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { champEditable } from "./lib/menuContextuel.js";
@@ -626,14 +625,6 @@
   // Clic droit hors des lignes (qui ont leur propre menu) : menu général de Pointo à la place de
   // celui du navigateur (Précédent, Actualiser, Enregistrer l'image sous…). Les champs de saisie
   // gardent le menu du système (Couper, Copier, Coller).
-  /** Clic droit sur une zone libre de la barre bleue : menu de la fenêtre (Restaurer, Réduire…). */
-  function menuBarre(e) {
-    if (e.target.closest("button, a, input, select, textarea, [role=button]")) return;
-    e.preventDefault();
-    const { restaurer, reduire, agrandir, fermer } = libellesFenetre(reglages.langue);
-    menuFenetre(e.clientX, e.clientY, { restaurer, reduire, agrandir, fermer });
-  }
-
   function menuGeneral(e) {
     if (e.defaultPrevented) return;
     if (champEditable(e.target) && !e.target.disabled) return;
@@ -716,7 +707,7 @@
 <!-- La barre bleue sert de barre de titre : on y fait glisser la fenêtre et un double-clic
      l'agrandit ou la restaure (zones libres, logo et nom du fichier ; jamais les boutons ni la
      recherche). Clic droit sur une zone libre : menu de la fenêtre, comme dans Windows. -->
-<header class:defile data-tauri-drag-region="deep" oncontextmenu={menuBarre}>
+<header class:defile data-tauri-drag-region="deep" oncontextmenu={menuFenetreAuClic} {@attach suivreHauteurBandeau}>
   {#if fichier?.ouvert && etroite}
     <button class="icone menu" bind:this={boutonMenu} aria-expanded={tiroirOuvert} aria-controls="navigation" onclick={() => (tiroirOuvert = !tiroirOuvert)} aria-label="Menu" title="Menu">
       <span class="hamburger" class:croix={tiroirOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
@@ -739,8 +730,8 @@
   {/if}
   <div class="actions">
     {#if fichier?.ouvert && !fichier.lecture_seule}
-      <button class="icone" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
-      <button class="icone" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+      <button class="icone annuler-refaire" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+      <button class="icone annuler-refaire" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
     {/if}
     {#if brouillons > 0}
       <button class="icone boite" onclick={() => (boiteOuverte = true)} title="{brouillons} opération{brouillons > 1 ? 's' : ''} proposée{brouillons > 1 ? 's' : ''} par un assistant, à valider" aria-label="À valider">📥<span class="compte">{brouillons}</span></button>
@@ -981,6 +972,7 @@
     position: sticky;
     top: 0;
     z-index: 50;
+    container: bandeau / inline-size;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -1052,7 +1044,12 @@
     align-items: center;
     gap: 0.25rem;
     margin-left: auto;
-    flex-shrink: 0;
+    /* Filet de sécurité : s'il manque encore de la place, ces boutons se rognent plutôt que de
+       pousser ceux de la fenêtre hors de l'écran. */
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: clip;
+    overflow-clip-margin: 0.4rem;
   }
   .icone {
     font-size: 1.1rem;
@@ -1113,24 +1110,36 @@
   .chercher kbd { font: inherit; font-size: 0.75rem; opacity: 0.75; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
   .corps { display: block; }
   .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  @media (max-width: 900px) {
+  /* Bandeau étroit : les éléments secondaires cèdent la place, du moins utile au plus utile, pour
+     que les boutons de la fenêtre (Réduire, Agrandir, Fermer) restent toujours dans le coin. Les
+     seuils sont en rem et mesurés sur le bandeau lui-même (requêtes de conteneur) : ils suivent
+     la taille du texte choisie dans les Paramètres (à 175 %, la place manque bien plus tôt).
+     À 100 %, 56,25rem = 900 px, 47,5rem = 760 px, 40rem = 640 px. */
+  @container bandeau (max-width: 56.25rem) {
     .version, .texte-chercher, .chercher kbd { display: none; }
     .chercher { flex: none; }
   }
-  /* Fenêtre étroite : le nom « Pointo » et celui du fichier cèdent la place (les boutons de la
-     fenêtre occupent la droite de la barre). */
-  @media (max-width: 759px) {
+  @container bandeau (max-width: 47.5rem) {
     h1,
     .fichier {
       display: none;
     }
   }
-  @media (max-width: 640px) {
+  @container bandeau (max-width: 40rem) {
     .fermer {
       padding: 0.35rem 0.5rem;
       font-size: 0.85rem;
     }
     .fichier-menu { min-width: 0; }
+  }
+  @container bandeau (max-width: 34rem) {
+    .naviguer { display: none; }
+  }
+  @container bandeau (max-width: 28rem) {
+    .annuler-refaire, .texte-fichier { display: none; }
+  }
+  @container bandeau (max-width: 22rem) {
+    .logo, .chercher { display: none; }
   }
 
   .bandeau.grave {

@@ -294,7 +294,7 @@
 <style>
   .volets { display: grid; grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
   @media (max-width: 820px) { .volets { grid-template-columns: 1fr; } }
-  .liste { padding: 0.5rem; position: sticky; top: 0.5rem; max-height: calc(100vh - var(--hauteur-barre) - 2rem); display: flex; flex-direction: column; }
+  .liste { padding: 0.5rem; position: sticky; top: 0.5rem; max-height: calc(100vh - var(--haut-bandeau) - 2rem); display: flex; flex-direction: column; }
   .onglets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
   .onglets button { box-shadow: none; transform: none; }
   .onglets button.actif { background: var(--encre); color: var(--sur-encre); border-color: var(--encre); }
