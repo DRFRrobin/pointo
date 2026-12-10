@@ -57,6 +57,9 @@ pub struct LigneRegistreDto {
     pub moyen_paiement: Option<MoyenPaiement>,
     pub numero: String,
     pub virement: bool,
+    /// Virement : compte d'où part l'argent et compte où il arrive.
+    pub virement_de: Option<String>,
+    pub virement_vers: Option<String>,
     pub ventilee: bool,
     pub devise_origine: Option<String>,
     /// Nombre de pièces jointes (trombone dans le registre).
@@ -137,6 +140,8 @@ pub fn construire_registre(
                 moyen_paiement: o.moyen_paiement,
                 numero: o.numero.clone().unwrap_or_default(),
                 virement: o.est_virement(),
+                virement_de: l.virement.as_ref().map(|v| v.0.clone()),
+                virement_vers: l.virement.as_ref().map(|v| v.1.clone()),
                 ventilee: !o.ventilation.is_empty(),
                 devise_origine: o.origine.map(|x| x.devise.code().to_owned()),
                 pieces: pieces.get(&o.id).map_or(0, |p| p.nombre),

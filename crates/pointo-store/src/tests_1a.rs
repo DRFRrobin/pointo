@@ -310,6 +310,17 @@ fn virement_deux_jambes_synchronisees() {
     assert_eq!(sortie.montant, Montant::centimes(-30_000));
     assert_eq!(entree.montant, Montant::centimes(30_000));
 
+    // Le registre de chaque compte montre d'où vient et où va le virement.
+    for c in [courant, livret] {
+        let lignes = f
+            .registre(c, &Filtre::default(), ColonneTri::Date, false)
+            .unwrap();
+        assert_eq!(
+            lignes[0].virement,
+            Some(("Courant".to_owned(), "Livret A".to_owned()))
+        );
+    }
+
     // Le virement n'est pas une dépense.
     let ops = f.operations_du_compte(courant).unwrap();
     let totaux = pointo_core::solde::totaux_par_categorie(&ops);

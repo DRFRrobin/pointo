@@ -10,7 +10,8 @@
 //! - **lecture seule** : les outils lisent ; `proposer_operation` dépose une proposition dans la
 //!   boîte « À valider », que l'utilisateur valide ou rejette dans Pointo ;
 //! - **à confirmer** ou **automatique** : en plus, quelques actions typées et vérifiées
-//!   ([`ACTIONS_MCP`] : catégoriser, ajouter une opération, créer ou renommer une catégorie),
+//!   ([`ACTIONS_MCP`] : catégoriser, ajouter une opération, faire un virement, créer ou renommer
+//!   une catégorie),
 //!   les mêmes que celles de l'assistant intégré ([`actions`]). [`traiter_avec`] les vérifie et
 //!   les rend à l'application, qui demande la confirmation si besoin, fait une sauvegarde, les
 //!   applique en un seul lot (journal d'audit, annulation), puis répond avec
@@ -54,6 +55,7 @@ pub enum ModeEcriture {
 pub const ACTIONS_MCP: &[&str] = &[
     "changer_categorie",
     "ajouter_operation",
+    "faire_virement",
     "creer_categorie",
     "renommer_categorie",
 ];

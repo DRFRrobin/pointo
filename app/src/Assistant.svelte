@@ -36,6 +36,7 @@
   const NOMS_OUTILS = {
     lister_comptes: "comptes",
     lister_categories: "catégories",
+    chercher_tiers: "recherche de tiers",
     chercher_operations: "recherche d'opérations",
     total_operations: "total d'opérations",
     lire_piece_jointe: "lecture d'un justificatif",
@@ -44,6 +45,7 @@
     changer_categorie: "changement de catégorie",
     modifier_operation: "modification d'opération",
     ajouter_operation: "ajout d'opération",
+    faire_virement: "virement entre comptes",
     creer_categorie: "création de catégorie",
     renommer_categorie: "renommage de catégorie",
   };

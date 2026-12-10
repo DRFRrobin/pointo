@@ -75,6 +75,15 @@ export function fenetrePour(n, index, visibles, actuelle = null) {
 }
 
 /**
+ * Texte de la colonne Tiers : pour un virement, « compte source → compte destination », suivi
+ * du tiers s'il y en a un ; sinon le tiers.
+ */
+export function texteTiers(l) {
+  if (l.virement_de && l.virement_vers) return `${l.virement_de} → ${l.virement_vers}${l.tiers ? ` · ${l.tiers}` : ""}`;
+  return l.tiers ?? "";
+}
+
+/**
  * Lignes qui décident de la largeur des colonnes : pour chaque texte (date, tiers, mémo,
  * catégorie, montants, solde), les plus larges en entier et celles qui ont le mot le plus long.
  * Gardées dans le tableau, invisibles et sans hauteur, elles donnent aux colonnes la même largeur
@@ -85,7 +94,7 @@ export function fenetrePour(n, index, visibles, actuelle = null) {
 export function lignesLarges(lignes, largeur = (t) => t.length, parTexte = 6) {
   const champs = [
     (l) => (l.date ?? "").split("-").reverse().join("/"),
-    (l) => `${l.tiers ?? ""}${l.virement ? " (virement)" : ""}${l.moyen_paiement === "cheque" && l.numero ? ` n° ${l.numero}` : ""}${l.ventilee ? " (ventilée)" : ""}${l.pieces ? " 00" : ""}`,
+    (l) => `${texteTiers(l)}${l.virement ? " (virement)" : ""}${l.moyen_paiement === "cheque" && l.numero ? ` n° ${l.numero}` : ""}${l.ventilee ? " (ventilée)" : ""}${l.pieces ? " 00" : ""}`,
     (l) => l.memo ?? "",
     (l) => l.categorie ?? "",
     (l) => `${l.montant ?? ""}${l.devise_origine ? ` (${l.devise_origine})` : ""}`,
