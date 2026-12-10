@@ -7,6 +7,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.11] - 2026-12-10
+
+Le bandeau bleu du haut reste visible en toute situation, et les boutons Réduire, Agrandir et Fermer restent toujours utilisables.
+
+### Corrigé
+
+- **Fenêtres et boîtes de dialogue** (recherche Ctrl+K, saisie d'une opération, virement, ticket, confirmations, « Chargement… »…) : le fond assombri et flouté commence sous le bandeau, qui reste net. Pendant qu'une de ces fenêtres est ouverte, on peut toujours réduire, agrandir, fermer ou déplacer Pointo par le bandeau (double-clic et clic droit compris).
+- **Visionneuses de pièces jointes** (photo et PDF) : elles s'ouvrent sous le bandeau au lieu de le recouvrir.
+- **Plein écran du PDF** (bouton ⛶ ou touche F) : il agrandissait le document au point de faire disparaître le bandeau et les boutons de la fenêtre. Il agrandit maintenant la fenêtre de Pointo à tout l'écran, bandeau compris, et lui rend sa taille en sortant.
+- **Guide (F1)** : le panneau et son voile commencent sous le bandeau. **Visite guidée** : les boutons de la fenêtre restent nets et cliquables.
+- **Grande taille de texte** : à 150 % ou 175 % dans une fenêtre peu large, le bandeau poussait le bouton Fermer hors de l'écran. Les éléments secondaires (flèches Précédent / Suivant, Annuler / Rétablir, mot « Fichier », nom du fichier) s'effacent maintenant à temps, selon la place réelle, et les boutons de la fenêtre restent toujours dans le coin.
+- Les listes de catégories et de tiers qui s'ouvrent vers le haut s'arrêtent sous le bandeau.
+- Si l'interface ne pouvait pas s'afficher (erreur au démarrage), la fenêtre gardait un écran vide sans aucun moyen de la fermer à la souris : un bandeau de secours avec Réduire, Agrandir et Fermer s'affiche maintenant, avec le message d'erreur.
+
 ## [0.2.10] - 2026-12-10
 
 La barre de titre de Windows disparaît : la barre bleue de Pointo la remplace, avec les boutons Réduire, Agrandir et Fermer dans son coin.

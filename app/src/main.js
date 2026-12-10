@@ -11,6 +11,9 @@ import { brancherGardeZoomPage } from "./lib/zoomPage.js";
 import { reglages, appliquer } from "./lib/reglages.svelte.js";
 import { langueDuSysteme, langueValide } from "./lib/langues/index.js";
 import { changerLangue } from "./lib/traduction.js";
+import { brancherBandeauModal, menuFenetreAuClic } from "./lib/bandeauModal.js";
+import BoutonsFenetre from "./BoutonsFenetre.svelte";
+import { demarragePret } from "./lib/api.js";
 
 // Langue de l'interface : au premier lancement, celle de Windows si Pointo la parle, sinon le
 // français ; ensuite, celle choisie dans Paramètres › Apparence.
@@ -19,8 +22,39 @@ if (!reglages.langue) {
   appliquer();
 }
 
+/**
+ * Secours si l'interface ne peut pas s'afficher : la fenêtre n'a pas de barre de titre Windows,
+ * on garde donc au moins un bandeau qu'on peut déplacer, avec Réduire / Agrandir / Fermer.
+ */
+function bandeauDeSecours(erreur) {
+  const app = document.getElementById("app");
+  app.replaceChildren();
+  const bandeau = document.createElement("header");
+  bandeau.className = "bandeau-secours";
+  bandeau.setAttribute("data-tauri-drag-region", "deep");
+  bandeau.addEventListener("contextmenu", menuFenetreAuClic);
+  const titre = document.createElement("strong");
+  titre.textContent = "Pointo";
+  bandeau.append(titre);
+  const message = document.createElement("p");
+  message.className = "message-secours";
+  message.translate = false; // Message d'erreur d'origine : la traduction automatique le déformerait.
+  message.textContent = `Pointo n'a pas pu s'afficher. Fermez la fenêtre puis relancez Pointo. (Détail : ${erreur?.message ?? erreur})`;
+  app.append(bandeau, message);
+  mount(BoutonsFenetre, { target: bandeau });
+  demarragePret().catch(() => {});
+}
+
 function demarrer() {
-  mount(App, { target: document.getElementById("app") });
+  // Chaque fenêtre modale garde les boutons de la fenêtre utilisables (lib/bandeauModal.js).
+  brancherBandeauModal();
+  try {
+    mount(App, { target: document.getElementById("app") });
+  } catch (e) {
+    console.error(e);
+    bandeauDeSecours(e);
+    return;
+  }
   // Menu contextuel monté à part : son hôte passe dans la fenêtre modale ouverte, s'il y en a une
   // (sinon le reste de la page est inerte et le menu ne réagirait pas aux clics).
   mount(MenuContextuel, { target: hoteMenu() });

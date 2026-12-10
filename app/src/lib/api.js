@@ -1213,6 +1213,10 @@ const fenetreTauri = () => (dansTauri ? window.__TAURI__?.window?.getCurrentWind
 export const reduireFenetre = () => fenetreTauri()?.minimize().catch(() => {});
 export const basculerAgrandissement = () => fenetreTauri()?.toggleMaximize().catch(() => {});
 export const fermerFenetre = () => fenetreTauri()?.close().catch(() => {});
+/** Agrandit (`true`) ou restaure (`false`) la fenêtre. */
+export const agrandirFenetre = (oui) => fenetreTauri()?.[oui ? "maximize" : "unmaximize"]().catch(() => {});
+/** Vrai si la fenêtre est agrandie (toujours faux dans l'aperçu navigateur). */
+export const fenetreAgrandie = async () => !!(await fenetreTauri()?.isMaximized().catch(() => false));
 /** Appelle `rappel(agrandie, active)` maintenant puis à chaque changement ; renvoie la fonction qui arrête. */
 export async function suivreFenetre(rappel) {
   const f = fenetreTauri();
