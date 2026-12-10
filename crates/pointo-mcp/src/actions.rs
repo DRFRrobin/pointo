@@ -17,9 +17,10 @@ use std::collections::HashMap;
 use pointo_core::date::Date;
 use pointo_core::{
     CategorieId, CompteId, LigneVentilation, Montant, MoyenPaiement, NatureCategorie, Operation,
-    OperationId,
+    OperationId, VirementId,
 };
 use pointo_store::brouillons::PartBrouillon;
+use pointo_store::virements::DemandeVirement;
 use pointo_store::Fichier;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -50,6 +51,14 @@ pub const ACTIONS: &[(&str, &str)] = &[
          pour une dépense), avec son mode de paiement s'il est connu (carte, prelevement, \
          virement, cheque, especes, tip ; « CB » sur un ticket = carte). Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
          true pour attacher la photo ou le PDF à l'opération.",
+    ),
+    (
+        "faire_virement",
+        "Fait un virement entre deux comptes de l'utilisateur avec le virement de Pointo : une \
+         sortie sur le compte source et une entrée sur le compte destination, liées (modifiées \
+         et supprimées ensemble, ni dépense ni revenu). À utiliser pour « verse 100 € sur mon \
+         livret », « vire 50 € du livret au compte courant »… au lieu de deux ajouter_operation. \
+         Montant positif en centimes ; montant_credite_centimes seulement entre deux devises.",
     ),
     (
         "creer_categorie",
@@ -125,6 +134,24 @@ fn schema(nom: &str) -> Value {
             },
             "required": ["compte_id", "date", "montant_centimes"]
         }),
+        "faire_virement" => json!({
+            "type": "object",
+            "properties": {
+                "compte_source_id": {"type": "integer",
+                                     "description": "Compte d'où part l'argent (lister_comptes)"},
+                "compte_destination_id": {"type": "integer",
+                                          "description": "Compte où arrive l'argent"},
+                "date": date,
+                "montant_centimes": {"type": "integer",
+                                     "description": "Montant envoyé, positif (10000 = 100,00 €)"},
+                "montant_credite_centimes": {"type": "integer",
+                                             "description": "Montant reçu, seulement si les \
+                                                             deux comptes ont des devises \
+                                                             différentes"},
+                "memo": {"type": "string"}
+            },
+            "required": ["compte_source_id", "compte_destination_id", "date", "montant_centimes"]
+        }),
         "creer_categorie" => json!({
             "type": "object",
             "properties": {
@@ -186,6 +213,16 @@ pub enum Action {
         /// Chemin de la photo du ticket à joindre (renseigné par l'application, pas le modèle).
         piece: Option<String>,
     },
+    FaireVirement {
+        compte_source_id: i64,
+        compte_destination_id: i64,
+        date: Date,
+        /// Montant débité du compte source (positif).
+        montant_debite_centimes: i64,
+        /// Montant crédité sur le compte destination (positif).
+        montant_credite_centimes: i64,
+        memo: String,
+    },
     CreerCategorie {
         nom: String,
         parent_id: Option<i64>,
@@ -214,6 +251,11 @@ pub enum Annulation {
     },
     SupprimerOperation {
         apres: Box<Operation>,
+    },
+    SupprimerVirement {
+        virement_id: i64,
+        sortie: Box<Operation>,
+        entree: Box<Operation>,
     },
     SupprimerCategorie {
         categorie_id: i64,
@@ -579,6 +621,7 @@ pub fn preparer(
                 ticket,
             )
         }
+        "faire_virement" => preparer_virement(f, args),
         "creer_categorie" => {
             let nom = texte(args, "nom").ok_or("« nom » est obligatoire")?;
             let parent_id = entier(args, "parent_id")?
@@ -630,6 +673,85 @@ pub fn preparer(
         }
         _ => Err(format!("action inconnue : {nom}")),
     }
+}
+
+/// Un compte ouvert, pour un virement.
+fn compte_ouvert(f: &Fichier, id: i64) -> Result<pointo_core::Compte, String> {
+    let compte = f
+        .obtenir_compte(CompteId(id))
+        .map_err(|_| format!("compte {id} introuvable (voir lister_comptes)"))?;
+    if compte.ferme {
+        return Err(format!("le compte « {} » est fermé", compte.nom));
+    }
+    Ok(compte)
+}
+
+fn preparer_virement(f: &Fichier, args: &Map<String, Value>) -> Result<ActionPreparee, String> {
+    let source = compte_ouvert(f, obligatoire(args, "compte_source_id")?)?;
+    let destination = compte_ouvert(f, obligatoire(args, "compte_destination_id")?)?;
+    if source.id == destination.id {
+        return Err("le compte source et le compte destination doivent être différents".into());
+    }
+    let jour = date(args, "date")?.ok_or("« date » est obligatoire")?;
+    let debite = obligatoire(args, "montant_centimes")?;
+    if debite <= 0 {
+        return Err(
+            "« montant_centimes » : montant positif attendu (le sens vient des comptes)".into(),
+        );
+    }
+    let credite = if source.devise == destination.devise {
+        match entier(args, "montant_credite_centimes")? {
+            Some(c) if c != debite => {
+                return Err(
+                    "entre deux comptes de même devise, le montant reçu est celui envoyé".into(),
+                )
+            }
+            _ => debite,
+        }
+    } else {
+        let c = entier(args, "montant_credite_centimes")?.ok_or_else(|| {
+            format!(
+                "« {} » est en {} et « {} » en {} : indiquez montant_credite_centimes \
+                 (montant reçu)",
+                source.nom,
+                source.devise.code(),
+                destination.nom,
+                destination.devise.code()
+            )
+        })?;
+        if c <= 0 {
+            return Err("« montant_credite_centimes » : montant positif attendu".into());
+        }
+        c
+    };
+    let memo = texte(args, "memo").unwrap_or_default();
+    let mut resume = format!(
+        "Virement du {} : {} du compte « {} » vers le compte « {} »",
+        date_fr(jour),
+        Montant::centimes(debite).formater(source.devise),
+        source.nom,
+        destination.nom
+    );
+    if source.devise != destination.devise {
+        resume.push_str(&format!(
+            " ({} reçus)",
+            Montant::centimes(credite).formater(destination.devise)
+        ));
+    }
+    if !memo.is_empty() {
+        resume.push_str(&format!(" (mémo « {memo} »)"));
+    }
+    Ok(ActionPreparee {
+        action: Action::FaireVirement {
+            compte_source_id: source.id.0,
+            compte_destination_id: destination.id.0,
+            date: jour,
+            montant_debite_centimes: debite,
+            montant_credite_centimes: credite,
+            memo,
+        },
+        resume,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -856,6 +978,48 @@ pub fn appliquer(
                 },
             })
         }
+        Action::FaireVirement {
+            compte_source_id,
+            compte_destination_id,
+            date,
+            montant_debite_centimes,
+            montant_credite_centimes,
+            memo,
+        } => {
+            let id = f.creer_virement(&DemandeVirement {
+                date: *date,
+                compte_source: CompteId(*compte_source_id),
+                compte_destination: CompteId(*compte_destination_id),
+                montant_debite: Montant::centimes(*montant_debite_centimes),
+                montant_credite: Montant::centimes(*montant_credite_centimes),
+                memo: memo.clone(),
+            })?;
+            let (sortie, entree) = f.obtenir_virement(id)?;
+            let nom = |c: CompteId| f.obtenir_compte(c).map(|c| c.nom);
+            let message = format!(
+                "Virement fait ({}, {} de « {} » vers « {} »)",
+                date_fr(*date),
+                Montant::centimes(*montant_debite_centimes)
+                    .formater(f.obtenir_compte(sortie.compte_id)?.devise),
+                nom(sortie.compte_id)?,
+                nom(entree.compte_id)?
+            );
+            f.tracer_action(
+                "IA : faire un virement",
+                &format!("virement {}", id.0),
+                None,
+                en_json(&(&sortie, &entree)).as_deref(),
+            )?;
+            Ok(ActionAppliquee {
+                message,
+                operation_id: Some(sortie.id.0),
+                annulation: Annulation::SupprimerVirement {
+                    virement_id: id.0,
+                    sortie: Box::new(sortie),
+                    entree: Box::new(entree),
+                },
+            })
+        }
         Action::CreerCategorie {
             nom,
             parent_id,
@@ -946,6 +1110,24 @@ pub fn annuler(f: &mut Fichier, annulation: &Annulation) -> Result<String, Strin
                     None,
                 )?;
                 Ok("Opération retirée".to_owned())
+            }
+            Annulation::SupprimerVirement {
+                virement_id,
+                sortie,
+                entree,
+            } => {
+                match f.obtenir_virement(VirementId(*virement_id)) {
+                    Ok((s, e)) if s == **sortie && e == **entree => {}
+                    _ => return echec(DEJA_CHANGE),
+                }
+                f.supprimer_virement(VirementId(*virement_id), false)?;
+                f.tracer_action(
+                    "IA : annulation",
+                    &format!("virement {virement_id} supprimé"),
+                    en_json(&(sortie, entree)).as_deref(),
+                    None,
+                )?;
+                Ok("Virement retiré".to_owned())
             }
             Annulation::SupprimerCategorie { categorie_id } => {
                 f.supprimer_categorie(CategorieId(*categorie_id))?;
@@ -1070,6 +1252,105 @@ mod tests {
         }
         assert_eq!(f.journal_audit(1).unwrap()[0].action, "IA : annulation");
         // Déjà défaite : refusée.
+        assert!(annuler(&mut f, &a.annulation).is_err());
+    }
+
+    #[test]
+    fn faire_virement_lie_les_deux_comptes_puis_annuler() {
+        let (mut f, courant, _) = fichier();
+        let livret = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Livret A",
+                TypeCompte::LivretA,
+                Devise::EUR,
+                Montant::centimes(0),
+                jour(1, 1),
+            ))
+            .unwrap();
+        let args = json!({"compte_source_id": courant.0, "compte_destination_id": livret.0,
+                          "date": "2026-12-10", "montant_centimes": 10_000});
+        let p = preparer(&f, "faire_virement", &args, None).unwrap();
+        assert_eq!(
+            p.resume,
+            "Virement du 10/12/2026 : 100,00 € du compte « Courant » vers le compte « Livret A »"
+        );
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        // Un vrai virement de Pointo : deux jambes liées, ni dépense ni revenu.
+        let sortie = f
+            .obtenir_operation(OperationId(a.operation_id.unwrap()))
+            .unwrap();
+        let (s, e) = f.obtenir_virement(sortie.virement_id.unwrap()).unwrap();
+        assert_eq!(
+            (s.compte_id, s.montant),
+            (courant, Montant::centimes(-10_000))
+        );
+        assert_eq!(
+            (e.compte_id, e.montant),
+            (livret, Montant::centimes(10_000))
+        );
+        assert_eq!(
+            f.journal_audit(1).unwrap()[0].action,
+            "IA : faire un virement"
+        );
+
+        annuler(&mut f, &a.annulation).unwrap();
+        assert!(f.obtenir_operation(s.id).is_err());
+        assert!(f.obtenir_operation(e.id).is_err());
+        assert!(annuler(&mut f, &a.annulation).is_err());
+
+        // Refusés : même compte, montant négatif ou nul, montant reçu différent.
+        for args in [
+            json!({"compte_source_id": courant.0, "compte_destination_id": courant.0,
+                   "date": "2026-12-10", "montant_centimes": 100}),
+            json!({"compte_source_id": courant.0, "compte_destination_id": livret.0,
+                   "date": "2026-12-10", "montant_centimes": -100}),
+            json!({"compte_source_id": courant.0, "compte_destination_id": livret.0,
+                   "date": "2026-12-10", "montant_centimes": 100,
+                   "montant_credite_centimes": 90}),
+            json!({"compte_source_id": courant.0, "compte_destination_id": 999,
+                   "date": "2026-12-10", "montant_centimes": 100}),
+        ] {
+            assert!(
+                preparer(&f, "faire_virement", &args, None).is_err(),
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn faire_virement_modifie_depuis_le_registre_ne_s_annule_plus() {
+        let (mut f, courant, _) = fichier();
+        let livret = f
+            .creer_compte(&Compte::nouveau(
+                CompteId(0),
+                "Livret A",
+                TypeCompte::LivretA,
+                Devise::EUR,
+                Montant::centimes(0),
+                jour(1, 1),
+            ))
+            .unwrap();
+        let args = json!({"compte_source_id": courant.0, "compte_destination_id": livret.0,
+                          "date": "2026-12-10", "montant_centimes": 5_000, "memo": "Épargne"});
+        let p = preparer(&f, "faire_virement", &args, None).unwrap();
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        let Annulation::SupprimerVirement { virement_id, .. } = &a.annulation else {
+            panic!("annulation inattendue");
+        };
+        f.modifier_virement(
+            VirementId(*virement_id),
+            &DemandeVirement {
+                date: jour(12, 11),
+                compte_source: courant,
+                compte_destination: livret,
+                montant_debite: Montant::centimes(5_000),
+                montant_credite: Montant::centimes(5_000),
+                memo: "Épargne".into(),
+            },
+            false,
+        )
+        .unwrap();
         assert!(annuler(&mut f, &a.annulation).is_err());
     }
 

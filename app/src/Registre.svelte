@@ -29,7 +29,7 @@
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
-  import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres } from "./lib/registre.js";
+  import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt } from "./lib/format.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
@@ -112,10 +112,10 @@
       const liste = await listePieces(l.id).catch(() => []);
       const photo = liste.find((p) => p.type_mime?.startsWith("image/"));
       if (!photo) return (edition = l.id);
-      photoVue = { id: photo.id, miniature: photo.miniature, titre: `${l.tiers || "Opération"} du ${dateFr(l.date)} · ${photo.nom}` };
+      photoVue = { id: photo.id, miniature: photo.miniature, titre: `${texteTiers(l) || "Opération"} du ${dateFr(l.date)} · ${photo.nom}` };
       return;
     }
-    pdfVu = { id: l.pdf, nom: `${l.tiers || "Opération"} du ${dateFr(l.date)}` };
+    pdfVu = { id: l.pdf, nom: `${texteTiers(l) || "Opération"} du ${dateFr(l.date)}` };
     // Vrai nom du fichier (titre, « Enregistrer sous… »).
     listePieces(l.id)
       .then((liste) => {
@@ -791,7 +791,7 @@
     erreur = "";
     try {
       await supprimerOperation(l.id);
-      info = `Opération « ${l.tiers || l.memo || l.montant} » supprimée. Ctrl+Z pour la rétablir.`;
+      info = `Opération « ${texteTiers(l) || l.memo || l.montant} » supprimée. Ctrl+Z pour la rétablir.`;
       selection = new Set();
       await recharger();
       onmodifie();
@@ -873,7 +873,7 @@
         libelle: "Supprimer", icone: "corbeille", raccourci: "Suppr", danger: true, desactive: rapprochee,
         aide: rapprochee ? "Opération rapprochée : ouvrez ses détails pour la supprimer" : "", action: supprimerActive,
       },
-    ], l.tiers || l.memo || dateFr(l.date));
+    ], texteTiers(l) || l.memo || dateFr(l.date));
   }
 
   function menuPrevue(e, l) {
@@ -1155,7 +1155,7 @@
           class:mesure
           onclick={(e) => clicLigne(e, i)}
           oncontextmenu={(e) => { if (!mesure) menuLigne(e, l, i); }}
-          ondblclick={() => { if (!lectureSeule) formulaire?.focaliser(); }}
+          ondblclick={(e) => { if (!mesure && !e.target.closest("button")) edition = l.id; }}
           aria-selected={!mesure && selection.has(l.id)}
         >
           <td class="col-pointage">
@@ -1173,7 +1173,7 @@
           </td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
-            <span>{l.tiers}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
+            <span>{#if l.virement_de && l.virement_vers}<span class="trajet" title="Virement du compte « {l.virement_de} » vers le compte « {l.virement_vers} »"><span translate="no">{l.virement_de}</span> → <span translate="no">{l.virement_vers}</span></span>{#if l.tiers}{" · "}{l.tiers}{/if}{:else}{l.tiers}{/if}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}
@@ -1504,6 +1504,8 @@
   .recherche { flex: 1 1 12rem; max-width: 22rem; }
   td.tiers { min-width: 10rem; }
   td.tiers span { display: block; }
+  td.tiers .trajet, td.tiers .trajet span { display: inline; }
+  td.tiers .trajet span { white-space: nowrap; }
   .trombone {
     display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.25rem; min-height: 0; line-height: 1.2;
     border: 1px solid transparent; background: none; color: var(--encre-texte); vertical-align: baseline; cursor: pointer;

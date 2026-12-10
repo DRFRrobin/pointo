@@ -112,6 +112,17 @@ const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: f
       actions: [{ numero: 1, statut: "proposee", detail: "", appliquee: null, operation: null, signalee: true,
         preparee: { resume: "Classer 1 opération en « Loisirs : Restaurants »\n• 14/11/2026, Le Petit Bistrot, -48,50 € (avant : sans catégorie)", action: { type: "changer_categorie" } } }] }] };
 
+/** Discussion « Virement » de l'aperçu navigateur : un vrai virement de Pointo, appliqué. */
+const discussionVirementFactice = { id: 6, titre: "Virement vers le livret A", modifie: true, brouillon_ajoute: false,
+  messages: [
+    { question: "verse 100 € sur mon livret A", ticket: null, outils: ["lister_comptes", "faire_virement"], brouillon_ajoute: false, operations: [],
+      reponse: "C'est fait : virement de **100,00 €** du compte courant vers le Livret A, le 10/12/2026. Les deux opérations sont liées : modifier ou supprimer l'une change l'autre.",
+      actions: [{ numero: 1, statut: "appliquee", detail: "Virement fait (10/12/2026, 100,00 € de « Compte courant (factice) » vers « Livret A (factice) »)", signalee: false,
+        appliquee: { message: "", annulation: { type: "supprimer_virement" }, operation_id: 5 },
+        operation: { id: 5, compte_id: 1, compte: "Compte courant (factice)", date: "2026-12-10", tiers: "", memo: "", montant: "-100,00 €" },
+        preparee: { resume: "Virement du 10/12/2026 : 100,00 € du compte « Compte courant (factice) » vers le compte « Livret A (factice) »", action: { type: "faire_virement" } } }] },
+  ] };
+
 /** Discussion « Ticket Carrefour » de l'aperçu navigateur : une photo de ticket puis un PDF. */
 const discussionTicketFactice = { id: 2, titre: "Ticket Carrefour du 28 novembre", modifie: false, brouillon_ajoute: false,
   messages: [
@@ -464,6 +475,8 @@ const factice = {
     { id: 2, date: "2026-11-25", tiers: "EDF", categorie: "Logement : Électricité", memo: "Novembre", montant: "-89,00", centimes: -8900, solde: "1 368,90", solde_centimes: 136890, etat: "non_pointe", symbole: "", moyen_paiement: "prelevement", pieces: 1, pdf: 7 },
     { id: 3, date: "2026-11-26", tiers: "SNCF", categorie: "Transports : Train", memo: "", montant: "-56,40", centimes: -5640, solde: "1 312,50", solde_centimes: 131250, etat: "non_pointe", symbole: "", moyen_paiement: "carte" },
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
+    { id: 5, date: "2026-11-28", tiers: "", categorie: "", memo: "Épargne", montant: "-200,00", centimes: -20000, solde: "3 562,50", solde_centimes: 356250, etat: "non_pointe", symbole: "", moyen_paiement: "virement",
+      virement: true, virement_de: "Compte courant (factice)", virement_vers: "Livret A (factice)" },
   ],
   // Aperçu navigateur : la suppression en lot retire les lignes du registre factice.
   supprimer_operations: ({ ids }) => {
@@ -625,12 +638,13 @@ const factice = {
     return { id: 3, titre: (m.question || nom).slice(0, 60), modifie: false, brouillon_ajoute: false, messages: [m] };
   },
   lister_discussions: [
+    { id: 6, titre: "Virement vers le livret A", cree_le: "2026-12-10 09:40:00", modifie_le: "2026-12-10 09:40:30" },
     { id: 1, titre: "Restaurants cette année", cree_le: "2026-12-01 18:02:11", modifie_le: "2026-12-01 18:03:40" },
     { id: 2, titre: "Ticket Carrefour du 28 novembre", cree_le: "2026-11-28 10:15:00", modifie_le: "2026-11-28 10:16:20" },
     { id: 4, titre: "Abonnements à résilier", cree_le: "2026-11-15 20:10:00", modifie_le: "2026-11-15 20:12:00" },
     { id: 5, titre: "Taxe foncière 2026", cree_le: "2026-10-05 09:00:00", modifie_le: "2026-10-05 09:03:00" },
   ],
-  ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : discussionFactice),
+  ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : id === 6 ? discussionVirementFactice : discussionFactice),
   apercu_ticket: () => photoTicketFactice(),
   image_ticket: () => photoTicketFactice(),
   arreter_question: () => { arretFactice?.(); return null; },

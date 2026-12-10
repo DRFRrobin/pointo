@@ -133,22 +133,26 @@ par l'assistant s'activent dans les Paramètres."
         }
         ModeActions::Manuel => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
-ajouter_operation, creer_categorie et renommer_categorie, mais seulement ce que l'utilisateur \
+ajouter_operation, faire_virement, creer_categorie et renommer_categorie, mais seulement ce que l'utilisateur \
 demande. Chaque modification lui est présentée pour qu'il la confirme ou la refuse : l'outil \
 répond qu'elle attend sa confirmation, donc dis ce que tu proposes sans prétendre que c'est \
 fait. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true, \
-un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement."
+un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement. Pour un virement entre deux comptes de l'utilisateur (« verse 100 € sur mon livret A »), \
+appelle une seule fois faire_virement (compte source, compte destination, montant positif) : \
+jamais deux ajouter_operation. Sans compte source précisé, prends le compte courant."
         }
         ModeActions::Automatique => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
-ajouter_operation, creer_categorie et renommer_categorie : les modifications sont appliquées \
+ajouter_operation, faire_virement, creer_categorie et renommer_categorie : les modifications sont appliquées \
 tout de suite, et l'utilisateur peut les annuler depuis l'écran. Ne modifie que ce qu'il \
 demande clairement ; en cas de doute (plusieurs opérations possibles, compte incertain), \
 demande-lui avant. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true \
 un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement. Dis ensuite brièvement ce qui \
-a été fait."
+a été fait. Pour un virement entre deux comptes de l'utilisateur (« verse 100 € sur mon livret A »), \
+appelle une seule fois faire_virement (compte source, compte destination, montant positif) : \
+jamais deux ajouter_operation. Sans compte source précisé, prends le compte courant."
         }
     };
     base + suite

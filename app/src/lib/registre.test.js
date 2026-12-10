@@ -51,7 +51,7 @@ test("raccourcis ignorés dans les champs", () => {
   assert.equal(dansChamp(null), false);
 });
 
-import { fenetrePour, lignesLarges, largeurParCaracteres, AVANT_FENETRE, MARGE_FENETRE } from "./registre.js";
+import { fenetrePour, lignesLarges, largeurParCaracteres, texteTiers, AVANT_FENETRE, MARGE_FENETRE } from "./registre.js";
 
 test("fenêtre : autour de l'écran, bornée à la liste", () => {
   assert.deepEqual(fenetrePour(0, 0, 20), [0, 0]);
@@ -99,4 +99,14 @@ test("resumeSuppression : total et rapprochées des lignes à supprimer", () => 
   ]);
   assert.deepEqual(r, { ids: [1, 2, 3], centimes: 9937, rapprochees: 1 });
   assert.deepEqual(resumeSuppression([]), { ids: [], centimes: 0, rapprochees: 0 });
+});
+
+test("un virement montre son compte source et son compte destination", () => {
+  assert.equal(texteTiers({ tiers: "", virement: true, virement_de: "Courant", virement_vers: "Livret A" }), "Courant → Livret A");
+  assert.equal(texteTiers({ tiers: "Banque", virement: true, virement_de: "Courant", virement_vers: "Livret A" }), "Courant → Livret A · Banque");
+  assert.equal(texteTiers({ tiers: "EDF" }), "EDF");
+  assert.equal(texteTiers({}), "");
+  // La largeur de la colonne tient compte du trajet du virement.
+  const l = [{ id: 1, tiers: "EDF" }, { id: 2, tiers: "", virement: true, virement_de: "Compte courant joint", virement_vers: "Livret A" }];
+  assert.ok(lignesLarges(l, undefined, 1).map((x) => x.id).includes(2));
 });

@@ -332,6 +332,8 @@ pub struct LigneRegistre {
     pub categorie: Option<String>,
     /// Solde du compte après cette opération (F-12), indépendant des filtres.
     pub solde_courant: Montant,
+    /// Pour une jambe de virement : noms du compte source et du compte destination.
+    pub virement: Option<(String, String)>,
 }
 
 impl Filtre {
@@ -498,6 +500,26 @@ pub struct LigneTrouvee {
     pub tiers: Option<String>,
     /// Comme [`LigneRegistre::categorie`].
     pub categorie: Option<String>,
+}
+
+/// Comptes source et destination de chaque virement qui touche `compte`, en une requête.
+fn comptes_des_virements(
+    c: &Connection,
+    compte: CompteId,
+) -> ResultatStockage<HashMap<i64, (i64, i64)>> {
+    let mut req = c.prepare(
+        "SELECT v.id, s.compte_id, e.compte_id FROM virement v
+         JOIN operation s ON s.id = v.operation_sortie_id
+         JOIN operation e ON e.id = v.operation_entree_id
+         WHERE s.compte_id = ?1 OR e.compte_id = ?1",
+    )?;
+    let lignes = req.query_map([compte.0], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?),
+        ))
+    })?;
+    Ok(lignes.collect::<Result<_, _>>()?)
 }
 
 /// Compte de chacune des opérations `ids` (celles qui existent), en une requête.
@@ -771,6 +793,14 @@ impl Fichier {
             Some(ids.collect::<Result<_, _>>()?)
         };
         let etiquettes = Etiquettes::lire(self, &ops)?;
+        let virements = comptes_des_virements(&self.connexion, compte)?;
+        let nom_compte = |id: i64| {
+            etiquettes
+                .noms_comptes
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(|| format!("compte {id}"))
+        };
         let mut lignes: Vec<LigneRegistre> = Vec::with_capacity(match &retenues {
             Some(r) => r.len(),
             None => ops.len(),
@@ -782,8 +812,13 @@ impl Fichier {
             if retenues.as_ref().is_some_and(|r| !r.contains(&o.id.0)) {
                 continue;
             }
+            let virement = o
+                .virement_id
+                .and_then(|v| virements.get(&v.0))
+                .map(|(s, e)| (nom_compte(*s), nom_compte(*e)));
             lignes.push(LigneRegistre {
                 solde_courant: courant,
+                virement,
                 tiers: etiquettes.tiers(&o),
                 categorie: etiquettes.categorie(&o),
                 operation: o,

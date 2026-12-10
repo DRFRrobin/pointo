@@ -7,6 +7,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.12] - 2026-12-10
+
+L'assistant fait de vrais virements entre vos comptes, le registre montre d'où part et où arrive chaque virement, et un double clic ouvre la fenêtre d'une opération.
+
+### Ajouté
+
+- **Virements par l'assistant** : « verse 100 € sur mon livret A » crée maintenant un vrai virement de Pointo (le même que le bouton Virement du registre) : une sortie sur le compte source et une entrée sur le compte destination, liées, modifiées et supprimées ensemble, ni dépense ni revenu. Avant, l'assistant inscrivait deux opérations séparées. Le virement se confirme comme les autres modifications (ou s'applique tout de suite en mode automatique), et « Annuler cette modification » retire les deux opérations d'un coup, tant qu'elles n'ont pas été changées depuis. Entre deux devises, l'assistant indique aussi le montant reçu. Disponible aussi pour un assistant externe branché par MCP (Claude Desktop…).
+- **Double clic sur une opération du registre** : sa fenêtre s'ouvre (la même que « Plus… » : détails, pièces jointes, ventilation), au lieu de seulement la sélectionner pour la corriger dans le formulaire du bas.
+
+### Modifié
+
+- **Virements dans le registre** : la colonne Tiers affiche le trajet, « Compte courant → Livret A », dans le registre des deux comptes (avec le tiers à la suite s'il y en a un). Une bulle d'aide le redit en toutes lettres.
+- Les outils utilisés par l'assistant sous chaque réponse s'appellent « recherche de tiers » et « virement entre comptes » au lieu de leur nom technique.
+
 ## [0.2.11] - 2026-12-10
 
 Le bandeau bleu du haut reste visible en toute situation, et les boutons Réduire, Agrandir et Fermer restent toujours utilisables.
