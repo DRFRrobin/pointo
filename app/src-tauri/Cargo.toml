@@ -32,6 +32,10 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+# Barre de titre intégrée à la barre bleue : survol du bouton Agrandir = dispositions d'ancrage
+# de Windows 11 (Snap Layouts). Le module pose une petite fenêtre native invisible sur le bouton,
+# qui répond à Windows « ceci est le bouton Agrandir » (le code natif reste dans le module).
+tauri-plugin-snap-layout = "1"
 # Taux BCE (1d.7) : mêmes versions et options que le module de mise à jour, aucune dépendance en plus.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }

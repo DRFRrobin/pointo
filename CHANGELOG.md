@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.10] - 2026-12-10
+
+La barre de titre de Windows disparaît : la barre bleue de Pointo la remplace, avec les boutons Réduire, Agrandir et Fermer dans son coin.
+
+### Modifié
+
+- **Une seule barre en haut** : la fine barre blanche de Windows (petit logo et « Pointo », déjà écrit dans la barre bleue) est retirée. Les boutons **Réduire**, **Agrandir / Niveau inférieur** et **Fermer** sont dans le coin droit de la barre bleue, aux tailles et icônes de Windows 11 (Fermer rougit au survol).
+- Ils se comportent comme ceux de Windows : sous Windows 11, le **survol d'Agrandir ouvre les dispositions d'ancrage** (Snap Layouts) ; un **double-clic** sur une zone libre de la barre agrandit ou restaure la fenêtre ; on la **déplace en faisant glisser** la barre (et l'ancrage aux bords de l'écran fonctionne) ; le **clic droit** sur une zone libre ouvre le menu de la fenêtre (Restaurer, Réduire, Agrandir, Fermer) ; Alt+F4, Win+↑ et Win+↓ restent valables.
+- Le **redimensionnement** se fait toujours par les bords et les coins de la fenêtre, qui garde l'ombre et les coins arrondis de Windows 11.
+- La barre bleue ne défile plus avec la page : l'ascenseur commence juste dessous, pour que les boutons de la fenêtre restent dans le coin.
+- Fenêtre étroite : le nom « Pointo » et celui du fichier s'effacent plus tôt pour laisser la place aux boutons.
+
 ## [0.2.9] - 2026-12-10
 
 Pointo parle maintenant anglais, espagnol, portugais, roumain, allemand, italien et néerlandais, et l'IA répond dans la langue choisie.

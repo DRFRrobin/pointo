@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
+  import { zoneDefilement } from "./lib/defilement.js";
 
   let { onfermer } = $props();
 
@@ -78,7 +79,7 @@
     mesurer();
   });
   onMount(() => {
-    window.scrollTo({ top: 0 });
+    zoneDefilement().scrollTo({ top: 0 });
     addEventListener("resize", mesurer);
     return () => removeEventListener("resize", mesurer);
   });

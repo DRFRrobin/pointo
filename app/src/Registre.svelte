@@ -4,6 +4,7 @@
   // prévision, et formulaire de saisie ancré en bas. Choisir une ligne la charge dans le
   // formulaire pour la corriger. Le rapprochement se fait ici même : la liste se limite aux
   // opérations du relevé, avec un bandeau Relevé / Pointé / Écart.
+  import { zoneDefilement } from "./lib/defilement.js";
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
@@ -544,10 +545,10 @@
   // au clavier ne se cache pas derrière (scroll-padding de la page).
   let hauteurTete = $state(0);
   $effect(() => {
-    const html = document.documentElement;
+    const zone = zoneDefilement();
     const fixe = matchMedia("(min-width: 760px) and (min-height: 561px)").matches;
-    html.style.scrollPaddingTop = fixe ? `calc(var(--hauteur-barre) + ${hauteurTete}px + 3rem)` : "";
-    return () => (html.style.scrollPaddingTop = "");
+    zone.style.scrollPaddingTop = fixe ? `calc(${hauteurTete}px + 3rem)` : "";
+    return () => (zone.style.scrollPaddingTop = "");
   });
   async function recharger() {
     const lecture = ++derniereLecture;
@@ -1462,9 +1463,9 @@
 
 <style>
   /* Titres de colonnes visibles pendant le défilement (sous le bandeau de rapprochement). */
-  .registre thead th { position: sticky; top: calc(var(--hauteur-barre) + var(--hauteur-tete, 0px)); z-index: 2; }
+  .registre thead th { position: sticky; top: var(--hauteur-tete, 0px); z-index: 2; }
   .tete-registre {
-    position: sticky; top: var(--hauteur-barre); z-index: 5;
+    position: sticky; top: 0; z-index: 5;
     background: var(--papier); padding: 0.6rem 0 0.5rem; margin-top: -0.6rem;
   }
   .tete-registre > :last-child { margin-bottom: 0; }
@@ -1473,9 +1474,9 @@
      colonnes, eux, restent collés). */
   @media (max-width: 759px), (max-height: 560px) {
     .tete-registre { position: static; }
-    .registre thead th { top: var(--hauteur-barre); }
+    .registre thead th { top: 0; }
   }
-  .registre.en-rappro thead th { top: calc(var(--hauteur-barre) + var(--hauteur-rappro, 3.4rem)); }
+  .registre.en-rappro thead th { top: var(--hauteur-rappro, 3.4rem); }
   .entete-compte {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1.5rem; margin-bottom: 0.6rem;
   }
@@ -1599,11 +1600,11 @@
     margin-right: calc(0.25rem - var(--esp-page));
   }
   .rail {
-    position: sticky; top: calc(var(--hauteur-barre) + var(--hauteur-tete, 0px) + 2.8rem); z-index: 3;
+    position: sticky; top: calc(var(--hauteur-tete, 0px) + 2.8rem); z-index: 3;
     display: flex; flex-direction: column; gap: 0.3rem; margin-top: 2.8rem;
   }
   @media (max-width: 759px), (max-height: 560px) {
-    .rail { top: calc(var(--hauteur-barre) + 2.8rem); }
+    .rail { top: 2.8rem; }
   }
   .rail > button {
     width: 2.25rem; height: 2.25rem; min-width: 0; padding: 0; border-radius: 999px;

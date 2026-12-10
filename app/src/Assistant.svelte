@@ -7,6 +7,7 @@
   //
   // L'état vit dans lib/discussion.svelte.js : changer d'onglet n'interrompt pas la réponse.
   import { onMount, onDestroy, tick } from "svelte";
+  import { zoneDefilement } from "./lib/defilement.js";
   import { fly, fade } from "svelte/transition";
   import Icone from "./Icone.svelte";
   import EnvoiTelephone from "./EnvoiTelephone.svelte";
@@ -227,7 +228,7 @@
   /** L'écran occupe la hauteur de la fenêtre : seul le fil défile, la saisie reste en bas. */
   function pleineHauteur(node) {
     const ajuster = () => {
-      const haut = node.getBoundingClientRect().top + window.scrollY;
+      const haut = node.getBoundingClientRect().top + zoneDefilement().scrollTop;
       node.style.height = `${Math.max(420, window.innerHeight - haut - 12)}px`;
     };
     ajuster();
