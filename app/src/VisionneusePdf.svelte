@@ -9,6 +9,7 @@
   import { ouvrirPdf, dessinerPage, echelleAjustee, messagePdf } from "./lib/pdf.js";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
   import { facteurMolette, brancherPincement, regrouperZoom } from "./lib/pincement.js";
+  import { agrandirFenetre, fenetreAgrandie } from "./lib/api.js";
 
   // `charger` : fonction qui renvoie les octets du PDF (ArrayBuffer).
   let {
@@ -47,7 +48,6 @@
 
   onMount(async () => {
     dialogue.showModal();
-    document.addEventListener("fullscreenchange", suivrePleinEcran);
     try {
       const octets = await charger();
       if (detruit) return;
@@ -70,7 +70,7 @@
 
   onDestroy(() => {
     detruit = true;
-    document.removeEventListener("fullscreenchange", suivrePleinEcran);
+    quitterPleinEcran();
     observateur?.disconnect();
     for (const t of taches.values()) t.cancel();
     doc?.destroy();
@@ -274,12 +274,24 @@
     }
   }
 
-  function basculerPleinEcran() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else dialogue.requestFullscreen?.().catch(() => {});
+  // « Plein écran » : la visionneuse occupe déjà toute la fenêtre sous le bandeau du haut ; on
+  // agrandit la fenêtre à tout l'écran, sans passer en plein écran du navigateur, qui cacherait
+  // le bandeau et ses boutons Réduire / Agrandir / Fermer. Elle reprend sa taille en sortant.
+  let restaurerEnSortant = false;
+  async function basculerPleinEcran() {
+    if (!pleinEcran) {
+      pleinEcran = true;
+      restaurerEnSortant = !(await fenetreAgrandie());
+      if (restaurerEnSortant) agrandirFenetre(true);
+    } else {
+      quitterPleinEcran();
+    }
   }
-  function suivrePleinEcran() {
-    pleinEcran = !!document.fullscreenElement;
+  function quitterPleinEcran() {
+    if (!pleinEcran) return;
+    pleinEcran = false;
+    if (restaurerEnSortant) agrandirFenetre(false);
+    restaurerEnSortant = false;
   }
 
   function touche(e) {
@@ -307,13 +319,12 @@
   }
 
   function fermer() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
     dialogue.close();
   }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialogue} class="visionneuse-pdf" aria-label={titre} onclose={onfermer} onkeydown={touche}>
+<dialog bind:this={dialogue} class="visionneuse-pdf" aria-label={titre} onclose={() => { quitterPleinEcran(); onfermer?.(); }} onkeydown={touche}>
   <div class="barre-outils" role="toolbar" aria-label="Affichage du PDF">
     <strong class="titre" title={titre}>📄 {titre}</strong>
     <span class="groupe" aria-label="Pages">
@@ -396,7 +407,9 @@
 
 <style>
   dialog.visionneuse-pdf {
-    width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; margin: 0; padding: 0;
+    /* Toute la fenêtre sous le bandeau du haut, qui reste visible (lib/bandeauModal.js). */
+    top: var(--haut-bandeau); width: 100vw; height: calc(100vh - var(--haut-bandeau));
+    max-width: 100vw; max-height: calc(100vh - var(--haut-bandeau)); margin: 0; padding: 0;
     border: none; border-radius: 0; display: flex; flex-direction: column; background: var(--surface);
     color: var(--texte);
   }

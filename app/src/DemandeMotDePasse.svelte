@@ -43,7 +43,7 @@
 </div>
 
 <style>
-  .voile { position: fixed; inset: 0; background: rgba(10, 14, 30, 0.45); display: grid; place-items: center; z-index: 50; padding: 1rem; }
+  .voile { position: fixed; inset: var(--haut-bandeau) 0 0 0; background: rgba(10, 14, 30, 0.45); display: grid; place-items: center; z-index: 50; padding: 1rem; }
   .boite { width: min(28rem, 100%); }
   .formulaire { display: grid; gap: 0.7rem; }
   h3 { margin: 0; }

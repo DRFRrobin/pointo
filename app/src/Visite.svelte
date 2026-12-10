@@ -132,6 +132,9 @@
     position: fixed;
     inset: 0;
     z-index: 100;
+    /* La visite assombrit tout, bandeau compris, sauf les boutons de la fenêtre (Réduire,
+       Agrandir, Fermer : 3 × 46 px dans le coin) qui restent nets et cliquables. */
+    clip-path: polygon(0 0, calc(100% - 138px) 0, calc(100% - 138px) var(--haut-bandeau), 100% var(--haut-bandeau), 100% 100%, 0 100%);
   }
   .voile {
     position: absolute;

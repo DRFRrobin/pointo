@@ -53,15 +53,16 @@
 </aside>
 
 <style>
+  /* Sous le bandeau du haut, qui reste visible et utilisable (boutons de la fenêtre). */
   .voile {
     position: fixed;
-    inset: 0;
+    inset: var(--haut-bandeau) 0 0 0;
     z-index: 80;
     background: rgba(0, 0, 0, 0.25);
   }
   .guide {
     position: fixed;
-    top: 0;
+    top: var(--haut-bandeau);
     right: 0;
     bottom: 0;
     z-index: 90;

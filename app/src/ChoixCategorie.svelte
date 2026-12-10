@@ -1,4 +1,5 @@
 <script>
+  import { basBandeau } from "./lib/bandeauModal.js";
   import { indiceApresTab } from "./lib/choixCategorie.js";
   // Choix d'une catégorie au clavier : on tape quelques lettres (« cour »), la liste se réduit
   // aux catégories qui les contiennent, les plus utilisées en tête ; flèches (ou Tab / Maj+Tab
@@ -74,8 +75,10 @@
     if (!champ) return;
     const r = champ.getBoundingClientRect();
     const dessous = window.innerHeight - r.bottom;
-    const haut = Math.min(256, Math.max(dessous, r.top) - 8);
-    place = dessous >= 200 || dessous >= r.top
+    // Au-dessus du champ, la liste s'arrête au bandeau du haut, qui reste toujours visible.
+    const dessus = r.top - basBandeau();
+    const haut = Math.min(256, Math.max(dessous, dessus) - 8);
+    place = dessous >= 200 || dessous >= dessus
       ? `top:${r.bottom + 2}px;left:${r.left}px;min-width:${r.width}px;max-height:${haut}px`
       : `bottom:${window.innerHeight - r.top + 2}px;left:${r.left}px;min-width:${r.width}px;max-height:${haut}px`;
   }

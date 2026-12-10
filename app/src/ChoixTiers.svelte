@@ -1,4 +1,5 @@
 <script>
+  import { basBandeau } from "./lib/bandeauModal.js";
   import { optionsTiers, tiersCorrespondant } from "./lib/choixTiers.js";
   // Champ Tiers avec la même liste que le choix de catégorie : à l'ouverture, les tiers déjà
   // employés sur le compte (ceux des opérations pointées en tête) ; on tape quelques lettres
@@ -32,8 +33,10 @@
     if (!champ) return;
     const r = champ.getBoundingClientRect();
     const dessous = window.innerHeight - r.bottom;
-    const haut = Math.min(256, Math.max(dessous, r.top) - 8);
-    place = dessous >= 200 || dessous >= r.top
+    // Au-dessus du champ, la liste s'arrête au bandeau du haut, qui reste toujours visible.
+    const dessus = r.top - basBandeau();
+    const haut = Math.min(256, Math.max(dessous, dessus) - 8);
+    place = dessous >= 200 || dessous >= dessus
       ? `top:${r.bottom + 2}px;left:${r.left}px;min-width:${r.width}px;max-height:${haut}px`
       : `bottom:${window.innerHeight - r.top + 2}px;left:${r.left}px;min-width:${r.width}px;max-height:${haut}px`;
   }

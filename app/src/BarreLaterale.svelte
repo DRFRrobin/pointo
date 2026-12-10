@@ -219,7 +219,7 @@
   .laterale {
     position: sticky;
     top: 0;
-    height: calc(100vh - var(--hauteur-barre));
+    height: calc(100vh - var(--haut-bandeau));
     width: var(--largeur-barre);
     box-sizing: border-box;
     display: flex;
@@ -364,7 +364,7 @@
   .laterale.tiroir {
     position: fixed;
     left: 0;
-    top: var(--hauteur-barre);
+    top: var(--haut-bandeau);
     width: min(18rem, 86vw);
     box-shadow: 12px 0 32px rgba(0, 0, 0, 0.3);
   }

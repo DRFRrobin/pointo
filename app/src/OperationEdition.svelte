@@ -353,7 +353,8 @@
 {/if}
 
 <style>
-  dialog.plein { width: calc(100vw - 2rem); max-width: none; height: calc(100vh - 2rem); max-height: none; }
+  /* Sous le bandeau du haut, qui reste visible (voir app.css). */
+  dialog.plein { width: calc(100vw - 2rem); max-width: none; height: calc(100vh - var(--haut-bandeau, 0px) - 2rem); max-height: none; }
   /* En plein écran, les justificatifs se lisent mieux en plus grand. */
   dialog.plein figure { max-width: 16rem; }
   dialog.plein :global(.miniature-pdf) { width: 15rem; }

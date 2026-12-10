@@ -275,7 +275,9 @@
 
 <style>
   dialog.visionneuse {
-    width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; margin: 0; padding: 0;
+    /* Toute la fenêtre sous le bandeau du haut, qui reste visible (lib/bandeauModal.js). */
+    top: var(--haut-bandeau); width: 100vw; height: calc(100vh - var(--haut-bandeau));
+    max-width: 100vw; max-height: calc(100vh - var(--haut-bandeau)); margin: 0; padding: 0;
     border: none; border-radius: 0; display: flex; flex-direction: column; background: var(--surface);
   }
   dialog.visionneuse:not([open]) { display: none; }

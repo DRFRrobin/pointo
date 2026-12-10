@@ -10,6 +10,10 @@
   import { libellesFenetre } from "./lib/fenetre.js";
   import { reglages } from "./lib/reglages.svelte.js";
 
+  // `copie` : double posé au-dessus d'une fenêtre modale (lib/bandeauModal.js), sans l'id que suit
+  // le module des dispositions d'ancrage (le vrai bouton Agrandir reste dessous, à la même place).
+  let { copie = false } = $props();
+
   const l = $derived(libellesFenetre(reglages.langue));
 
   let agrandie = $state(false);
@@ -31,12 +35,12 @@
 </script>
 
 <!-- Hors de l'ordre de tabulation, comme les boutons de Windows (le clavier a Alt+F4, Win+↑/↓). -->
-<div class="fenetre" class:inactive={!active} role="group" aria-label={l.fenetre} translate="no">
+<div class="fenetre" class:inactive={!active} class:copie role="group" aria-label={l.fenetre} translate="no">
   <button tabindex="-1" data-fenetre="reduire" onclick={reduireFenetre} title={l.reduire} aria-label={l.reduire}>
     <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" /></svg>
   </button>
   <button
-    id="fenetre-agrandir"
+    id={copie ? undefined : "fenetre-agrandir"}
     tabindex="-1"
     data-fenetre="agrandir"
     onclick={basculerAgrandissement}
@@ -62,6 +66,10 @@
     /* Collés au bord droit et en haut de la fenêtre, comme ceux de Windows. */
     margin-right: calc(-1 * clamp(0.75rem, 2vw, 1.5rem));
     margin-left: 0.25rem;
+  }
+  .fenetre.copie {
+    margin: 0;
+    height: 100%;
   }
   button {
     width: 46px;
