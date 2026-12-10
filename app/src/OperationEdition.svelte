@@ -15,10 +15,7 @@
   import { differences } from "./lib/reanalyse.js";
   import Icone from "./Icone.svelte";
 
-  let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement, pleinEcran = false } = $props();
-
-  // Plein écran : ouvert ainsi par un double clic dans le registre, ou avec le bouton du titre.
-  let grand = $state(pleinEcran);
+  let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
 
   let op = $state(null);
   let erreur = $state("");
@@ -194,13 +191,9 @@
   }
 </script>
 
-<dialog bind:this={dialogue} onclose={onferme} class:plein={grand}>
+<dialog bind:this={dialogue} onclose={onferme}>
   {#if op}
-    <div class="titre">
-      <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
-      <button class="mini" onclick={() => (grand = !grand)} aria-pressed={grand}
-        title={grand ? "Revenir à la taille normale" : "Afficher l'opération en plein écran"}>{grand ? "Taille normale" : "Plein écran"}</button>
-    </div>
+    <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
     {#if op.placement}
       <p>Cette opération est un mouvement de titres : son montant et sa date se modifient dans l'écran Placements.</p>
     {/if}
@@ -353,13 +346,6 @@
 {/if}
 
 <style>
-  /* Sous le bandeau du haut, qui reste visible (voir app.css). */
-  dialog.plein { width: calc(100vw - 2rem); max-width: none; height: calc(100vh - var(--haut-bandeau, 0px) - 2rem); max-height: none; }
-  /* En plein écran, les justificatifs se lisent mieux en plus grand. */
-  dialog.plein figure { max-width: 16rem; }
-  dialog.plein :global(.miniature-pdf) { width: 15rem; }
-  .titre { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-  .titre h2 { margin-right: auto; }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   .lecture { font-size: 0.95rem; color: var(--texte); padding: 0.35rem 0; font-variant-numeric: tabular-nums; }

@@ -101,7 +101,6 @@
     }
   }
   let edition = $state(null); // id d'opération en cours de modification (0 = nouvelle, ventilée)
-  let editionPleinEcran = $state(false); // ouverte par un double clic : en plein écran
   let pdfVu = $state(null); // { id, nom } du PDF joint ouvert depuis le trombone de la ligne
   let photoVue = $state(null); // { id, titre, miniature } de la photo jointe ouverte de même
 
@@ -1156,7 +1155,7 @@
           class:mesure
           onclick={(e) => clicLigne(e, i)}
           oncontextmenu={(e) => { if (!mesure) menuLigne(e, l, i); }}
-          ondblclick={(e) => { if (!mesure && !e.target.closest("button")) { editionPleinEcran = true; edition = l.id; } }}
+          ondblclick={(e) => { if (!mesure && !e.target.closest("button")) edition = l.id; }}
           aria-selected={!mesure && selection.has(l.id)}
         >
           <td class="col-pointage">
@@ -1429,9 +1428,8 @@
     {compteId}
     {categories}
     {lectureSeule}
-    pleinEcran={editionPleinEcran}
-    onferme={() => { edition = null; editionPleinEcran = false; }}
-    onmodifie={() => { edition = null; editionPleinEcran = false; ligneFormulaire = null; recharger(); onmodifie(); }}
+    onferme={() => (edition = null)}
+    onmodifie={() => { edition = null; ligneFormulaire = null; recharger(); onmodifie(); }}
     onvirement={(id) => { edition = null; virement = { id }; }}
   />
 {/if}

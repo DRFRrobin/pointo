@@ -9,12 +9,12 @@ _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a sui
 
 ## [0.2.12] - 2026-12-10
 
-L'assistant fait de vrais virements entre vos comptes, le registre montre d'où part et où arrive chaque virement, et un double clic ouvre une opération en plein écran.
+L'assistant fait de vrais virements entre vos comptes, le registre montre d'où part et où arrive chaque virement, et un double clic ouvre la fenêtre d'une opération.
 
 ### Ajouté
 
 - **Virements par l'assistant** : « verse 100 € sur mon livret A » crée maintenant un vrai virement de Pointo (le même que le bouton Virement du registre) : une sortie sur le compte source et une entrée sur le compte destination, liées, modifiées et supprimées ensemble, ni dépense ni revenu. Avant, l'assistant inscrivait deux opérations séparées. Le virement se confirme comme les autres modifications (ou s'applique tout de suite en mode automatique), et « Annuler cette modification » retire les deux opérations d'un coup, tant qu'elles n'ont pas été changées depuis. Entre deux devises, l'assistant indique aussi le montant reçu. Disponible aussi pour un assistant externe branché par MCP (Claude Desktop…).
-- **Double clic sur une opération du registre** : elle s'ouvre en plein écran (détails, pièces jointes, ventilation). Le bouton « Plein écran » / « Taille normale » en haut de la fenêtre de l'opération passe d'une taille à l'autre, aussi quand elle est ouverte par « Plus… ».
+- **Double clic sur une opération du registre** : sa fenêtre s'ouvre (la même que « Plus… » : détails, pièces jointes, ventilation), au lieu de seulement la sélectionner pour la corriger dans le formulaire du bas.
 
 ### Modifié
 
