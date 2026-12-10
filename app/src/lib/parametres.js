@@ -40,6 +40,7 @@ export const PAGES_PARAMETRES = [
 
 /** Réglages trouvables : libellé, détail, page, ancre (id de l'élément), mots-clés. */
 export const INDEX_REGLAGES = [
+  { libelle: "Langue", detail: "Français, English, Español, Português, Română, Deutsch, Italiano, Nederlands", page: "apparence", ancre: "reglage-langue", mots: "langue language idioma lingua sprache taal limba traduction anglais english espagnol portugais roumain allemand italien neerlandais" },
   { libelle: "Thème", detail: "Comme Windows, clair, sombre ou nuit", page: "apparence", ancre: "reglage-theme", mots: "couleurs mode sombre clair nuit contraste windows" },
   { libelle: "Couleur d'accent", detail: "Barre du haut, boutons et liens", page: "apparence", ancre: "reglage-accent", mots: "couleur bleu violet vert" },
   { libelle: "Taille du texte", detail: "De 80 % à 175 %", page: "apparence", ancre: "reglage-taille", mots: "police zoom agrandir grand petit lisibilite" },
@@ -73,14 +74,16 @@ export const INDEX_REGLAGES = [
 export const normaliser = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Réglages dont le libellé, le détail, la page ou les mots-clés contiennent tous les mots cherchés. */
-export function chercherReglages(texte, index = INDEX_REGLAGES) {
+export function chercherReglages(texte, index = INDEX_REGLAGES, traduire = null) {
   const mots = normaliser(texte).split(/\s+/).filter(Boolean);
   if (!mots.length) return [];
   const titres = Object.fromEntries(PAGES_PARAMETRES.map((p) => [p.id, p.titre]));
   return index
     .map((r) => {
       const libelle = normaliser(r.libelle);
-      const tout = `${libelle} ${normaliser(r.detail)} ${normaliser(titres[r.page])} ${normaliser(r.mots)}`;
+      // Dans une autre langue, on cherche aussi dans les libellés traduits.
+      const traduits = traduire ? ` ${normaliser(traduire(r.libelle))} ${normaliser(traduire(r.detail ?? ""))} ${normaliser(traduire(titres[r.page] ?? ""))}` : "";
+      const tout = `${libelle} ${normaliser(r.detail)} ${normaliser(titres[r.page])} ${normaliser(r.mots)}${traduits}`;
       if (!mots.every((m) => tout.includes(m))) return null;
       // Les correspondances dans le libellé passent en premier, puis les mots entiers.
       const motsLibelle = libelle.split(/[^a-z0-9.]+/);

@@ -3,6 +3,7 @@
   // pour être lisible hors ligne. Les versions arrivées depuis la dernière visite sont marquées « Nouveau ».
   import brut from "../../CHANGELOG.md?raw";
   import { lireJournal, nouveautes, enLigne, dateLisible, comparerVersions } from "./lib/journal.js";
+  import { langueCourante } from "./lib/traduction.js";
 
   // titre : false quand la page qui l'accueille porte déjà le titre (Paramètres › Journal).
   let { version = "", titre = true } = $props();
@@ -77,6 +78,8 @@
     <p class="aide">Aucune version ne parle de « {recherche.trim()} ».</p>
   {/if}
 
+  {#if langueCourante() !== "fr"}<p class="aide">Le détail des versions est rédigé en français.</p>{/if}
+
   <div class="versions">
     {#each affichees as v (v.version)}
       <details class="version" class:installee={v.version === installee} open={ouverte(v)}>
@@ -89,9 +92,9 @@
         <div class="contenu">
           {#each v.sections as s}
             {#if s.titre}<h4>{s.titre}</h4>{/if}
-            {#each s.paragraphes as p}<p>{@html enLigne(p)}</p>{/each}
+            {#each s.paragraphes as p}<p translate="no">{@html enLigne(p)}</p>{/each}
             {#if s.elements.length}
-              <ul>
+              <ul translate="no">
                 {#each s.elements as e}
                   <li>
                     {@html enLigne(e.texte)}

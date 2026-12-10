@@ -203,7 +203,7 @@
           </td>
           <td class="progression">
             {#if l.etat}
-              <div class="jauge {l.etat}" title="{ETATS[l.etat]} : {l.pourcent} %">
+              <div class="jauge {l.etat}" title="{l.pourcent} % · {ETATS[l.etat]}">
                 <span style="width: {largeur(l)}%"></span>
                 {#if l.periode === "mensuel" && vue.mois_ecoule > 0 && vue.mois_ecoule < 100}
                   <i style="left: {vue.mois_ecoule}%" aria-hidden="true"></i>

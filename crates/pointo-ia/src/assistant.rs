@@ -98,9 +98,11 @@ toujours un des six modes de Pointo dans moyen_paiement, d'après ce que le tick
 « Chèque » : cheque) ; s'il n'est pas lisible, ne le mets pas.";
 
 fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
+    // Langue choisie dans Pointo : celle de l'interface (le français par défaut).
+    let langue = crate::langue::nom_langue();
     let base = format!(
         "Tu es l'assistant de Pointo, un logiciel de comptes personnels français. Nous sommes \
-le {aujourd_hui}. Tu réponds en français, brièvement, aux questions de l'utilisateur sur ses \
+le {aujourd_hui}. Tu réponds en {langue}, brièvement, aux questions de l'utilisateur sur ses \
 comptes. Tu ne connais rien de ses comptes par toi-même : utilise toujours les outils pour \
 obtenir les chiffres, et n'invente jamais un montant, une date ou une opération. Les montants \
 des outils sont en centimes (-1250 = -12,50 €) ; les dépenses sont négatives, mais \

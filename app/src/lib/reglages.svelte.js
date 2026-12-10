@@ -54,6 +54,9 @@ const DEFAUT = {
   // Thème de Noël : « auto » (du 1er décembre au 6 janvier), « toujours » ou « jamais ».
   noel: "auto",
   accueil: MODULES_ACCUEIL.map(([id]) => ({ id, visible: true })),
+  // Langue de l'interface (lib/langues) : null jusqu'au premier lancement, où l'on reprend celle
+  // de Windows si Pointo la parle (sinon le français).
+  langue: null,
 };
 
 function lire() {
