@@ -7,6 +7,11 @@
 
   let { lectureSeule = false, onferme, onmodifie } = $props();
 
+  const MOYENS = [
+    ["carte", "Carte"], ["prelevement", "Prélèvement"], ["virement", "Virement"],
+    ["cheque", "Chèque"], ["especes", "Espèces"], ["tip", "TIP"],
+  ];
+
   let dialogue;
   let brouillons = $state([]);
   let categories = $state([]);
@@ -34,7 +39,7 @@
     try {
       await validerBrouillon(b.id, {
         id: 0, compte_id: b.compte_id, date: b.date, tiers: b.tiers, montant: b.montant,
-        memo: b.memo, categorie_id: b.ventilation.length ? null : b.categorie_id,
+        memo: b.memo, moyen_paiement: b.moyen_paiement ?? null, categorie_id: b.ventilation.length ? null : b.categorie_id,
         ventilation: b.ventilation.map((p) => ({ categorie_id: p.categorie_id, montant: p.montant, memo: p.memo })),
       });
       onmodifie();
@@ -80,6 +85,12 @@
             <ChoixCategorie {categories} bind:value={b.categorie_id} disabled={lectureSeule} />
           </label>
         {/if}
+        <label>Moyen
+          <select bind:value={b.moyen_paiement} disabled={lectureSeule}>
+            <option value={null}>—</option>
+            {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
+          </select>
+        </label>
         <label>Mémo <input bind:value={b.memo} disabled={lectureSeule} /></label>
       </div>
       {#if b.ventilation.length}

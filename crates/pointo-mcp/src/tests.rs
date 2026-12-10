@@ -402,6 +402,112 @@ fn fichier_ouvert_et_consigne_selon_le_mode() {
     };
     assert!(init(ModeEcriture::LectureSeule).contains("lecture seule"));
     assert!(init(ModeEcriture::Automatique).contains("annulables"));
+    // L'assistant connaît les modes de paiement disponibles, quel que soit le mode.
+    for mode in [
+        ModeEcriture::LectureSeule,
+        ModeEcriture::Confirmation,
+        ModeEcriture::Automatique,
+    ] {
+        let consigne = init(mode);
+        for m in pointo_core::MoyenPaiement::TOUS {
+            assert!(
+                consigne.contains(&format!("{} ({})", m.code(), m.libelle())),
+                "{consigne}"
+            );
+        }
+    }
+}
+
+#[test]
+fn modes_de_paiement_lus_filtres_et_proposes() {
+    use pointo_core::MoyenPaiement;
+    let (mut f, c) = fichier();
+    // Une opération par carte, une par chèque (avec son numéro), la troisième sans mode.
+    let mut ops = f.operations_du_compte(c).unwrap();
+    ops.sort_by_key(|o| o.date);
+    ops[0].moyen_paiement = Some(MoyenPaiement::Carte);
+    f.modifier_operation(&ops[0], false).unwrap();
+    ops[1].moyen_paiement = Some(MoyenPaiement::Cheque);
+    ops[1].numero = Some("0042".into());
+    f.modifier_operation(&ops[1], false).unwrap();
+
+    let r = appel(&mut f, "chercher_operations", json!({}));
+    let liste = r["structuredContent"]["operations"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let de = |memo: &str| liste.iter().find(|o| o["memo"] == memo).unwrap().clone();
+    assert_eq!(de("boulangerie")["moyen_paiement"], "carte");
+    assert_eq!(de("marché")["moyen_paiement"], "cheque");
+    assert_eq!(de("marché")["numero"], "0042");
+    assert_eq!(de("salaire")["moyen_paiement"], Value::Null);
+    assert!(de("salaire").get("numero").is_none());
+
+    // Filtre par mode : par code, par libellé ou comme sur un ticket (« CB »).
+    for mode in ["carte", "Carte", "CB"] {
+        let r = appel(
+            &mut f,
+            "chercher_operations",
+            json!({"moyen_paiement": mode}),
+        );
+        assert_eq!(r["structuredContent"]["nombre_trouve"], 1, "{mode}");
+        assert_eq!(
+            r["structuredContent"]["operations"][0]["memo"],
+            "boulangerie"
+        );
+    }
+    let r = appel(
+        &mut f,
+        "total_operations",
+        json!({"moyen_paiement": "cheque"}),
+    );
+    assert_eq!(r["structuredContent"]["nombre"], 1, "{r}");
+    // Un mode inconnu est refusé avec la liste des modes disponibles.
+    let r = appel(
+        &mut f,
+        "chercher_operations",
+        json!({"moyen_paiement": "bitcoin"}),
+    );
+    assert_eq!(r["isError"], true);
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("especes (Espèces)"));
+
+    // Le schéma limite le mode aux six valeurs de Pointo.
+    let outils = outils_exposes(ModeEcriture::LectureSeule);
+    for nom in [
+        "chercher_operations",
+        "total_operations",
+        "proposer_operation",
+    ] {
+        let o = outils.iter().find(|o| o["name"] == nom).unwrap();
+        assert_eq!(
+            o["inputSchema"]["properties"]["moyen_paiement"]["enum"],
+            json!([
+                "carte",
+                "prelevement",
+                "virement",
+                "cheque",
+                "especes",
+                "tip"
+            ]),
+            "{nom}"
+        );
+    }
+
+    // Une proposition garde son mode jusqu'à la boîte « À valider ».
+    let r = appel(
+        &mut f,
+        "proposer_operation",
+        json!({"compte_id": c.0, "date": "2026-11-29", "montant_centimes": -1890,
+               "tiers": "Pharmacie", "moyen_paiement": "especes"}),
+    );
+    assert_eq!(r["isError"], false);
+    assert_eq!(
+        f.lister_brouillons().unwrap()[0].moyen_paiement,
+        Some(MoyenPaiement::Especes)
+    );
 }
 
 #[test]

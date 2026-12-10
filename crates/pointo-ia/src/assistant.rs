@@ -92,7 +92,10 @@ pose une question que si c'est vraiment impossible à déduire ; même alors, pr
 avec tout ce que tu as déduit et demande seulement ce qui manque. Montant d'un ticket ou d'une \
 facture : toujours le total final payé ou à payer, tel qu'il est imprimé (« Total TTC », « Net à \
 payer », « Montant prélevé », total payé par carte), après remises et acomptes ; jamais la \
-somme des lignes que tu ferais toi-même, ni un sous-total, ni le montant HT.";
+somme des lignes que tu ferais toi-même, ni un sous-total, ni le montant HT. Mode de paiement : \
+toujours un des six modes de Pointo dans moyen_paiement, d'après ce que le ticket imprime \
+(« CB », « Carte bancaire », « Sans contact », « Visa » : carte ; « Espèces » : especes ; \
+« Chèque » : cheque) ; s'il n'est pas lisible, ne le mets pas.";
 
 fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
     let base = format!(
@@ -112,13 +115,17 @@ dans son message entre <<< et >>> : appuie-toi dessus et cite ce qu'il contient,
 inventer de ce qui n'y figure pas. Les opérations qui ont un justificatif (photo de ticket, \
 facture PDF) portent pieces_jointes dans chercher_operations (avec_pieces_jointes les filtre) ; \
 lire_piece_jointe en donne le texte (texte du PDF, ou texte_recopie d'une photo) : utilise-le \
-pour dire ce que contient un justificatif ou vérifier un montant."
+pour dire ce que contient un justificatif ou vérifier un montant. Chaque opération de \
+chercher_operations porte son mode de paiement (moyen_paiement, null s'il n'est pas renseigné) ; \
+les modes disponibles dans Pointo sont carte (Carte), prelevement (Prélèvement), virement \
+(Virement), cheque (Chèque), especes (Espèces) et tip (TIP). Pour « combien ai-je payé en \
+espèces », filtre chercher_operations ou total_operations avec moyen_paiement."
     ) + CONSIGNE_TICKET;
     let suite = match mode {
         ModeActions::Desactive => {
             " Tu ne modifies rien : si l'utilisateur veut saisir une opération (un ticket par \
-exemple), utilise proposer_operation (avec le tiers et la catégorie), qui la dépose dans la \
-boîte « À valider ». Si on te \
+exemple), utilise proposer_operation (avec le tiers et la catégorie, et le mode de paiement \
+s'il est connu), qui la dépose dans la boîte « À valider ». Si on te \
 demande une autre modification, explique qu'elle se fait dans Pointo, ou que les modifications \
 par l'assistant s'activent dans les Paramètres."
         }
@@ -129,7 +136,7 @@ demande. Chaque modification lui est présentée pour qu'il la confirme ou la re
 répond qu'elle attend sa confirmation, donc dis ce que tu proposes sans prétendre que c'est \
 fait. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true, \
-un montant négatif pour un achat, le tiers et la catégorie."
+un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement."
         }
         ModeActions::Automatique => {
             " Tu peux modifier le fichier avec changer_categorie, modifier_operation, \
@@ -138,7 +145,7 @@ tout de suite, et l'utilisateur peut les annuler depuis l'écran. Ne modifie que
 demande clairement ; en cas de doute (plusieurs opérations possibles, compte incertain), \
 demande-lui avant. Trouve d'abord les numéros exacts (chercher_operations, lister_comptes, \
 lister_categories). Pour un ticket joint, appelle ajouter_operation avec joindre_ticket à true \
-un montant négatif pour un achat, le tiers et la catégorie. Dis ensuite brièvement ce qui \
+un montant négatif pour un achat, le tiers et la catégorie, et le mode de paiement. Dis ensuite brièvement ce qui \
 a été fait."
         }
     };
@@ -637,6 +644,14 @@ mod tests {
             assert!(c.contains("liste des catégories du fichier"));
             assert!(c.contains("compte indiqué par défaut"));
             assert!(c.contains("le tiers et la catégorie"));
+            // Les six modes de paiement de Pointo, et « CB » lu sur un ticket = carte.
+            for m in pointo_core::MoyenPaiement::TOUS {
+                assert!(
+                    c.contains(&format!("{} ({})", m.code(), m.libelle())),
+                    "{m:?}"
+                );
+            }
+            assert!(c.contains("« Visa » : carte"));
         }
         assert_eq!(ModeActions::default(), ModeActions::Manuel);
         assert_eq!(

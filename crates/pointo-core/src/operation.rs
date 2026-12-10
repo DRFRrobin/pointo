@@ -54,6 +54,99 @@ pub enum MoyenPaiement {
     Tip,
 }
 
+impl MoyenPaiement {
+    /// Tous les moyens de paiement, dans l'ordre des listes de Pointo.
+    pub const TOUS: [MoyenPaiement; 6] = [
+        MoyenPaiement::Carte,
+        MoyenPaiement::Prelevement,
+        MoyenPaiement::Virement,
+        MoyenPaiement::Cheque,
+        MoyenPaiement::Especes,
+        MoyenPaiement::Tip,
+    ];
+
+    /// Code stocké et échangé avec l'IA (`carte`, `prelevement`…), comme en JSON.
+    pub fn code(self) -> &'static str {
+        match self {
+            MoyenPaiement::Carte => "carte",
+            MoyenPaiement::Prelevement => "prelevement",
+            MoyenPaiement::Virement => "virement",
+            MoyenPaiement::Cheque => "cheque",
+            MoyenPaiement::Especes => "especes",
+            MoyenPaiement::Tip => "tip",
+        }
+    }
+
+    /// Libellé affiché (« Carte », « Prélèvement »…), comme dans le registre.
+    pub fn libelle(self) -> &'static str {
+        match self {
+            MoyenPaiement::Carte => "Carte",
+            MoyenPaiement::Prelevement => "Prélèvement",
+            MoyenPaiement::Virement => "Virement",
+            MoyenPaiement::Cheque => "Chèque",
+            MoyenPaiement::Especes => "Espèces",
+            MoyenPaiement::Tip => "TIP",
+        }
+    }
+
+    /// Moyen désigné par son code ou son libellé, sans tenir compte des accents ni de la casse
+    /// (« carte », « Prélèvement », « especes »…).
+    pub fn depuis_code(texte: &str) -> Option<Self> {
+        let t = sans_accents(texte.trim());
+        Self::TOUS
+            .into_iter()
+            .find(|m| m.code() == t || sans_accents(m.libelle()) == t)
+    }
+
+    /// Moyen de paiement d'après ce qu'un ticket imprime (« CB », « Carte bancaire », « Sans
+    /// contact », « Espèces », « Chèque »…), ou `None` si rien ne le dit.
+    pub fn depuis_ticket(texte: &str) -> Option<Self> {
+        if let Some(m) = Self::depuis_code(texte) {
+            return Some(m);
+        }
+        let t = sans_accents(texte);
+        let mots: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).collect();
+        let mot = |m: &str| mots.contains(&m);
+        if t.contains("carte")
+            || t.contains("sans contact")
+            || t.contains("visa")
+            || t.contains("mastercard")
+            || mot("cb")
+        {
+            Some(MoyenPaiement::Carte)
+        } else if t.contains("espece") || mot("cash") {
+            Some(MoyenPaiement::Especes)
+        } else if t.contains("cheque") {
+            Some(MoyenPaiement::Cheque)
+        } else if t.contains("prelevement") {
+            Some(MoyenPaiement::Prelevement)
+        } else if t.contains("virement") {
+            Some(MoyenPaiement::Virement)
+        } else if mot("tip") {
+            Some(MoyenPaiement::Tip)
+        } else {
+            None
+        }
+    }
+}
+
+/// Minuscules sans accents (« Prélèvement » → « prelevement »).
+fn sans_accents(texte: &str) -> String {
+    texte
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            autre => autre,
+        })
+        .collect()
+}
+
 /// Montant d'origine d'une opération en devise étrangère (F-10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MontantOrigine {
@@ -203,5 +296,37 @@ mod tests {
             Err(Erreur::OperationRapprochee)
         );
         assert_eq!(o.verifier_modifiable(true), Ok(()));
+    }
+
+    #[test]
+    fn moyens_de_paiement_codes_libelles_et_tickets() {
+        for m in MoyenPaiement::TOUS {
+            // Le code est celui du JSON (stockage, interface, IA).
+            assert_eq!(
+                serde_json::to_value(m).unwrap(),
+                serde_json::json!(m.code())
+            );
+            assert_eq!(MoyenPaiement::depuis_code(m.code()), Some(m));
+            assert_eq!(MoyenPaiement::depuis_code(m.libelle()), Some(m));
+        }
+        assert_eq!(
+            MoyenPaiement::depuis_code(" Especes "),
+            Some(MoyenPaiement::Especes)
+        );
+        assert_eq!(MoyenPaiement::depuis_code("CB"), None);
+        for (lu, attendu) in [
+            ("CB", Some(MoyenPaiement::Carte)),
+            ("Carte bancaire", Some(MoyenPaiement::Carte)),
+            ("CB SANS CONTACT", Some(MoyenPaiement::Carte)),
+            ("VISA", Some(MoyenPaiement::Carte)),
+            ("Espèces", Some(MoyenPaiement::Especes)),
+            ("CHEQUE", Some(MoyenPaiement::Cheque)),
+            ("Prélèvement SEPA", Some(MoyenPaiement::Prelevement)),
+            ("TIP", Some(MoyenPaiement::Tip)),
+            ("Ticket client", None),
+            ("", None),
+        ] {
+            assert_eq!(MoyenPaiement::depuis_ticket(lu), attendu, "{lu}");
+        }
     }
 }

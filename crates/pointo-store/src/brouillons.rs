@@ -3,7 +3,7 @@
 //! récapitulatif tant que l'utilisateur ne l'a pas validé.
 
 use pointo_core::date::Date;
-use pointo_core::{CategorieId, CompteId, Montant};
+use pointo_core::{CategorieId, CompteId, Montant, MoyenPaiement};
 use rusqlite::{params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,8 @@ pub struct Brouillon {
     pub categorie_id: Option<CategorieId>,
     pub memo: String,
     pub ventilation: Vec<PartBrouillon>,
+    /// Mode de paiement proposé (carte, chèque…), s'il est connu.
+    pub moyen_paiement: Option<MoyenPaiement>,
 }
 
 fn lire(r: &Row<'_>) -> rusqlite::Result<(Brouillon, String, String)> {
@@ -47,6 +49,10 @@ fn lire(r: &Row<'_>) -> rusqlite::Result<(Brouillon, String, String)> {
             categorie_id: r.get::<_, Option<i64>>(7)?.map(CategorieId),
             memo: r.get(8)?,
             ventilation: Vec::new(),
+            moyen_paiement: r
+                .get::<_, Option<String>>(10)?
+                .as_deref()
+                .and_then(MoyenPaiement::depuis_code),
         },
         r.get(4)?,
         r.get(9)?,
@@ -65,7 +71,8 @@ fn completer(
 }
 
 const COLONNES: &str =
-    "id, cree_le, source, compte_id, date, montant, tiers, categorie_id, memo, ventilation";
+    "id, cree_le, source, compte_id, date, montant, tiers, categorie_id, memo, ventilation, \
+     moyen_paiement";
 
 impl Fichier {
     /// Dépose une proposition dans la boîte « À valider » ; renvoie son numéro.
@@ -86,8 +93,8 @@ impl Fichier {
             // table (`datetime('now')`) est en UTC, et « À valider » affichait la veille entre
             // minuit et 1 h (2 h en été).
             "INSERT INTO brouillon (cree_le, source, compte_id, date, montant, tiers, categorie_id,
-                                    memo, ventilation)
-             VALUES (datetime('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                    memo, ventilation, moyen_paiement)
+             VALUES (datetime('now', 'localtime'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 b.source,
                 b.compte_id.0,
@@ -96,7 +103,8 @@ impl Fichier {
                 b.tiers,
                 b.categorie_id.map(|c| c.0),
                 b.memo,
-                ventilation
+                ventilation,
+                b.moyen_paiement.map(MoyenPaiement::code)
             ],
         )?;
         Ok(self.connexion.last_insert_rowid())
@@ -165,6 +173,7 @@ mod tests {
             categorie_id: None,
             memo: "courses".into(),
             ventilation: vec![],
+            moyen_paiement: Some(MoyenPaiement::Especes),
         }
     }
 
@@ -193,13 +202,18 @@ mod tests {
         let b = f.obtenir_brouillon(id).unwrap();
         assert_eq!(b.montant, Montant::centimes(-4_250));
         assert_eq!(b.tiers.as_deref(), Some("Marché"));
+        assert_eq!(b.moyen_paiement, Some(MoyenPaiement::Especes));
         assert_eq!(f.lister_brouillons().unwrap().len(), 1);
         // Un brouillon n'est pas une opération.
         assert!(f.operations_du_compte(c).unwrap().is_empty());
         f.supprimer_brouillon(id).unwrap();
         assert!(f.lister_brouillons().unwrap().is_empty());
         assert!(f.annuler().unwrap());
-        assert_eq!(f.lister_brouillons().unwrap().len(), 1);
+        // Le mode de paiement revient avec le brouillon.
+        assert_eq!(
+            f.lister_brouillons().unwrap()[0].moyen_paiement,
+            Some(MoyenPaiement::Especes)
+        );
     }
 
     #[test]

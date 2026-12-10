@@ -25,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0013_discussions.sql"),
     include_str!("../migrations/0014_rangement_comptes.sql"),
     include_str!("../migrations/0015_cles_api.sql"),
+    include_str!("../migrations/0016_brouillon_moyen_paiement.sql"),
 ];
 
 /// Version de format produite par cette version de Pointo.

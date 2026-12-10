@@ -7,6 +7,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.8] - 2026-12-10
+
+L'IA connaît maintenant les modes de paiement : elle les voit sur vos opérations, sait les choisir et les reprend de vos tickets.
+
+### Ajouté
+
+- **L'IA voit le mode de paiement de chaque opération** (carte, prélèvement, virement, chèque, espèces, TIP), et le n° de chèque quand il y en a un. Vous pouvez lui demander « combien ai-je payé en espèces ce mois-ci ? » ou « quels chèques n'ont pas encore été débités ? » : elle filtre directement sur le mode de paiement. Cela vaut pour l'assistant de Pointo comme pour Claude Desktop ou LM Studio branchés sur Pointo.
+- **L'IA renseigne le mode de paiement** quand elle ajoute une opération, en propose une (boîte « À valider ») ou en corrige une (« passe-la en chèque », « retire le mode de paiement »). Elle ne peut choisir que parmi les six modes de Pointo ; un mode inconnu est refusé.
+- **Tickets de caisse** : le mode imprimé sur le ticket est repris tout seul (« CB », « Carte bancaire », « Sans contact » ou « Visa » donnent Carte ; « Espèces » et « Chèque » aussi).
+- **Boîte « À valider »** : une colonne « Moyen » montre le mode proposé par l'assistant, modifiable avant de valider.
+
+Le fichier de comptes passe au format 16 (une colonne de plus pour les propositions « À valider ») : une sauvegarde est faite automatiquement à la première ouverture, et une version plus ancienne de Pointo ne pourra plus l'ouvrir.
+
 ## [0.2.7] - 2026-12-09
 
 Le chat IA n'affiche plus le « langage technique » de l'IA avant sa réponse, et n'oblige plus à la relancer.
