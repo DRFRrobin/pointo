@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MODES, libelleMode, quand, filtrerDiscussions } from "./assistant.js";
+import { MODES, libelleMode, quand, filtrerDiscussions, etatModification } from "./assistant.js";
 
 test("trois modes, « À confirmer » par défaut", () => {
   assert.deepEqual(MODES.map(([m]) => m), ["manuel", "automatique", "desactive"]);
@@ -119,4 +119,16 @@ test("balisage d'appel d'outil jamais affiché (réponse de la 0.1.98 après un 
   const normal = "Le solde est **positif** : a < b, <b>gras</b>.";
   assert.equal(sansBalisageOutils(normal), normal);
   assert.equal(sansBalisageOutils(null), "");
+});
+
+test("modifier un message envoyé : possible, bloqué par une modification appliquée ensuite, ou impossible", () => {
+  const msg = (historique_avant, statut) => ({ historique_avant, actions: statut ? [{ statut }] : [] });
+  const fil = [msg(0), msg(2, "appliquee"), msg(4, "proposee")];
+  assert.equal(etatModification(fil, 0), "bloque");
+  assert.equal(etatModification(fil, 1), "bloque");
+  assert.equal(etatModification(fil, 2), "possible");
+  assert.equal(etatModification([msg(0, "annulee"), msg(2)], 0), "possible");
+  // Discussion enregistrée avant « Modifier » (pas de point de reprise), ou message disparu.
+  assert.equal(etatModification([msg(null)], 0), "impossible");
+  assert.equal(etatModification([], 3), "impossible");
 });

@@ -102,7 +102,7 @@ async function executer(commande, args) {
 // traduction: ignorer (données factices de l'aperçu navigateur, jamais traduites)
 
 const discussionFactice = { id: 1, titre: "Restaurants cette année", modifie: false, brouillon_ajoute: false,
-    messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null,
+    messages: [{ question: "Combien ai-je dépensé en restaurants cette année ?", ticket: null, historique_avant: 0,
       reponse: "Vous avez dépensé 186,40 € en restaurants depuis le 1er janvier, en 7 fois. La plus grosse addition : 48,50 € au Petit Bistrot le 14 novembre.",
       outils: ["lister_categories", "total_operations"], brouillon_ajoute: false,
       operations: [
@@ -263,7 +263,7 @@ function titreFactice(q) {
   return mots.charAt(0).toUpperCase() + mots.slice(1);
 }
 
-const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500, lire_ticket: 8000, titrer_discussion: 1200 };
+const DELAIS_FACTICES = { poser_question: 3500, regenerer_reponse: 2500, modifier_question: 2500, lire_ticket: 8000, titrer_discussion: 1200 };
 let arretFactice = null;
 function attendreFactice(ms, arret = "Réponse arrêtée.") {
   return new Promise((ok, ko) => {
@@ -712,6 +712,11 @@ const factice = {
   regenerer_reponse: () => {
     const v = structuredClone(discussionFactice);
     v.messages[v.messages.length - 1] = { ...reponseFactice(v.messages.at(-1).question), reponse: "Autre formulation : vous avez dépensé **186,40 €** en restaurants depuis le 1er janvier, en 7 fois." };
+    return v;
+  },
+  modifier_question: ({ index, question }) => {
+    const v = structuredClone(discussionFactice);
+    v.messages = [...v.messages.slice(0, index), { ...reponseFactice(question), ticket: v.messages[index]?.ticket ?? null }];
     return v;
   },
   renommer_discussion: null,
@@ -1253,6 +1258,9 @@ export async function poserQuestion(discussion_id, question, ticket = null) {
 }
 /** Une autre réponse à la dernière question (remplace l'ancienne). */
 export const regenererReponse = (discussion_id) => appeler("regenerer_reponse", { discussionId: discussion_id });
+/** « Modifier » un message envoyé : la question n° `index` est remplacée, la suite retirée et l'IA répond à nouveau. */
+export const modifierQuestion = (discussion_id, index, question) =>
+  appeler("modifier_question", { discussionId: discussion_id, index, question });
 /** Bouton « Stop » : interrompt la question en cours. */
 export const arreterQuestion = () => appeler("arreter_question");
 export const listerDiscussions = () => appeler("lister_discussions");

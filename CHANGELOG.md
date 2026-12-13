@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
-## [0.2.17] - 2026-12-13
+## [0.2.18] - 2026-12-13
 
 Les chèques sont lus et saisis par l'IA : photo ou PDF d'un chèque, ou simple demande à l'assistant.
 
@@ -17,6 +17,14 @@ Les chèques sont lus et saisis par l'IA : photo ou PDF d'un chèque, ou simple 
 - **Chèque émis ou reçu** : l'écran de validation d'un chèque propose « Chèque émis (dépense) », avec le bénéficiaire pour tiers, ou « Chèque reçu (à encaisser) », entrée d'argent avec l'émetteur pour tiers. Le mode de paiement « Chèque » et le numéro sont remplis d'avance.
 - **Numéro de chèque** : un champ « N° de chèque » apparaît dans l'écran de validation des tickets dès que le mode de paiement est « Chèque ».
 - **Chèques par l'assistant** : « inscris le chèque n° 8123456 de 125,50 € au garage Martin » ; l'assistant ajoute l'opération avec le mode « Chèque » et son numéro (montré sur sa carte), ou propose le numéro suivant de votre chéquier si vous n'en donnez pas. Il peut aussi corriger ou effacer le numéro d'une opération.
+
+## [0.2.17] - 2026-12-13
+
+Vous pouvez maintenant corriger un message déjà envoyé à l'assistant.
+
+### Ajouté
+
+- **Modifier un message envoyé** (onglet Questions) : survolez une de vos questions et cliquez sur le crayon. Corrigez le texte, puis Envoyer (ou Entrée ; Échap pour annuler) : la question est remplacée, la réponse et la suite de la discussion sont retirées, et l'assistant répond à nouveau. La pièce jointe de la question est gardée. Si la suite de la discussion a modifié vos comptes, annulez d'abord ces modifications : le crayon reste grisé en attendant. En cas d'échec ou d'arrêt, la discussion reste comme avant et votre texte modifié n'est pas perdu.
 
 ## [0.2.16] - 2026-12-10
 

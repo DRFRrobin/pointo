@@ -2,11 +2,12 @@
 // pendant que l'IA travaille. La réponse continue d'arriver, la discussion et le brouillon sont
 // conservés, et la barre latérale montre un indicateur (travail en cours, puis réponse non lue).
 import {
-  poserQuestion, regenererReponse, arreterQuestion, listerDiscussions, ouvrirDiscussion,
+  poserQuestion, regenererReponse, modifierQuestion, arreterQuestion, listerDiscussions, ouvrirDiscussion,
   renommerDiscussion, supprimerDiscussion, deciderAction, annulerActionAssistant, modeAssistant,
   enregistrerModeAssistant, prendrePhotoTelephone, titrerDiscussion,
 } from "./api.js";
 import { questionParDefaut } from "./assistant.js";
+export { etatModification } from "./assistant.js";
 
 export const ARRETEE = "Réponse arrêtée.";
 
@@ -16,8 +17,11 @@ export const chat = $state({
   discussions: [],
   /** Discussion affichée ({ id, titre, messages }), ou null pour une nouvelle. */
   courante: null,
-  /** Question en cours : { discussionId, question, ticket, debut, regeneration }. */
+  /** Question en cours : { discussionId, question, ticket, debut, regeneration, modification }
+   *  (`modification` : numéro du message envoyé que l'on modifie, `piece` : sa pièce jointe). */
   envoi: null,
+  /** Message envoyé en cours de modification : { discussionId, index, texte }, ou null. */
+  edition: null,
   /** Brouillon de la zone de saisie et photo de ticket jointe. */
   brouillon: "",
   ticket: null,
@@ -51,6 +55,7 @@ export function changerFichier(cle) {
   chat.discussions = [];
   chat.courante = null;
   chat.erreur = null;
+  chat.edition = null;
   chat.nonLues = [];
   chat.nonLue = false;
 }
@@ -75,10 +80,12 @@ export async function rafraichirListe() {
 export function nouvelle() {
   chat.courante = null;
   chat.erreur = null;
+  chat.edition = null;
 }
 
 export async function ouvrir(id) {
   chat.erreur = null;
+  if (chat.edition?.discussionId !== id) chat.edition = null;
   chat.nonLues = chat.nonLues.filter((n) => n !== id);
   try {
     chat.courante = await ouvrirDiscussion(id);
@@ -126,8 +133,12 @@ async function lancer(envoi, appel) {
     const t = texte(e);
     if (idCourant() === envoi.discussionId) {
       chat.erreur = t === ARRETEE ? null : { texte: t, ...envoi };
-      // Question arrêtée ou en échec : elle revient dans la zone de saisie, pour la corriger.
-      if (!envoi.regeneration && !chat.brouillon.trim()) {
+      // Message modifié, arrêté ou en échec : la discussion n'a pas changé, et le texte modifié
+      // revient dans sa bulle, encore en modification, pour le corriger ou l'abandonner.
+      if (envoi.modification != null) {
+        chat.edition = { discussionId: envoi.discussionId, index: envoi.modification, texte: envoi.question };
+      } else if (!envoi.regeneration && !chat.brouillon.trim()) {
+        // Question arrêtée ou en échec : elle revient dans la zone de saisie, pour la corriger.
         chat.brouillon = envoi.question;
         chat.ticket ??= envoi.ticket;
       }
@@ -176,12 +187,50 @@ export async function regenerer() {
   );
 }
 
+/** Ouvre la bulle du message n° `index` en modification. */
+export function commencerModification(index) {
+  const m = chat.courante?.messages[index];
+  if (!m || chat.envoi) return;
+  chat.erreur = null;
+  chat.edition = { discussionId: chat.courante.id, index, texte: m.question };
+}
+
+export function abandonnerModification() {
+  chat.edition = null;
+}
+
+/** Envoie le message modifié : il remplace l'ancien, les réponses qui suivaient sont retirées
+ *  et l'IA répond à nouveau. */
+export async function validerModification(texteModifie = chat.edition?.texte) {
+  const c = chat.courante;
+  const ed = chat.edition;
+  if (!c || !ed || chat.envoi || ed.discussionId !== c.id) return;
+  const m = c.messages[ed.index];
+  const question = (texteModifie ?? "").trim();
+  if (!m || (!question && !m.ticket)) return;
+  // Rien de changé : on referme simplement la bulle.
+  if (question === m.question.trim()) {
+    chat.edition = null;
+    return;
+  }
+  chat.edition = null;
+  const piece = m.ticket ? { chemin: m.ticket.chemin || m.ticket.nom, nom: m.ticket.nom } : null;
+  await lancer(
+    { discussionId: c.id, question: question || m.question, ticket: null, piece, modification: ed.index, saisie: question },
+    () => modifierQuestion(c.id, ed.index, question),
+  );
+}
+
 /** Réessayer après un échec. */
 export function reessayer() {
   const e = chat.erreur;
   if (!e?.question) return;
   chat.erreur = null;
   if (e.regeneration) return regenerer();
+  if (e.modification != null) {
+    chat.edition = { discussionId: e.discussionId, index: e.modification, texte: e.saisie ?? e.question };
+    return validerModification();
+  }
   if (chat.brouillon === e.saisie) chat.brouillon = "";
   if (chat.ticket === e.ticket) chat.ticket = null;
   return envoyer(e.saisie ?? e.question, e.ticket);

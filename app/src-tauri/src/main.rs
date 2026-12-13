@@ -730,6 +730,7 @@ fn main() {
             prets::inscrire_echeances_pret,
             assistant::poser_question,
             assistant::regenerer_reponse,
+            assistant::modifier_question,
             assistant::arreter_question,
             assistant::lister_discussions,
             assistant::ouvrir_discussion,
