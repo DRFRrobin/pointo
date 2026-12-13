@@ -290,6 +290,37 @@ impl Conversation {
         Ok(self.messages.pop().expect("dernier message"))
     }
 
+    /// Retire la question n° `index` (comptée depuis 0) et tout ce qui la suit, pour la reposer
+    /// modifiée (« Modifier » un message envoyé). Refusé si une des réponses retirées a modifié
+    /// les comptes : ses modifications resteraient sans trace dans la discussion.
+    fn retirer_depuis(&mut self, index: usize) -> Resultat<Message> {
+        let m = self
+            .messages
+            .get(index)
+            .ok_or("Ce message n'existe plus dans la discussion.")?;
+        let avant = m
+            .historique_avant
+            .filter(|n| *n <= self.historique.len())
+            .ok_or("Ce message ne peut pas être modifié.")?;
+        if self.messages[index..]
+            .iter()
+            .flat_map(|m| &m.actions)
+            .any(|a| a.statut == Statut::Appliquee)
+        {
+            return Err(
+                "La suite de cette discussion a modifié vos comptes : annulez d'abord ces \
+                 modifications pour changer ce message."
+                    .into(),
+            );
+        }
+        self.historique.truncate(avant);
+        Ok(self
+            .messages
+            .drain(index..)
+            .next()
+            .expect("message à modifier"))
+    }
+
     /// Dernier ticket joint (pour `joindre_ticket`).
     fn dernier_ticket(&self) -> Option<String> {
         self.messages
@@ -751,6 +782,30 @@ pub enum Demande {
         ticket: Option<TicketJoint>,
     },
     Regenerer,
+    /// Question n° `index` modifiée : elle remplace l'ancienne, et les réponses qui suivaient
+    /// sont retirées (la pièce jointe d'origine est gardée).
+    Modifier {
+        index: usize,
+        question: String,
+    },
+}
+
+/// Question envoyée au modèle : celle de l'utilisateur, ou une demande par défaut quand il n'a
+/// joint qu'une pièce.
+fn question_ou_defaut(question: &str, ticket: Option<&TicketJoint>) -> Resultat<String> {
+    let q = question.trim();
+    let q = match ticket {
+        Some(t) if q.is_empty() && est_pdf(&t.chemin) => {
+            "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile pour mes \
+             comptes."
+        }
+        Some(_) if q.is_empty() => "Voici un ticket de caisse : ajoute-le à mes comptes.",
+        _ => q,
+    };
+    if q.is_empty() {
+        return Err("Posez une question.".into());
+    }
+    Ok(q.to_owned())
 }
 
 /// Répond à une question dans une discussion (créée à la première réponse si `discussion_id`
@@ -774,26 +829,20 @@ where
     R: FnMut(Vec<Vec<u8>>) -> H,
     H: Future<Output = Resultat<String>>,
 {
-    let (question, ticket) = match demande {
-        Demande::Question { question, ticket } => {
-            let q = question.trim();
-            let q = match &ticket {
-                Some(t) if q.is_empty() && est_pdf(&t.chemin) => {
-                    "Voici un document PDF : analyse-le et dis-moi ce qu'il contient d'utile \
-                     pour mes comptes."
-                }
-                Some(_) if q.is_empty() => "Voici un ticket de caisse : ajoute-le à mes comptes.",
-                _ => q,
-            };
-            if q.is_empty() {
-                return Err("Posez une question.".into());
-            }
-            (Some(q.to_owned()), ticket)
-        }
+    let (question, ticket, modification) = match demande {
+        Demande::Question { question, ticket } => (
+            Some(question_ou_defaut(&question, ticket.as_ref())?),
+            ticket,
+            None,
+        ),
         Demande::Regenerer if discussion_id.is_none() => {
             return Err("Aucune réponse à régénérer.".into())
         }
-        Demande::Regenerer => (None, None),
+        Demande::Modifier { .. } if discussion_id.is_none() => {
+            return Err("Ce message n'existe plus dans la discussion.".into())
+        }
+        Demande::Regenerer => (None, None, None),
+        Demande::Modifier { index, question } => (None, None, Some((index, question))),
     };
     let (titre, mut conv) = comptes.avec(|s| {
         let f = s.fichier()?;
@@ -812,10 +861,15 @@ where
             )),
         }
     })?;
-    // « Régénérer » : la dernière question est reposée, sans sa réponse.
-    let (question, ticket) = match question {
-        Some(q) => (q, ticket),
-        None => {
+    // « Régénérer » : la dernière question est reposée, sans sa réponse. « Modifier » : la
+    // question choisie est remplacée, et tout ce qui la suivait est retiré.
+    let (question, ticket) = match (question, modification) {
+        (Some(q), _) => (q, ticket),
+        (None, Some((index, nouvelle))) => {
+            let m = conv.retirer_depuis(index)?;
+            (question_ou_defaut(&nouvelle, m.ticket.as_ref())?, m.ticket)
+        }
+        (None, None) => {
             let m = conv.retirer_derniere()?;
             (m.question, m.ticket)
         }
@@ -1459,6 +1513,31 @@ pub async fn regenerer_reponse(
         assistant.nouvel_arret(),
         Some(discussion_id),
         Demande::Regenerer,
+    )
+    .await
+}
+
+/// « Modifier » un message envoyé : la question n° `index` (comptée depuis 0) est remplacée
+/// par `question`, les réponses qui la suivaient sont retirées et le modèle répond à nouveau
+/// (refusé si l'une d'elles a modifié les comptes).
+#[tauri::command]
+pub async fn modifier_question(
+    app: tauri::AppHandle,
+    etat_ia: tauri::State<'_, EtatIa>,
+    comptes: tauri::State<'_, Etat>,
+    assistant: tauri::State<'_, EtatAssistant>,
+    discussion_id: i64,
+    index: usize,
+    question: String,
+) -> Resultat<VueDiscussion> {
+    lancer(
+        &app,
+        &etat_ia,
+        &comptes,
+        &assistant,
+        assistant.nouvel_arret(),
+        Some(discussion_id),
+        Demande::Modifier { index, question },
     )
     .await
 }
@@ -2450,6 +2529,185 @@ mod tests {
         assert_eq!(v2.messages[0].reponse, "Autre réponse.");
         // Le modèle ne voit pas l'ancienne réponse.
         assert!(!requetes[0].to_string().contains("Première réponse."));
+    }
+
+    /// Rejoue une demande sur une discussion existante avec un modèle factice.
+    fn rejouer(
+        etat: &Etat,
+        assistant: &EtatAssistant,
+        mode: ModeActions,
+        id: i64,
+        demande: Demande,
+        reponses: Vec<String>,
+        requetes: &mut Vec<Value>,
+    ) -> Resultat<VueDiscussion> {
+        let mut reponses = reponses.into_iter();
+        tauri::async_runtime::block_on(repondre(
+            etat,
+            assistant,
+            &lm(),
+            None,
+            mode,
+            Some(id),
+            demande,
+            jour(),
+            |req: RequeteHttp| {
+                requetes.push(req.corps.unwrap());
+                let r = reponses.next().unwrap_or_else(|| texte("fin"));
+                async move { Ok((200, r)) }
+            },
+            sans_recopie,
+        ))
+    }
+
+    #[test]
+    fn modifier_un_message_remplace_la_suite() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Combien en restaurants ?",
+            vec![texte("Réponse un.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            Some(v.id),
+            "Et en courses ?",
+            vec![texte("Réponse deux.")],
+            &mut requetes,
+        ))
+        .unwrap();
+        assert_eq!(v.messages.len(), 2);
+        // Le premier message est modifié : la suite disparaît et le modèle répond à nouveau.
+        let mut requetes = Vec::new();
+        let v2 = rejouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            v.id,
+            Demande::Modifier {
+                index: 0,
+                question: "  Combien en cinéma ?  ".into(),
+            },
+            vec![texte("Réponse cinéma.")],
+            &mut requetes,
+        )
+        .unwrap();
+        assert_eq!(v2.messages.len(), 1);
+        assert_eq!(v2.messages[0].question, "Combien en cinéma ?");
+        assert_eq!(v2.messages[0].reponse, "Réponse cinéma.");
+        assert_eq!(v2.messages[0].historique_avant, Some(0));
+        let envoye = requetes[0].to_string();
+        assert!(envoye.contains("Combien en cinéma ?"));
+        for ancien in ["restaurants", "Réponse un.", "courses", "Réponse deux."] {
+            assert!(!envoye.contains(ancien), "{ancien} encore envoyé au modèle");
+        }
+        // La discussion enregistrée est bien la nouvelle.
+        let relue = comptes_discussion(&etat, v.id);
+        assert_eq!(relue.messages.len(), 1);
+        assert_eq!(relue.messages[0].reponse, "Réponse cinéma.");
+        // Dernier message modifié : seule sa réponse est remplacée.
+        let v3 = rejouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            v.id,
+            Demande::Modifier {
+                index: 0,
+                question: "Combien en théâtre ?".into(),
+            },
+            vec![texte("Réponse théâtre.")],
+            &mut Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(v3.messages.len(), 1);
+        assert_eq!(v3.messages[0].question, "Combien en théâtre ?");
+        // Message inexistant ou question vide : refusé, rien ne change.
+        for (index, q) in [(5, "Bonjour"), (0, "   ")] {
+            let r = rejouer(
+                &etat,
+                &assistant,
+                ModeActions::Manuel,
+                v.id,
+                Demande::Modifier {
+                    index,
+                    question: q.into(),
+                },
+                vec![texte("non")],
+                &mut Vec::new(),
+            );
+            assert!(r.is_err());
+        }
+        assert_eq!(
+            comptes_discussion(&etat, v.id).messages[0].reponse,
+            "Réponse théâtre."
+        );
+    }
+
+    fn comptes_discussion(etat: &Etat, id: i64) -> VueDiscussion {
+        etat.avec(|s| {
+            let (titre, c) = Conversation::charger(s.fichier()?, id)?;
+            Ok(vue(id, titre, c, false, false))
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn modifier_refuse_si_la_suite_a_change_les_comptes() {
+        let etat = etat_demo();
+        let assistant = EtatAssistant::default();
+        let (op, avant) = premiere_operation(&etat);
+        let cible = autre_categorie(&etat, avant);
+        let mut requetes = Vec::new();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Manuel,
+            None,
+            "Bonjour",
+            vec![texte("Bonjour !")],
+            &mut requetes,
+        ))
+        .unwrap();
+        let v = tauri::async_runtime::block_on(jouer(
+            &etat,
+            &assistant,
+            ModeActions::Automatique,
+            Some(v.id),
+            "Classe cette opération",
+            vec![
+                appel(
+                    "changer_categorie",
+                    json!({"operation_ids": [op], "categorie_id": cible}),
+                ),
+                texte("C'est fait."),
+            ],
+            &mut requetes,
+        ))
+        .unwrap();
+        let r = rejouer(
+            &etat,
+            &assistant,
+            ModeActions::Automatique,
+            v.id,
+            Demande::Modifier {
+                index: 0,
+                question: "Salut".into(),
+            },
+            vec![texte("non")],
+            &mut Vec::new(),
+        );
+        assert!(r.unwrap_err().contains("annulez d'abord"));
+        assert_eq!(categorie_de(&etat, op), Some(cible));
+        assert_eq!(comptes_discussion(&etat, v.id).messages.len(), 2);
     }
 
     #[test]

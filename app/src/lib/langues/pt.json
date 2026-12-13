@@ -2174,5 +2174,9 @@
  "{0} est maintenant le compte par défaut.": "{0} é agora a conta predefinida.",
  "{0} fois": "{0} vezes",
  "À valider à chaque fois": "A validar de cada vez",
- "Entrée d'argent": "Entrada de dinheiro"
+ "Entrée d'argent": "Entrada de dinheiro",
+ "Modifier le message": "Editar a mensagem",
+ "La réponse et la suite de la discussion seront remplacées.": "A resposta e o resto da conversa serão substituídos.",
+ "La réponse sera remplacée.": "A resposta será substituída.",
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Anule primeiro as alterações feitas pela IA no resto da conversa para alterar esta mensagem"
 }

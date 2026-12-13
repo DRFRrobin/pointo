@@ -2174,5 +2174,9 @@
  "{0} est maintenant le compte par défaut.": "{0} este acum contul implicit.",
  "{0} fois": "de {0} ori",
  "À valider à chaque fois": "De validat de fiecare dată",
- "Entrée d'argent": "Încasare"
+ "Entrée d'argent": "Încasare",
+ "Modifier le message": "Editează mesajul",
+ "La réponse et la suite de la discussion seront remplacées.": "Răspunsul și restul conversației vor fi înlocuite.",
+ "La réponse sera remplacée.": "Răspunsul va fi înlocuit.",
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Anulați mai întâi modificările făcute de IA în restul conversației pentru a schimba acest mesaj"
 }

@@ -24,6 +24,7 @@
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
     annulerAction, renommer, supprimer, changerMode, envoiIci, retirerTicket, joindreDuTelephone,
+    etatModification, commencerModification, abandonnerModification, validerModification,
   } from "./lib/discussion.svelte.js";
 
   let { fichier = "", onaller = () => {}, onoperation = () => {} } = $props();
@@ -71,7 +72,9 @@
   const ici = $derived(envoiIci());
   const messages = $derived.by(() => {
     const m = chat.courante?.messages ?? [];
-    // Pendant « Régénérer », l'ancienne réponse laisse la place à l'attente.
+    // Pendant « Régénérer », l'ancienne réponse laisse la place à l'attente ; pendant
+    // « Modifier », le message modifié et tout ce qui le suivait.
+    if (ici && chat.envoi.modification != null) return m.slice(0, chat.envoi.modification);
     return ici && chat.envoi.regeneration ? m.slice(0, -1) : m;
   });
   const vide = $derived(!messages.length && !ici);
@@ -284,6 +287,37 @@
     return () => { if (!partage?.enCours) partage = null; };
   });
 
+  /** Message envoyé en cours de modification dans la discussion affichée. */
+  const enEdition = (i) => !!chat.edition && chat.edition.discussionId === (chat.courante?.id ?? null) && chat.edition.index === i;
+  async function modifierMessage(i) {
+    commencerModification(i);
+    await tick();
+    const zone = fil?.querySelector(".edition textarea");
+    zone?.focus();
+    zone?.setSelectionRange(zone.value.length, zone.value.length);
+  }
+  function toucheEdition(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      abandonnerModification();
+    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      enBas = true;
+      validerModification();
+    }
+  }
+  /** La zone de modification grandit avec le texte. */
+  function agrandirEdition(node) {
+    const ajuster = () => {
+      node.style.height = "auto";
+      node.style.height = `${Math.min(node.scrollHeight, 260)}px`;
+    };
+    $effect(() => {
+      void chat.edition?.texte;
+      ajuster();
+    });
+  }
+
   const peutRegenerer = (m, i) =>
     i === messages.length - 1 && !chat.envoi && m.historique_avant != null && !m.actions.some((a) => a.statut === "appliquee");
 </script>
@@ -411,10 +445,31 @@
 
         {#each messages as m, i (i)}
           <div class="tour">
-            <div class="question" in:fly={{ y: 8, duration: 180 }}>
+            <div class="question" class:editant={enEdition(i)} in:fly={{ y: 8, duration: 180 }}>
               {#if m.ticket}<PieceDiscussion chemin={m.ticket.chemin || m.ticket.nom} nom={nomPiece(m.ticket.nom)} onvoir={(p) => (pieceVue = p)} />{/if}
               {#if m.ticket?.erreur}<p class="piece-non-lue" role="note"><Icone nom="fermer" taille="0.9em" /> <span>Pointo n'a pas pu lire cette image :</span> <span translate="no">{m.ticket.erreur}</span></p>{/if}
-              <div class="bulle">{m.question}</div>
+              {#if enEdition(i)}
+                <form class="edition" onsubmit={(e) => { e.preventDefault(); enBas = true; validerModification(); }}>
+                  <textarea bind:value={chat.edition.texte} use:agrandirEdition rows="1" onkeydown={toucheEdition} aria-label="Modifier le message"></textarea>
+                  <p class="aide-edition">{i < messages.length - 1 ? "La réponse et la suite de la discussion seront remplacées." : "La réponse sera remplacée."}</p>
+                  <div class="boutons-edition">
+                    <button type="button" class="mini" onclick={abandonnerModification}>Annuler</button>
+                    <button type="submit" class="mini primaire" disabled={!chat.edition.texte.trim() && !m.ticket}><Icone nom="envoyer" taille="1em" /> Envoyer</button>
+                  </div>
+                </form>
+              {:else}
+                <div class="bulle">{m.question}</div>
+                {@const modif = etatModification(messages, i)}
+                {#if modif !== "impossible" && !chat.envoi}
+                  <div class="barre-question">
+                    <button class="bouton-icone" disabled={modif === "bloque"}
+                      title={modif === "bloque" ? "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message" : "Modifier le message"}
+                      aria-label="Modifier le message" onclick={() => modifierMessage(i)}>
+                      <Icone nom="crayon" taille="1em" />
+                    </button>
+                  </div>
+                {/if}
+              {/if}
             </div>
             <div class="reponse" in:fade={{ duration: 220 }}>
               <span class="avatar" aria-hidden="true"><img src="/logo.svg" alt="" /></span>
@@ -563,7 +618,8 @@
           <div class="tour">
             {#if !chat.envoi.regeneration}
               <div class="question" in:fly={{ y: 8, duration: 180 }}>
-                {#if chat.envoi.ticket}<PieceDiscussion chemin={chat.envoi.ticket} nom={nomTicket(chat.envoi.ticket)} onvoir={(p) => (pieceVue = p)} />{/if}
+                {#if chat.envoi.ticket}<PieceDiscussion chemin={chat.envoi.ticket} nom={nomTicket(chat.envoi.ticket)} onvoir={(p) => (pieceVue = p)} />
+                {:else if chat.envoi.piece}<PieceDiscussion chemin={chat.envoi.piece.chemin} nom={nomPiece(chat.envoi.piece.nom)} onvoir={(p) => (pieceVue = p)} />{/if}
                 <div class="bulle">{chat.envoi.question}</div>
               </div>
             {/if}
@@ -762,6 +818,16 @@
   .tour { display: flex; flex-direction: column; gap: 0.9rem; }
 
   .question { align-self: flex-end; max-width: min(85%, 36rem); display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+  .barre-question { display: flex; justify-content: flex-end; opacity: 0; transition: opacity 0.15s; }
+  .question:hover .barre-question, .question:focus-within .barre-question { opacity: 1; }
+  @media (hover: none) { .barre-question { opacity: 1; } }
+  .barre-question .bouton-icone { width: 1.75rem; height: 1.75rem; }
+  .question.editant { width: min(100%, 36rem); max-width: none; }
+  .edition { align-self: stretch; display: flex; flex-direction: column; gap: 0.45rem; background: var(--bulle); border: 1px solid color-mix(in srgb, var(--encre) 35%, var(--bordure)); border-radius: 16px; padding: 0.6rem 0.7rem 0.55rem; box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 12%, transparent); }
+  .edition textarea, .edition textarea:focus, .edition textarea:focus-visible { box-shadow: none; border: none; outline: none; }
+  .edition textarea { width: 100%; box-sizing: border-box; resize: none; border: none; outline: none; background: transparent; color: var(--texte); font: inherit; line-height: 1.5; padding: 0.15rem 0.25rem; min-height: 2.2rem; }
+  .aide-edition { margin: 0; padding: 0 0.25rem; font-size: 0.8em; color: var(--texte-doux); user-select: none; }
+  .boutons-edition { display: flex; justify-content: flex-end; gap: 0.4rem; }
   .question .bulle { background: var(--bulle); color: var(--texte); padding: 0.6rem 0.95rem; border-radius: 18px 18px 4px 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 
   .reponse { display: flex; gap: 0.75rem; align-items: flex-start; }

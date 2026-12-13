@@ -25,6 +25,7 @@
 - Vérification visuelle : captures avant/après en clair, sombre, Noël et fenêtre étroite (dossier partagé `captures/<sujet>/` du projet).
 
 ## Pièges connus
+- Aperçu navigateur (`npm run dev`, sans Tauri) : `api.js` répond avec des données factices (`factice`) ; toute nouvelle commande utile à l'écran doit y avoir sa réponse factice pour les captures. Visite guidée à passer (« Passer »), navigateur en `fr-FR`.
 - Windows/WebView2 réserve le glisser-déposer HTML5 aux fichiers : déplacer des éléments à la souris doit se faire avec des événements pointeur, pas `draggable`.
 - `cargo test` sans `-p` ne compile pas l'app ; `-p pointo-app` exige `app/dist` (`npm run build`) et WebView2/WebKit.
 - Erreurs Rust renvoyées en `String` ; `api.js` les traduit (`messageErreur`) : garder des messages lisibles.

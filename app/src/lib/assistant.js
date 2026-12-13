@@ -120,3 +120,13 @@ export function sansBalisageOutils(texte) {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/** Le message envoyé n° `index` peut-il être modifié ? Pas si la discussion a été enregistrée
+ *  avant cette possibilité, ni si une réponse à partir de lui a modifié les comptes (il faut
+ *  d'abord annuler ces modifications). */
+export function etatModification(messages, index) {
+  const m = messages[index];
+  if (!m || m.historique_avant == null) return "impossible";
+  const suite = messages.slice(index).flatMap((x) => x.actions ?? []);
+  return suite.some((a) => a.statut === "appliquee") ? "bloque" : "possible";
+}
