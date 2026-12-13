@@ -32,7 +32,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `pointo-export/src` : `operations.rs` CSV/XLSX/QIF/OFX d'un compte · `archive.rs` ZIP complet · `zip.rs` ZIP sans dépendance · `pdf.rs` PDF du récapitulatif.
 - `pointo-ia/src` : `lib.rs` `ReglagesIa`, `TicketExtrait`, `verifier_coherence` · `client.rs` requêtes fournisseurs · `acp.rs` agent ACP · `node.rs` · `assistant.rs` prompt/outils de l'assistant · `balisage.rs` appels d'outils en texte · `categorisation.rs` · `photo.rs` · `langue.rs`. Tests ACP : `tests/agent_acp.rs` (faux adaptateur).
 - `pointo-mcp/src` : `lib.rs` protocole + outils de lecture (`appeler`) · `actions.rs` actions d'écriture vérifiées · `pieces.rs` lecture des justificatifs pour l'IA · `guide.rs` outil `consulter_guide` · `tests.rs`.
-- `pointo-ocr/src` : `module.rs` fichiers téléchargeables + SHA-256 · `moteur.rs` ONNX Runtime · `detection.rs`, `reconnaissance.rs`, `lignes.rs` · `extraction.rs` total/date/commerçant · `commerce.rs` genre de commerce.
+- `pointo-ocr/src` : `module.rs` fichiers téléchargeables + SHA-256 · `moteur.rs` ONNX Runtime · `detection.rs`, `reconnaissance.rs`, `lignes.rs` · `extraction.rs` total/date/commerçant (bascule sur `cheque.rs` si mentions de chèque) · `cheque.rs` chèque (montant en chiffres et en lettres, bénéficiaire, date, n° imprimé ou bande CMC7, titulaire) · `commerce.rs` genre de commerce.
 - `pointo-money/src` : `chiffrement.rs` MSISAM (RC4) · `jet.rs` lecteur Jet 4 · `money.rs` tables utiles. Tests : `tests/lecture.rs`, `tests/donnees/exemple.mny`.
 - `pointo-telephone/src` : `lib.rs` code, HKDF · `chiffrement.rs` AES-GCM · `photo.rs` vérification JPEG/PNG · `file.rs` file `tickets-recus` · `qr.rs` QR SVG.
 

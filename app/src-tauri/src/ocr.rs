@@ -907,6 +907,8 @@ mod tests {
             moyen_paiement: Some("Carte bancaire".into()),
             articles: Vec::new(),
             confiance: vec![("commercant".into(), 60)],
+            numero_cheque: None,
+            emetteur_cheque: None,
         };
         // « Carte Bancaire » lu par l'IA : écarté, signalé, pas de catégorie au hasard.
         let mut t = ticket("Carte Bancaire");

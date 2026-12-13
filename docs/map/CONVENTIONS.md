@@ -22,6 +22,7 @@
 - Libellés et boutons non sélectionnables ; données (tableaux, montants, champs) sélectionnables.
 - Le bandeau bleu du haut doit rester visible et utilisable même avec une modale (`bandeauModal.js`). Fenêtre minimale 640 px de large.
 - Menus contextuels maison (le menu du navigateur est remplacé) : actions identiques à celles des menus.
+- Aperçu navigateur (`npx vite`, hors Tauri) : `api.js` sert des données factices ; `window.__photosFactices = [chemin]` fait répondre « 📷 Tickets… » (un chemin contenant `cheque` donne le chèque factice). Réglages IA factices : `localStorage['pointo.apercu.ia']` (ex. `{"ocr_actif":true}`).
 - Vérification visuelle : captures avant/après en clair, sombre, Noël et fenêtre étroite (dossier partagé `captures/<sujet>/` du projet).
 
 ## Pièges connus

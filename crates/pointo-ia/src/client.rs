@@ -69,7 +69,17 @@ offres. Les taxes « incluses » sont déjà dans ce total : ne les ajoute pas. 
 le total diffèrent, c'est toujours le total qu'il faut, jamais le sous-total ; en cas de doute, \
 c'est le montant indiqué comme payé ou débité de la carte. Les frais d'expédition, de livraison \
 ou de service s'ajoutent aux articles comme une ligne de plus (par exemple « Expédition », \
-catégorie null), pour que la somme des lignes retombe sur le total.";
+catégorie null), pour que la somme des lignes retombe sur le total.\n\
+Si l'image est un chèque bancaire (« Payez contre ce chèque », « à l'ordre de », « non \
+endossable », bande de chiffres en bas) et non un ticket : commercant est le bénéficiaire, écrit \
+après « à » ou « à l'ordre de » ; total_centimes est le montant écrit en chiffres dans la case, \
+vérifié avec le montant écrit en lettres (en cas de désaccord, c'est le montant en lettres qui \
+fait foi) ; date est la date d'émission écrite après « le » (« À Lyon, le 12/12/2026 ») ; \
+moyen_paiement vaut « Chèque » ; numero_cheque est le numéro du chèque, imprimé en haut (« N° \
+de chèque », « Chèque n° ») ou premier groupe de 7 chiffres de la bande du bas ; \
+emetteur_cheque est le titulaire du compte imprimé sur le chèque (nom et adresse sous la \
+banque), et articles est une liste vide. Ne recopie jamais les numéros de compte ni la ligne \
+de chiffres du bas en entier. Pour un ticket, numero_cheque et emetteur_cheque valent null.";
 
 /// Schéma de la réponse attendue (identique pour les deux fournisseurs).
 pub fn schema_ticket() -> Value {
@@ -84,6 +94,8 @@ pub fn schema_ticket() -> Value {
             "ligne_total": texte_ou_nul,
             "devise": {"type": "string"},
             "moyen_paiement": texte_ou_nul,
+            "numero_cheque": texte_ou_nul,
+            "emetteur_cheque": texte_ou_nul,
             "articles": {
                 "type": "array",
                 "items": {
@@ -110,7 +122,7 @@ pub fn schema_ticket() -> Value {
             }
         },
         "required": ["commercant", "date", "total_centimes", "ligne_total", "devise", "moyen_paiement",
-                     "articles", "confiance"],
+                     "numero_cheque", "emetteur_cheque", "articles", "confiance"],
         "additionalProperties": false
     })
 }
@@ -138,6 +150,8 @@ fn vers_brut(t: &TicketExtrait) -> Value {
         "total_centimes": t.total_ttc.en_centimes(),
         "devise": t.devise.code(),
         "moyen_paiement": t.moyen_paiement,
+        "numero_cheque": t.numero_cheque,
+        "emetteur_cheque": t.emetteur_cheque,
         "articles": t.articles.iter().map(|a| json!({
             "libelle": a.libelle,
             "quantite": a.quantite,
@@ -971,6 +985,11 @@ struct TicketBrut {
     ligne_total: Option<String>,
     devise: String,
     moyen_paiement: Option<String>,
+    /// Chèque : numéro et titulaire du compte (absents d'un ticket).
+    #[serde(default)]
+    numero_cheque: Option<String>,
+    #[serde(default)]
+    emetteur_cheque: Option<String>,
     articles: Vec<ArticleBrut>,
     confiance: Option<ConfianceBrute>,
 }
@@ -1059,6 +1078,11 @@ fn ticket_depuis_json(texte: &str) -> Result<TicketExtrait, ErreurIa> {
         total_ttc: Montant::centimes(total),
         devise,
         moyen_paiement: non_vide(brut.moyen_paiement),
+        numero_cheque: brut
+            .numero_cheque
+            .as_deref()
+            .and_then(crate::numero_de_cheque),
+        emetteur_cheque: non_vide(brut.emetteur_cheque),
         articles: brut
             .articles
             .into_iter()
@@ -1459,6 +1483,8 @@ mod tests {
             moyen_paiement: None,
             articles: vec![],
             confiance: vec![],
+            numero_cheque: None,
+            emetteur_cheque: None,
         };
         let r = requete_ticket(&claude(), Some("k"), b"x", &[exemple]).unwrap();
         let systeme = r.corps.unwrap()["system"].as_str().unwrap().to_owned();
@@ -1493,6 +1519,37 @@ mod tests {
 
         let refus = json!({"stop_reason": "refusal", "content": []}).to_string();
         assert!(lire_reponse_ticket(&claude(), 200, &refus).is_err());
+    }
+
+    #[test]
+    fn cheque_lu_par_l_ia() {
+        let cheque = r#"{"commercant":"Garage Martin","date":"2026-12-10","total_centimes":12550,
+            "ligne_total":null,"devise":"EUR","moyen_paiement":"Chèque",
+            "numero_cheque":"N° 8 123 456","emetteur_cheque":" M. Jean Exemple ",
+            "articles":[],"confiance":{"commercant":70,"date":90,"total":85}}"#;
+        let corps =
+            json!({"stop_reason": "end_turn", "content": [{"type": "text", "text": cheque}]})
+                .to_string();
+        let t = lire_reponse_ticket(&claude(), 200, &corps).unwrap();
+        assert_eq!(t.numero_cheque.as_deref(), Some("8123456"));
+        assert_eq!(t.emetteur_cheque.as_deref(), Some("M. Jean Exemple"));
+        assert_eq!(t.total_ttc, Montant::centimes(12_550));
+        assert!(t.est_un_cheque());
+        // Un ticket lu sans ces champs (ancien modèle, schéma non strict) reste un ticket.
+        let t = lire_reponse_ticket(
+            &lm(),
+            200,
+            &json!({"choices": [{"message": {"content": TICKET}}]}).to_string(),
+        )
+        .unwrap();
+        assert!(!t.est_un_cheque());
+        // Le schéma strict demande les deux champs et la consigne explique le chèque.
+        let schema = schema_ticket();
+        assert!(schema["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("numero_cheque")));
+        assert!(CONSIGNE.contains("chèque bancaire"));
     }
 
     #[test]

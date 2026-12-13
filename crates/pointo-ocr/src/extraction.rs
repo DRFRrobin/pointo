@@ -17,7 +17,7 @@ const TOTAL_MAX: i64 = 10_000_000;
 /// Nombre de lignes du haut où chercher le nom du commerçant.
 const LIGNES_ENTETE: usize = 8;
 
-fn re(motif: &str) -> Regex {
+pub(crate) fn re(motif: &str) -> Regex {
     // Motifs écrits ici, vérifiés par les tests : ne peuvent pas échouer.
     Regex::new(motif).unwrap_or_else(|e| panic!("motif invalide {motif} : {e}"))
 }
@@ -203,7 +203,7 @@ fn annee(texte: &str) -> Option<i32> {
 }
 
 /// Dates écrites sur une ligne normalisée.
-fn dates(ligne: &str) -> Vec<Date> {
+pub(crate) fn dates(ligne: &str) -> Vec<Date> {
     let mut d = Vec::new();
     for c in DATE_ISO.captures_iter(ligne) {
         if let (Ok(a), Ok(m), Ok(j)) = (c[1].parse(), c[2].parse(), c[3].parse()) {
@@ -240,7 +240,7 @@ fn date_du_ticket(lignes: &[String], aujourd_hui: Date) -> Option<(Date, u8)> {
 }
 
 /// « CARREFOUR MARKET » devient « Carrefour Market » ; un nom déjà en minuscules est gardé.
-fn nom_lisible(texte: &str) -> String {
+pub(crate) fn nom_lisible(texte: &str) -> String {
     let propre = texte.split_whitespace().collect::<Vec<_>>().join(" ");
     let lettres: Vec<char> = propre.chars().filter(|c| c.is_alphabetic()).collect();
     if lettres.iter().any(|c| c.is_lowercase()) {
@@ -513,6 +513,13 @@ pub fn extraire(lignes: &[String], aujourd_hui: Date) -> TicketExtrait {
 /// Ticket proposé et genre de commerce, à partir des lignes lues de haut en bas.
 pub fn analyser(lignes: &[String], aujourd_hui: Date) -> Analyse {
     let normalisees: Vec<String> = lignes.iter().map(|l| normaliser(l)).collect();
+    // Un chèque photographié se lit autrement : bénéficiaire, montant en lettres, numéro.
+    if crate::cheque::est_un_cheque(&normalisees) {
+        return Analyse {
+            ticket: crate::cheque::lire(lignes, &normalisees, aujourd_hui),
+            genre: None,
+        };
+    }
     let (total_centimes, confiance_total, ligne_total) = match total(&normalisees) {
         Some(t) => t,
         None => (
@@ -547,6 +554,8 @@ pub fn analyser(lignes: &[String], aujourd_hui: Date) -> Analyse {
         moyen_paiement: moyen_paiement(&normalisees),
         articles,
         confiance,
+        numero_cheque: None,
+        emetteur_cheque: None,
     };
     Analyse { ticket, genre }
 }

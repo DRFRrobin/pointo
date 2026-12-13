@@ -2174,5 +2174,17 @@
  "{0} est maintenant le compte par défaut.": "{0} is now the default account.",
  "{0} fois": "{0} times",
  "À valider à chaque fois": "To confirm each time",
- "Entrée d'argent": "Income"
+ "Entrée d'argent": "Income",
+ "Ce chèque": "This cheque",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "You wrote this cheque: expense, the payee is the beneficiary",
+ "Chèque émis": "Cheque written",
+ "(dépense)": "(expense)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "You received this cheque and are depositing it: money in, the payee is the issuer",
+ "Chèque reçu": "Cheque received",
+ "(à encaisser)": "(to deposit)",
+ "Émetteur imprimé sur le chèque :": "Issuer printed on the cheque:",
+ "non lu": "not read",
+ "Que faire de ce chèque ?": "What to do with this cheque?",
+ "Référence": "Reference",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "A photographed cheque (or a PDF) is recognised: Pointo reads the amount, the payee, the date and the cheque number. Choose “Cheque written” (expense, the payee as the third party) or “Cheque received” (money in, the issuer as the third party); the “Cheque” payment method and the number are already filled in. The assistant can also record a cheque (“add cheque no. 8123456 for €125.50 to Garage Martin”) and suggests the next number in your chequebook if you don't give one."
 }

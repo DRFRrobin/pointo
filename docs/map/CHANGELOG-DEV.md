@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-13 · 0.2.17 : chèques lus (IA + OCR local : montant chiffres/lettres, bénéficiaire, date, numéro), chèque émis/reçu, `numero` dans les actions de l'assistant · `pointo-ocr/src/cheque.rs`, `pointo-ia/src/{lib,client,assistant}.rs`, `pointo-mcp/src/actions.rs`, `TicketValidation.svelte`, `lib/carteAction.js`
 - 2026-12-13 · Création de la carte du projet · `docs/map/*`
 - 2026-12-10 · Discussion : saisie pleine largeur, bouton « Aller en bas » · `app/src/Assistant.svelte`
 - 2026-12-10 · 0.2.16 : compte par défaut, échéances par l'assistant, guide pour l'IA, cartes de propositions, glisser au pointeur · `pointo-mcp/src/{actions,guide}.rs`, `pointo-store/src/rangement.rs`, `app/src/{Comptes,Assistant}.svelte`, `lib/carteAction.js`

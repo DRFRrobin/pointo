@@ -2174,5 +2174,17 @@
  "{0} est maintenant le compte par défaut.": "{0} este acum contul implicit.",
  "{0} fois": "de {0} ori",
  "À valider à chaque fois": "De validat de fiecare dată",
- "Entrée d'argent": "Încasare"
+ "Entrée d'argent": "Încasare",
+ "Ce chèque": "Acest cec",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "Ați emis acest cec: cheltuială, terțul este beneficiarul",
+ "Chèque émis": "Cec emis",
+ "(dépense)": "(cheltuială)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "Ați primit acest cec și îl depuneți la bancă: încasare, terțul este emitentul",
+ "Chèque reçu": "Cec primit",
+ "(à encaisser)": "(de încasat)",
+ "Émetteur imprimé sur le chèque :": "Emitent tipărit pe cec:",
+ "non lu": "necitit",
+ "Que faire de ce chèque ?": "Ce faceți cu acest cec?",
+ "Référence": "Referință",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Un cec fotografiat (sau în PDF) este recunoscut: Pointo citește suma, beneficiarul, data și numărul cecului. Alegeți „Cec emis” (cheltuială, beneficiarul ca terț) sau „Cec primit” (încasare, emitentul ca terț); modul „Cec” și numărul sunt deja completate. Asistentul poate și înregistra un cec („adaugă cecul nr. 8123456 de 125,50 € către Garage Martin”) și propune numărul următor din carnetul de cecuri dacă nu dați unul."
 }

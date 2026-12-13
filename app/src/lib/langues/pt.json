@@ -2174,5 +2174,17 @@
  "{0} est maintenant le compte par défaut.": "{0} é agora a conta predefinida.",
  "{0} fois": "{0} vezes",
  "À valider à chaque fois": "A validar de cada vez",
- "Entrée d'argent": "Entrada de dinheiro"
+ "Entrée d'argent": "Entrada de dinheiro",
+ "Ce chèque": "Este cheque",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "Você emitiu este cheque: despesa, o terceiro é o beneficiário",
+ "Chèque émis": "Cheque emitido",
+ "(dépense)": "(despesa)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "Recebeu este cheque e vai depositá-lo no banco: entrada de dinheiro, o terceiro é o emitente",
+ "Chèque reçu": "Cheque recebido",
+ "(à encaisser)": "(a depositar)",
+ "Émetteur imprimé sur le chèque :": "Emitente impresso no cheque:",
+ "non lu": "não lido",
+ "Que faire de ce chèque ?": "O que fazer com este cheque?",
+ "Référence": "Referência",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Um cheque fotografado (ou em PDF) é reconhecido: o Pointo lê o valor, o beneficiário, a data e o número do cheque. Escolha «Cheque emitido» (despesa, o beneficiário como terceiro) ou «Cheque recebido» (entrada de dinheiro, o emitente como terceiro); o meio «Cheque» e o número já estão preenchidos. O assistente também pode registar um cheque («adiciona o cheque n.º 8123456 de 125,50 € à Garage Martin») e propõe o número seguinte do livro de cheques se não indicar nenhum."
 }

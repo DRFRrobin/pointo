@@ -54,6 +54,10 @@
   });
   let candidats = $state([]);
   let rattacher = $state(null); // null = nouvelle opération
+  // Chèque lu : « emis » (vous l'avez écrit : dépense, tiers = bénéficiaire) ou « recu » (à
+  // remettre à la banque : entrée d'argent, tiers = émetteur imprimé sur le chèque).
+  let sensCheque = $state("emis");
+  const cheque = $derived(!!lecture?.cheque);
   let proposition = null; // ce que l'IA a proposé, pour savoir si l'utilisateur l'a corrigé
 
   const MOYENS = [
@@ -146,6 +150,10 @@
         op.tiers = lecture.commercant ?? "";
         op.montant = lecture.total_centimes ? `-${enTexte(lecture.total_centimes)}` : "";
         op.moyen_paiement = moyen(lecture.moyen_paiement);
+        if (lecture.cheque) {
+          op.moyen_paiement = "cheque";
+          op.numero = lecture.numero_cheque ?? "";
+        }
         await proposerCategorie();
         proposition = { tiers: op.tiers, date: op.date, montant: op.montant, categorie_id: op.categorie_id };
       } catch (e) {
@@ -205,11 +213,24 @@
     occupe = false;
   }
 
+  /** Chèque émis ou reçu : le sens du montant et le tiers proposé suivent. */
+  function changerSensCheque(sens) {
+    if (sens === sensCheque || !lecture) return;
+    const ancienTiers = sensCheque === "emis" ? lecture.commercant : lecture.emetteur_cheque;
+    sensCheque = sens;
+    if (lecture.total_centimes) op.montant = `${sens === "emis" ? "-" : ""}${enTexte(lecture.total_centimes)}`;
+    // Le tiers n'est remplacé que s'il n'a pas été corrigé à la main.
+    if ((op.tiers ?? "") === (ancienTiers ?? "")) {
+      op.tiers = (sens === "emis" ? lecture.commercant : lecture.emetteur_cheque) ?? "";
+    }
+    chercherCandidats();
+  }
+
   const jours = (n) => (n === 0 ? "même jour" : `${n > 0 ? "+" : ""}${n} j`);
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme} oncancel={echap} class="ticket">
-  <h2>Ticket de caisse{#if position}<small class="position"> · {position}</small>{/if}</h2>
+  <h2>{cheque ? "Chèque" : "Ticket de caisse"}{#if position}<small class="position"> · {position}</small>{/if}</h2>
   <div class="colonnes">
     <figure class="photo">
       {#if apercu}
@@ -238,6 +259,16 @@
       {#if etatLecture === "lu" && lecture?.bascule}<p class="statut">ⓘ {lecture.bascule}</p>{/if}
       {#each lecture?.alertes ?? [] as a}<p class="alerte">⚠ {a}</p>{/each}
 
+      {#if cheque}
+        <div class="sens-cheque" role="radiogroup" aria-label="Ce chèque">
+          <button role="radio" aria-checked={sensCheque === "emis"} class:actif={sensCheque === "emis"} disabled={rattacher !== null}
+            onclick={() => changerSensCheque("emis")} title="Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire">Chèque émis <small>(dépense)</small></button>
+          <button role="radio" aria-checked={sensCheque === "recu"} class:actif={sensCheque === "recu"} disabled={rattacher !== null}
+            onclick={() => changerSensCheque("recu")} title="Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur">Chèque reçu <small>(à encaisser)</small></button>
+        </div>
+        {#if lecture.emetteur_cheque}<p class="statut">Émetteur imprimé sur le chèque : <span translate="no">{lecture.emetteur_cheque}</span></p>{/if}
+      {/if}
+
       <div class="grille">
         <label class:douteux={douteux("date")}>Date
           <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
@@ -257,11 +288,16 @@
             {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
           </select>
         </label>
+        {#if op.moyen_paiement === "cheque"}
+          <label class:douteux={douteux("numero")}>N° de chèque
+            <input bind:value={op.numero} inputmode="numeric" maxlength="20" placeholder={cheque ? "non lu" : ""} disabled={rattacher !== null} />
+          </label>
+        {/if}
         <label>Mémo <input bind:value={op.memo} disabled={rattacher !== null} /></label>
       </div>
 
       <fieldset>
-        <legend>Que faire de ce ticket ?</legend>
+        <legend>{cheque ? "Que faire de ce chèque ?" : "Que faire de ce ticket ?"}</legend>
         <label class="choix"><input type="radio" bind:group={rattacher} value={null} /> Créer une nouvelle opération avec {pdf ? "le PDF" : "la photo"}</label>
         {#each candidats as c}
           <label class="choix">
@@ -323,6 +359,11 @@
           {#each MOYENS as [code, nom]}<option value={code}>{nom}</option>{/each}
         </select>
       </label>
+      {#if op.moyen_paiement === "cheque"}
+        <label class:douteux={douteux("numero")}>N° de chèque
+          <input bind:value={op.numero} inputmode="numeric" maxlength="20" disabled={rattacher !== null} />
+        </label>
+      {/if}
     </div>
     {#if lecture?.texte?.length}
       <details>
@@ -364,6 +405,11 @@
   .alerte { color: var(--avertissement); margin: 0.2rem 0; }
   fieldset { border: 1px solid var(--bordure); border-radius: var(--rayon); margin: 0.6rem 0; display: grid; gap: 0.35rem; }
   .choix { display: block; cursor: pointer; }
+  .sens-cheque { display: inline-flex; border: 1px solid var(--bordure); border-radius: var(--rayon); overflow: hidden; margin: 0 0 0.4rem; }
+  .sens-cheque button { border: none; border-radius: 0; background: none; padding: 0.3rem 0.8rem; user-select: none; }
+  .sens-cheque button + button { border-left: 1px solid var(--bordure); }
+  .sens-cheque button.actif { background: var(--encre); color: var(--sur-encre, #fff); }
+  .sens-cheque button.actif small { color: inherit; opacity: 0.85; }
   .position { color: var(--texte-doux); font-weight: normal; font-size: 0.8em; }
   details table { width: 100%; }
   .roue { width: 1em; height: 1em; border-radius: 50%; border: 2px solid var(--bordure); border-top-color: var(--encre); animation: tourne 0.8s linear infinite; }

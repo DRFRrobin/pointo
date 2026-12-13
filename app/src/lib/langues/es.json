@@ -2174,5 +2174,17 @@
  "{0} est maintenant le compte par défaut.": "{0} es ahora la cuenta predeterminada.",
  "{0} fois": "{0} veces",
  "À valider à chaque fois": "A validar cada vez",
- "Entrée d'argent": "Ingreso"
+ "Entrée d'argent": "Ingreso",
+ "Ce chèque": "Este cheque",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "Usted extendió este cheque: gasto, el tercero es el beneficiario",
+ "Chèque émis": "Cheque emitido",
+ "(dépense)": "(gasto)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "Ha recibido este cheque y lo ingresa en su banco: ingreso, el tercero es el emisor",
+ "Chèque reçu": "Cheque recibido",
+ "(à encaisser)": "(por cobrar)",
+ "Émetteur imprimé sur le chèque :": "Emisor impreso en el cheque:",
+ "non lu": "no leído",
+ "Que faire de ce chèque ?": "¿Qué hacer con este cheque?",
+ "Référence": "Referencia",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Un cheque fotografiado (o en PDF) se reconoce: Pointo lee el importe, el beneficiario, la fecha y el número del cheque. Elija «Cheque emitido» (gasto, el beneficiario como tercero) o «Cheque recibido» (ingreso, el emisor como tercero); el medio de pago «Cheque» y el número ya están rellenados. El asistente también puede registrar un cheque («añade el cheque n.º 8123456 de 125,50 € a Garage Martin») y propone el siguiente número de su talonario si no indica ninguno."
 }
