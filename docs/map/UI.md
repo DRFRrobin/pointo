@@ -1,0 +1,20 @@
+# Interface (app/src, Svelte 5)
+
+Entrée : `main.js` (langue, thème, menu contextuel, garde du zoom, bandeau de secours) → `App.svelte` (bandeau bleu, onglets via `onglet`, historique Précédent/Suivant, ouverture de fichier). Styles : `app.css`, `noel.css`. Polices embarquées : `polices/`.
+
+## Écrans et composants
+- Coquille : `App.svelte` · `BarreLaterale.svelte` comptes · `BoutonsFenetre.svelte` Réduire/Agrandir/Fermer · `Palette.svelte` recherche Ctrl+K · `MenuContextuel.svelte` · `Chargement.svelte` · `Barres.svelte`, `Courbe.svelte` graphiques · `Icone.svelte`.
+- Fichier : `Bienvenue.svelte` · `NouveauFichier.svelte` · `DemandeMotDePasse.svelte` · `Chiffrement.svelte` · `SaisieSecret.svelte`.
+- Comptes/registre : `Accueil.svelte` modules · `Registre.svelte` (le plus gros) · `FormulaireSaisie.svelte` · `OperationEdition.svelte` · `VirementFormulaire.svelte` · `MontantSens.svelte` · `ChoixCategorie.svelte` · `ChoixTiers.svelte` · `Comptes.svelte` (Gérer › Comptes) · `CompteFormulaire.svelte`.
+- Domaines : `Import.svelte` · `Rapprochement.svelte` · `Echeances.svelte` · `Recapitulatif.svelte` · `Rapports.svelte` · `Budgets.svelte` · `Pret.svelte` · `Placements.svelte` · `Taux.svelte` · `Regles.svelte` · `CategoriesTiers.svelte` · `Exports.svelte` · `RepriseMoney.svelte` · `Journal.svelte`.
+- IA : `Assistant.svelte` onglet Questions · `PieceDiscussion.svelte` · `TicketValidation.svelte` · `AValider.svelte` · `ActionsMcp.svelte` · `EnvoiTelephone.svelte`.
+- Pièces : `Visionneuse.svelte` photo · `VisionneusePdf.svelte` · `MiniaturePdf.svelte`.
+- Réglages : `Parametres.svelte` (pages, recherche) · `ReglagesIa`, `ReglagesAssistant`, `ReglagesMcp`, `ReglagesOcr`, `ReglagesFichiers`.svelte.
+- Aide : `Aide.svelte` · `Guide.svelte` (F1) · `Visite.svelte` visite guidée.
+
+## app/src/lib (fonctions ; `*.test.js` = tests `node --test`, listés dans `package.json`)
+- `api.js` : pont vers Rust (`appeler`), `messageErreur`, commandes lentes. **Tout appel Rust passe ici.**
+- État partagé (`*.svelte.js`) : `compteActif`, `discussion` (assistant), `chargement`, `reglages` (localStorage), `telephone` (WebRTC/PeerJS), `menuContextuel`.
+- Logique pure testée : `navigation`, `historique`, `saisie` (dates abrégées), `registre`, `filtresRegistre`, `choixCategorie`, `choixTiers`, `menuContextuel`, `parametres` (pages + index), `assistant`, `carteAction`, `reanalyse`, `chiffrement`, `journal` (CHANGELOG embarqué), `noel`, `pdf`, `pdfDiscussion`, `pincement`, `zoomPage`, `defilement`, `fenetre`, `ressources`, `telephone`, `traduction`.
+- Divers : `format.js` affichage FR · `markdown.js` rendu réponses IA · `guide.js` contenu du guide · `notifs.js` · `bandeauModal.js` · `partageDiscussion.js` · `piecesDiscussion.js`.
+- Traduction : `traduction.js` (MutationObserver) + `traduction-noyau.js` ; dictionnaires `langues/{en,de,es,it,nl,pt,ro}.json`, `langues/index.js`. `translate="no"` sur les données utilisateur.

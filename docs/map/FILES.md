@@ -1,0 +1,51 @@
+# Fichiers (arborescence commentée)
+
+Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
+
+## Racine
+- `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
+- `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `deny.toml` (cargo-deny), `rustfmt.toml`.
+- `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
+- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
+- `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
+- `site/` : site GitHub Pages (`index.html`, `style.css`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
+
+## crates/pointo-core/src (métier pur)
+- `lib.rs` réexports · `montant.rs` `Montant`, `Devise`, format FR · `date.rs` habillage `jiff` · `ids.rs` identifiants typés · `erreur.rs`.
+- `compte.rs` 19 types de comptes · `carte.rs` débit différé · `operation.rs` opérations, `EtatPointage` · `ventilation.rs` (lignes catégorie ou virement) · `virement.rs`.
+- `categorie.rs` 2 niveaux · `tiers.rs` + saisie semi-auto · `regle.rs` affectation sans IA.
+- `solde.rs` soldes et totaux · `rapprochement.rs` pointage, aide à l'écart · `recapitulatif.rs` · `analyse.rs` calculs des rapports.
+- `echeance.rs` échéancier (fréquences, fériés) · `prevision.rs` solde prévu jour par jour · `budget.rs` · `pret.rs` amortissement au centime · `placement.rs` PRU, plus-values.
+- `anomalie.rs` alertes Accueil · `abonnement.rs` détection · `change.rs` conversions · `bce.rs` taux BCE.
+
+## crates/pointo-store/src (fichier .pointo)
+- `lib.rs` : `Fichier` (créer/ouvrir, mot de passe, verrou, `en_un_lot`, `enregistrer`, comptes, catégories…). `migrations.rs` + `../migrations/*.sql`. `conversion.rs` énumérations ↔ texte.
+- `operations.rs` registre, filtres · `virements.rs` · `referentiel.rs` catégories/tiers/règles · `taux.rs` · `pieces.rs` pièces jointes (photo/PDF).
+- `importation.rs` profils CSV, analyse, lot · `releves.rs` dernier solde OFX · `rapprochements.rs` · `audit.rs` journal d'audit · `journal.rs` annuler/rétablir.
+- `echeances.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
+- `brouillons.rs` boîte « À valider » · `discussions.rs` assistant · `exemples_ia.rs` · `cles_api.rs` clés IA et jeton MCP.
+- `sauvegarde.rs` sauvegardes horodatées · `verrou.rs` (F-03) · `recents.rs` · `export.rs` export complet · `demo.rs` fichier de démo · `reprise_money.rs` import .mny.
+- `tests_*.rs` : tests par étape (1a…1d), perf/bancs, risques de corruption, optimisations.
+
+## Autres crates
+- `pointo-import/src` : `lib.rs` (entrée, détection format) · `formats/{csv,ofx,qif,xlsx,texte}.rs` · `doublons.rs`. Tests : `tests/` + jeux anonymisés `tests/donnees/`.
+- `pointo-export/src` : `operations.rs` CSV/XLSX/QIF/OFX d'un compte · `archive.rs` ZIP complet · `zip.rs` ZIP sans dépendance · `pdf.rs` PDF du récapitulatif.
+- `pointo-ia/src` : `lib.rs` `ReglagesIa`, `TicketExtrait`, `verifier_coherence` · `client.rs` requêtes fournisseurs · `acp.rs` agent ACP · `node.rs` · `assistant.rs` prompt/outils de l'assistant · `balisage.rs` appels d'outils en texte · `categorisation.rs` · `photo.rs` · `langue.rs`. Tests ACP : `tests/agent_acp.rs` (faux adaptateur).
+- `pointo-mcp/src` : `lib.rs` protocole + outils de lecture (`appeler`) · `actions.rs` actions d'écriture vérifiées · `pieces.rs` lecture des justificatifs pour l'IA · `guide.rs` outil `consulter_guide` · `tests.rs`.
+- `pointo-ocr/src` : `module.rs` fichiers téléchargeables + SHA-256 · `moteur.rs` ONNX Runtime · `detection.rs`, `reconnaissance.rs`, `lignes.rs` · `extraction.rs` total/date/commerçant · `commerce.rs` genre de commerce.
+- `pointo-money/src` : `chiffrement.rs` MSISAM (RC4) · `jet.rs` lecteur Jet 4 · `money.rs` tables utiles. Tests : `tests/lecture.rs`, `tests/donnees/exemple.mny`.
+- `pointo-telephone/src` : `lib.rs` code, HKDF · `chiffrement.rs` AES-GCM · `photo.rs` vérification JPEG/PNG · `file.rs` file `tickets-recus` · `qr.rs` QR SVG.
+
+## app/src-tauri (crate pointo-app)
+- `tauri.conf.json` (id `fr.pointo.app`, associations de fichiers, bundles), `capabilities/default.json`, `build.rs`, `installateur/` (NSIS `hooks.nsh`, `French.nsh`, images BMP + générateur).
+- `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
+- Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
+- Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour.
+- Registre et comptes : `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
+- Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
+- IA : `ia.rs` réglages, ordre/secours · `assistant.rs` onglet Questions · `ticket.rs` validation ticket · `ocr.rs` module local · `brouillons.rs` « À valider » · `partage.rs` PDF d'une discussion · `mcp.rs` serveur MCP · `claude_desktop.rs` · `telephone.rs`.
+
+## app (outillage)
+- `package.json` (scripts `dev`, `build`, `test`, `verifier`), `vite.config.js`, `index.html`.
+- `scripts/verifier-commandes.mjs` : contrôle noms/paramètres `api.js` ↔ commandes Rust. `scripts/extraire-textes.mjs` : textes non traduits.
+- `public/` : `demarrage.{html,css,js}`, logo.
