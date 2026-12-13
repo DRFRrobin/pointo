@@ -1,0 +1,12 @@
+# Journal de développement (30 dernières entrées)
+
+Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
+
+- 2026-12-13 · Création de la carte du projet · `docs/map/*`
+- 2026-12-10 · Discussion : saisie pleine largeur, bouton « Aller en bas » · `app/src/Assistant.svelte`
+- 2026-12-10 · 0.2.16 : compte par défaut, échéances par l'assistant, guide pour l'IA, cartes de propositions, glisser au pointeur · `pointo-mcp/src/{actions,guide}.rs`, `pointo-store/src/rangement.rs`, `app/src/{Comptes,Assistant}.svelte`, `lib/carteAction.js`
+- 2026-12-10 · 0.2.15 : envoi de PDF depuis le téléphone · `crates/pointo-telephone`, `site/envoi`, `lib/telephone.svelte.js`
+- 2026-12-10 · 0.2.14 : tickets de commandes en ligne (total payé), écart articles/total · `pointo-ia`, `pointo-ocr/src/extraction.rs`
+- 2026-12-10 · 0.2.13 : partager une discussion en PDF · `app/src-tauri/src/partage.rs`, `lib/pdfDiscussion.js`
+- 2026-12-10 · 0.2.11 : virement natif par l'IA ; bandeau du haut toujours utilisable · `pointo-mcp/src/actions.rs`, `lib/bandeauModal.js`
+- 2026-12-10 · 0.2.10 : barre de titre intégrée à la barre bleue · `BoutonsFenetre.svelte`, `fenetre.rs`, `lib/fenetre.js`
