@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-13 · 0.2.17 : modifier un message envoyé à l'assistant (commande `modifier_question`, `Demande::Modifier`) · `app/src-tauri/src/assistant.rs`, `app/src/Assistant.svelte`, `lib/discussion.svelte.js`, `lib/assistant.js`
 - 2026-12-13 · Création de la carte du projet · `docs/map/*`
 - 2026-12-10 · Discussion : saisie pleine largeur, bouton « Aller en bas » · `app/src/Assistant.svelte`
 - 2026-12-10 · 0.2.16 : compte par défaut, échéances par l'assistant, guide pour l'IA, cartes de propositions, glisser au pointeur · `pointo-mcp/src/{actions,guide}.rs`, `pointo-store/src/rangement.rs`, `app/src/{Comptes,Assistant}.svelte`, `lib/carteAction.js`

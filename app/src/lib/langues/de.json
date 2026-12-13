@@ -2174,5 +2174,9 @@
  "{0} est maintenant le compte par défaut.": "{0} ist jetzt das Standardkonto.",
  "{0} fois": "{0}-mal",
  "À valider à chaque fois": "Jedes Mal bestätigen",
- "Entrée d'argent": "Einnahme"
+ "Entrée d'argent": "Einnahme",
+ "Modifier le message": "Nachricht bearbeiten",
+ "La réponse et la suite de la discussion seront remplacées.": "Die Antwort und der weitere Gesprächsverlauf werden ersetzt.",
+ "La réponse sera remplacée.": "Die Antwort wird ersetzt.",
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Machen Sie zuerst die Änderungen rückgängig, die die KI im weiteren Gesprächsverlauf vorgenommen hat, um diese Nachricht zu bearbeiten"
 }
