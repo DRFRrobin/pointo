@@ -98,7 +98,14 @@ la livraison ou les frais (taxes incluses déjà comptées) : si le sous-total e
 diffèrent, prends toujours le total. Mode de paiement : \
 toujours un des six modes de Pointo dans moyen_paiement, d'après ce que le ticket imprime \
 (« CB », « Carte bancaire », « Sans contact », « Visa » : carte ; « Espèces » : especes ; \
-« Chèque » : cheque) ; s'il n'est pas lisible, ne le mets pas.";
+« Chèque » : cheque) ; s'il n'est pas lisible, ne le mets pas. Chèque : quand l'utilisateur \
+joint la photo ou le PDF d'un chèque, ou demande d'inscrire un chèque, mets moyen_paiement \
+cheque et le numéro du chèque dans numero (lu sur le chèque ou donné par l'utilisateur ; \
+sinon laisse Pointo proposer le suivant du chéquier). Un chèque que l'utilisateur a écrit \
+est une dépense (montant négatif) et son tiers est le bénéficiaire ; un chèque qu'il a reçu \
+et va remettre à sa banque est une entrée d'argent (montant positif) et son tiers est \
+l'émetteur, titulaire imprimé sur le chèque ; en cas de doute, demande-le avec \
+proposer_reponses.";
 
 fn consigne(aujourd_hui: Date, mode: ModeActions) -> String {
     // Langue choisie dans Pointo : celle de l'interface (le français par défaut).

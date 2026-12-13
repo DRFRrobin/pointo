@@ -215,6 +215,35 @@ pub struct TicketExtrait {
     pub articles: Vec<ArticleExtrait>,
     /// Confiance par champ, 0 à 100.
     pub confiance: Vec<(String, u8)>,
+    /// Chèque photographié : son numéro (chiffres seulement). `commercant` est alors le
+    /// bénéficiaire (« à l'ordre de »), `total_ttc` le montant en chiffres, `date` celle
+    /// d'émission. Absent des exemples enregistrés avant lui.
+    #[serde(default)]
+    pub numero_cheque: Option<String>,
+    /// Chèque : le titulaire du compte imprimé sur le chèque (celui qui paie).
+    #[serde(default)]
+    pub emetteur_cheque: Option<String>,
+}
+
+impl TicketExtrait {
+    /// Le document lu est un chèque (numéro lu, ou « Chèque » comme moyen de paiement sans
+    /// article).
+    pub fn est_un_cheque(&self) -> bool {
+        self.numero_cheque.is_some()
+            || self.emetteur_cheque.is_some()
+            || (self.articles.is_empty()
+                && self
+                    .moyen_paiement
+                    .as_deref()
+                    .and_then(pointo_core::MoyenPaiement::depuis_ticket)
+                    == Some(pointo_core::MoyenPaiement::Cheque))
+    }
+}
+
+/// Numéro de chèque propre : les chiffres lus, 1 à 12 (un chèque français en a 7).
+pub fn numero_de_cheque(texte: &str) -> Option<String> {
+    let chiffres: String = texte.chars().filter(char::is_ascii_digit).collect();
+    (1..=12).contains(&chiffres.len()).then_some(chiffres)
 }
 
 /// Champ à signaler en orange sur l'écran de validation.
@@ -340,6 +369,8 @@ mod tests {
             moyen_paiement: None,
             articles: vec![article(4_210), article(1_290), article(650)],
             confiance: vec![],
+            numero_cheque: None,
+            emetteur_cheque: None,
         };
         assert!(verifier_coherence(&t, date(11, 29)).is_empty());
     }
@@ -354,9 +385,39 @@ mod tests {
             moyen_paiement: None,
             articles: vec![article(4_210)],
             confiance: vec![],
+            numero_cheque: None,
+            emetteur_cheque: None,
         };
         let alertes = verifier_coherence(&t, date(11, 29));
         assert_eq!(alertes.len(), 2);
+    }
+
+    #[test]
+    fn cheque_reconnu_et_numero_nettoye() {
+        let mut t = TicketExtrait {
+            commercant: Some("Garage Martin".into()),
+            date: Some(date(12, 10)),
+            total_ttc: Montant::centimes(12_550),
+            devise: Devise::EUR,
+            moyen_paiement: Some("Chèque".into()),
+            articles: vec![],
+            confiance: vec![],
+            numero_cheque: None,
+            emetteur_cheque: None,
+        };
+        assert!(t.est_un_cheque());
+        t.moyen_paiement = Some("CB".into());
+        assert!(!t.est_un_cheque());
+        t.numero_cheque = numero_de_cheque("N° 1 234 567");
+        assert_eq!(t.numero_cheque.as_deref(), Some("1234567"));
+        assert!(t.est_un_cheque());
+        assert_eq!(numero_de_cheque("illisible"), None);
+        assert_eq!(numero_de_cheque("1234567890123"), None);
+        // Un exemple enregistré avant les chèques se relit.
+        let ancien = r#"{"commercant":null,"date":null,"total_ttc":100,"devise":"EUR",
+            "moyen_paiement":null,"articles":[],"confiance":[]}"#;
+        let lu: TicketExtrait = serde_json::from_str(ancien).unwrap();
+        assert_eq!(lu.numero_cheque, None);
     }
 
     #[test]

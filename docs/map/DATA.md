@@ -21,7 +21,8 @@ Ajouter une migration : nouveau fichier `00NN_nom.sql` + l'enregistrer dans `mig
 ## Formats d'entrée / sortie
 - Import : OFX/QFX, QIF, CSV (profil deviné/mémorisé), XLSX ; encodage UTF-8 sinon Windows-1252 (`pointo-import/src/formats/`). Money `.mny` (MSISAM/Jet 4, lecture seule).
 - Export : CSV (Excel FR, `;`), XLSX, QIF, OFX d'un compte ; ZIP complet `tables/*.csv` + `donnees.json` + `pieces/` ; PDF récapitulatif ; PDF discussion (composé côté JS, `pdfDiscussion.js`).
-- Ticket : `pointo_ia::TicketExtrait` (JSON structuré demandé à l'IA, aussi produit par l'OCR local).
+- Ticket : `pointo_ia::TicketExtrait` (JSON structuré demandé à l'IA, aussi produit par l'OCR local). Chèque : mêmes champs (`commercant` = bénéficiaire, `total_ttc` = montant, `date` = émission) + `numero_cheque`, `emetteur_cheque` (serde default) ; `est_un_cheque()`. DTO `LectureTicketDto` : `cheque`, `numero_cheque`, `emetteur_cheque`.
+- Actions IA `ajouter_operation` / `modifier_operation` : argument `numero` (n° de chèque ; vide = effacer) ; chèque émis sans numéro → `Fichier::prochain_numero_cheque`. `Carte.numero` pour l'écran.
 
 ## API internes
 - Interface ↔ Rust : commandes Tauri (`app/src-tauri/src/*.rs`), appelées via `appeler("nom", { paramCamelCase })` dans `app/src/lib/api.js`. Événements Tauri pour les actions longues / assistant.

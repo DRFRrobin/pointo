@@ -84,6 +84,7 @@ export const RUBRIQUES = [
       "Au clavier : flèches haut et bas pour se déplacer, Maj+flèche pour sélectionner plusieurs lignes, Espace pour pointer, Entrée pour aller dans le formulaire, Suppr pour supprimer (Ctrl+Z la rétablit), T pour aller à aujourd'hui. Avec plusieurs lignes sélectionnées (Maj+clic ou Ctrl+clic), le bandeau du haut donne leur total ; « Supprimer… » ou Suppr les supprime toutes après confirmation (une case à cocher en plus si certaines sont rapprochées), et un seul Ctrl+Z les rétablit.",
       "Sur le côté droit de la liste, une petite barre suit le défilement : tout en haut, aujourd'hui, aller à une date (on peut taper « 15 » ou « 15/11 »), tout en bas.",
       "« 📷 Tickets… » part de la photo d'un ticket de caisse : l'IA (si elle est activée) propose date, montant, tiers et catégorie, que vous corrigez ; puis vous créez l'opération, ou joignez la photo à une opération existante de même montant. Jusqu'à 20 photos d'un coup, lues à l'avance et validées à la suite.",
+      "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.",
     ],
   },
   {

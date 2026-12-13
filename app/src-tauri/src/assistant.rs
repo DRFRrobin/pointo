@@ -1001,11 +1001,30 @@ where
 /// Ce que Pointo a lu sur le ticket, en texte pour le modèle.
 fn lecture_pour_modele(dto: &Value) -> String {
     let t = |k: &str| dto.get(k).and_then(Value::as_str).map(str::to_owned);
-    let mut lignes = vec!["Ticket de caisse joint, lu par Pointo :".to_owned()];
+    let cheque = dto.get("cheque").and_then(Value::as_bool).unwrap_or(false);
+    let mut lignes = vec![if cheque {
+        "Chèque joint, lu par Pointo :".to_owned()
+    } else {
+        "Ticket de caisse joint, lu par Pointo :".to_owned()
+    }];
     lignes.push(format!(
-        "- commerçant : {}",
+        "- {} : {}",
+        if cheque {
+            "bénéficiaire (à l'ordre de)"
+        } else {
+            "commerçant"
+        },
         t("commercant").unwrap_or_else(|| "non lu".into())
     ));
+    if cheque {
+        lignes.push(format!(
+            "- n° du chèque : {}",
+            t("numero_cheque").unwrap_or_else(|| "non lu".into())
+        ));
+        if let Some(e) = t("emetteur_cheque") {
+            lignes.push(format!("- émetteur (titulaire du compte) : {e}"));
+        }
+    }
     lignes.push(format!(
         "- date : {}",
         t("date").unwrap_or_else(|| "non lue".into())
@@ -2366,6 +2385,21 @@ mod tests {
         );
         let t = lecture_pour_modele(&json!({"moyen_paiement": "Bon d'achat"}));
         assert!(t.contains("payé par : Bon d'achat\n") || t.ends_with("payé par : Bon d'achat"));
+    }
+
+    #[test]
+    fn lecture_d_un_cheque_pour_le_modele() {
+        let t = lecture_pour_modele(&json!({
+            "commercant": "Garage Martin", "date": "2026-12-10", "total": "125,50 €",
+            "total_centimes": 12550, "devise": "EUR", "moyen_paiement": "Chèque",
+            "cheque": true, "numero_cheque": "8123456", "emetteur_cheque": "M. Jean Exemple",
+            "articles": []
+        }));
+        assert!(t.starts_with("Chèque joint"), "{t}");
+        assert!(t.contains("bénéficiaire (à l'ordre de) : Garage Martin"));
+        assert!(t.contains("n° du chèque : 8123456"));
+        assert!(t.contains("émetteur (titulaire du compte) : M. Jean Exemple"));
+        assert!(t.contains("moyen_paiement « cheque »"), "{t}");
     }
 
     #[test]

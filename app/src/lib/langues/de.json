@@ -2178,5 +2178,17 @@
  "Modifier le message": "Nachricht bearbeiten",
  "La réponse et la suite de la discussion seront remplacées.": "Die Antwort und der weitere Gesprächsverlauf werden ersetzt.",
  "La réponse sera remplacée.": "Die Antwort wird ersetzt.",
- "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Machen Sie zuerst die Änderungen rückgängig, die die KI im weiteren Gesprächsverlauf vorgenommen hat, um diese Nachricht zu bearbeiten"
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Machen Sie zuerst die Änderungen rückgängig, die die KI im weiteren Gesprächsverlauf vorgenommen hat, um diese Nachricht zu bearbeiten",
+ "Ce chèque": "Dieser Scheck",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "Sie haben diesen Scheck ausgestellt: Ausgabe, der Empfänger ist der Begünstigte",
+ "Chèque émis": "Ausgestellter Scheck",
+ "(dépense)": "(Ausgabe)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "Sie haben diesen Scheck erhalten und reichen ihn bei Ihrer Bank ein: Einnahme, der Empfänger ist der Aussteller",
+ "Chèque reçu": "Erhaltener Scheck",
+ "(à encaisser)": "(einzulösen)",
+ "Émetteur imprimé sur le chèque :": "Auf dem Scheck gedruckter Aussteller:",
+ "non lu": "nicht gelesen",
+ "Que faire de ce chèque ?": "Was soll mit diesem Scheck geschehen?",
+ "Référence": "Referenz",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Ein fotografierter Scheck (oder ein PDF) wird erkannt: Pointo liest Betrag, Empfänger, Datum und Schecknummer. Wählen Sie „Ausgestellter Scheck“ (Ausgabe, der Empfänger als Partner) oder „Erhaltener Scheck“ (Einnahme, der Aussteller als Partner); Zahlungsart „Scheck“ und Nummer sind bereits ausgefüllt. Der Assistent kann auch einen Scheck erfassen („füge Scheck Nr. 8123456 über 125,50 € an Garage Martin hinzu“) und schlägt die nächste Nummer Ihres Scheckhefts vor, wenn Sie keine angeben."
 }

@@ -182,6 +182,8 @@ impl ExempleForm {
                 })
                 .collect(),
             confiance: Vec::new(),
+            numero_cheque: None,
+            emetteur_cheque: None,
         }
     }
 }

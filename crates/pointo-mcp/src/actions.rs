@@ -42,15 +42,17 @@ pub const ACTIONS: &[(&str, &str)] = &[
     (
         "modifier_operation",
         "Modifie une opération existante : date, montant (centimes, négatif pour une dépense), \
-         tiers, mémo ou mode de paiement (carte, prelevement, virement, cheque, especes, tip ; \
-         \"aucun\" pour le retirer). Seuls les champs fournis changent. Une opération rapprochée, un \
+         tiers, mémo, mode de paiement (carte, prelevement, virement, cheque, especes, tip ; \
+         \"aucun\" pour le retirer) ou numéro de chèque (numero). Seuls les champs fournis changent. Une opération rapprochée, un \
          virement ou un mouvement de titres ne peuvent pas changer de date ni de montant.",
     ),
     (
         "ajouter_operation",
         "Inscrit une nouvelle opération au registre d'un compte (montant en centimes, négatif \
          pour une dépense), avec son mode de paiement s'il est connu (carte, prelevement, \
-         virement, cheque, especes, tip ; « CB » sur un ticket = carte). Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
+         virement, cheque, especes, tip ; « CB » sur un ticket = carte). Pour un chèque : \
+         moyen_paiement cheque et numero (n° du chèque) ; sans numéro, Pointo propose le suivant \
+         du chéquier pour un chèque émis. Pour un ticket ou un PDF joint à la discussion, mettre joindre_ticket à \
          true pour attacher la photo ou le PDF à l'opération.",
     ),
     (
@@ -110,7 +112,9 @@ fn schema(nom: &str) -> Value {
                         .collect::<Vec<_>>(),
                     "description": format!("Mode de paiement : {} ; aucun pour le retirer",
                                            crate::modes_de_paiement()),
-                }
+                },
+                "numero": {"type": "string",
+                           "description": "N° de chèque (ou référence) ; vide pour l'effacer"}
             },
             "required": ["operation_id"]
         }),
@@ -125,6 +129,8 @@ fn schema(nom: &str) -> Value {
                 "categorie_id": {"type": "integer"},
                 "memo": {"type": "string"},
                 "moyen_paiement": schema_mode_de_paiement("Mode de paiement"),
+                "numero": {"type": "string",
+                           "description": "N° du chèque (ou référence), tel qu'écrit dessus"},
                 "ventilation": {
                     "type": "array",
                     "description": "Répartition sur plusieurs catégories ; la somme doit \
@@ -235,6 +241,9 @@ pub enum Action {
         /// Retirer le mode de paiement (« aucun »).
         #[serde(default)]
         retirer_moyen_paiement: bool,
+        /// Nouveau n° de chèque (vide : l'effacer) ; absent des actions enregistrées avant lui.
+        #[serde(default)]
+        numero: Option<String>,
     },
     AjouterOperation {
         compte_id: i64,
@@ -247,6 +256,9 @@ pub enum Action {
         /// Mode de paiement ; absent des actions enregistrées avant lui.
         #[serde(default)]
         moyen_paiement: Option<MoyenPaiement>,
+        /// N° de chèque ; absent des actions enregistrées avant lui.
+        #[serde(default)]
+        numero: Option<String>,
         /// Chemin de la photo du ticket à joindre (renseigné par l'application, pas le modèle).
         piece: Option<String>,
     },
@@ -317,6 +329,9 @@ pub struct Carte {
     pub parts: Vec<PartCarte>,
     /// Code du mode de paiement (carte, prelevement…).
     pub moyen_paiement: Option<String>,
+    /// N° du chèque.
+    #[serde(default)]
+    pub numero: Option<String>,
     pub memo: Option<String>,
     /// Justificatif joint : « photo » ou « pdf ».
     pub piece: Option<String>,
@@ -395,6 +410,16 @@ fn texte_brut(args: &Map<String, Value>, cle: &str) -> Option<String> {
 
 fn texte(args: &Map<String, Value>, cle: &str) -> Option<String> {
     texte_brut(args, cle).filter(|t| !t.is_empty())
+}
+
+/// Numéro de chèque fourni (`Some("")` : l'effacer), 20 caractères au plus.
+fn numero(args: &Map<String, Value>) -> Result<Option<String>, String> {
+    match texte_brut(args, "numero") {
+        Some(n) if n.chars().count() > 20 => {
+            Err("« numero » : 20 caractères au plus (n° du chèque)".into())
+        }
+        n => Ok(n),
+    }
 }
 
 fn date(args: &Map<String, Value>, cle: &str) -> Result<Option<Date>, String> {
@@ -591,6 +616,7 @@ pub fn preparer(
                 lire_mode_de_paiement(args, "moyen_paiement")?
                     .filter(|m| Some(*m) != op.moyen_paiement)
             };
+            let numero = numero(args)?.filter(|n| *n != op.numero.clone().unwrap_or_default());
             let mut changements = Vec::new();
             if let Some(d) = nouvelle_date {
                 changements.push(format!("date {} → {}", date_fr(op.date), date_fr(d)));
@@ -628,6 +654,13 @@ pub fn preparer(
             if retirer_moyen {
                 changements.push("mode de paiement retiré".to_owned());
             }
+            if let Some(n) = &numero {
+                changements.push(if n.is_empty() {
+                    "n° de chèque effacé".to_owned()
+                } else {
+                    format!("n° de chèque {n}")
+                });
+            }
             if changements.is_empty() {
                 return Err("rien à changer : l'opération a déjà ces valeurs".into());
             }
@@ -646,6 +679,7 @@ pub fn preparer(
                     memo,
                     moyen_paiement: moyen,
                     retirer_moyen_paiement: retirer_moyen,
+                    numero,
                 },
             })
         }
@@ -690,6 +724,7 @@ pub fn preparer(
                     return Err("ventilation : la part ne fait pas le montant".into());
                 }
                 return preparer_ajout(
+                    f,
                     &ctx,
                     &compte,
                     jour,
@@ -707,6 +742,7 @@ pub fn preparer(
                 ));
             }
             preparer_ajout(
+                f,
                 &ctx,
                 &compte,
                 jour,
@@ -1047,6 +1083,7 @@ fn preparer_echeance(
 
 #[allow(clippy::too_many_arguments)]
 fn preparer_ajout(
+    f: &Fichier,
     ctx: &Contexte,
     compte: &pointo_core::Compte,
     jour: Date,
@@ -1068,6 +1105,14 @@ fn preparer_ajout(
     let tiers = texte(args, "tiers");
     let memo = texte(args, "memo").unwrap_or_default();
     let moyen_paiement = lire_mode_de_paiement(args, "moyen_paiement")?;
+    // Chèque émis sans numéro : le suivant du chéquier, comme le formulaire de saisie.
+    let numero_donne = numero(args)?.filter(|n| !n.is_empty());
+    let numero_suivant =
+        (numero_donne.is_none() && moyen_paiement == Some(MoyenPaiement::Cheque) && centimes < 0)
+            .then(|| f.prochain_numero_cheque(compte.id).ok().flatten())
+            .flatten();
+    let suivant = numero_suivant.is_some();
+    let numero = numero_donne.or(numero_suivant);
     let mut resume = format!(
         "Ajouter au compte « {} » : {}, {}, {}",
         compte.nom,
@@ -1088,6 +1133,12 @@ fn preparer_ajout(
     }
     if let Some(m) = moyen_paiement {
         resume.push_str(&format!(", payé par {}", m.libelle().to_lowercase()));
+    }
+    if let Some(n) = &numero {
+        resume.push_str(&format!(", n° {n}"));
+        if suivant {
+            resume.push_str(" (suivant du chéquier)");
+        }
     }
     if !memo.is_empty() {
         resume.push_str(&format!(" (mémo « {memo} »)"));
@@ -1120,6 +1171,7 @@ fn preparer_ajout(
             })
             .collect(),
         moyen_paiement: moyen_paiement.map(|m| m.code().to_owned()),
+        numero: numero.clone(),
         memo: (!memo.is_empty()).then(|| memo.clone()),
         piece: piece
             .as_ref()
@@ -1137,6 +1189,7 @@ fn preparer_ajout(
             memo,
             ventilation,
             moyen_paiement,
+            numero,
             piece,
         },
         resume,
@@ -1206,6 +1259,7 @@ pub fn appliquer(
             memo,
             moyen_paiement,
             retirer_moyen_paiement,
+            numero,
         } => {
             let avant = f.obtenir_operation(OperationId(*operation_id))?;
             let mut op = avant.clone();
@@ -1227,6 +1281,9 @@ pub fn appliquer(
             }
             if moyen_paiement.is_some() || *retirer_moyen_paiement {
                 op.moyen_paiement = *moyen_paiement;
+            }
+            if let Some(n) = numero {
+                op.numero = (!n.is_empty()).then(|| n.clone());
             }
             f.modifier_operation(&op, false)?;
             let apres = f.obtenir_operation(op.id)?;
@@ -1254,6 +1311,7 @@ pub fn appliquer(
             memo,
             ventilation,
             moyen_paiement,
+            numero,
             piece: _,
         } => {
             let mut op = Operation::nouvelle(
@@ -1264,6 +1322,7 @@ pub fn appliquer(
             );
             op.memo = memo.clone();
             op.moyen_paiement = *moyen_paiement;
+            op.numero = numero.clone();
             if let Some(t) = tiers {
                 op.tiers_id = Some(f.tiers_ou_creer(t)?);
             }
@@ -1756,6 +1815,76 @@ mod tests {
         ] {
             assert!(preparer(&f, nom, &args, None).is_err(), "{nom} {args}");
         }
+    }
+
+    #[test]
+    fn cheque_avec_numero_donne_ou_suivant_du_chequier() {
+        let (mut f, c, ids) = fichier();
+        // Un chèque déjà inscrit au registre : le suivant est proposé.
+        let mut op = f.obtenir_operation(ids[0]).unwrap();
+        op.moyen_paiement = Some(MoyenPaiement::Cheque);
+        op.numero = Some("0041".into());
+        f.modifier_operation(&op, false).unwrap();
+        let ajout = |n: Option<&str>, centimes: i64| {
+            let mut args = json!({"compte_id": c.0, "date": "2026-12-10",
+                                  "montant_centimes": centimes, "tiers": "Garage Martin",
+                                  "moyen_paiement": "cheque"});
+            if let Some(n) = n {
+                args["numero"] = json!(n);
+            }
+            preparer(&f, "ajouter_operation", &args, None).unwrap()
+        };
+        let p = ajout(None, -12_550);
+        assert!(
+            p.resume.contains("n° 0042 (suivant du chéquier)"),
+            "{}",
+            p.resume
+        );
+        assert_eq!(p.carte.as_ref().unwrap().numero.as_deref(), Some("0042"));
+        // Numéro lu sur le chèque : gardé tel quel.
+        let p = ajout(Some("8123456"), -12_550);
+        assert!(p.resume.contains("n° 8123456") && !p.resume.contains("suivant"));
+        // Chèque reçu (entrée d'argent) : pas de numéro de son chéquier.
+        let recu = ajout(None, 5_000);
+        assert_eq!(recu.carte.as_ref().unwrap().numero, None);
+        let a = appliquer(&mut f, &p.action, None).unwrap();
+        let cree = f
+            .obtenir_operation(OperationId(a.operation_id.unwrap()))
+            .unwrap();
+        assert_eq!(cree.numero.as_deref(), Some("8123456"));
+        assert_eq!(cree.moyen_paiement, Some(MoyenPaiement::Cheque));
+
+        // Corriger puis effacer le numéro.
+        let m = preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": cree.id.0, "numero": "8123457"}),
+            None,
+        )
+        .unwrap();
+        assert!(m.resume.contains("n° de chèque 8123457"), "{}", m.resume);
+        appliquer(&mut f, &m.action, None).unwrap();
+        assert_eq!(
+            f.obtenir_operation(cree.id).unwrap().numero.as_deref(),
+            Some("8123457")
+        );
+        let m = preparer(
+            &f,
+            "modifier_operation",
+            &json!({"operation_id": cree.id.0, "numero": ""}),
+            None,
+        )
+        .unwrap();
+        appliquer(&mut f, &m.action, None).unwrap();
+        assert_eq!(f.obtenir_operation(cree.id).unwrap().numero, None);
+        assert!(preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": c.0, "date": "2026-12-10", "montant_centimes": -100,
+                    "numero": "1".repeat(21)}),
+            None,
+        )
+        .is_err());
     }
 
     #[test]

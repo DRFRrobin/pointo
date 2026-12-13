@@ -610,6 +610,11 @@ pub struct LectureTicketDto {
     total_centimes: i64,
     devise: String,
     moyen_paiement: Option<String>,
+    /// Chèque lu : son numéro, et le titulaire du compte imprimé dessus.
+    numero_cheque: Option<String>,
+    emetteur_cheque: Option<String>,
+    /// Le document lu est un chèque (l'écran propose alors « émis » ou « reçu »).
+    cheque: bool,
     articles: Vec<ArticleDto>,
     /// Confiance par champ (commerçant, date, total), de 0 à 100.
     confiance: Vec<(String, u8)>,
@@ -638,6 +643,9 @@ pub(crate) fn vers_dto(
         total_centimes: t.total_ttc.en_centimes(),
         devise: t.devise.code().to_owned(),
         moyen_paiement: t.moyen_paiement.clone(),
+        numero_cheque: t.numero_cheque.clone(),
+        emetteur_cheque: t.emetteur_cheque.clone(),
+        cheque: t.est_un_cheque(),
         articles: t
             .articles
             .iter()
@@ -1150,6 +1158,8 @@ mod tests {
                 categorie_proposee: Some("Alimentation".into()),
             }],
             confiance: vec![("total".into(), 90)],
+            numero_cheque: None,
+            emetteur_cheque: None,
         };
         let dto = vers_dto(&t, d(29));
         assert_eq!(dto.total_centimes, 1_250);

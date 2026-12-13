@@ -23,6 +23,9 @@ test("titres, cases et bouton", () => {
   assert.equal(genre({ ...echeance, destination: "Livret" }), "Nouveau virement récurrent");
   assert.equal(sousTitre(depense), "Dépense · 28/11/2026");
   assert.deepEqual(champs(depense).map((c) => c[0]), ["Compte", "Catégorie", "Paiement", "Mémo"]);
+  const cheque = { ...depense, moyen_paiement: "cheque", numero: "8123456" };
+  assert.deepEqual(champs(cheque).find((c) => c[0] === "N° de chèque"), ["N° de chèque", "8123456", true]);
+  assert.equal(champs(cheque).find((c) => c[0] === "Paiement")[1], "Chèque");
   assert.equal(champs(depense)[2][1], "Carte");
   assert.deepEqual(champs(virement), []);
   assert.deepEqual(champs(echeance).map((c) => c[0]), ["Compte", "Fréquence", "Fin", "Inscription"]);

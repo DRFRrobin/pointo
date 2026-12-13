@@ -2178,5 +2178,17 @@
  "Modifier le message": "Modifica il messaggio",
  "La réponse et la suite de la discussion seront remplacées.": "La risposta e il resto della conversazione verranno sostituiti.",
  "La réponse sera remplacée.": "La risposta verrà sostituita.",
- "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Annulla prima le modifiche fatte dall'IA nel seguito della conversazione per cambiare questo messaggio"
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Annulla prima le modifiche fatte dall'IA nel seguito della conversazione per cambiare questo messaggio",
+ "Ce chèque": "Questo assegno",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "Hai emesso questo assegno: spesa, il destinatario è il beneficiario",
+ "Chèque émis": "Assegno emesso",
+ "(dépense)": "(spesa)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "Hai ricevuto questo assegno e lo versi in banca: entrata, il destinatario è l'emittente",
+ "Chèque reçu": "Assegno ricevuto",
+ "(à encaisser)": "(da incassare)",
+ "Émetteur imprimé sur le chèque :": "Emittente stampato sull'assegno:",
+ "non lu": "non letto",
+ "Que faire de ce chèque ?": "Cosa fare di questo assegno?",
+ "Référence": "Riferimento",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Un assegno fotografato (o in PDF) viene riconosciuto: Pointo legge l'importo, il beneficiario, la data e il numero dell'assegno. Scegli «Assegno emesso» (spesa, il beneficiario come terzo) o «Assegno ricevuto» (entrata, l'emittente come terzo); il metodo «Assegno» e il numero sono già compilati. L'assistente sa anche registrare un assegno («aggiungi l'assegno n. 8123456 di 125,50 € a Garage Martin») e propone il numero successivo del libretto se non ne indichi uno."
 }

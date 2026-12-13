@@ -2178,5 +2178,17 @@
  "Modifier le message": "Bericht bewerken",
  "La réponse et la suite de la discussion seront remplacées.": "Het antwoord en de rest van het gesprek worden vervangen.",
  "La réponse sera remplacée.": "Het antwoord wordt vervangen.",
- "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Maak eerst de wijzigingen ongedaan die de AI verderop in het gesprek heeft gedaan om dit bericht te bewerken"
+ "Annulez d'abord les modifications faites par l'IA dans la suite de la discussion pour changer ce message": "Maak eerst de wijzigingen ongedaan die de AI verderop in het gesprek heeft gedaan om dit bericht te bewerken",
+ "Ce chèque": "Deze cheque",
+ "Vous avez écrit ce chèque : dépense, le tiers est le bénéficiaire": "U hebt deze cheque uitgeschreven: uitgave, de derde is de begunstigde",
+ "Chèque émis": "Uitgeschreven cheque",
+ "(dépense)": "(uitgave)",
+ "Vous avez reçu ce chèque et le remettez à votre banque : entrée d'argent, le tiers est l'émetteur": "U hebt deze cheque ontvangen en stort hem bij uw bank: inkomsten, de derde is de uitgever",
+ "Chèque reçu": "Ontvangen cheque",
+ "(à encaisser)": "(te innen)",
+ "Émetteur imprimé sur le chèque :": "Op de cheque gedrukte uitgever:",
+ "non lu": "niet gelezen",
+ "Que faire de ce chèque ?": "Wat doen met deze cheque?",
+ "Référence": "Referentie",
+ "Un chèque photographié (ou en PDF) est reconnu : Pointo lit le montant, le bénéficiaire, la date et le numéro du chèque. Choisissez « Chèque émis » (dépense, le bénéficiaire en tiers) ou « Chèque reçu » (entrée d'argent, l'émetteur en tiers) ; le mode « Chèque » et le numéro sont déjà remplis. L'assistant sait aussi inscrire un chèque (« ajoute le chèque n° 8123456 de 125,50 € au garage Martin ») et propose le numéro suivant du chéquier si vous n'en donnez pas.": "Een gefotografeerde cheque (of een pdf) wordt herkend: Pointo leest het bedrag, de begunstigde, de datum en het chequenummer. Kies „Uitgeschreven cheque” (uitgave, de begunstigde als derde) of „Ontvangen cheque” (inkomsten, de uitgever als derde); de betaalwijze „Cheque” en het nummer zijn al ingevuld. De assistent kan ook een cheque inschrijven („voeg cheque nr. 8123456 van € 125,50 aan Garage Martin toe”) en stelt het volgende nummer van uw chequeboek voor als u er geen opgeeft."
 }

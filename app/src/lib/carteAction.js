@@ -65,6 +65,7 @@ export function champs(carte) {
   if (!carte.destination) c.push(["Compte", carte.compte, true]);
   if (carte.categorie) c.push(["Catégorie", carte.categorie, true]);
   if (carte.moyen_paiement) c.push(["Paiement", MOYENS[carte.moyen_paiement] ?? carte.moyen_paiement, false]);
+  if (carte.numero) c.push([carte.moyen_paiement === "cheque" ? "N° de chèque" : "Référence", carte.numero, true]);
   if (carte.genre === "echeance") {
     c.push(["Fréquence", frequence(carte.frequence), false]);
     c.push(["Fin", fin(carte), false]);

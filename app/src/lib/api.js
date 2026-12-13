@@ -186,6 +186,22 @@ function photoTicketFactice(quarts = 0) {
   return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
 }
 
+/** Chèque dessiné pour l'aperçu navigateur (écran de validation d'un chèque). */
+function photoChequeFactice() {
+  const t = (x, y, taille, texte, extra = "") => `<text x="${x}" y="${y}" font-size="${taille}" ${extra}>${texte}</text>`;
+  const main = 'font-family="cursive" fill="#1a3a8a"';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400"><rect width="900" height="400" fill="#8a7a66"/>
+<g transform="rotate(-1 450 200)"><rect x="20" y="20" width="860" height="360" rx="6" fill="#eef4f8"/><g font-family="sans-serif" fill="#334">
+${t(40, 60, 20, "BANQUE EXEMPLE", 'font-weight="700"')}${t(640, 60, 15, "Chèque n° 8123456")}
+${t(40, 110, 14, "Payez contre ce chèque")}${t(200, 110, 22, "cent vingt-cinq euros cinquante", main)}
+<rect x="680" y="85" width="170" height="40" fill="#fff" stroke="#99a"/>${t(690, 113, 22, "€ 125,50", main)}
+${t(40, 160, 14, "à")}${t(70, 160, 24, "Garage Martin", main)}
+${t(40, 210, 12, "Payable à Agence Centre")}${t(560, 210, 14, "À")}${t(585, 210, 20, "Lyon", main)}${t(660, 210, 14, "le")}${t(690, 210, 20, "10/12/2026", main)}
+${t(40, 250, 13, "M. Jean Exemple")}${t(40, 268, 12, "12 rue des Lilas 69002 Lyon")}${t(40, 300, 10, "Chèque non endossable sauf au profit d'une banque")}
+${t(40, 350, 20, "⑈8123456⑈ 069001234567⑆ 012345678901⑉", 'font-family="monospace"')}</g></g></svg>`;
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
 /** Photo factice en PNG (octets), comme une photo jointe lue sur le disque. */
 async function photoFacticeEnOctets() {
   const image = new Image();
@@ -601,7 +617,9 @@ const factice = {
   tourner_piece: ({ quarts }) => { sensPhotoFactice = (sensPhotoFactice + quarts + 4) % 4; return null; },
   contenu_piece: () => pdfFactice(),
   contenu_pdf: () => pdfFactice(),
-  lire_ticket: ({ chemin }) => /IMG_7360/.test(chemin ?? "")
+  lire_ticket: ({ chemin }) => /cheque/i.test(chemin ?? "")
+    ? { date: "2026-12-10", commercant: "Garage Martin", total: "125,50 €", total_centimes: 12550, devise: "EUR", moyen_paiement: "Chèque", cheque: true, numero_cheque: "8123456", emetteur_cheque: "M. Jean Exemple", articles: [], confiance: [["total", 95], ["date", 80], ["commercant", 55], ["numero", 85]], alertes: [], texte: [], source: "local", duree_ms: 1600, image: [900, 400] }
+    : /IMG_7360/.test(chemin ?? "")
     ? { date: "2026-11-28", commercant: "Carrefour Market", total: "42,17", total_centimes: 4217, devise: "EUR", moyen_paiement: "CB", articles: [], confiance: [], alertes: [], texte: [], source: "ia", duree_ms: 2400, image: [900, 520] }
     : { date: "2026-11-25", commercant: "EDF", total_centimes: 8900, moyen_paiement: "prelevement", articles: [], confiance: [], alertes: [], texte: [], source: "local", duree_ms: 1800, image: [1600, 2263] },
   arreter_lecture_ticket: () => { arretFactice?.(); return null; },
@@ -686,8 +704,8 @@ const factice = {
     { id: 5, titre: "Taxe foncière 2026", cree_le: "2026-10-05 09:00:00", modifie_le: "2026-10-05 09:03:00" },
   ],
   ouvrir_discussion: ({ id }) => structuredClone(id === 2 ? discussionTicketFactice : id === 6 ? discussionVirementFactice : id === 7 ? discussionAjoutsFactice : discussionFactice),
-  apercu_ticket: () => photoTicketFactice(),
-  image_ticket: () => photoTicketFactice(),
+  apercu_ticket: ({ chemin }) => (/cheque/i.test(chemin ?? "") ? photoChequeFactice() : photoTicketFactice()),
+  image_ticket: ({ chemin }) => (/cheque/i.test(chemin ?? "") ? photoChequeFactice() : photoTicketFactice()),
   photo_discussion: () => photoFacticeEnOctets(),
   ouvrir_pdf_discussion: null,
   arreter_question: () => { arretFactice?.(); return null; },
@@ -1200,7 +1218,8 @@ export const retirerPhotoTelephone = (chemin) => appeler("retirer_photo_telephon
  *  nouveau chemin, à joindre à la question. */
 export const prendrePhotoTelephone = (chemin) => appeler("prendre_photo_telephone", { chemin });
 export async function choisirPhotos(titre) {
-  if (!dansTauri) return [];
+  // Aperçu navigateur : photos factices posées par les captures d'écran, sinon aucune.
+  if (!dansTauri) return window.__photosFactices ?? [];
   const r = await window.__TAURI__.dialog.open({
     title: titre, multiple: true, filters: [{ name: titre, extensions: ["jpg", "jpeg", "png", "pdf"] }],
   });
