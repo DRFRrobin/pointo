@@ -911,7 +911,7 @@
   {:else if enOuverture}
     <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
   {:else if !fichier.ouvert}
-    <Bienvenue onouvert={(e) => (fichier = e)} />
+    <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
     <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} />
   {:else if onglet === "registre"}
