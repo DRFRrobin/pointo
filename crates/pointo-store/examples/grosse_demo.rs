@@ -1,9 +1,9 @@
 //! Gros fichier de démonstration pour les essais de charge : cinq comptes, un an d'opérations
-//! (plus de 400 dépenses), des virements, des ventilations, des chèques et environ
+//! par défaut, plus si demandé (plus de 400 dépenses par an), des virements, des ventilations, des chèques et environ
 //! 150 justificatifs volontairement lourds (photos de 12 Mpx à réduire, PDF de 1 à 2 Mio).
 //! Toutes les données sont inventées.
 //!
-//! `cargo run -p pointo-store --release --example grosse_demo -- <chemin.pointo>`
+//! `cargo run -p pointo-store --release --example grosse_demo -- <chemin.pointo> [années]`
 
 use std::path::PathBuf;
 
@@ -180,11 +180,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("usage : grosse_demo <chemin.pointo>")?
         .into();
+    let annees: i64 = match std::env::args().nth(2) {
+        Some(a) => a
+            .parse()
+            .ok()
+            .filter(|n| (1..=30).contains(n))
+            .ok_or("années : de 1 à 30")?,
+        None => 1,
+    };
     if chemin.exists() {
         return Err(format!("{} existe déjà : rien n'est écrasé", chemin.display()).into());
     }
     let aujourd_hui = date::aujourd_hui();
-    let debut = date::ajouter_jours(aujourd_hui, -365).ok_or("date")?;
+    let debut = date::ajouter_jours(aujourd_hui, -365 * annees).ok_or("date")?;
     let ouverture = date::ajouter_jours(debut, -1).ok_or("date")?;
     let mut alea = Alea(0x5eed_2026);
     let mut f = Fichier::creer(&chemin)?;
