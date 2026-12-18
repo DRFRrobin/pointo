@@ -12,6 +12,7 @@
   import NouveauFichier from "./NouveauFichier.svelte";
   import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
   import { erreurProtege } from "./lib/chiffrement.js";
+  import { versionWeb } from "./lib/web.js";
 
   let { onouvert } = $props();
   let recents = $state([]);
@@ -21,6 +22,11 @@
   let protege = $state(null);
 
   onMount(async () => {
+    // Pointo en ligne : le lien « Essayer la démonstration » du site ouvre directement la démo.
+    if (versionWeb && new URLSearchParams(location.search).has("demo")) {
+      history.replaceState(null, "", location.pathname);
+      return demo();
+    }
     recents = await fichiersRecents();
     protege = (await fichierProtegeEnAttente().catch(() => null)) ?? null;
   });
