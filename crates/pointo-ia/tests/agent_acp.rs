@@ -560,12 +560,22 @@ fn adaptateur_trouve_dans_le_cache_de_npx() {
     assert_eq!(acp::adaptateur_en_cache(std::slice::from_ref(&cache)), None);
     let complet = cache.join("_npx/bbb/node_modules").join(acp::PAQUET);
     std::fs::create_dir_all(complet.join("dist")).unwrap();
+    std::fs::write(complet.join("dist/index.js"), "").unwrap();
+    // Une autre version que celle épinglée n'est pas lancée directement.
     std::fs::write(
         complet.join("package.json"),
-        r#"{"bin":{"claude-agent-acp":"dist/index.js"}}"#,
+        r#"{"version":"0.0.1","bin":{"claude-agent-acp":"dist/index.js"}}"#,
     )
     .unwrap();
-    std::fs::write(complet.join("dist/index.js"), "").unwrap();
+    assert_eq!(acp::adaptateur_en_cache(std::slice::from_ref(&cache)), None);
+    std::fs::write(
+        complet.join("package.json"),
+        format!(
+            r#"{{"version":"{}","bin":{{"claude-agent-acp":"dist/index.js"}}}}"#,
+            acp::VERSION_ADAPTATEUR
+        ),
+    )
+    .unwrap();
     assert_eq!(
         acp::adaptateur_en_cache(&[cache.join("absent"), cache.clone()]),
         Some(complet.join("dist/index.js"))

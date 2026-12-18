@@ -105,7 +105,8 @@ fn modifier_garde_le_miroir_et_son_pointage() {
     m.memo = "Capital février".into();
     f.modifier_operation(&m, false).unwrap();
 
-    // Nouvelle répartition et nouvelle date depuis l'origine : même miroir, pointage gardé.
+    // Nouvelle répartition et nouvelle date depuis l'origine : même miroir, dépointé (son
+    // montant a changé, il doit être revérifié sur le relevé de l'autre compte).
     let mut op = f.obtenir_operation(id).unwrap();
     op.date = d(2, 11);
     op.ventilation[0].montant = Montant::centimes(-24_900);
@@ -118,7 +119,7 @@ fn modifier_garde_le_miroir_et_son_pointage() {
     assert_eq!(miroirs[0].montant, Montant::centimes(30_560));
     assert_eq!(miroirs[0].date, d(2, 11));
     assert_eq!(miroirs[0].memo, "Échéance prêt");
-    assert_eq!(miroirs[0].etat, EtatPointage::Pointe);
+    assert_eq!(miroirs[0].etat, EtatPointage::NonPointe);
 
     // Retirer la ligne de virement retire le miroir ; Ctrl+Z le rend.
     let mut op = f.obtenir_operation(id).unwrap();
@@ -162,4 +163,177 @@ fn virement_refuse_vers_soi_meme_ou_autre_devise() {
     op.ventilation[2].compte_virement = Some(dollars);
     assert!(f.ajouter_operation(&op).is_err());
     assert!(f.operations_du_compte(courant).unwrap().is_empty());
+}
+
+/// Marque une opération comme rapprochée, sans passer par un rapprochement complet.
+fn rapprocher(f: &Fichier, id: OperationId) {
+    let etat = crate::conversion::vers_texte(&EtatPointage::Rapproche).unwrap();
+    f.connexion
+        .execute(
+            "UPDATE operation SET etat = ?2 WHERE id = ?1",
+            rusqlite::params![id.0, etat],
+        )
+        .unwrap();
+}
+
+#[test]
+fn miroir_rapproche_protege_depuis_l_origine() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
+    let pret = compte(
+        &mut f,
+        "Prêt",
+        TypeCompte::PretImmobilier,
+        Devise::EUR,
+        -10_000_000,
+    );
+    let op = mensualite(&mut f, courant, pret);
+    let id = f.ajouter_operation(&op).unwrap();
+    let miroir = f.operations_du_compte(pret).unwrap()[0].id;
+    rapprocher(&f, miroir);
+
+    // Changer le montant de la part virée, ou la retirer : refusé, rien ne bouge.
+    let mut op = f.obtenir_operation(id).unwrap();
+    op.ventilation[0].montant = Montant::centimes(-24_900);
+    op.ventilation[2].montant = Montant::centimes(-30_560);
+    assert!(f.modifier_operation(&op, false).is_err());
+    let mut op = f.obtenir_operation(id).unwrap();
+    op.ventilation.pop();
+    op.montant = Montant::centimes(-28_000);
+    assert!(f.modifier_operation(&op, false).is_err());
+    assert_eq!(
+        f.obtenir_operation(miroir).unwrap().montant,
+        Montant::centimes(30_460)
+    );
+    // Le mémo de l'origine, lui, se modifie toujours.
+    let mut op = f.obtenir_operation(id).unwrap();
+    op.memo = "Mensualité".into();
+    f.modifier_operation(&op, false).unwrap();
+
+    // Supprimer l'origine : confirmation demandée, puis le miroir part avec trace.
+    assert!(f.supprimer_operation(id, false).is_err());
+    assert_eq!(f.operations_du_compte(pret).unwrap().len(), 1);
+    f.supprimer_operation(id, true).unwrap();
+    assert!(f.operations_du_compte(pret).unwrap().is_empty());
+}
+
+#[test]
+fn supprimer_une_jambe_controle_l_autre() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
+    let livret = compte(&mut f, "Livret", TypeCompte::LivretA, Devise::EUR, 0);
+    f.creer_virement(&crate::virements::DemandeVirement {
+        date: d(3, 5),
+        compte_source: courant,
+        compte_destination: livret,
+        montant_debite: Montant::centimes(10_000),
+        montant_credite: Montant::centimes(10_000),
+        memo: "Épargne".into(),
+    })
+    .unwrap();
+    let jambe_livret = f.operations_du_compte(livret).unwrap()[0].id;
+    let jambe_courant = f.operations_du_compte(courant).unwrap()[0].id;
+    rapprocher(&f, jambe_livret);
+    // La jambe du courant n'est pas pointée, mais l'autre est rapprochée.
+    assert!(f.supprimer_operation(jambe_courant, false).is_err());
+    assert!(f.supprimer_operations(&[jambe_courant], false).is_err());
+    assert_eq!(f.operations_du_compte(livret).unwrap().len(), 1);
+    f.supprimer_operation(jambe_courant, true).unwrap();
+    assert!(f.operations_du_compte(livret).unwrap().is_empty());
+}
+
+#[test]
+fn lot_en_echec_ne_laisse_rien() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
+    let avant_annuler = f.peut_annuler().unwrap();
+    let r: crate::ResultatStockage<()> = f.en_un_lot(|f| {
+        f.ajouter_operation(&Operation::nouvelle(
+            OperationId(0),
+            courant,
+            d(4, 1),
+            Montant::centimes(-100),
+        ))?;
+        Err(crate::ErreurStockage::DonneeInvalide("échec simulé".into()))
+    });
+    assert!(r.is_err());
+    assert!(f.operations_du_compte(courant).unwrap().is_empty());
+    assert_eq!(f.peut_annuler().unwrap(), avant_annuler);
+    // Une panique au milieu ne laisse pas non plus de transaction ouverte.
+    let panique = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = f.en_un_lot(|f| -> crate::ResultatStockage<()> {
+            f.ajouter_operation(&Operation::nouvelle(
+                OperationId(0),
+                courant,
+                d(4, 2),
+                Montant::centimes(-200),
+            ))?;
+            panic!("panique simulée");
+        });
+    }));
+    assert!(panique.is_err());
+    assert!(f.operations_du_compte(courant).unwrap().is_empty());
+    assert!(f.connexion.is_autocommit());
+    // La suite s'écrit normalement.
+    f.ajouter_operation(&Operation::nouvelle(
+        OperationId(0),
+        courant,
+        d(4, 3),
+        Montant::centimes(-300),
+    ))
+    .unwrap();
+    assert_eq!(f.operations_du_compte(courant).unwrap().len(), 1);
+}
+
+#[test]
+fn fusion_avec_sous_categories_homonymes_et_brouillon() {
+    use pointo_core::NatureCategorie;
+    let mut f = Fichier::en_memoire().unwrap();
+    let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
+    let a = f
+        .creer_categorie(None, "Alim A", NatureCategorie::Depense)
+        .unwrap();
+    let a_sup = f
+        .creer_categorie(Some(a), "Marché", NatureCategorie::Depense)
+        .unwrap();
+    let b = f
+        .creer_categorie(None, "Alim B", NatureCategorie::Depense)
+        .unwrap();
+    let b_sup = f
+        .creer_categorie(Some(b), "Marché", NatureCategorie::Depense)
+        .unwrap();
+    let mut op = Operation::nouvelle(OperationId(0), courant, d(5, 1), Montant::centimes(-500));
+    op.categorie_id = Some(a_sup);
+    let id = f.ajouter_operation(&op).unwrap();
+    f.connexion
+        .execute(
+            "INSERT INTO brouillon (source, compte_id, date, montant, categorie_id, ventilation)
+             VALUES ('test', ?1, '2026-05-02', -300, ?2, ?3)",
+            rusqlite::params![
+                courant.0,
+                a.0,
+                format!(
+                    "[{{\"categorie_id\":{},\"centimes\":-300,\"memo\":\"\"}}]",
+                    a_sup.0
+                )
+            ],
+        )
+        .unwrap();
+
+    f.fusionner_categories(a, b).unwrap();
+    assert_eq!(f.obtenir_operation(id).unwrap().categorie_id, Some(b_sup));
+    let (cat, vent): (i64, String) = f
+        .connexion
+        .query_row("SELECT categorie_id, ventilation FROM brouillon", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(cat, b.0);
+    assert!(
+        vent.contains(&format!("\"categorie_id\":{}", b_sup.0)),
+        "{vent}"
+    );
+    // Un seul Ctrl+Z défait tout.
+    f.annuler().unwrap();
+    assert_eq!(f.obtenir_operation(id).unwrap().categorie_id, Some(a_sup));
 }

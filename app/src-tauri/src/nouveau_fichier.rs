@@ -94,7 +94,7 @@ pub fn creer_dans(s: &mut Session, n: &NouveauFichier) -> Resultat<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn nouveau_fichier_guide(
     etat: tauri::State<'_, Etat>,
     fichier: NouveauFichier,

@@ -327,7 +327,7 @@ pub fn construire(
     Ok(dto)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pret_compte(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -344,7 +344,7 @@ pub fn pret_compte(
 }
 
 /// Enregistre les paramètres du prêt d'un compte ; `None` les retire.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_pret(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -365,7 +365,7 @@ pub fn definir_pret(
 
 /// Inscrit sur le compte qui paie les échéances passées pas encore inscrites, puis les
 /// suivantes à leur date. Renvoie le nombre d'opérations créées.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn inscrire_echeances_pret(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<u32> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -375,7 +375,7 @@ pub fn inscrire_echeances_pret(etat: tauri::State<'_, Etat>, compte_id: i64) -> 
 }
 
 /// Les échéances passées sont déjà saisies : seules les suivantes seront inscrites.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ignorer_echeances_pret(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?

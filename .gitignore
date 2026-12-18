@@ -6,3 +6,9 @@
 /sauvegardes
 .vscode/
 .idea/
+
+# Journal et verrou SQLite d'un fichier ouvert (données réelles), dossier des sauvegardes.
+*.pointo-wal
+*.pointo-shm
+*.pointo.lock
+[Ss]auvegardes/

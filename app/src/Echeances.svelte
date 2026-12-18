@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Échéancier façon Money : les factures et dépôts à venir rangés par urgence (en retard,
   // aujourd'hui, cette semaine, ce mois-ci, plus tard), avec Payer / Déposer (montant ajustable)
   // et Ignorer ; ou un calendrier du mois. Puis la liste des échéances et les abonnements détectés.
@@ -168,7 +169,9 @@
     };
   }
 
-  async function agir(f) {
+  const agir = sansDoublon(agirSansGarde);
+
+  async function agirSansGarde(f) {
     erreur = "";
     try {
       await f();
@@ -179,7 +182,9 @@
     }
   }
 
-  async function enregistrer() {
+  const enregistrer = sansDoublon(enregistrerSansGarde);
+
+  async function enregistrerSansGarde() {
     await agir(async () => {
       await enregistrerEcheance(versDto(formulaire));
       formulaire = null;
@@ -352,7 +357,7 @@
           <select bind:value={formulaire.jour_semaine}>{#each JOURS_SEMAINE as j}<option>{j}</option>{/each}</select>
         {/if}
       {/if}
-      <label>À partir du <input type="date" bind:value={formulaire.date_debut} /></label>
+      <label>À partir du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date_debut} /></label>
     </div>
     <div class="barre">
       <label>Durée
@@ -362,7 +367,7 @@
           <option value="occurrences">nombre d'occurrences</option>
         </select>
       </label>
-      {#if formulaire.duree === "jusqu_au"}<input type="date" bind:value={formulaire.date_fin} />{/if}
+      {#if formulaire.duree === "jusqu_au"}<input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date_fin} />{/if}
       {#if formulaire.duree === "occurrences"}<input type="number" min="1" style="width:5rem" bind:value={formulaire.occurrences} />{/if}
       <label>Mode
         <select bind:value={formulaire.mode}>

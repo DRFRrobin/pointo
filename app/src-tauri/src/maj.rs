@@ -265,15 +265,56 @@ async fn installer_portable(app: &AppHandle) -> Result<(), String> {
     }
     // On relance le chemin d'origine : après le renommage, `current_exe` peut désigner l'ancien fichier.
     std::process::Command::new(&exe)
+        .args([ARGUMENT_APRES_MAJ, &std::process::id().to_string()])
         .spawn()
         .map_err(|e| format!("La mise à jour est installée, mais Pointo n'a pas pu se relancer ({e}). Relancez-le à la main."))?;
     app.exit(0);
     Ok(())
 }
 
+/// Argument passé à la version relancée après une mise à jour, suivi du numéro de processus
+/// de l'ancienne version.
+const ARGUMENT_APRES_MAJ: &str = "--apres-maj";
+
+/// Attend (15 s au plus) la fin de l'ancienne version quand Pointo est relancé par une mise à
+/// jour (`--apres-maj <pid>`). Rien sinon.
+pub fn attendre_fin_ancienne_version(arguments: &[String]) {
+    let Some(pid) = pid_apres_maj(arguments) else {
+        return;
+    };
+    let mut systeme = sysinfo::System::new();
+    let pid = sysinfo::Pid::from_u32(pid);
+    let fin = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while std::time::Instant::now() < fin {
+        systeme.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+        if systeme.process(pid).is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+}
+
+fn pid_apres_maj(arguments: &[String]) -> Option<u32> {
+    let i = arguments.iter().position(|a| a == ARGUMENT_APRES_MAJ)?;
+    arguments.get(i + 1)?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numero_de_l_ancienne_version() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            pid_apres_maj(&args(&["pointo.exe", "--apres-maj", "4242"])),
+            Some(4242)
+        );
+        assert_eq!(pid_apres_maj(&args(&["pointo.exe", "compte.pointo"])), None);
+        assert_eq!(pid_apres_maj(&args(&["pointo.exe", "--apres-maj"])), None);
+        // Aucun processus à attendre : rend la main tout de suite.
+        attendre_fin_ancienne_version(&args(&["pointo.exe"]));
+    }
 
     #[test]
     fn version_portable_reconnue() {

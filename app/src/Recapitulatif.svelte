@@ -101,8 +101,8 @@
     </select>
     <input type="number" bind:value={annee} onchange={charger} min="1990" max="2100" aria-label="Année" />
   {:else}
-    <input type="date" bind:value={debut} onchange={charger} aria-label="Du" />
-    <input type="date" bind:value={fin} onchange={charger} aria-label="Au" />
+    <input type="date" min="1900-01-01" max="2100-12-31" bind:value={debut} onchange={charger} aria-label="Du" />
+    <input type="date" min="1900-01-01" max="2100-12-31" bind:value={fin} onchange={charger} aria-label="Au" />
   {/if}
   <button onclick={pdf} disabled={!recap}>Exporter en PDF</button>
 </div>

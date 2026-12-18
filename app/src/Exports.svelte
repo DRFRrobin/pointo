@@ -109,8 +109,8 @@
       {#each Object.entries(FORMATS) as [code, [libelle]]}<option value={code}>{libelle}</option>{/each}
     </select>
   </label>
-  <label>Du <input type="date" bind:value={du} /></label>
-  <label>Au <input type="date" bind:value={au} /></label>
+  <label>Du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={du} /></label>
+  <label>Au <input type="date" min="1900-01-01" max="2100-12-31" bind:value={au} /></label>
   <button class="primaire" disabled={compteId == null} onclick={exporterCompte}>Exporter…</button>
 </div>
 

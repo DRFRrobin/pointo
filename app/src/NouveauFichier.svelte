@@ -127,7 +127,7 @@
           </label>
           <label>Banque <input bind:value={c.banque} placeholder="Facultatif" /></label>
           <label>Solde d'ouverture <input bind:value={c.solde_ouverture} inputmode="decimal" placeholder="0,00" /></label>
-          <label>Au <input type="date" bind:value={c.date_ouverture} /></label>
+          <label>Au <input type="date" min="1900-01-01" max="2100-12-31" bind:value={c.date_ouverture} /></label>
           <button class="mini" onclick={() => (comptes = comptes.filter((_, j) => j !== i))} aria-label="Retirer le compte {c.nom}">Retirer</button>
         </div>
       {/each}

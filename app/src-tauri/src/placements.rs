@@ -233,12 +233,12 @@ pub fn ajouter(f: &mut Fichier, compte_id: CompteId, m: &MouvementForm) -> Resul
     Ok(id.0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn placements_compte(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<PlacementsDto> {
     etat.avec(|s| construire(s.fichier()?, CompteId(compte_id), date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ajouter_mouvement(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -247,7 +247,7 @@ pub fn ajouter_mouvement(
     etat.avec(|s| ajouter(s.fichier_mut()?, CompteId(compte_id), &mouvement))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_mouvement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -257,7 +257,7 @@ pub fn supprimer_mouvement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()
 }
 
 /// Cours d'un titre à une date (« 125,40 »).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_cours(
     etat: tauri::State<'_, Etat>,
     titre_id: i64,

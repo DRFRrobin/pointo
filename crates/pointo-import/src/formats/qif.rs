@@ -48,6 +48,9 @@ impl Lecteur for LecteurQif {
         // classes, de titres…), les mêmes lettres ont un autre sens (`T` = type de compte,
         // `D` = description) : ces enregistrements sont ignorés.
         let mut hors_operations = false;
+        // Export « tous les comptes » de Money : chaque `!Account` suivi d'une section
+        // d'opérations est un compte. Les mélanger dans un seul serait faux sans le dire.
+        let (mut apres_compte, mut comptes) = (false, 0usize);
         for (indice, ligne) in texte.lines().enumerate() {
             let numero = indice + 1;
             let ligne = ligne.trim_end();
@@ -64,6 +67,13 @@ impl Lecteur for LecteurQif {
             match code {
                 '!' => {
                     hors_operations = section_hors_operations(valeur);
+                    let entete = valeur.to_ascii_lowercase();
+                    if entete.starts_with("account") {
+                        apres_compte = true;
+                    } else if apres_compte && !hors_operations && entete.starts_with("type:") {
+                        comptes += 1;
+                        apres_compte = false;
+                    }
                     courant = Brouillon::default();
                 }
                 'D' => courant.date = Some((numero, valeur.to_owned())),
@@ -97,6 +107,9 @@ impl Lecteur for LecteurQif {
         if !hors_operations && (courant.date.is_some() || courant.montant.is_some()) {
             lignes.push(self.convertir(courant)?);
         }
+        if comptes > 1 {
+            return Err(ErreurImport::PlusieursComptes(comptes));
+        }
         Ok(lignes)
     }
 }
@@ -114,6 +127,9 @@ fn section_hors_operations(entete: &str) -> bool {
     matches!(
         genre.trim(),
         "cat" | "class" | "memorized" | "security" | "prices" | "invitem" | "template"
+            // Placements : achats et ventes de titres, pas des opérations bancaires (le total
+            // d'un achat est positif : lu comme une recette, il fausserait le compte).
+            | "invst"
     )
 }
 
@@ -230,6 +246,28 @@ D28/11'26\nT2 500,00\nPSalaire ACME\nN0042\n^\n";
         assert_eq!(lignes[1].date, date::nouvelle(2026, 11, 28).unwrap());
         assert_eq!(lignes[1].montant, Montant::centimes(250_000));
         assert_eq!(lignes[1].numero_cheque.as_deref(), Some("0042"));
+    }
+
+    #[test]
+    fn plusieurs_comptes_refuses_placements_ignores() {
+        // Liste des comptes (un seul `!Account` en tête), puis deux comptes avec opérations.
+        let qif = "!Option:AutoSwitch\n!Account\nNCourant\nTBank\n^\nNLivret\nTBank\n^\n\
+!Clear:AutoSwitch\n!Account\nNCourant\nTBank\n^\n!Type:Bank\nD01/12/2026\nT-5,00\n^\n\
+!Account\nNLivret\nTBank\n^\n!Type:Bank\nD02/12/2026\nT10,00\n^\n";
+        assert!(matches!(
+            LecteurQif::default().lire(qif.as_bytes()),
+            Err(ErreurImport::PlusieursComptes(2))
+        ));
+        // Un seul compte précédé de son en-tête : accepté.
+        let un = "!Account\nNCourant\nTBank\n^\n!Type:Bank\nD01/12/2026\nT-5,00\n^\n";
+        assert_eq!(LecteurQif::default().lire(un.as_bytes()).unwrap().len(), 1);
+        // Section de placements : ignorée (un achat n'est pas une recette).
+        let invst =
+            "!Type:Bank\nD01/12/2026\nT-5,00\n^\n!Type:Invst\nD02/12/2026\nNBuy\nT500,00\n^\n";
+        assert_eq!(
+            LecteurQif::default().lire(invst.as_bytes()).unwrap().len(),
+            1
+        );
     }
 
     #[test]

@@ -194,7 +194,7 @@ pub fn construire_vue(f: &Fichier, compte: CompteId) -> Resultat<VueRapprochemen
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn vue_rapprochement(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -202,7 +202,7 @@ pub fn vue_rapprochement(
     etat.avec(|s| construire_vue(s.fichier()?, CompteId(compte_id)))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn demarrer_rapprochement(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -220,7 +220,7 @@ pub fn demarrer_rapprochement(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn modifier_rapprochement(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -238,7 +238,7 @@ pub fn modifier_rapprochement(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn abandonner_rapprochement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -248,7 +248,7 @@ pub fn abandonner_rapprochement(etat: tauri::State<'_, Etat>, id: i64) -> Result
 }
 
 /// Termine le rapprochement ; renvoie le nombre d'opérations rapprochées.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminer_rapprochement(
     etat: tauri::State<'_, Etat>,
     id: i64,
@@ -265,7 +265,7 @@ pub fn terminer_rapprochement(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler_dernier_rapprochement(etat: tauri::State<'_, Etat>, compte_id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -281,7 +281,7 @@ pub struct PointageDto {
 }
 
 /// Clic ou barre d'espace sur la colonne d'état du registre.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn basculer_pointage(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<PointageDto> {
     etat.avec(|s| {
         let nouveau = s
@@ -296,7 +296,7 @@ pub fn basculer_pointage(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<Poin
 }
 
 /// Pointage d'une sélection de lignes du registre (un seul Ctrl+Z) ; retourne le nombre changé.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pointer_operations(
     etat: tauri::State<'_, Etat>,
     ids: Vec<i64>,
@@ -319,7 +319,7 @@ pub struct EntreeAuditDto {
     pub apres: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn journal_audit(etat: tauri::State<'_, Etat>) -> Resultat<Vec<EntreeAuditDto>> {
     etat.avec(|s| {
         Ok(s.fichier()?

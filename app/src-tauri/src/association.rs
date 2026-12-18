@@ -97,14 +97,14 @@ fn exe_courant() -> Result<std::path::PathBuf, String> {
     std::env::current_exe().map_err(|e| format!("Emplacement de Pointo introuvable : {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn association_fichiers() -> EtatAssociation {
     exe_courant()
         .map(|exe| systeme::etat(&exe))
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn associer_fichiers() -> Result<ResultatAssociation, String> {
     let exe = exe_courant()?;
     systeme::associer(&exe)?;
@@ -113,14 +113,14 @@ pub fn associer_fichiers() -> Result<ResultatAssociation, String> {
     Ok(ResultatAssociation { etat, page_ouverte })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn dissocier_fichiers() -> Result<EtatAssociation, String> {
     let exe = exe_courant()?;
     systeme::dissocier()?;
     Ok(systeme::etat(&exe))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ouvrir_applications_par_defaut() -> Result<(), String> {
     if systeme::ouvrir_page_par_defaut() {
         Ok(())

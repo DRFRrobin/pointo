@@ -92,7 +92,7 @@ pub async fn enregistrer_pdf_discussion(requete: Request<'_>) -> Resultat<()> {
 }
 
 /// Ouvre le PDF qui vient d'être enregistré, avec le lecteur de PDF du PC.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ouvrir_pdf_discussion(chemin: String) -> Resultat<()> {
     let chemin = Path::new(&chemin);
     if !chemin_pdf(chemin) || !chemin.is_file() {

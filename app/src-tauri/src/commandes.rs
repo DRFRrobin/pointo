@@ -76,7 +76,7 @@ pub fn types_de_compte() -> Vec<TypeCompteDto> {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -96,7 +96,7 @@ pub fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> 
 }
 
 /// Crée (`id` = 0) ou modifie un compte (F-04, F-05).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resultat<i64> {
     etat.avec(|s| {
         let rubrique = compte.rubrique_id;
@@ -120,7 +120,7 @@ pub fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> R
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -129,7 +129,7 @@ pub fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resu
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -138,7 +138,7 @@ pub fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
     etat.avec(|s| construire_accueil(s.fichier()?, pointo_core::date::aujourd_hui()))
 }

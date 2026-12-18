@@ -118,7 +118,7 @@ fn commande_web(commande: &str, a: &Value) -> Option<Result<Value, String>> {
         "fichiers_recents" | "oublier_fichier_recent" | "vider_fichiers_recents" => {
             Ok(Value::Array(Vec::new()))
         }
-        "version" => Ok(Value::String(env!("CARGO_PKG_VERSION").into())),
+        "version" => Ok(Value::String(env!("POINTO_VERSION").into())),
         "nouveau_fichier_guide" => arg(a, "fichier")
             .and_then(|n: NouveauFichier| ETAT.with(|e| e.avec(|s| nouveau_guide(s, &n)))),
         "enregistrer_fichier"

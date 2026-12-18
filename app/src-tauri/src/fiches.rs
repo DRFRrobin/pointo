@@ -30,7 +30,7 @@ pub struct TiersDto {
     pub libelles: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_tiers(etat: tauri::State<'_, Etat>) -> Resultat<Vec<TiersDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -54,7 +54,7 @@ pub fn liste_tiers(etat: tauri::State<'_, Etat>) -> Resultat<Vec<TiersDto>> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn renommer_tiers(etat: tauri::State<'_, Etat>, id: i64, nom: String) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -63,7 +63,7 @@ pub fn renommer_tiers(etat: tauri::State<'_, Etat>, id: i64, nom: String) -> Res
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fusionner_tiers(etat: tauri::State<'_, Etat>, source: i64, cible: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -72,12 +72,12 @@ pub fn fusionner_tiers(etat: tauri::State<'_, Etat>, source: i64, cible: i64) ->
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_tiers(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_tiers(TiersId(id)).map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_categorie_tiers(
     etat: tauri::State<'_, Etat>,
     id: i64,
@@ -320,12 +320,12 @@ pub fn construire_fiche_tiers(f: &Fichier, id: i64, aujourd_hui: Date) -> Result
     Ok(fiche)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fiche_categorie(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<FicheDto> {
     etat.avec(|s| construire_fiche_categorie(s.fichier()?, id, date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fiche_tiers(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<FicheDto> {
     etat.avec(|s| construire_fiche_tiers(s.fichier()?, id, date::aujourd_hui()))
 }

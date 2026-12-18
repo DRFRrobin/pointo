@@ -126,7 +126,7 @@ fn ecrire_json(chemin: Option<&std::path::Path>, valeur: &impl Serialize) -> Res
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let texte = serde_json::to_string_pretty(valeur).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat<()> {
@@ -135,7 +135,7 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let texte = serde_json::to_string_pretty(r).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Clé d'API du fournisseur réglé, lue dans le fichier de comptes ouvert (aucune pour un
@@ -246,7 +246,7 @@ fn nom_service(s: Service) -> &'static str {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reglages_ia(
     etat: tauri::State<'_, EtatIa>,
     ocr: tauri::State<'_, crate::ocr::EtatOcr>,
@@ -275,7 +275,7 @@ pub fn reglages_ia(
 
 /// Enregistre les IA de secours et la bascule automatique (l'IA par défaut reste dans
 /// `ia.json`, comme avant).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_secours_ia(
     etat: tauri::State<'_, EtatIa>,
     reglages: ReglagesSecours,
@@ -357,7 +357,7 @@ fn message_bascule(qui: &str, pannes: &[(String, String)]) -> String {
     ) + "."
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_reglages_ia(
     etat: tauri::State<'_, EtatIa>,
     reglages: ReglagesIa,
@@ -378,7 +378,7 @@ const SANS_FICHIER: &str = "Ouvrez votre fichier de comptes : la clé d'API y es
 /// Enregistre la clé d'API du fournisseur affiché dans le fichier de comptes ouvert, ou
 /// l'efface si elle est vide. Chaque service a la sienne : passer de Gemini à Groq ne mélange
 /// rien.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_cle_ia(
     comptes: tauri::State<'_, crate::session::Etat>,
     reglages: ReglagesIa,
@@ -574,7 +574,7 @@ pub const PAGE_CLAUDE_CODE: &str = "https://code.claude.com/docs/en/setup";
 
 /// Ouvre une page officielle (téléchargement de Node.js, clés d'API Claude, installation de
 /// Claude Code) dans le navigateur.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ouvrir_page_aide(page: String) -> Resultat<()> {
     let adresse = adresse_page_aide(&page).ok_or("Page inconnue.")?;
     let programme = if cfg!(windows) {
@@ -700,7 +700,7 @@ pub async fn lire_ticket(
 }
 
 /// Échap ou « Annuler » pendant la lecture d'un ticket : rien n'est enregistré.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn arreter_lecture_ticket(etat: tauri::State<'_, EtatIa>, chemin: Option<String>) {
     etat.arreter_lectures(chemin.as_deref());
 }

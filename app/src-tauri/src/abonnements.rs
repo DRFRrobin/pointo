@@ -156,22 +156,22 @@ pub fn creer_echeance(f: &mut Fichier, cle: &str, aujourd_hui: Date) -> Resultat
     Ok(f.creer_echeance(&e).map_err(msg)?.0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn abonnements_detectes(etat: tauri::State<'_, Etat>) -> Resultat<AbonnementsDto> {
     etat.avec(|s| lister(s.fichier()?, pointo_core::date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn creer_echeance_abonnement(etat: tauri::State<'_, Etat>, cle: String) -> Resultat<i64> {
     etat.avec(|s| creer_echeance(s.fichier_mut()?, &cle, pointo_core::date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ecarter_abonnement(etat: tauri::State<'_, Etat>, cle: String) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.ecarter_abonnement(&cle).map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retablir_abonnements(etat: tauri::State<'_, Etat>) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.retablir_abonnements_ecartes().map_err(msg))
 }

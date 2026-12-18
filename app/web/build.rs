@@ -154,6 +154,20 @@ fn commandes(module: &'static str, source: &str) -> Vec<Commande> {
 }
 
 fn main() {
+    // Même numéro de version que l'application (espace de travail principal).
+    let racine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    println!("cargo:rerun-if-changed={}", racine.display());
+    let version = std::fs::read_to_string(&racine)
+        .ok()
+        .and_then(|t| {
+            let apres = &t[t.find("[workspace.package]")?..];
+            let ligne = apres
+                .lines()
+                .find(|l| l.trim_start().starts_with("version"))?;
+            Some(ligne.split('"').nth(1)?.to_owned())
+        })
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+    println!("cargo:rustc-env=POINTO_VERSION={version}");
     let dossier = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/src");
     let mut code = String::from(
         "/// Commande de l'application, si la version navigateur la connaît.\n\

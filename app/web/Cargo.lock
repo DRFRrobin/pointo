@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-core"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "jiff",
  "serde",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "pointo-core",
  "serde_json",
@@ -594,22 +594,20 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "calamine",
  "csv",
  "encoding_rs",
- "jiff",
  "pointo-core",
  "serde",
- "serde_json",
  "strsim",
  "thiserror",
 ]
 
 [[package]]
 name = "pointo-money"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "md-5",
  "pointo-core",
@@ -619,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-store"
-version = "0.2.18"
+version = "0.2.19"
 dependencies = [
  "base64",
  "image",

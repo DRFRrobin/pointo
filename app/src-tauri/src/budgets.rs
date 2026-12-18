@@ -469,12 +469,12 @@ pub fn alertes_accueil(f: &Fichier, aujourd_hui: Date) -> Resultat<Vec<AlerteBud
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn budgets(etat: tauri::State<'_, Etat>, param: ParamBudgets) -> Resultat<BudgetsDto> {
     etat.avec(|s| construire(s.fichier()?, &param, pointo_core::date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn operations_budget(
     etat: tauri::State<'_, Etat>,
     param: ParamBudgets,
@@ -483,7 +483,7 @@ pub fn operations_budget(
     etat.avec(|s| detail(s.fichier()?, &param, categorie_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_budget(
     etat: tauri::State<'_, Etat>,
     categorie_id: i64,
@@ -504,7 +504,7 @@ pub fn definir_budget(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bilan_budget(
     etat: tauri::State<'_, Etat>,
     param: ParamBudgets,

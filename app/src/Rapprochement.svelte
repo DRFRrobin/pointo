@@ -143,7 +143,7 @@
       <p>Solde de début : <strong>{vue.solde_debut} {vue.devise}</strong></p>
       {#if !lectureSeule}
         <div class="barre">
-          <label>Date du relevé <input type="date" bind:value={formulaire.date} /></label>
+          <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date} /></label>
           <label>{vue.libelle_releve} : solde final
             <input bind:value={formulaire.solde} placeholder="0,00" size="12" />
           </label>
@@ -166,7 +166,7 @@
       {#if !lectureSeule}
         {#if edition}
           <div class="barre">
-            <label>Date du relevé <input type="date" bind:value={formulaire.date} /></label>
+            <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date} /></label>
             <label>Solde final <input bind:value={formulaire.solde} size="12" /></label>
             <button onclick={enregistrerReleve}>Enregistrer</button>
             <button class="mini" onclick={() => (edition = false)}>Annuler</button>

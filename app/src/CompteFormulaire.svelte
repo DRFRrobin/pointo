@@ -55,7 +55,7 @@
   <label>Numéro de compte <input bind:value={f.numero} autocomplete="off" /></label>
   <label>Devise (code ISO, ex. EUR) <input bind:value={f.devise} maxlength="3" required /></label>
   <label>Solde d'ouverture <input bind:value={f.solde_ouverture} inputmode="decimal" required /></label>
-  <label>Date d'ouverture <input type="date" bind:value={f.date_ouverture} required /></label>
+  <label>Date d'ouverture <input type="date" min="1900-01-01" max="2100-12-31" bind:value={f.date_ouverture} required /></label>
   <label>Taux d'intérêt annuel (%) <input bind:value={f.taux_interet} inputmode="decimal" /></label>
   <label>Plafond <input bind:value={f.plafond} inputmode="decimal" /></label>
   <label>Couleur <input type="color" value={f.couleur || "#1d3bd1"} oninput={(e) => (f.couleur = e.currentTarget.value)} /></label>
