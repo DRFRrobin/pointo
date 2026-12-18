@@ -180,7 +180,7 @@ pub fn construire(
 }
 
 /// Échéances à venir d'un compte (lignes grises du registre) et courbe de prévision.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prevision_compte(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,

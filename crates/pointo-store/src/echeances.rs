@@ -106,6 +106,15 @@ fn jour_avant(d: Date) -> Date {
 impl Fichier {
     fn verifier_echeance(&self, e: &Echeance) -> ResultatStockage<()> {
         e.valider()?;
+        let fin = match e.duree {
+            Duree::JusquAu(d) => Some(d),
+            _ => None,
+        };
+        if [Some(e.date_debut), fin].into_iter().flatten().any(|d| !date::plausible(d)) {
+            return Err(ErreurStockage::DonneeInvalide(
+                "date de l'échéance hors de 1900 à 2100".into(),
+            ));
+        }
         let source = self.obtenir_compte(e.compte_id)?;
         if let Some(dest) = e.compte_destination {
             let destination = self.obtenir_compte(dest)?;
@@ -245,7 +254,7 @@ impl Fichier {
     pub fn supprimer_echeance(&mut self, id: EcheanceId) -> ResultatStockage<()> {
         self.ecrire()?;
         self.obtenir_echeance(id)?;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         tx.execute(
             "UPDATE operation SET echeance_id = NULL WHERE echeance_id = ?1",
             [id.0],

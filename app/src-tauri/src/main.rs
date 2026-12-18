@@ -110,29 +110,29 @@ struct TypeCompteDto {
     groupe: GroupeCompte,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn etat_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| Ok(s.etat()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
     etat.avec(|s| Ok(s.recents()))
 }
 
 /// Retire un fichier de la liste des récents ; renvoie la liste à jour.
-#[tauri::command]
+#[tauri::command(async)]
 fn oublier_fichier_recent(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<Vec<String>> {
     etat.avec(|s| Ok(s.oublier_recent(&chemin)))
 }
 
 /// Vide la liste des fichiers récents (les fichiers eux-mêmes ne sont pas supprimés).
-#[tauri::command]
+#[tauri::command(async)]
 fn vider_fichiers_recents(etat: tauri::State<'_, Etat>) -> Resultat<Vec<String>> {
     etat.avec(|s| Ok(s.vider_recents()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<EtatFichier> {
     etat.avec(|s| {
         s.creer(&chemin)?;
@@ -141,7 +141,7 @@ fn nouveau_fichier(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<Eta
 }
 
 /// Ouvre un fichier ; `secret` pour un fichier chiffré (sinon le secret mémorisé sur ce PC).
-#[tauri::command]
+#[tauri::command(async)]
 fn ouvrir_fichier(
     etat: tauri::State<'_, Etat>,
     chemin: String,
@@ -158,7 +158,7 @@ fn ouvrir_fichier(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn ouvrir_demo(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| {
         s.ouvrir_demo(
@@ -256,14 +256,14 @@ fn ouverture_en_cours(etat: tauri::State<'_, Etat>) -> Option<String> {
 }
 
 /// Bouton « Enregistrer » (Ctrl+S) : tout est recopié dans le fichier `.pointo` lui-même.
-#[tauri::command]
+#[tauri::command(async)]
 fn enregistrer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<()> {
     etat.avec(|s| s.enregistrer())
 }
 
 /// Menu Fichier › « Enregistrer sous… » : copie complète du fichier ouvert (même protection)
 /// vers `chemin` ; Pointo reste sur le fichier ouvert.
-#[tauri::command]
+#[tauri::command(async)]
 fn enregistrer_copie(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<()> {
     etat.avec(|s| s.enregistrer_copie(&chemin))
 }
@@ -271,7 +271,7 @@ fn enregistrer_copie(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<(
 /// Menu Fichier › « Enregistrer et quitter » : enregistre, ferme le fichier (sauvegarde de
 /// fermeture, verrou libéré), puis ferme la fenêtre, ce qui quitte Pointo. Si l'enregistrement échoue, rien n'est fermé
 /// et Pointo reste ouvert (message à l'utilisateur).
-#[tauri::command]
+#[tauri::command(async)]
 fn enregistrer_et_quitter(
     fenetre: tauri::WebviewWindow,
     etat: tauri::State<'_, Etat>,
@@ -293,7 +293,7 @@ fn enregistrer_et_quitter(
     fenetre.close().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn fermer_fichier(etat: tauri::State<'_, Etat>) -> Resultat<EtatFichier> {
     etat.avec(|s| {
         s.fermer();
@@ -313,7 +313,7 @@ fn types_de_compte() -> Vec<TypeCompteDto> {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -333,7 +333,7 @@ fn liste_comptes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CompteForm>> {
 }
 
 /// Crée (`id` = 0) ou modifie un compte (F-04, F-05).
-#[tauri::command]
+#[tauri::command(async)]
 fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resultat<i64> {
     etat.avec(|s| {
         let rubrique = compte.rubrique_id;
@@ -357,7 +357,7 @@ fn enregistrer_compte(etat: tauri::State<'_, Etat>, compte: CompteForm) -> Resul
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -366,7 +366,7 @@ fn fermer_compte(etat: tauri::State<'_, Etat>, id: i64, ferme: bool) -> Resultat
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn supprimer_compte(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -386,7 +386,7 @@ fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn accueil(etat: tauri::State<'_, Etat>) -> Resultat<Accueil> {
     etat.avec(|s| construire_accueil(s.fichier()?, pointo_core::date::aujourd_hui()))
 }

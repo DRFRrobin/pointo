@@ -169,18 +169,18 @@ pub fn demarrer_dans(etat: &EtatTelephone) -> Resultat<VueTelephone> {
 }
 
 /// Nouveau code et nouvelle session (l'éventuelle session en cours ne sert plus).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn demarrer_envoi_telephone(etat: tauri::State<'_, EtatTelephone>) -> Resultat<VueTelephone> {
     demarrer_dans(&etat)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn etat_envoi_telephone(etat: tauri::State<'_, EtatTelephone>) -> VueTelephone {
     vue(&etat)
 }
 
 /// Arrête la réception : le code ne sert plus.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn arreter_envoi_telephone(etat: tauri::State<'_, EtatTelephone>) -> VueTelephone {
     if let Ok(mut place) = etat.en_cours.lock() {
         *place = None;
@@ -278,7 +278,7 @@ pub async fn recevoir_photo_telephone(
 
 /// Retire une photo de la file une fois validée (elle est désormais jointe à l'opération) ou
 /// écartée par l'utilisateur.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retirer_photo_telephone(
     etat: tauri::State<'_, EtatTelephone>,
     chemin: String,
@@ -303,7 +303,7 @@ pub fn prendre_dans(etat: &EtatTelephone, chemin: &str) -> Resultat<String> {
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prendre_photo_telephone(
     etat: tauri::State<'_, EtatTelephone>,
     chemin: String,

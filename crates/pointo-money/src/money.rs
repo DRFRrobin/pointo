@@ -335,12 +335,23 @@ fn ventilation(trn: &BTreeMap<i64, Ligne>, parts: Option<&Vec<(i64, i64)>>) -> V
     };
     let mut parts = parts.clone();
     parts.sort_unstable();
+    // Arrondi des sommes cumulées, pas de chaque part : 3,3333 + 3,3333 + 3,3334 donne
+    // 3,33 + 3,33 + 3,34 = 10,00 (et non 9,99, que la ventilation refuserait : elle serait
+    // perdue avec ses catégories).
+    let (mut cumul, mut deja) = (0i64, Montant::centimes(0));
     parts
         .iter()
         .filter_map(|(_, enfant)| trn.get(enfant))
-        .map(|l| PartMoney {
+        .map(|l| {
+            cumul = cumul.saturating_add(l.monnaie("amt").unwrap_or(0));
+            let jusque_la = centimes(cumul);
+            let montant = jusque_la - deja;
+            deja = jusque_la;
+            (l, montant)
+        })
+        .map(|(l, montant)| PartMoney {
             categorie: reference(l, "hcat"),
-            montant: centimes(l.monnaie("amt").unwrap_or(0)),
+            montant,
             memo: texte_utile(l, "mMemo"),
             compte_lie: reference(l, "hacctLink"),
         })

@@ -623,12 +623,12 @@ fn vue(etat: &EtatMcp, comptes: &Etat) -> VueMcp {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reglages_mcp(etat: tauri::State<'_, EtatMcp>, comptes: tauri::State<'_, Etat>) -> VueMcp {
     vue(&etat, &comptes)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_reglages_mcp(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
@@ -670,7 +670,7 @@ fn lire_port_en_marche(etat: &EtatMcp) -> Option<u16> {
 
 /// Bouton « Connecter Claude Desktop » : active le serveur et écrit la configuration de
 /// Claude Desktop.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connecter_claude_desktop(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
@@ -692,7 +692,7 @@ pub fn connecter_claude_desktop(
 /// Bouton « Régénérer » : un nouveau jeton remplace l'ancien dans le fichier ouvert, refusé dès
 /// maintenant. Si Claude Desktop était relié à ce fichier, sa configuration reçoit le nouveau
 /// (effectif à son prochain démarrage) ; LM Studio doit le recevoir à la main.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn regenerer_jeton_mcp(
     etat: tauri::State<'_, EtatMcp>,
     comptes: tauri::State<'_, Etat>,
@@ -713,7 +713,7 @@ pub fn regenerer_jeton_mcp(
 }
 
 /// Retire Pointo de la configuration de Claude Desktop.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn deconnecter_claude_desktop(
     etat: tauri::State<'_, EtatMcp>,
     comptes: tauri::State<'_, Etat>,
@@ -723,7 +723,7 @@ pub fn deconnecter_claude_desktop(
 }
 
 /// Confirmations en attente (fenêtre ouverte après l'annonce, par exemple).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn confirmations_mcp(etat: tauri::State<'_, EtatMcp>) -> Vec<ConfirmationMcp> {
     let mut v: Vec<_> = etat
         .attentes
@@ -735,7 +735,7 @@ pub fn confirmations_mcp(etat: tauri::State<'_, EtatMcp>) -> Vec<ConfirmationMcp
 }
 
 /// Réponse de l'utilisateur à une modification demandée par l'assistant.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn repondre_confirmation_mcp(
     etat: tauri::State<'_, EtatMcp>,
     numero: u64,
@@ -755,7 +755,7 @@ pub fn repondre_confirmation_mcp(
 }
 
 /// Défait une modification faite par l'assistant, si rien n'a changé depuis.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler_action_mcp(
     comptes: tauri::State<'_, Etat>,
     etat: tauri::State<'_, EtatMcp>,

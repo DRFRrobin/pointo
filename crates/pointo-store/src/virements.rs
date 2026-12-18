@@ -63,7 +63,7 @@ impl Fichier {
     pub fn creer_virement(&mut self, d: &DemandeVirement) -> ResultatStockage<VirementId> {
         self.ecrire()?;
         self.verifier_demande(d)?;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         let id = creer_virement_tx(&tx, d)?;
         tx.commit()?;
         Ok(id)
@@ -125,7 +125,7 @@ impl Fichier {
         entree.date = d.date;
         entree.montant = nouvelle_entree.montant;
         entree.memo.clone_from(&d.memo);
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         for (avant, apres) in [(&avant_sortie, &sortie), (&avant_entree, &entree)] {
             if avant.etat == EtatPointage::Rapproche {
                 crate::audit::tracer(
@@ -155,7 +155,7 @@ impl Fichier {
                 rapprochees.push(o);
             }
         }
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         for o in &rapprochees {
             crate::audit::tracer(&tx, "suppression d'un virement rapproché", o, None)?;
         }
@@ -179,7 +179,7 @@ impl Fichier {
             .filter(|c| c.type_compte == TypeCompte::CarteDebitDiffere && !c.ferme)
             .collect();
         let mut crees = Vec::new();
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         for carte in cartes {
             let memo = format!("Prélèvement carte {} {annee}-{mois:02}", carte.nom);
             let deja: i64 = tx.query_row(

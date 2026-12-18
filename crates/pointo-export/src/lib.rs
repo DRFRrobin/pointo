@@ -47,11 +47,24 @@ pub fn montant_csv(montant: Montant, devise: Devise, reglages: &ReglagesCsv) -> 
 }
 
 /// Échappe un champ texte selon la RFC 4180 si nécessaire.
+/// Un texte qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour chariot serait
+/// pris pour une formule par Excel (un libellé de virement est écrit par l'émetteur) : il est
+/// précédé d'une apostrophe. Les montants passent par [`montant_csv`], jamais par ici.
 pub fn champ_csv(texte: &str, reglages: &ReglagesCsv) -> String {
-    if texte.contains(reglages.separateur) || texte.contains('"') || texte.contains('\n') {
+    let formule = texte.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    let texte = if formule {
+        std::borrow::Cow::Owned(format!("'{texte}"))
+    } else {
+        std::borrow::Cow::Borrowed(texte)
+    };
+    if formule
+        || texte.contains(reglages.separateur)
+        || texte.contains('"')
+        || texte.contains(['\n', '\r'])
+    {
         format!("\"{}\"", texte.replace('"', "\"\""))
     } else {
-        texte.to_owned()
+        texte.into_owned()
     }
 }
 
@@ -82,5 +95,10 @@ mod tests {
         assert_eq!(champ_csv("Carrefour", &r), "Carrefour");
         assert_eq!(champ_csv("Courses; maison", &r), "\"Courses; maison\"");
         assert_eq!(champ_csv("Le \"Bistrot\"", &r), "\"Le \"\"Bistrot\"\"\"");
+        // Formules neutralisées (libellés venus de la banque).
+        assert_eq!(champ_csv("=HYPERLINK(\"x\")", &r), "\"'=HYPERLINK(\"\"x\"\")\"");
+        assert_eq!(champ_csv("@SUM(A1)", &r), "\"'@SUM(A1)\"");
+        assert_eq!(champ_csv("-2+3", &r), "\"'-2+3\"");
+        assert_eq!(champ_csv("a\rb", &r), "\"a\rb\"");
     }
 }

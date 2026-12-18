@@ -510,15 +510,17 @@ mod tests {
         assert!(f.operations_du_compte(cto).unwrap()[2].placement);
 
         // Supprimer en lot les deux achats : chacun seul passerait, ensemble non. Refusé en
-        // cours de route, le lot est défait en entier et ne laisse rien à « rétablir ».
+        // cours de route, le lot est défait en entier (une transaction) : rien n'a changé, pas
+        // même la pile « rétablir » de la suppression annulée juste avant.
         let mouvements = f.mouvements_du_compte(cto).unwrap();
         let deux_achats = [
             mouvements[0].operation_id.unwrap(),
             mouvements[1].operation_id.unwrap(),
         ];
+        assert!(f.peut_refaire().unwrap());
         assert!(f.supprimer_operations(&deux_achats, true).is_err());
         assert_eq!(f.operations_du_compte(cto).unwrap().len(), 4);
-        assert!(!f.peut_refaire().unwrap());
+        assert!(f.peut_refaire().unwrap());
 
         // Supprimer dans le registre l'opération du seul achat restant rendrait la vente
         // impossible : refusé, sinon la valeur du compte ne se calculerait plus.

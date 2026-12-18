@@ -130,12 +130,12 @@ fn ecrire_mode(chemin: Option<&Path>, mode: ModeActions) -> Resultat<()> {
     std::fs::write(chemin, texte).map_err(msg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mode_assistant(etat_ia: tauri::State<'_, EtatIa>) -> ModeActions {
     lire_mode(chemin_mode(&etat_ia).as_deref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_mode_assistant(
     etat_ia: tauri::State<'_, EtatIa>,
     mode: ModeActions,
@@ -268,8 +268,15 @@ impl Conversation {
         self.messages.iter_mut().flat_map(|m| m.actions.iter_mut())
     }
 
-    fn nombre_actions(&self) -> usize {
-        self.messages.iter().map(|m| m.actions.len()).sum()
+    /// Plus grand numéro d'action déjà donné : un appel refusé consomme un numéro sans ajouter
+    /// d'action, donc compter les actions redonnerait un numéro déjà pris.
+    fn dernier_numero(&self) -> usize {
+        self.messages
+            .iter()
+            .flat_map(|m| &m.actions)
+            .map(|a| a.numero)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Retire la dernière question et sa réponse, pour la reposer (« Régénérer »).
@@ -890,7 +897,7 @@ where
         .map(|t| t.chemin.clone())
         .or_else(|| conv.dernier_ticket());
     let mut faites = Vec::new();
-    let mut numero = conv.nombre_actions();
+    let mut numero = conv.dernier_numero();
     let r = dialoguer(
         reglages,
         cle,
@@ -1562,7 +1569,7 @@ pub async fn modifier_question(
 }
 
 /// Bouton « Stop » : interrompt la question en cours.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn arreter_question(assistant: tauri::State<'_, EtatAssistant>) {
     if let Some(a) = assistant.arret.lock().ok().and_then(|a| a.clone()) {
         a.demander();
@@ -1671,12 +1678,12 @@ async fn lancer(
 
 // --- Liste et gestion des discussions --------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lister_discussions(comptes: tauri::State<'_, Etat>) -> Resultat<Vec<ResumeDiscussion>> {
     comptes.avec(|s| s.fichier()?.lister_discussions().map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ouvrir_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<VueDiscussion> {
     comptes.avec(|s| {
         let (titre, c) = Conversation::charger(s.fichier()?, id)?;
@@ -1684,7 +1691,7 @@ pub fn ouvrir_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<V
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn renommer_discussion(
     comptes: tauri::State<'_, Etat>,
     id: i64,
@@ -1776,7 +1783,7 @@ pub async fn titrer_discussion(
     .await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_discussion(comptes: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     comptes.avec(|s| s.fichier_mut()?.supprimer_discussion(id).map_err(msg))
 }
@@ -1832,7 +1839,7 @@ pub fn annuler_dans(f: &mut Fichier, id: i64, numero: usize) -> Resultat<VueDisc
     Ok(vue(id, titre, c, true, false))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn decider_action(
     comptes: tauri::State<'_, Etat>,
     assistant: tauri::State<'_, EtatAssistant>,
@@ -1851,7 +1858,7 @@ pub fn decider_action(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler_action_assistant(
     comptes: tauri::State<'_, Etat>,
     discussion_id: i64,

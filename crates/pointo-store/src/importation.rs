@@ -111,13 +111,26 @@ fn identifiant_synthetique(l: &LigneImportee, rang: usize) -> String {
 /// Donne un identifiant à chaque ligne qui n'en a pas.
 pub fn completer_identifiants(lignes: &mut [LigneImportee]) {
     let mut vus: HashMap<(Date, i64, String), usize> = HashMap::new();
-    for l in lignes {
+    for l in lignes.iter_mut() {
         let rang = vus
             .entry((l.date, l.montant.en_centimes(), l.libelle.clone()))
             .and_modify(|n| *n += 1)
             .or_insert(0);
         if l.id_bancaire.is_none() {
             l.id_bancaire = Some(identifiant_synthetique(l, *rang));
+        }
+    }
+    // Certaines banques répètent un identifiant dans un même relevé : sans suffixe, l'index
+    // unique ferait échouer tout l'import. Le suffixe suit l'ordre du fichier, donc reste le
+    // même à chaque réimport (les doublons restent reconnus).
+    let mut deja: HashMap<String, usize> = HashMap::new();
+    for l in lignes.iter_mut() {
+        if let Some(id) = &mut l.id_bancaire {
+            let n = deja.entry(id.clone()).or_insert(0);
+            *n += 1;
+            if *n > 1 {
+                id.push_str(&format!("#{n}"));
+            }
         }
     }
 }
@@ -149,7 +162,7 @@ impl Fichier {
 
     /// Mémorise (ou remplace) un profil, identifié par son nom.
     pub fn enregistrer_profil(&mut self, profil: &ProfilCsv) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         if profil.nom.trim().is_empty() {
             return Err(ErreurStockage::DonneeInvalide(
                 "le profil n'a pas de nom".into(),
@@ -166,7 +179,7 @@ impl Fichier {
     }
 
     pub fn supprimer_profil(&mut self, nom: &str) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         self.connexion
             .execute("DELETE FROM profil_import WHERE nom = ?1", [nom])?;
         Ok(())
@@ -677,7 +690,9 @@ impl Fichier {
         if pointer {
             op.etat = EtatPointage::Pointe;
         }
-        if let Some(nom) = tiers {
+        // Recherché et créé sous le même nom nettoyé : sinon « EDF  » est créé deux fois et
+        // la contrainte d'unicité fait échouer tout l'import.
+        if let Some(nom) = tiers.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) {
             let id = match self.tiers_par_nom(&nom)? {
                 Some(id) => id,
                 None => {
@@ -697,16 +712,41 @@ impl Fichier {
                 } else {
                     NatureCategorie::Revenu
                 };
-                let Some(c) = self.categorie_ou_creer(&part.categorie, part_nature)? else {
-                    return Err(ErreurStockage::DonneeInvalide(format!(
-                        "catégorie de ventilation illisible : « {} »",
-                        part.categorie
-                    )));
+                // Part sans catégorie, virée vers un compte (`S[Livret]` de Money) ou sur plus
+                // de deux niveaux : rangée dans « Non classé », l'information gardée dans le
+                // mémo, plutôt que de faire échouer tout l'import.
+                let nom = part.categorie.trim();
+                let classee = if nom.is_empty() || nom.starts_with('[') {
+                    None
+                } else {
+                    self.categorie_ou_creer(nom, part_nature)?
+                };
+                let (c, memo) = match classee {
+                    Some(c) => (c, part.memo.clone()),
+                    None => {
+                        let c = self
+                            .categorie_ou_creer("Non classé", part_nature)?
+                            .ok_or_else(|| {
+                                ErreurStockage::DonneeInvalide("catégorie « Non classé »".into())
+                            })?;
+                        let note = if nom.is_empty() {
+                            String::new()
+                        } else {
+                            format!("({nom})")
+                        };
+                        let memo = [part.memo.trim(), note.as_str()]
+                            .iter()
+                            .filter(|t| !t.is_empty())
+                            .copied()
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        (c, memo)
+                    }
                 };
                 op.ventilation.push(LigneVentilation {
                     categorie_id: Some(c),
                     montant: part.montant,
-                    memo: part.memo.clone(),
+                    memo,
                     article: None,
                     compte_virement: None,
                 });

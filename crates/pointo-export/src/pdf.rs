@@ -19,14 +19,27 @@ const HAUTEUR: f32 = 842.0;
 const MARGE: f32 = 40.0;
 const PAS: f32 = 16.0;
 
+/// Caractères Unicode placés par Windows-1252 entre 0x80 et 0x9F (tirets, apostrophes et
+/// guillemets typographiques, œ…), dans l'ordre de leur code : sans eux, « Pointo – page 1 »
+/// s'imprimait « Pointo ? page 1 ».
+const CP1252_80_9F: [Option<char>; 32] = [
+    Some('€'), None, Some('‚'), Some('ƒ'), Some('„'), Some('…'), Some('†'), Some('‡'),
+    Some('ˆ'), Some('‰'), Some('Š'), Some('‹'), Some('Œ'), None, Some('Ž'), None,
+    None, Some('‘'), Some('’'), Some('“'), Some('”'), Some('•'), Some('–'), Some('—'),
+    Some('˜'), Some('™'), Some('š'), Some('›'), Some('œ'), None, Some('ž'), Some('Ÿ'),
+];
+
 fn cp1252(texte: &str) -> Vec<u8> {
     texte
         .chars()
         .map(|c| match c {
-            '€' => 0x80,
             '\u{202f}' | '\u{a0}' => b' ',
-            c if (c as u32) < 256 => c as u32 as u8,
-            _ => b'?',
+            // 0x80-0x9F sont des codes de contrôle en Unicode, pas des lettres.
+            c if (c as u32) < 0x80 || (0xA0..0x100).contains(&(c as u32)) => c as u32 as u8,
+            c => CP1252_80_9F
+                .iter()
+                .position(|&x| x == Some(c))
+                .map_or(b'?', |i| 0x80 + i as u8),
         })
         .collect()
 }
@@ -174,6 +187,15 @@ fn assembler(pages: &[Vec<u8>]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caracteres_typographiques_en_winansi() {
+        assert_eq!(
+            cp1252("– ’ œ € é"),
+            vec![0x96, b' ', 0x92, b' ', 0x9C, b' ', 0x80, b' ', 0xE9]
+        );
+        assert_eq!(cp1252("\u{0085}漢"), vec![b'?', b'?']);
+    }
 
     fn ligne(i: usize) -> LignePdf {
         LignePdf {

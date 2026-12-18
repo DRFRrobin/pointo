@@ -191,7 +191,7 @@ pub struct EtatChiffrement {
     pub lecture_seule: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn etat_chiffrement(etat: tauri::State<'_, Etat>) -> Resultat<EtatChiffrement> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -245,7 +245,7 @@ pub fn definir_dans(
     memoriser(&chemin, a_memoriser)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_chiffrement(
     etat: tauri::State<'_, Etat>,
     actuel: Secret,
@@ -255,7 +255,7 @@ pub fn definir_chiffrement(
     etat.avec(|s| definir_dans(s.fichier_mut()?, &actuel, methode, &nouveau))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn creer_fichier_cle(chemin: String) -> Resultat<()> {
     creer_cle(Path::new(&chemin))
 }
@@ -279,7 +279,7 @@ pub fn copier_cle(source: &Path, cible: &Path) -> Resultat<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copier_fichier_cle(source: String, cible: String) -> Resultat<()> {
     copier_cle(Path::new(&source), Path::new(&cible))
 }
