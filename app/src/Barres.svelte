@@ -2,7 +2,7 @@
   // Histogramme mensuel en SVG : une ou plusieurs séries par mois, côte à côte ou empilées
   // (`empile`), en centimes, valeurs absolues. Graduations discrètes, ligne de référence en
   // pointillé (moyenne…), bulle au survol. Clic sur un mois : `onchoisir(groupe, index)`.
-  import { montantCourt } from "./lib/format.js";
+  import { montantCourt, symbole } from "./lib/format.js";
   import { couleur as couleurSerie, graduations } from "./lib/graphiques.js";
 
   let {
@@ -81,22 +81,24 @@
           transform="translate({gauche + i * pas} 0)"
           role={onchoisir ? "button" : undefined}
           tabindex={onchoisir ? 0 : undefined}
-          aria-label="{g.libelle} : {g.valeurs.map((v, k) => `${series[k]} ${montantCourt(Math.abs(v))} ${devise}`).join(', ')}"
+          aria-label="{g.libelle} : {g.valeurs.map((v, k) => `${series[k]} ${montantCourt(Math.abs(v))} ${symbole(devise)}`).join(', ')}"
           onpointerenter={() => (survol = i)}
           onpointerleave={() => (survol = null)}
           onclick={() => onchoisir?.(g, i)}
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && onchoisir?.(g, i)}
         >
           <rect x="0" y="0" width={pas} height={hauteur - bas} class="fond" />
-          {#each segments(g) as s}
-            {#if s.hauteur > 0}<path d={forme(s, !empile || s.k === fin)} style:fill={teinte(s.k)} />{/if}
-          {/each}
+          <g class="colonne" style:--rang={i} style:transform-origin="0 {hauteur - bas}px">
+            {#each segments(g) as s}
+              {#if s.hauteur > 0}<path d={forme(s, !empile || s.k === fin)} style:fill={teinte(s.k)} />{/if}
+            {/each}
+          </g>
           <text x={pas / 2} y={hauteur - 5} text-anchor="middle">{courte(g.libelle)}</text>
         </g>
       {/each}
       {#if reference?.centimes}
         <line x1={gauche} x2={largeur} y1={y(reference.centimes)} y2={y(reference.centimes)} class="reference" />
-        <text x={largeur} y={y(reference.centimes) - 5} text-anchor="end" class="libelle-reference">{reference.libelle} {montantCourt(Math.abs(reference.centimes), false)} {devise}</text>
+        <text x={largeur} y={y(reference.centimes) - 5} text-anchor="end" class="libelle-reference">{reference.libelle} {montantCourt(Math.abs(reference.centimes), false)} {symbole(devise)}</text>
       {/if}
     </svg>
     {#if survol != null}
@@ -105,9 +107,9 @@
       <div class="bulle" class:a-gauche={cx > largeur / 2} style:left="{cx > largeur / 2 ? cx - pas / 2 - 4 : cx + pas / 2 + 4}px">
         <small>{groupes[survol].libelle}</small>
         {#each groupes[survol].valeurs as v, k}
-          {#if v || !empile}<span><i class="pastille" style:background={teinte(k)}></i><span translate="no">{series[k]}</span> : <strong>{montantCourt(Math.abs(v))} {devise}</strong></span>{/if}
+          {#if v || !empile}<span><i class="pastille" style:background={teinte(k)}></i><span translate="no">{series[k]}</span> : <strong>{montantCourt(Math.abs(v))} {symbole(devise)}</strong></span>{/if}
         {/each}
-        {#if empile}<span class="total">Total : <strong>{montantCourt(cumul(groupes[survol]))} {devise}</strong></span>{/if}
+        {#if empile}<span class="total">Total : <strong>{montantCourt(cumul(groupes[survol]))} {symbole(devise)}</strong></span>{/if}
       </div>
     {/if}
     {#if series.length > 1}
@@ -126,6 +128,8 @@
   .reference { stroke: var(--texte-doux); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
   .libelle-reference { fill: var(--texte-doux); font-size: 11px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
   .fond { fill: transparent; }
+  .colonne { animation: pousse calc(var(--vitesse) * 2.4) cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(var(--rang) * var(--vitesse) * 0.12); }
+  @keyframes pousse { from { transform: scaleY(0); } to { transform: none; } }
   .groupe:hover .fond, .groupe.actif .fond { fill: color-mix(in srgb, var(--encre) 7%, transparent); }
   .groupe.cliquable { cursor: pointer; }
   .groupe:focus-visible { outline: 2px solid var(--encre-texte); }

@@ -5,6 +5,9 @@
   import { onMount, tick } from "svelte";
   import { rechercherOperations } from "./lib/api.js";
   import { dateFr } from "./lib/format.js";
+  import { classer, retenir } from "./lib/recherche.js";
+  import { t as traduire } from "./lib/traduction.js";
+  import Icone from "./Icone.svelte";
 
   let { entrees = [], onfermer = () => {}, onoperation = () => {} } = $props();
 
@@ -15,20 +18,21 @@
   let dialogue = $state();
   let liste = $state();
 
-  const normal = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-  /** Toutes les lettres des mots tapés doivent apparaître (dans l'ordre de chaque mot). */
-  function correspond(e, q) {
-    if (!q) return true;
-    const cible = normal(`${e.libelle} ${e.mots ?? ""} ${e.groupe}`);
-    return q.split(/\s+/).every((mot) => cible.includes(mot));
-  }
-
-  const q = $derived(normal(texte.trim()));
+  // Dernières entrées utilisées, retenues sur ce PC : seulement leur code (« ecran:rapports »).
+  const CLE_RECENTES = "pointo.recherche.recentes";
+  const recentes = (() => {
+    try {
+      const l = JSON.parse(localStorage.getItem(CLE_RECENTES) ?? "[]");
+      return Array.isArray(l) ? l : [];
+    } catch {
+      return [];
+    }
+  })();
   const resultats = $derived.by(() => {
-    const trouves = entrees.filter((e) => correspond(e, q)).slice(0, q ? 12 : 9);
+    const trouves = classer(entrees, texte, { recentes, traduire });
     const ops = operations.map((o) => ({
       groupe: "Opérations",
+      icone: "registre",
       libelle: `${o.tiers || o.memo || "(sans tiers)"}`,
       detail: `${dateFr(o.date)} · ${o.compte}${o.categorie ? ` · ${o.categorie}` : ""}`,
       montant: o.montant,
@@ -41,6 +45,7 @@
   let minuterie;
   $effect(() => {
     const t = texte.trim();
+    actif = 0; // le meilleur résultat est toujours en tête
     clearTimeout(minuterie);
     if (t.length < 2) {
       operations = [];
@@ -56,7 +61,6 @@
     }, 180);
   });
   $effect(() => {
-    resultats;
     if (actif >= resultats.length) actif = Math.max(0, resultats.length - 1);
   });
 
@@ -75,6 +79,11 @@
   function choisir(i) {
     const r = resultats[i];
     if (!r) return;
+    try {
+      localStorage.setItem(CLE_RECENTES, JSON.stringify(retenir(recentes, r.cle)));
+    } catch {
+      // Sans conséquence : la liste des dernières entrées ne change pas.
+    }
     dialogue?.close();
     r.faire();
   }
@@ -100,7 +109,7 @@
       bind:this={champ}
       bind:value={texte}
       onkeydown={touche}
-      placeholder="Aller à un compte, un écran, une action, ou chercher une opération…"
+      placeholder="Que cherchez-vous ? Un écran, un réglage, un compte, une opération…"
       aria-label="Rechercher"
       role="combobox"
       aria-expanded="true"
@@ -125,15 +134,16 @@
         onclick={() => choisir(i)}
         onkeydown={() => {}}
       >
+        <span class="icone"><Icone nom={r.icone ?? "suivant"} /></span>
         <span class="libelle">{r.libelle}{#if r.detail}<small>{r.detail}</small>{/if}</span>
         {#if r.montant}<span class="montant" class:negatif={r.negatif}>{r.montant}</span>{/if}
         {#if r.raccourci}<kbd>{r.raccourci}</kbd>{/if}
       </li>
     {:else}
-      <li class="vide" role="presentation">{texte.trim().length >= 2 ? "Rien trouvé." : "Tapez au moins deux lettres pour chercher une opération."}</li>
+      <li class="vide" role="presentation">Rien trouvé. Essayez un autre mot : « budget », « sauvegarde », « thème », le nom d'un tiers…</li>
     {/each}
   </ul>
-  <p class="aide"><kbd>↑</kbd> <kbd>↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · les opérations sont cherchées dans le tiers, le mémo, le libellé, le n° de chèque et la catégorie</p>
+  <p class="aide"><kbd>↑</kbd> <kbd>↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · une opération se trouve par son tiers, son mémo, son n° de chèque ou sa catégorie</p>
 </dialog>
 
 <style>
@@ -160,6 +170,8 @@
     display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0.7rem; border-radius: 8px; cursor: pointer;
   }
   li.actif { background: color-mix(in srgb, var(--encre) 14%, transparent); }
+  .icone { display: grid; place-items: center; flex: none; width: 1.8rem; height: 1.8rem; border-radius: 8px; color: var(--texte-doux); background: var(--brume); transition: background var(--vitesse), color var(--vitesse); }
+  li.actif .icone { background: var(--encre); color: var(--sur-encre); }
   .libelle { flex: 1; min-width: 0; display: grid; }
   .libelle small { color: var(--texte-doux); font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .groupe { padding: 0.5rem 0.7rem 0.2rem; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texte-doux); }

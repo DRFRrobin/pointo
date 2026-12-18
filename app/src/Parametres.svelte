@@ -65,7 +65,7 @@
   // Page demandée par un lien (la version dans la barre du haut ouvre « Mises à jour »).
   $effect(() => {
     const id = demande?.page;
-    if (id && PAGES_PARAMETRES.some((p) => p.id === id)) untrack(() => ouvrir(id));
+    if (id && PAGES_PARAMETRES.some((p) => p.id === id)) untrack(() => ouvrir(id, demande.ancre ?? ""));
   });
   const courante = $derived(PAGES_PARAMETRES.find((p) => p.id === page));
   $effect(() => {

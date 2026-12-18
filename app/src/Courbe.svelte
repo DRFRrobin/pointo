@@ -2,7 +2,7 @@
   // Courbe de solde (prévision, patrimoine…) dessinée en SVG : une aire au-dessus ou sous zéro,
   // la ligne du zéro, un repère sur le point le plus bas, une bulle au survol. Les valeurs sont
   // en centimes. Clic sur un point : `onchoisir(point, index)`.
-  import { montantCourt, dateFr } from "./lib/format.js";
+  import { montantCourt, symbole, dateFr } from "./lib/format.js";
   import { graduations } from "./lib/graphiques.js";
 
   let {
@@ -50,7 +50,7 @@
       height={hauteur}
       viewBox="0 0 {largeur} {hauteur}"
       role="img"
-      aria-label="{titre} : de {montantCourt(valeurs[0])} {devise} à {montantCourt(valeurs.at(-1))} {devise}, minimum {montantCourt(Math.min(...valeurs))} {devise}"
+      aria-label="{titre} : de {montantCourt(valeurs[0])} {symbole(devise)} à {montantCourt(valeurs.at(-1))} {symbole(devise)}, minimum {montantCourt(Math.min(...valeurs))} {symbole(devise)}"
       onpointermove={bouger}
       onpointerleave={() => (survol = null)}
       onclick={() => survol != null && onchoisir?.(points[survol], survol)}
@@ -68,7 +68,7 @@
       {#if seuil != null}
         <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(seuil)} y2={y(seuil)} class="seuil" />
       {/if}
-      <path d={trace} class="ligne" />
+      <path d={trace} class="ligne" pathLength="1" />
       <circle cx={x(points.length - 1)} cy={y(valeurs.at(-1))} r="4" class="point" />
       {#if repere != null && points[repere]}
         <circle cx={x(repere)} cy={y(points[repere].centimes)} r="4.5" class="repere" />
@@ -84,7 +84,7 @@
     {#if survol != null}
       <div class="bulle" style:left="{Math.min(Math.max(x(survol), 70), largeur - 70)}px">
         <small>{libelle(points[survol])}</small>
-        <strong class:negatif={points[survol].centimes < 0}>{montantCourt(points[survol].centimes)} {devise}</strong>
+        <strong class:negatif={points[survol].centimes < 0}>{montantCourt(points[survol].centimes)} {symbole(devise)}</strong>
       </div>
     {/if}
   {:else}
@@ -96,9 +96,11 @@
   .courbe { position: relative; margin: 0; width: 100%; min-width: 0; }
   svg { display: block; overflow: visible; touch-action: none; }
   svg.cliquable { cursor: pointer; }
-  .aire { fill: color-mix(in srgb, var(--serie-1) 12%, transparent); }
+  .aire { fill: color-mix(in srgb, var(--serie-1) 12%, transparent); animation: apparaitre calc(var(--vitesse) * 4) ease-out; }
   .grille { stroke: var(--grille); }
-  .ligne { fill: none; stroke-linecap: round; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; }
+  .ligne { fill: none; stroke-linecap: round; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; animation: tracer calc(var(--vitesse) * 4) ease-out; }
+  /* Le trait se dessine de gauche à droite ; les tirets ne servent que pendant l'animation. */
+  @keyframes tracer { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
   .zero { stroke: var(--texte-doux); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.7; }
   .seuil { stroke: var(--crayon); stroke-width: 1; stroke-dasharray: 5 4; }
   .zone-negative { fill: color-mix(in srgb, var(--crayon) 8%, transparent); }

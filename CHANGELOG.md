@@ -7,6 +7,40 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.21] - 2026-12-18
+
+Pointo plus facile à prendre en main : tout se crée et se retrouve depuis la barre bleue, chaque action répond, et les écrans se ressemblent.
+
+### Ajouté
+
+- **Bouton « Nouveau »** dans la barre bleue, sur tous les écrans : dépense, recette, virement, ticket ou facture à lire, relevé à importer, échéance, compte. Ctrl+N ouvre une nouvelle opération où que vous soyez.
+- **Recherche élargie (Ctrl+K)** : elle trouve maintenant aussi les réglages, les rubriques du guide et les commandes du menu Fichier. Les meilleurs résultats passent en premier, et les derniers éléments ouverts sont proposés d'office.
+- **Accueil : l'essentiel en tête** : patrimoine, ce qu'il reste du mois, point bas prévu, et les trois actions les plus courantes.
+- **Raccourcis clavier** : la touche « ? » en affiche la liste.
+- **Importer en glissant un fichier** : déposez le relevé sur l'écran « Importer un relevé ».
+- **Rapports** : on passe de l'un à l'autre sans revenir à la galerie.
+
+### Modifié
+
+- **Confirmations** : payer une échéance, supprimer, fusionner ou annuler affiche un message bref en haut de l'écran, avec un bouton « Annuler » quand c'est possible ; la page ne bouge plus.
+- **Barre latérale** : les écrans suivent l'ordre de leurs raccourcis (Ctrl+1 à Ctrl+7), la barre garde toute sa hauteur quand un bandeau s'affiche, et « Gérer » se déplie en entier à l'écran.
+- **Registre** : la courbe de prévision prend moins de place, la ligne qu'on vient de saisir s'éclaire un instant, et le bouton du formulaire s'appelle « Ajouter ».
+- **Échéancier** : le formulaire s'ouvre sous le titre, prêt à remplir, au lieu du milieu de la page.
+- **Budgets, Rapprochements, Règles, Devises, Exports, Importer, écran de démarrage** : titre, aide (« ? ») et champs nommés à la même place partout ; la question avant de restaurer une sauvegarde s'affiche sous la sauvegarde choisie.
+- **Fiche d'une opération** : elle prévient avant de se fermer avec des changements non enregistrés, une pièce jointe retirée par erreur se remet d'un clic, et Ctrl+Entrée enregistre. Les boutons restent visibles en bas de la fenêtre.
+- **Virement** : un bouton inverse les deux comptes, et la confirmation « opération rapprochée » n'apparaît que si elle est nécessaire.
+- **Placements et prêts** : les chiffres clés en tête, la saisie à la demande ; plus-values réalisées et dividendes ont leur colonne, et une jauge montre l'avancement du prêt.
+- **Montants** : « € » au lieu de « EUR » dans l'Accueil, les budgets, les rapports et les graphiques.
+- **Nouveau compte** : quatre champs suffisent, le reste est replié.
+- **Animations** : changements d'écran, graphiques, jauges, soldes, listes et boutons. Elles s'arrêtent avec le réglage « Animations », avec celui de Windows et en affichage léger.
+
+### Corrigé
+
+- **Budgets** : un salaire était retiré du « Hors budget », qui pouvait devenir négatif ; seules les dépenses comptent.
+- **Registre** : une échéance du jour s'affichait « En retard » ; elle ne l'est qu'à partir du lendemain.
+- Une erreur pendant « Annuler » ou « Rétablir » ne s'affichait nulle part.
+- Fenêtre étroite : les tableaux de Budgets et de l'Échéancier étaient coupés à droite ; ils défilent.
+
 ## [0.2.20] - 2026-12-18
 
 Pointo s'utilise maintenant aussi dans un navigateur, sans rien installer, et l'Accueil comme les Rapports ont des graphiques de dépenses plus lisibles.

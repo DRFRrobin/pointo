@@ -10,6 +10,10 @@
     fichierProtegeEnAttente,
   } from "./lib/api.js";
   import NouveauFichier from "./NouveauFichier.svelte";
+  import Icone from "./Icone.svelte";
+  import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
   import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
   import { erreurProtege } from "./lib/chiffrement.js";
   import { versionWeb } from "./lib/web.js";
@@ -57,6 +61,12 @@
   const ouvrirRecent = (chemin) => essayer(() => ouvrirFichier(chemin), chemin);
   const demo = () => essayer(ouvrirDemo);
 
+  /** « C:\\Comptes\\Maison.pointo » → nom du fichier et dossier, affichés l'un sous l'autre. */
+  const decouper = (chemin) => {
+    const i = Math.max(chemin.lastIndexOf("\\"), chemin.lastIndexOf("/"));
+    return { nom: chemin.slice(i + 1).replace(/\.pointo$/i, ""), dossier: chemin.slice(0, Math.max(0, i)) };
+  };
+
   // La liste ne fait que mémoriser des chemins : la vider ne supprime aucun fichier.
   let confirmerVider = $state(false);
   async function oublier(chemin) {
@@ -90,9 +100,15 @@
   <p>Tenez vos comptes, pointez, rapprochez. Tout reste sur votre PC, dans un seul fichier.</p>
 
   <div class="actions">
-    <button class="primaire" onclick={nouveau}>Nouveau fichier de comptes</button>
-    <button onclick={ouvrir}>Ouvrir un fichier…</button>
-    <button onclick={demo}>Essayer avec des données de démonstration</button>
+    <button class="choix principal" onclick={nouveau}>
+      <Icone nom="plus" taille="1.6rem" /><span><strong>Nouveau fichier de comptes</strong><small>Quatre étapes, deux minutes</small></span>
+    </button>
+    <button class="choix" onclick={ouvrir}>
+      <Icone nom="dossier" taille="1.6rem" /><span><strong>Ouvrir un fichier…</strong><small>Un fichier .pointo déjà créé</small></span>
+    </button>
+    <button class="choix" onclick={demo}>
+      <Icone nom="visite" taille="1.6rem" /><span><strong>Essayer la démonstration</strong><small>Des comptes fictifs, rien n'est enregistré</small></span>
+    </button>
   </div>
 
   {#if erreur}<p class="negatif" role="alert">{erreur}</p>{/if}
@@ -113,18 +129,18 @@
     {/if}
     <ul>
       {#each recents as chemin (chemin)}
-        <li>
-          <button class="recent" onclick={() => ouvrirRecent(chemin)} title="Ouvrir {chemin}"><span aria-hidden="true">📄</span> {chemin}</button>
+        {@const f = decouper(chemin)}
+        <li animate:flip={{ duration: duree(180) }} out:slide={{ duration: duree(160) }}>
+          <button class="recent" onclick={() => ouvrirRecent(chemin)} title="Ouvrir {chemin}"><Icone nom="document" taille="1.4rem" /><span translate="no"><strong>{f.nom}</strong><small>{f.dossier}</small></span></button>
           <button
             class="oublier"
             onclick={() => oublier(chemin)}
             title="Retirer de la liste (le fichier n'est pas supprimé)"
             aria-label="Retirer {chemin} de la liste"
-          >✕</button>
+          ><Icone nom="fermer" taille="1em" /></button>
         </li>
       {/each}
     </ul>
-    <p class="aide">✕ retire un fichier de cette liste seulement : il reste sur votre disque.</p>
   {/if}
 </section>
 {/if}
@@ -134,15 +150,15 @@
     max-width: 640px;
     margin: 2rem auto;
   }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin: 1.5rem 0;
-  }
-  .actions button {
-    padding: 0.55rem 1rem;
-  }
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; margin: 1.5rem 0 2rem; }
+  .choix { display: flex; align-items: center; gap: 0.8rem; padding: 0.9rem 1rem; border-radius: 14px; text-align: left; }
+  .choix > :global(svg) { color: var(--encre-texte); transition: transform var(--vitesse); }
+  .choix:hover > :global(svg) { transform: scale(1.12); }
+  .choix span, .recent span { display: grid; min-width: 0; }
+  .choix small, .recent small { color: var(--texte-doux); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .choix.principal { grid-column: 1 / -1; background: var(--encre); color: var(--sur-encre); border-color: var(--encre); }
+  .choix.principal > :global(svg) { color: inherit; }
+  .choix.principal small { color: inherit; opacity: 0.85; }
   ul {
     list-style: none;
     padding: 0;
@@ -183,11 +199,8 @@
     padding: 0;
     color: var(--texte-doux);
   }
-  .aide {
-    color: var(--texte-doux);
-    font-size: 0.85rem;
-  }
   .recent {
+    display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem 0.8rem;
     flex: 1;
     min-width: 0;
     width: 100%;

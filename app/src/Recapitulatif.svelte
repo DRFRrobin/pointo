@@ -1,5 +1,5 @@
 <script>
-  import { dateFr } from "./lib/format.js";
+  import { dateFr, symbole } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
     listeComptes, recapitulatif, operationsRecap, exporterRecapPdf,
@@ -75,7 +75,7 @@
   const revenus = $derived((recap?.lignes ?? []).filter((l) => l.centimes >= 0));
 </script>
 
-<div class="barre">
+<div class="champs-ligne carte">
   <label>Compte
     <select bind:value={compteId} onchange={charger}>
       <option value={null}>Tous les comptes</option>
@@ -112,8 +112,8 @@
 {#if recap}
   <h2>{recap.titre}</h2>
   <p>
-    Dépenses : <strong class="negatif">{recap.total_depenses} {recap.devise}</strong> ·
-    Revenus : <strong>{recap.total_revenus} {recap.devise}</strong>
+    Dépenses : <strong class="negatif">{recap.total_depenses} {symbole(recap.devise)}</strong> ·
+    Revenus : <strong>{recap.total_revenus} {symbole(recap.devise)}</strong>
     <small>(virements entre comptes exclus)</small>
   </p>
 
@@ -174,8 +174,8 @@
   .graphique { margin: 0.5rem 0 1rem; display: grid; gap: 2px; }
   .ligne-barre { display: grid; grid-template-columns: 14rem 1fr 7rem; gap: 0.5rem; align-items: center; background: none; border: 0; padding: 2px 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
   .ligne-barre svg { width: 100%; height: 0.8rem; }
-  .ligne-barre rect { fill: #3a73c6; }
-  .ligne-barre:hover rect { fill: #1f4f94; }
+  .ligne-barre rect { fill: var(--serie-1); transform-origin: 0 0; animation: pousser calc(var(--vitesse) * 3) ease-out both; }
+  .ligne-barre:hover { background: color-mix(in srgb, var(--encre) 7%, transparent); }
   .valeur { text-align: right; font-variant-numeric: tabular-nums; }
   @media (max-width: 700px) { .ligne-barre { grid-template-columns: 8rem 1fr 5rem; } }
 </style>

@@ -802,7 +802,15 @@ const factice = {
     { mois: "février", budget: "60,00", report: "10,00", report_centimes: 1000, realise: "52,00", reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint" },
   ] },
   definir_budget: null,
-  liste_sauvegardes: [],
+  liste_sauvegardes: [
+    { chemin: "C:\\Comptes\\Sauvegardes\\a.pointo", date: "18/12/2026 09:12", taille_ko: 412, secours: false },
+    { chemin: "C:\\Comptes\\Sauvegardes\\b.pointo", date: "17/12/2026 21:40", taille_ko: 410, secours: true },
+  ],
+  liste_regles: [
+    { id: 1, champ: "libelle", operateur: "contient", valeur: "CARREFOUR", categorie_id: 1, tiers: "Carrefour Market", priorite: 100 },
+    { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100 },
+  ],
+  liste_taux: { reference: "EUR", taux: [{ devise: "USD", date: "2026-12-01", taux: "0,92" }] },
   etat_taux_bce: { actif: true, dernier: null, devises: [] },
   actualiser_taux_bce: null,
   types_de_compte: [

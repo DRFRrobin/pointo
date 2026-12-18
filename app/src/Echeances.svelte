@@ -3,12 +3,18 @@
   // Échéancier façon Money : les factures et dépôts à venir rangés par urgence (en retard,
   // aujourd'hui, cette semaine, ce mois-ci, plus tard), avec Payer / Déposer (montant ajustable)
   // et Ignorer ; ou un calendrier du mois. Puis la liste des échéances et les abonnements détectés.
-  import { dateFr, montantCourt } from "./lib/format.js";
+  import { dateFr, montantDevise } from "./lib/format.js";
   import { prendre, demande } from "./lib/compteActif.svelte.js";
   import { decalerJours, decalerMois } from "./lib/saisie.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import MontantSens from "./MontantSens.svelte";
   import { onMount } from "svelte";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
+  import Aide from "./Aide.svelte";
+  import Icone from "./Icone.svelte";
+  import Segments from "./Segments.svelte";
   import {
     listeEcheances, enregistrerEcheance, supprimerEcheance, traiterEcheances,
     validerOccurrence, ignorerOccurrence, listeComptes, listeCategories, aujourdHui,
@@ -117,7 +123,17 @@
     charger();
   });
 
+  /** Le formulaire s'ouvre sous le titre : on le montre, prêt à taper. */
+  function montrerFormulaire() {
+    setTimeout(() => {
+      const f = document.getElementById("formulaire-echeance");
+      f?.scrollIntoView({ block: "center", behavior: duree(1) ? "smooth" : "auto" });
+      (f?.querySelector("[data-premier] input") ?? f?.querySelector("select"))?.focus({ preventScroll: true });
+    }, duree(200));
+  }
+
   function nouvelle() {
+    montrerFormulaire();
     formulaire = {
       id: 0, compte_id: comptes[0]?.id, compte_destination: null, tiers: "", categorie_id: null,
       montant: "", memo: "", frequence: { periode: "mois", intervalle: 1 }, jour: "comme_la_date_de_debut",
@@ -144,8 +160,7 @@
       occurrences: typeof e.duree === "object" && "occurrences" in e.duree ? e.duree.occurrences : 12,
       virement: e.compte_destination !== null,
     };
-    // Le formulaire s'ouvre au-dessus de la liste : on le montre.
-    setTimeout(() => document.getElementById("formulaire-echeance")?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+    montrerFormulaire();
   }
 
   function versDto(f) {
@@ -171,10 +186,11 @@
 
   const agir = sansDoublon(agirSansGarde);
 
-  async function agirSansGarde(f) {
+  async function agirSansGarde(f, message = "") {
     erreur = "";
     try {
       await f();
+      if (message) annoncerAnnulable(message);
       await charger();
       onmodifie();
     } catch (e) {
@@ -185,12 +201,17 @@
   const enregistrer = sansDoublon(enregistrerSansGarde);
 
   async function enregistrerSansGarde() {
+    const message = formulaire.id ? "Échéance modifiée." : "Échéance créée.";
     await agir(async () => {
       await enregistrerEcheance(versDto(formulaire));
       formulaire = null;
-    });
+    }, message);
   }
 
+  const payer = (o) =>
+    agir(async () => { await validerOccurrence(o.echeance_id, o.date, montantAjuste(o)); ajuste = null; },
+      o.compte_destination ? `Virement « ${o.libelle} » enregistré.` : o.centimes < 0 ? `« ${o.libelle} » payée.` : `« ${o.libelle} » déposée.`);
+  const deviseCompte = $derived(comptes[0]?.devise ?? "EUR");
   const cle = (o) => `${o.echeance_id}|${o.date}`;
   // Montant ajusté d'un rappel : tapé sans signe, il garde le sens de l'échéance (bug : « 92 »
   // pour un prélèvement de -89,00 devenait une recette de 92,00).
@@ -207,22 +228,21 @@
   const libelleFreq = (f) => `tous les ${f.intervalle === 1 ? "" : f.intervalle + " "}${PERIODES[f.periode]}`;
 </script>
 
-<div class="entete">
+<div class="entete-page">
   <h2>Échéancier</h2>
-  <div class="bascule" role="group" aria-label="Affichage">
-    <button class:actif={affichage === "liste"} aria-pressed={affichage === "liste"} onclick={() => (affichage = "liste")}>À payer</button>
-    <button class:actif={affichage === "calendrier"} aria-pressed={affichage === "calendrier"} onclick={() => (affichage = "calendrier")}>Calendrier</button>
-  </div>
+  <span class="aide-titre"><Aide titre="À propos de l'échéancier">Loyer, abonnements, salaire, virements réguliers. En « saisie automatique », l'opération est créée à la date prévue (même si Pointo était fermé) ; en « rappel », vous la validez avec « Payer » ou « Déposer », avec un montant ajusté si besoin. Une échéance se traite dans l'ordre des dates.</Aide></span>
+  <Segments etiquette="Affichage" options={[["liste", "À payer"], ["calendrier", "Calendrier"]]} valeur={affichage} onchoisir={(v) => (affichage = v)} />
   {#if !lectureSeule && !formulaire}
     <button class="primaire" onclick={nouvelle} disabled={!comptes.length}>Nouvelle échéance</button>
   {/if}
 </div>
-<p class="doux"><small>Loyer, abonnements, salaire, virements réguliers. En « saisie automatique », l'opération est créée à la date prévue (même si Pointo était fermé) ; en « rappel », vous la validez avec « Payer » ou « Déposer », avec un montant ajusté si besoin. Une échéance se traite dans l'ordre des dates.</small></p>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+
+{#if formulaire}{@render edition()}{/if}
 
 {#if affichage === "liste"}
   {#if groupes.length}
-    <p class="resume">D'ici la fin du mois : <strong class:negatif={totalMois < 0}>{(totalMois / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, " ")}</strong> <small class="doux">(dépôts moins factures)</small></p>
+    <p class="resume">D'ici la fin du mois : <strong class:negatif={totalMois < 0}>{montantDevise(totalMois, deviseCompte)}</strong> <small class="doux">(dépôts moins factures)</small></p>
     {#each groupes as g (g.code)}
       <section class="groupe {g.code}">
         <h3>{g.titre} <small>({g.lignes.length})</small></h3>
@@ -234,7 +254,11 @@
       </section>
     {/each}
   {:else}
-    <p class="carte doux">Rien à payer ni à recevoir dans les 60 prochains jours.</p>
+    <div class="carte ecran-vide">
+      <Icone nom="echeancier" taille="2.2rem" />
+      <p>Rien à payer ni à recevoir dans les 60 prochains jours.</p>
+      {#if !echeances.length && !lectureSeule}<button class="primaire" onclick={nouvelle} disabled={!comptes.length}>Ajouter un loyer, un salaire, un abonnement…</button>{/if}
+    </div>
   {/if}
 {:else}
   <div class="calendrier carte">
@@ -283,22 +307,22 @@
 {/if}
 
 {#snippet occurrence(o)}
-  <li class="occurrence" class:retard={o.date < auj}>
+  <li class="occurrence" class:retard={o.date < auj} out:slide={{ duration: duree(200) }}>
     <span class="date">{dateFr(o.date)}</span>
     <span class="libelle">
       {o.libelle || "(sans libellé)"}
       <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""} · {o.mode === "automatique" ? "automatique" : "rappel"}</small>
     </span>
     {#if ajuste === cle(o)}
-      <input class="montant" size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant réel" onkeydown={(e) => e.key === "Enter" && agir(async () => { await validerOccurrence(o.echeance_id, o.date, montantAjuste(o)); ajuste = null; })} />
+      <input class="montant" size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant réel" onkeydown={(e) => { if (e.key === "Enter") payer(o); if (e.key === "Escape") ajuste = null; }} />
     {:else}
       <span class="montant" class:negatif={o.centimes < 0}>{o.montant}</span>
     {/if}
     <span class="actions">
       {#if !lectureSeule && o.actionnable}
-        <button class="mini primaire" onclick={() => agir(async () => { await validerOccurrence(o.echeance_id, o.date, montantAjuste(o)); ajuste = null; })} title="Créer l'opération maintenant">{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
+        <button class="mini primaire" onclick={() => payer(o)} title="Créer l'opération maintenant">{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
         {#if ajuste !== cle(o)}<button class="mini" onclick={() => (ajuste = cle(o))} title="Payer un autre montant (facture variable)">Montant…</button>{/if}
-        <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))} title="Sauter cette occurrence sans rien créer">Ignorer</button>
+        <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date), `« ${o.libelle} » ignorée cette fois.`)} title="Sauter cette occurrence sans rien créer">Ignorer</button>
       {:else if !o.actionnable}
         <small class="doux" title="Traitez d'abord l'occurrence précédente de cette échéance">ensuite</small>
       {/if}
@@ -308,24 +332,26 @@
 
 <h3 class="titre-liste">Toutes les échéances</h3>
 
-{#if formulaire}
-  <form class="carte" id="formulaire-echeance" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
+{#snippet edition()}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <form class="carte edition" id="formulaire-echeance" transition:slide={{ duration: duree(200) }} onsubmit={(e) => { e.preventDefault(); enregistrer(); }}
+    onkeydown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); formulaire = null; } }}>
     <h3>{formulaire.id ? "Modifier l'échéance" : "Nouvelle échéance"}</h3>
-    <div class="barre">
+    <div class="champs-ligne">
       <label>Compte
         <select bind:value={formulaire.compte_id}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
       </label>
-      <label><input type="checkbox" bind:checked={formulaire.virement} /> Virement récurrent vers</label>
+      <span class="coche"><label><input type="checkbox" bind:checked={formulaire.virement} /> C'est un virement vers un autre compte</label></span>
       {#if formulaire.virement}
-        <select bind:value={formulaire.compte_destination}>
+        <select bind:value={formulaire.compte_destination} aria-label="Compte de destination">
           <option value={null}>— compte —</option>
           {#each comptes.filter((c) => c.id !== Number(formulaire.compte_id)) as c}<option value={c.id}>{c.nom}</option>{/each}
         </select>
       {/if}
     </div>
-    <div class="barre">
+    <div class="champs-ligne">
       {#if !formulaire.virement}
-        <label>Tiers <input bind:value={formulaire.tiers} placeholder="Propriétaire" /></label>
+        <label data-premier>Tiers <input bind:value={formulaire.tiers} placeholder="Propriétaire" /></label>
         <label>Catégorie
           <ChoixCategorie {categories} bind:value={formulaire.categorie_id} />
         </label>
@@ -337,11 +363,13 @@
       {/if}
       <label>Mémo <input bind:value={formulaire.memo} /></label>
     </div>
-    <div class="barre">
-      <label>Tous les
-        <input type="number" min="1" style="width:4rem" bind:value={formulaire.frequence.intervalle} />
-        <select bind:value={formulaire.frequence.periode}>{#each Object.entries(PERIODES) as [k, v]}<option value={k}>{v}</option>{/each}</select>
-      </label>
+    <div class="champs-ligne">
+      <div class="champ">Tous les
+        <span class="paire">
+          <input type="number" min="1" style="width:4rem" bind:value={formulaire.frequence.intervalle} aria-label="Intervalle" />
+          <select bind:value={formulaire.frequence.periode} aria-label="Période">{#each Object.entries(PERIODES) as [k, v]}<option value={k}>{v}</option>{/each}</select>
+        </span>
+      </div>
       {#if formulaire.frequence.periode === "mois"}
         <label>Jour
           <select bind:value={formulaire.jour_type}>
@@ -359,7 +387,7 @@
       {/if}
       <label>À partir du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date_debut} /></label>
     </div>
-    <div class="barre">
+    <div class="champs-ligne">
       <label>Durée
         <select bind:value={formulaire.duree}>
           <option value="sans_fin">sans fin</option>
@@ -375,12 +403,13 @@
           <option value="automatique">saisie automatique</option>
         </select>
       </label>
-      <label><input type="checkbox" bind:checked={formulaire.report_jour_ouvre} /> Reporter au jour ouvré suivant</label>
+      <span class="coche"><label><input type="checkbox" bind:checked={formulaire.report_jour_ouvre} /> Reporter au jour ouvré suivant</label></span>
     </div>
     <p><button class="primaire" type="submit">Enregistrer</button> <button class="mini" type="button" onclick={() => (formulaire = null)}>Annuler</button></p>
   </form>
-{/if}
+{/snippet}
 
+<div class="defile-x">
 <table>
   <thead><tr><th>Échéance</th><th>Récurrence</th><th class="montant">Montant</th><th>Prochaine</th><th></th></tr></thead>
   <tbody>
@@ -395,7 +424,7 @@
             {#if aSupprimer === e.id}
               <span class="confirmer" role="group" aria-label="Confirmer la suppression">
                 Supprimer ? <small>(les opérations déjà créées restent)</small>
-                <button class="mini danger" onclick={() => agir(async () => { await supprimerEcheance(e.id); aSupprimer = null; if (formulaire?.id === e.id) formulaire = null; })}>Oui, supprimer</button>
+                <button class="mini danger" onclick={() => agir(async () => { await supprimerEcheance(e.id); aSupprimer = null; if (formulaire?.id === e.id) formulaire = null; }, "Échéance supprimée.")}>Oui, supprimer</button>
                 <button class="mini" onclick={() => (aSupprimer = null)}>Non</button>
               </span>
             {:else}
@@ -410,6 +439,7 @@
     {/each}
   </tbody>
 </table>
+</div>
 
 {#if abonnements && (abonnements.abonnements.length || abonnements.nombre_ecartes)}
   <div class="tete-abonnements">
@@ -423,6 +453,7 @@
     « Créer l'échéance » l'ajoute en mode rappel à partir du prochain paiement attendu ; vous pourrez la modifier.
   </small></p>
   {#if abonnements.abonnements.length}
+    <div class="defile-x">
     <table>
       <thead><tr><th>Tiers</th><th>Rythme</th><th class="montant">Montant</th><th>Paiements</th><th>Prochain attendu</th><th class="montant">Sur un an</th><th></th></tr></thead>
       <tbody>
@@ -436,14 +467,15 @@
             <td class="montant">{a.cout_annuel}</td>
             <td class="actions">
               {#if !lectureSeule}
-                <button class="mini primaire" onclick={() => agir(() => creerEcheanceAbonnement(a.cle))}>Créer l'échéance</button>
-                <button class="mini" onclick={() => agir(() => ecarterAbonnement(a.cle))} title="Ne plus proposer cet abonnement">Écarter</button>
+                <button class="mini primaire" onclick={() => agir(() => creerEcheanceAbonnement(a.cle), `Échéance « ${a.tiers} » créée.`)}>Créer l'échéance</button>
+                <button class="mini" onclick={() => agir(() => ecarterAbonnement(a.cle), `« ${a.tiers} » ne sera plus proposé.`)} title="Ne plus proposer cet abonnement">Écarter</button>
               {/if}
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
+    </div>
   {/if}
   {#if abonnements.nombre_ecartes && !lectureSeule}
     <p><button class="lien" onclick={() => agir(retablirAbonnements)}>
@@ -453,14 +485,15 @@
 {/if}
 
 <style>
-  .entete { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-  .entete h2 { margin-right: auto; }
+  .edition { border-color: var(--encre); }
+  .edition h3 { margin-top: 0; }
+  .edition .champs-ligne { margin-bottom: 0.7rem; }
+  .edition p { margin-bottom: 0; }
+  .coche { padding-bottom: 0.25rem; }
+  .coche label { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .paire { display: inline-flex; gap: 0.3rem; }
   .doux { color: var(--texte-doux); }
   .negatif { color: var(--crayon); }
-  .bascule { display: inline-flex; border: 1px solid var(--bordure); border-radius: 8px; overflow: hidden; }
-  .bascule button { border: 0; border-radius: 0; box-shadow: none; transform: none; }
-  .bascule button + button { border-left: 1px solid var(--bordure); }
-  .bascule button.actif { background: var(--encre); color: var(--sur-encre); }
   .resume { margin: 0.2rem 0 0.6rem; }
   .groupe h3 { margin: 0.9rem 0 0.35rem; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texte-doux); }
   .groupe.retard h3 { color: var(--crayon); }

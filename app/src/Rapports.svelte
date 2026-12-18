@@ -7,6 +7,7 @@
   import Recapitulatif from "./Recapitulatif.svelte";
   import Courbe from "./Courbe.svelte";
   import Barres from "./Barres.svelte";
+  import Icone from "./Icone.svelte";
   import { dateFr } from "./lib/format.js";
   import { regrouper, couleur } from "./lib/graphiques.js";
   import {
@@ -152,8 +153,8 @@
     <p class="doux">Choisissez un rapport. L'étoile, dans un rapport, le garde en tête de cette page avec ses réglages.</p>
   </div>
   <div class="galerie">
-    {#each galerie as r}
-      <button class="vignette carte" class:favori={!!r.favori} onclick={() => ouvrir(r.id, r.favori)}>
+    {#each galerie as r, rang}
+      <button class="vignette carte" class:favori={!!r.favori} style:--rang={rang} onclick={() => ouvrir(r.id, r.favori)}>
         <span class="famille">{r.favori ? "★ Favori" : r.famille}</span>
         <strong>{r.titre}</strong>
         <span class="doux">{r.favori && r.nomCompte ? `Compte : ${r.nomCompte}` : r.texte}</span>
@@ -185,12 +186,18 @@
   </div>
 {:else}
   <div class="entete">
-    <button class="retour" onclick={() => onaller("rapports")}>← Tous les rapports</button>
+    <button class="retour" onclick={() => onaller("rapports")}><Icone nom="precedent" taille="1em" /> Tous les rapports</button>
     <h2>{parId[rapport].titre}</h2>
     {#if rapport !== "ou-va"}
-      <button class="etoile" class:actif={estFavori} onclick={basculerFavori} aria-pressed={estFavori} title={estFavori ? "Retirer des favoris" : "Ajouter aux favoris (avec ces réglages)"}>{estFavori ? "★" : "☆"}</button>
+      <button class="etoile" class:actif={estFavori} onclick={basculerFavori} aria-pressed={estFavori} title={estFavori ? "Retirer des favoris" : "Ajouter aux favoris (avec ces réglages)"}>{#key estFavori}<span class="etoile-forme"><Icone nom="etoile" plein={estFavori} taille="1.25rem" /></span>{/key}</button>
     {/if}
   </div>
+  <!-- Passer d'un rapport à l'autre sans revenir à la galerie. -->
+  <nav class="autres" aria-label="Autres rapports">
+    {#each RAPPORTS as r (r.id)}
+      <button class:actif={r.id === rapport} aria-current={r.id === rapport ? "page" : undefined} onclick={() => r.id !== rapport && ouvrir(r.id)}>{r.titre}</button>
+    {/each}
+  </nav>
 
   {#if rapport === "ou-va"}
     <Recapitulatif {rafraichir} />
@@ -399,17 +406,24 @@
   .doux { color: var(--texte-doux); }
   .galerie { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.8rem; }
   .vignette {
+    animation: monter calc(var(--vitesse) * 1.8) ease-out both; animation-delay: calc(var(--rang, 0) * var(--vitesse) * 0.2);
     display: grid; gap: 0.3rem; align-content: start; text-align: left; font: inherit; color: var(--texte);
     cursor: pointer; padding: 0.9rem 1rem; transition: transform var(--vitesse), box-shadow var(--vitesse), border-color var(--vitesse);
   }
   .vignette:hover { transform: translateY(-2px); border-color: var(--encre); }
+  .vignette:hover .apercu { transform: scale(1.04); }
   .vignette.favori { border-color: color-mix(in srgb, var(--encre) 50%, var(--bordure)); }
   .famille { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--encre-texte); font-weight: 600; }
   .vignette strong { font-size: 1.05rem; }
   .vignette .doux { font-size: 0.88rem; }
-  .apercu { width: 100%; height: 2.6rem; margin-top: 0.4rem; color: var(--encre-texte); }
-  .retour { padding: var(--esp-bouton-mini); }
-  .etoile { font-size: 1.3rem; line-height: 1; padding: 0.2rem 0.5rem; color: var(--texte-doux); }
+  .apercu { transition: transform var(--vitesse); width: 100%; height: 2.6rem; margin-top: 0.4rem; color: var(--encre-texte); }
+  .retour { display: inline-flex; align-items: center; gap: 0.3rem; padding: var(--esp-bouton-mini); }
+  .autres { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: -0.1rem 0 0.7rem; }
+  .autres button { border-color: transparent; background: transparent; box-shadow: none; transform: none; font-size: 0.9rem; border-radius: 999px; color: var(--texte-doux); }
+  .autres button:hover { background: color-mix(in srgb, var(--encre) 8%, transparent); color: var(--texte); }
+  .autres button.actif { background: color-mix(in srgb, var(--encre) 14%, transparent); color: var(--encre-texte); font-weight: 600; }
+  .etoile { display: grid; padding: 0.25rem 0.4rem; color: var(--texte-doux); }
+  .etoile-forme { display: grid; animation: cocher calc(var(--vitesse) * 1.6) ease-out; }
   .etoile.actif { color: #e6a700; }
   .reglages { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
   .reglages label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }

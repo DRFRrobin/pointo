@@ -18,6 +18,12 @@
 ## Interface
 - Nouvelle commande Tauri (`#[tauri::command(async)]`) : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
 - Nouveau module d'écran à reprendre dans Pointo en ligne : l'ajouter à `MODULES` (`app/web/build.rs`) **et** à `app/web/src/lib.rs`. Une commande ajoutée à un module déjà repris y arrive seule ; elle ne doit donc pas dépendre de Windows ni du réseau.
+- Confirmer une action réussie avec `annoncerAnnulable` (ou `annoncer`), pas avec un texte dans la page qui la décale ; les erreurs d'un formulaire restent à côté de lui.
+- Nouvel écran : `.entete-page` (titre = libellé de la barre latérale, aide « ? », actions), formulaires en `.champs-ligne`, état vide en `.ecran-vide`, tableau large dans `.defile-x` (`app.css`).
+- Fenêtre (`<dialog>`) : `.tete-dialogue` (titre, croix) et `.pied-dialogue` (Supprimer à gauche, Fermer et Enregistrer à droite, toujours visibles). Elle renvoie son message par `onmodifie(message)` : une annonce ne se clique pas sous une fenêtre ouverte.
+- Devise affichée : `symbole(code)` ou `montantDevise` (`lib/format.js`), jamais le code brut.
+- Nouvelle fonction : la rendre trouvable dans Ctrl+K (`entreesPalette` d'`App.svelte`, avec `cle`, `icone`, `mots`), et dans « Nouveau » (`creations`) si elle crée quelque chose.
+- Animations : durées à partir de `--vitesse` (CSS) ou `duree()` (Svelte), pour respecter le réglage, Windows et l'affichage léger.
 - Enregistrement d'un formulaire : l'envelopper dans `sansDoublon` (`lib/garde.js`).
 - Nouveau `src/lib/*.test.js` : l'ajouter à la liste du script `test` de `app/package.json` (pas de glob).
 - Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `node scripts/extraire-textes.mjs --manquants en` liste les manques. Données utilisateur : `translate="no"`.

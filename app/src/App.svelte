@@ -33,6 +33,11 @@
   import { compteActif, demander } from "./lib/compteActif.svelte.js";
   import BarreLaterale from "./BarreLaterale.svelte";
   import Palette from "./Palette.svelte";
+  import Raccourcis from "./Raccourcis.svelte";
+  import Annonces from "./Annonces.svelte";
+  import { annoncer, brancherAnnuler } from "./lib/annonces.svelte.js";
+  import { INDEX_REGLAGES, PAGES_PARAMETRES } from "./lib/parametres.js";
+  import { RUBRIQUES } from "./lib/guide.js";
   import Icone from "./Icone.svelte";
   import BoutonsFenetre from "./BoutonsFenetre.svelte";
   import { versionWeb } from "./lib/web.js";
@@ -54,16 +59,17 @@
   // Les grandes zones (barre latérale, Ctrl+1 à Ctrl+7, dans cet ordre de raccourcis) et les
   // réglages occasionnels rangés sous « Gérer ». Les comptes eux-mêmes sont listés dans la barre.
   const RACCOURCIS = ["accueil", "registre", "import", "rapprochement", "echeances", "rapports", "budgets"];
+  // Même ordre que les raccourcis Ctrl+1 à Ctrl+7 ; `debut` ouvre un groupe (tenir, puis comprendre).
   const ZONES = [
     ["accueil", "Accueil", "accueil"],
-    ["echeances", "Échéancier", "echeancier"],
-    ["rapports", "Rapports", "rapports"],
-    ["budgets", "Budgets", "budgets"],
-    ["assistant", "Questions", "assistant"],
-    ["placements", "Placements", "placements"],
-    ["import", "Importer un relevé", "import"],
+    ["import", "Importer un relevé", "import", true],
     ["rapprochement", "Rapprochements", "rapprochement"],
-  ].map(([c, l, i]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null]);
+    ["echeances", "Échéancier", "echeancier"],
+    ["rapports", "Rapports", "rapports", true],
+    ["budgets", "Budgets", "budgets"],
+    ["placements", "Placements", "placements"],
+    ["assistant", "Questions", "assistant"],
+  ].map(([c, l, i, debut]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null, debut]);
   const GERER = [
     ["comptes", "Comptes", "comptes"],
     ["categories", "Catégories et tiers", "categories"],
@@ -92,6 +98,7 @@
   // Historique façon navigateur : Précédent / Suivant, Alt+← / Alt+→, boutons de la souris.
   let historique = $state(nouvelHistorique({ onglet: "accueil", compte: null, params: null }));
   let params = $state(null); // paramètres de l'écran courant (rapport ouvert…)
+  let sens = $state(0); // dernier déplacement : -1 Précédent, 1 Suivant, 0 direct (animation)
 
   // Paramètres : l'écran d'où on vient, pour y revenir (bouton Retour, Échap, ⚙ à nouveau).
   let avantParametres = $state({ onglet: "accueil", params: null });
@@ -99,6 +106,7 @@
     if (o === "parametres" && onglet !== "parametres") avantParametres = { onglet, params };
     onglet = o;
     params = p;
+    sens = 0;
     tiroirOuvert = false;
     historique = visiter(historique, { onglet: o, compte: o === "registre" ? compteActif.id : null, params: p });
   }
@@ -123,11 +131,13 @@
   }
   function precedent() {
     if (!peutReculer(historique)) return;
+    sens = -1;
     historique = reculer(historique);
     appliquerEtape(courante(historique));
   }
   function suivant() {
     if (!peutAvancer(historique)) return;
+    sens = 1;
     historique = avancer(historique);
     appliquerEtape(courante(historique));
   }
@@ -184,30 +194,85 @@
   );
   const entreesPalette = $derived.by(() => {
     const comptes = resume?.groupes.flatMap((g) => g.comptes) ?? [];
-    const ecrans = [...ZONES.map(([c, l, , r]) => [c, l, r]), ["registre", "Registre", "Ctrl+2"], ...GERER.map(([c, l]) => [c, l, null]), ["parametres", "Paramètres", null]]
-      .map(([c, l, r]) => ({ groupe: "Aller à", libelle: l, raccourci: r, mots: c, faire: () => aller(c) }));
+    const MOTS_ECRANS = {
+      echeances: "echeance facture abonnement loyer calendrier prelevement recurrent", rapports: "graphique statistique camembert analyse",
+      budgets: "limite plafond enveloppe", assistant: "ia intelligence artificielle chat question claude aide", placements: "titre action bourse pea plus-value dividende",
+      import: "ofx qif csv xlsx banque releve money mny telecharger", rapprochement: "pointer releve banque equilibrer ecart", registre: "operations journal compte",
+      comptes: "compte banque livret fermer supprimer ordre defaut", categories: "categorie tiers fusionner renommer commercant", regles: "regle automatique classer affectation",
+      taux: "devise taux change dollar bce euro", exports: "exporter csv excel sauvegarde restaurer archive zip copie", chiffrement: "mot de passe proteger securite cle crypter",
+      parametres: "reglages options preferences configuration", accueil: "tableau de bord resume",
+    };
+    const ecrans = [...ZONES.map(([c, l, i, r]) => [c, l, r, i]), ["registre", "Registre", "Ctrl+2", "registre"], ...GERER.map(([c, l, i]) => [c, l, null, i]), ["parametres", "Paramètres", null, "reglages"]]
+      .map(([c, l, r, i]) => ({ cle: `ecran:${c}`, groupe: "Aller à", libelle: l, raccourci: r, icone: i, mots: MOTS_ECRANS[c], faire: () => aller(c) }));
     const ecrit = !fichier?.lecture_seule;
     const actions = [
-      ...(ecrit ? [{ groupe: "Actions", libelle: nomCompteActif ? `Nouvelle opération dans ${nomCompteActif}` : "Nouvelle opération", mots: "saisir depense recette ajouter", raccourci: "Ctrl+N", faire: () => { demander("saisie"); aller("registre"); } }] : []),
-      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouveau virement", mots: "transfert", faire: () => { demander("saisie", "virement"); aller("registre"); } }] : []),
-      ...(ecrit ? comptes.map((c) => ({ groupe: "Actions", libelle: `Rapprocher ${c.nom}`, mots: "releve pointer equilibrer", faire: () => { compteActif.id = c.id; demander("rapprocher"); aller("registre"); } })) : []),
-      ...(ecrit ? [{ groupe: "Actions", libelle: "Importer un relevé", mots: "ofx qif csv banque", faire: () => aller("import") }] : []),
-      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouvelle échéance", mots: "facture abonnement loyer recurrent", faire: () => { demander("nouvelle-echeance"); aller("echeances"); } }] : []),
-      ...(ecrit ? [{ groupe: "Actions", libelle: "Nouveau compte", mots: "creer", faire: () => { demander("nouveau-compte"); aller("comptes"); } }] : []),
-      { groupe: "Actions", libelle: "Ouvrir le guide", mots: "aide", raccourci: "F1", faire: () => (guideOuvert = true) },
-      { groupe: "Actions", libelle: "Visite guidée", mots: "aide decouvrir", faire: lancerVisite },
+      ...(ecrit ? creations(nomCompteActif).map((x) => ({ ...x, groupe: "Actions" })) : []),
+      ...(ecrit ? comptes.map((c) => ({ cle: `rapprocher:${c.id}`, surRecherche: true, groupe: "Actions", libelle: `Rapprocher ${c.nom}`, icone: "rapprochement", mots: "releve pointer equilibrer", faire: () => { compteActif.id = c.id; demander("rapprocher"); aller("registre"); } })) : []),
+      ...(ecrit ? [{ cle: "action:annuler", surRecherche: true, groupe: "Actions", libelle: "Annuler la dernière modification", icone: "annuler", raccourci: "Ctrl+Z", mots: "defaire revenir erreur", faire: () => defaire(annuler) }] : []),
+      ...entreesFichier().filter((x) => x !== "-" && !x.desactive).map((x) => ({ cle: `fichier:${x.icone}`, surRecherche: true, groupe: "Fichier", libelle: x.libelle, icone: x.icone, raccourci: x.raccourci, mots: x.icone === "enregistrer" || x.icone === "copier" ? "fichier sauvegarder copie" : "fichier sortir", faire: x.action })),
+      { cle: "action:guide", surRecherche: true, groupe: "Aide", libelle: "Ouvrir le guide", icone: "aide", mots: "aide mode emploi documentation", raccourci: "F1", faire: () => ouvrirGuide() },
+      { cle: "action:raccourcis", surRecherche: true, groupe: "Aide", libelle: "Raccourcis clavier", icone: "clavier", mots: "aide touche clavier ctrl", raccourci: "?", faire: () => (raccourcisOuverts = true) },
+      { cle: "action:visite", surRecherche: true, groupe: "Aide", libelle: "Visite guidée", icone: "visite", mots: "aide decouvrir debuter", faire: lancerVisite },
     ];
     const rapports = [
       ["ou-va", "Où va mon argent"], ["mensuel", "Évolution mois par mois"], ["revenus", "Revenus et dépenses"],
       ["tiers", "Qui je paie"], ["patrimoine", "Évolution du patrimoine"], ["prevision", "Prévision de trésorerie"],
-    ].map(([id, l]) => ({ groupe: "Rapports", libelle: l, mots: "rapport graphique", faire: () => aller("rapports", { rapport: id }) }));
+    ].map(([id, l]) => ({ cle: `rapport:${id}`, surRecherche: true, groupe: "Rapports", libelle: l, icone: "rapports", mots: "rapport graphique statistique", faire: () => aller("rapports", { rapport: id }) }));
+    const pages = Object.fromEntries(PAGES_PARAMETRES.map((p) => [p.id, p]));
+    const reglagesTrouvables = INDEX_REGLAGES.map((r) => ({
+      cle: `reglage:${r.libelle}`, surRecherche: true, groupe: "Réglages", libelle: r.libelle, detail: r.detail, icone: pages[r.page]?.icone, mots: `reglage parametre ${r.mots}`,
+      faire: () => aller("parametres", { page: r.page, ancre: r.ancre ?? "" }),
+    }));
+    const aides = RUBRIQUES.map((r) => ({ cle: `guide:${r.id}`, surRecherche: true, groupe: "Guide", libelle: r.titre, icone: "aide", mots: "aide comment", faire: () => ouvrirGuide(r.id) }));
     return [
-      ...comptes.map((c) => ({ groupe: "Comptes", libelle: c.nom, detail: c.libelle_type, montant: c.solde_actuel, negatif: c.actuel_centimes < 0, mots: "compte registre", faire: () => ouvrirCompte(c.id) })),
-      ...ecrans,
       ...actions,
+      ...ecrans,
+      ...comptes.map((c) => ({ cle: `compte:${c.id}`, surRecherche: true, groupe: "Comptes", libelle: c.nom, detail: c.libelle_type, icone: "comptes", montant: c.solde_actuel, negatif: c.actuel_centimes < 0, mots: "compte", faire: () => ouvrirCompte(c.id) })),
       ...rapports,
+      ...reglagesTrouvables,
+      ...aides,
     ];
   });
+
+  /** Tout ce qu'on peut créer, au même endroit : bouton « Nouveau », Ctrl+K et Accueil. */
+  function saisir(mode = null) {
+    demander("saisie", mode ?? true);
+    aller("registre");
+  }
+  const creations = (nomCompte = null) => [
+    { cle: "action:saisie", libelle: nomCompte ? `Nouvelle opération dans ${nomCompte}` : "Nouvelle opération", icone: "plus", raccourci: "Ctrl+N", mots: "saisir depense recette ajouter creer", faire: () => saisir() },
+    { cle: "action:virement", libelle: "Nouveau virement", icone: "virement", mots: "transfert entre comptes", faire: () => saisir("virement") },
+    ...(versionWeb ? [] : [
+      { cle: "action:ticket", libelle: "Lire un ticket ou une facture…", icone: "ticket", mots: "photo pdf recu justificatif cheque scanner", faire: () => { demander("tickets"); aller("registre"); } },
+      { cle: "action:import", libelle: "Importer un relevé", icone: "import", mots: "ofx qif csv banque", faire: () => aller("import") },
+    ]),
+    { cle: "action:echeance", libelle: "Nouvelle échéance", icone: "echeancier", mots: "facture abonnement loyer recurrent", faire: () => { demander("nouvelle-echeance"); aller("echeances"); } },
+    { cle: "action:compte", libelle: "Nouveau compte", icone: "comptes", mots: "creer livret", faire: () => { demander("nouveau-compte"); aller("comptes"); } },
+  ];
+  let boutonNouveau = $state(null);
+  const menuNouveauOuvert = $derived(menuContextuel.ouvert && menuContextuel.titre === "Nouveau");
+  let fermerNouveau = false;
+  function ouvrirMenuNouveau() {
+    if (fermerNouveau) {
+      fermerNouveau = false;
+      return fermerMenu(true);
+    }
+    const [operation, virement, ...autres] = creations().map((x) => ({ libelle: x.libelle, icone: x.icone, raccourci: x.raccourci, action: x.faire }));
+    menuSous(boutonNouveau, [
+      { libelle: "Dépense", icone: "depense", raccourci: operation.raccourci, action: () => saisir("depense") },
+      { libelle: "Recette", icone: "recette", action: () => saisir("recette") },
+      { ...virement, libelle: "Virement" },
+      "-",
+      ...autres,
+    ], "Nouveau");
+  }
+  /** Menu ouvert juste sous un bouton de la barre du haut. */
+  function menuSous(bouton, entrees, titre) {
+    const r = bouton.getBoundingClientRect();
+    ouvrirMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4, target: bouton }, entrees, titre);
+  }
+  let raccourcisOuverts = $state(false);
+
   function ouvrirOperation(o) {
     compteActif.id = o.compte_id;
     demander("operation", o.id);
@@ -375,9 +440,7 @@
       fermerAuClic = false;
       return fermerMenu(true);
     }
-    const r = boutonFichier.getBoundingClientRect();
-    const e = { preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4, target: boutonFichier };
-    ouvrirMenu(e, entreesFichier(), "Fichier");
+    menuSous(boutonFichier, entreesFichier(), "Fichier");
   }
 
   // Module de lecture des tickets : recherche discrète au lancement (au plus une fois par jour,
@@ -529,18 +592,27 @@
   }
 
   async function defaire(f) {
-    erreur = "";
+    const retour = f === annuler;
     try {
-      await f();
+      const fait = await f();
       modifie();
+      if (fait === false) annoncer(retour ? "Plus rien à annuler." : "Plus rien à rétablir.", { genre: "info" });
+      else if (retour) annoncer("Modification annulée.", { action: { libelle: "Rétablir", faire: () => defaire(refaire) } });
+      else annoncer("Modification rétablie.", { action: { libelle: "Annuler", faire: () => defaire(annuler) } });
     } catch (e) {
-      erreur = String(e);
+      annoncer(String(e), { genre: "erreur" });
     }
   }
+  brancherAnnuler(() => defaire(annuler));
 
   // Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) : sauf dans un champ de saisie, où ils gardent leur sens.
   // Guide (F1, bouton « ? ») et visite guidée, proposée d'office à la première démonstration.
   let guideOuvert = $state(false);
+  let rubriqueGuide = $state(null); // rubrique à déplier (recherche universelle)
+  function ouvrirGuide(rubrique = null) {
+    rubriqueGuide = rubrique;
+    guideOuvert = true;
+  }
   let visiteOuverte = $state(false);
   /** Guide › « Demander de l'aide à l'IA » : une nouvelle discussion, la recherche du guide
    *  déjà écrite dans la question ; l'IA consulte le guide pour répondre. */
@@ -572,7 +644,9 @@
     if (defilementClavier(e, zoneDefilement())) return;
     if (e.key === "F1") {
       e.preventDefault();
-      if (!visiteOuverte) guideOuvert = !guideOuvert;
+      if (visiteOuverte) return;
+      if (guideOuvert) guideOuvert = false;
+      else ouvrirGuide();
       return;
     }
     if (e.key === "Escape" && guideOuvert) {
@@ -595,7 +669,7 @@
     // Une fenêtre modale ouverte (détail d'une opération, mot de passe…) garde le clavier :
     // changer d'écran la détruirait avec sa saisie, et Ctrl+Z défairait une action derrière
     // elle, qu'« Enregistrer » réécrirait ensuite avec des données périmées.
-    const modaleOuverte = paletteOuverte || visiteOuverte
+    const modaleOuverte = paletteOuverte || visiteOuverte || raccourcisOuverts
       || document.querySelector("dialog[open]:modal, [aria-modal=true]");
     if (modaleOuverte && (e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() !== "s") return;
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
@@ -608,6 +682,18 @@
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       paletteOuverte = true;
+      return;
+    }
+    // « ? » hors d'un champ : la liste des raccourcis.
+    if (e.key === "?" && !e.ctrlKey && !e.altKey && !e.metaKey && !modaleOuverte && !champEditable(e.target)) {
+      e.preventDefault();
+      raccourcisOuverts = true;
+      return;
+    }
+    // Ctrl+N depuis n'importe quel écran (le registre le gère lui-même quand il est affiché).
+    if (fichier?.ouvert && !fichier.lecture_seule && onglet !== "registre" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      saisir();
       return;
     }
     // Alt+← / Alt+→ : Précédent / Suivant.
@@ -664,8 +750,9 @@
       ouvert && { libelle: "Précédent", icone: "precedent", raccourci: "Alt+←", desactive: !peutReculer(historique), action: precedent },
       ouvert && { libelle: "Suivant", icone: "suivant", raccourci: "Alt+→", desactive: !peutAvancer(historique), action: suivant },
       "-",
-      { libelle: "Guide", raccourci: "F1", action: () => (guideOuvert = true) },
-      { libelle: "Paramètres", icone: "outil", action: () => aller("parametres") },
+      { libelle: "Guide", icone: "aide", raccourci: "F1", action: () => ouvrirGuide() },
+      { libelle: "Raccourcis clavier", icone: "clavier", raccourci: "?", action: () => (raccourcisOuverts = true) },
+      { libelle: "Paramètres", icone: "reglages", action: () => aller("parametres") },
     ]);
   }
 
@@ -746,17 +833,22 @@
     <button class="chercher" onclick={() => (paletteOuverte = true)} title="Aller à un compte, un écran, une action ou une opération (Ctrl+K)">
       <Icone nom="recherche" /><span class="texte-chercher">Rechercher…</span><kbd>Ctrl+K</kbd>
     </button>
+    {#if !fichier.lecture_seule}
+      <button class="nouveau" class:ouvert={menuNouveauOuvert} bind:this={boutonNouveau} onpointerdown={() => (fermerNouveau = menuNouveauOuvert)} onclick={ouvrirMenuNouveau} aria-haspopup="menu" aria-expanded={menuNouveauOuvert} aria-label="Nouveau" title="Nouveau : dépense, recette, virement, ticket, échéance, compte… (Ctrl+N : opération)">
+        <Icone nom="plus" taille="1.05em" /><span class="texte-nouveau">Nouveau</span>
+      </button>
+    {/if}
   {/if}
   <div class="actions">
     {#if fichier?.ouvert && !fichier.lecture_seule}
-      <button class="icone annuler-refaire" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
-      <button class="icone annuler-refaire" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+      <button class="icone annuler-refaire" onclick={() => defaire(annuler)} disabled={!peutAnnuler} title="Annuler (Ctrl+Z)" aria-label="Annuler"><Icone nom="annuler" /></button>
+      <button class="icone annuler-refaire" onclick={() => defaire(refaire)} disabled={!peutRefaire} title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><Icone nom="retablir" /></button>
     {/if}
     {#if brouillons > 0}
-      <button class="icone boite" onclick={() => (boiteOuverte = true)} title="{brouillons} opération{brouillons > 1 ? 's' : ''} proposée{brouillons > 1 ? 's' : ''} par un assistant, à valider" aria-label="À valider">📥<span class="compte">{brouillons}</span></button>
+      <button class="icone boite" onclick={() => (boiteOuverte = true)} title="{brouillons} opération{brouillons > 1 ? 's' : ''} proposée{brouillons > 1 ? 's' : ''} par un assistant, à valider" aria-label="À valider"><Icone nom="import" /><span class="compte">{brouillons}</span></button>
     {/if}
-    <button class="icone" class:actif={onglet === "parametres"} aria-pressed={onglet === "parametres"} onclick={() => (onglet === "parametres" ? fermerParametres() : aller("parametres"))} title={onglet === "parametres" ? "Fermer les Paramètres (Échap)" : "Paramètres"} aria-label="Paramètres">⚙</button>
-    <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert = !guideOuvert)} title="Guide (F1)" aria-label="Guide">?</button>
+    <button class="icone" class:actif={onglet === "parametres"} aria-pressed={onglet === "parametres"} onclick={() => (onglet === "parametres" ? fermerParametres() : aller("parametres"))} title={onglet === "parametres" ? "Fermer les Paramètres (Échap)" : "Paramètres"} aria-label="Paramètres"><span class="engrenage"><Icone nom="reglages" /></span></button>
+    <button class="icone" class:actif={guideOuvert} onclick={() => (guideOuvert ? (guideOuvert = false) : ouvrirGuide())} title="Guide (F1)" aria-label="Guide"><Icone nom="aide" /></button>
     {#if fichier?.ouvert}
       <button
         class="fermer fichier-menu"
@@ -835,6 +927,25 @@
 
 <ActionsMcp onmodifie={modifie} />
 
+<div class="corps" class:avec-barre={fichier?.ouvert && !etroite}>
+{#if fichier?.ouvert && (!etroite || tiroirOuvert)}
+  <BarreLaterale
+    {onglet}
+    compteId={compteActif.id}
+    {resume}
+    {reduite}
+    tiroir={etroite}
+    zones={ZONES}
+    gerer={GERER}
+    onaller={aller}
+    oncompte={ouvrirCompte}
+    onnouveaucompte={() => { demander("nouveau-compte"); aller("comptes"); }}
+    onreduire={() => (reglages.barre = reglages.barre === "icones" ? "complete" : "icones")}
+    ontri={changerTri}
+    lectureSeule={fichier.lecture_seule}
+  />
+{/if}
+<div class="colonne">
 {#if echeancesInfo}
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
     {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
@@ -883,27 +994,9 @@
   </div>
 {/if}
 
-<div class="corps" class:avec-barre={fichier?.ouvert && !etroite}>
-{#if fichier?.ouvert && (!etroite || tiroirOuvert)}
-  <BarreLaterale
-    {onglet}
-    compteId={compteActif.id}
-    {resume}
-    {reduite}
-    tiroir={etroite}
-    zones={ZONES}
-    gerer={GERER}
-    onaller={aller}
-    oncompte={ouvrirCompte}
-    onnouveaucompte={() => { demander("nouveau-compte"); aller("comptes"); }}
-    onreduire={() => (reglages.barre = reglages.barre === "icones" ? "complete" : "icones")}
-    ontri={changerTri}
-    lectureSeule={fichier.lecture_seule}
-  />
-{/if}
 <main>
   {#key onglet}
-  <div class="page" in:fly={{ y: 10, duration: duree(220) }}>
+  <div class="page" in:fly={{ x: sens * 18, y: sens ? 0 : 10, duration: duree(220) }}>
 
   {#if onglet === "parametres"}
     <Parametres onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
@@ -914,7 +1007,7 @@
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
-    <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
+    <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} onsaisir={saisir} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "exports"}
@@ -951,6 +1044,7 @@
 </main>
 </div>
 </div>
+</div>
 
 {#if paletteOuverte}
   <Palette entrees={entreesPalette} onfermer={() => (paletteOuverte = false)} onoperation={ouvrirOperation} />
@@ -960,6 +1054,8 @@
   <Guide
     onglet={fichier?.ouvert ? onglet : "bienvenue"}
     onfermer={() => (guideOuvert = false)}
+    rubrique={rubriqueGuide}
+    onraccourcis={() => { guideOuvert = false; raccourcisOuverts = true; }}
     onvisite={fichier?.ouvert ? lancerVisite : null}
     onaide={fichier?.ouvert ? demanderAideIa : null}
   />
@@ -972,6 +1068,11 @@
   <AValider lectureSeule={fichier?.lecture_seule} onferme={() => (boiteOuverte = false)} onmodifie={modifie} />
 {/if}
 
+{#if raccourcisOuverts}
+  <Raccourcis onfermer={() => (raccourcisOuverts = false)} />
+{/if}
+
+<Annonces />
 <Chargement />
 
 <style>
@@ -1059,6 +1160,18 @@
   .fermer:hover {
     background: color-mix(in srgb, currentColor 14%, transparent);
   }
+  /* « Nouveau » : seul bouton plein de la barre, pour le trouver d'un coup d'œil. */
+  .nouveau {
+    display: inline-flex; align-items: center; gap: 0.35rem; flex-shrink: 0; padding: 0.35rem 0.8rem 0.35rem 0.6rem;
+    border: 1px solid transparent; border-radius: 8px; font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+    background: var(--sur-encre); color: var(--encre); box-shadow: none;
+  }
+  .nouveau:hover, .nouveau.ouvert { background: color-mix(in srgb, var(--sur-encre) 88%, var(--encre)); color: var(--encre); border-color: transparent; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22); }
+  .nouveau :global(svg) { transition: rotate var(--vitesse); }
+  .nouveau.ouvert :global(svg) { rotate: 45deg; }
+  .engrenage { display: grid; transition: rotate calc(var(--vitesse) * 2) ease-out; }
+  .icone:hover .engrenage, .icone.actif .engrenage { rotate: 60deg; }
+  .icone :global(svg) { display: block; }
   .actions {
     display: flex;
     align-items: center;
@@ -1121,7 +1234,7 @@
   .hamburger.croix i:nth-child(3) { transform: translateY(-5px) rotate(-45deg); }
   .naviguer { display: flex; gap: 0.1rem; flex-shrink: 0; }
   .chercher {
-    display: flex; align-items: center; gap: 0.5rem; flex: 0 1 22rem; min-width: 2.4rem; margin-left: 0.5rem;
+    display: flex; align-items: center; gap: 0.5rem; flex: 0 1 17rem; min-width: 2.4rem; margin-left: 0.5rem;
     padding: 0.35rem 0.6rem; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; cursor: text;
     box-shadow: none; transform: none; text-align: left; opacity: 0.92;
@@ -1129,6 +1242,7 @@
   .chercher:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
   .texte-chercher { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chercher kbd { font: inherit; font-size: 0.75rem; opacity: 0.75; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
+  .colonne { min-width: 0; }
   .corps { display: block; }
   .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   /* Bandeau étroit : les éléments secondaires cèdent la place, du moins utile au plus utile, pour
@@ -1147,7 +1261,8 @@
     .fichier { max-width: 12rem; }
   }
   @container bandeau (max-width: 56rem) {
-    .texte-chercher { display: none; }
+    .texte-chercher, .texte-nouveau { display: none; }
+    .nouveau { padding: 0.4rem 0.5rem; }
     .chercher { flex: none; padding: 0.35rem 0.55rem; }
     .fichier { max-width: 10rem; }
   }
@@ -1166,11 +1281,6 @@
   .bandeau.grave {
     background: color-mix(in srgb, var(--crayon) 16%, var(--surface));
     border-bottom-color: color-mix(in srgb, var(--crayon) 45%, transparent);
-  }
-  .bandeau pre {
-    white-space: pre-wrap;
-    margin: 0.25rem 0 0;
-    font: inherit;
   }
   .bandeau {
     background: color-mix(in srgb, #ffb703 22%, var(--surface));

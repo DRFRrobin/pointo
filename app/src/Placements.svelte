@@ -4,6 +4,12 @@
   // (quantité, prix de revient moyen, cours, valorisation, plus-value), achats, ventes,
   // dividendes et cours saisis à la main. Chaque mouvement passe par une opération du compte.
   import { onMount } from "svelte";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
+  import { compteActif } from "./lib/compteActif.svelte.js";
+  import Aide from "./Aide.svelte";
+  import Icone from "./Icone.svelte";
   import { dateFr } from "./lib/format.js";
   import { iso } from "./lib/saisie.js";
   import { listeComptes, placementsCompte, ajouterMouvement, supprimerMouvement, definirCours } from "./lib/api.js";
@@ -19,7 +25,7 @@
   let saisie = $state(vierge());
   let cours = $state({});
   let erreur = $state("");
-  let info = $state("");
+  let saisieOuverte = $state(false);
   let voirSoldees = $state(false);
 
   const placements = $derived(comptes.filter((c) => c.groupe === "placements" && !c.ferme));
@@ -42,7 +48,7 @@
     erreur = "";
     try {
       await ajouterMouvement(compteId, { ...saisie, titre_id: saisie.titre_id === "nouveau" ? null : saisie.titre_id });
-      info = "Mouvement enregistré.";
+      annoncerAnnulable("Mouvement enregistré.");
       saisie = { ...vierge(), titre_id: saisie.titre_id, nature: saisie.nature };
       onmodifie();
       await charger();
@@ -57,7 +63,7 @@
     erreur = "";
     try {
       await supprimerMouvement(m.id);
-      info = "Mouvement supprimé (Ctrl+Z pour revenir).";
+      annoncerAnnulable("Mouvement supprimé.");
       onmodifie();
       await charger();
     } catch (e) {
@@ -72,6 +78,7 @@
     try {
       await definirCours(p.titre_id, aujourdhui(), prix);
       cours = { ...cours, [p.titre_id]: "" };
+      annoncerAnnulable(`Cours de « ${p.nom} » enregistré.`);
       onmodifie();
       await charger();
     } catch (e) {
@@ -99,36 +106,45 @@
   });
 </script>
 
-<h2>Placements</h2>
+<div class="entete-page">
+  <h2>Placements</h2>
+  <span class="aide-titre"><Aide titre="À propos des placements">PRU : prix de revient moyen pondéré, frais d'achat compris. Un titre sans cours est compté à son prix de revient. Chaque achat, vente ou dividende passe par une opération du compte.</Aide></span>
+  {#if vue}
+    <label class="choix-compte">Compte
+      <select bind:value={compteId}>
+        {#each placements as c}<option value={c.id} translate="no">{c.nom}</option>{/each}
+      </select>
+    </label>
+    <button onclick={() => { compteActif.id = compteId; onaller("registre"); }}><Icone nom="registre" taille="1em" /> Registre du compte</button>
+    {#if !lectureSeule}
+      <button class="primaire" aria-expanded={saisieOuverte || !vue.positions.length} disabled={!vue.positions.length} onclick={() => (saisieOuverte = !saisieOuverte)}>Achat, vente, dividende…</button>
+    {/if}
+  {/if}
+</div>
 
 {#if comptes.length && !placements.length}
-  <div class="vide-ecran">
+  <div class="carte ecran-vide">
+    <Icone nom="placements" taille="2.2rem" />
     <p>Les titres se tiennent sur un compte de placement (compte-titres, PEA, assurance-vie…). Créez d'abord ce compte.</p>
     {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte de placement</button>{/if}
   </div>
 {:else if vue}
-  <div class="entete carte">
-    <label>Compte
-      <select bind:value={compteId}>
-        {#each placements as c}<option value={c.id}>{c.nom}</option>{/each}
-      </select>
-    </label>
-    <p class="totaux">
-      <span>Titres : <strong>{vue.valeur_titres}</strong></span>
-      <span>Espèces : <strong>{vue.especes}</strong></span>
-      <span>Total : <strong>{vue.total}</strong></span>
-      <span>Plus-value latente : <strong class:gain={vue.plus_value_centimes > 0} class:perte={vue.plus_value_centimes < 0}>{vue.plus_value}</strong></span>
-    </p>
+  <div class="carte totaux">
+    <div><small>Total</small><strong class="fort">{vue.total}</strong></div>
+    <div><small>Titres</small><strong>{vue.valeur_titres}</strong></div>
+    <div><small>Espèces</small><strong>{vue.especes}</strong></div>
+    <div><small>Plus-value latente</small><strong class:gain={vue.plus_value_centimes > 0} class:perte={vue.plus_value_centimes < 0}>{vue.plus_value}</strong></div>
   </div>
 
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-  {#if info}<p class="info" role="status">{info}</p>{/if}
+
+  {#if !lectureSeule && (saisieOuverte || !vue.positions.length)}{@render mouvement()}{/if}
 
   {#if vue.positions.length}
     <div class="defile">
       <table>
         <thead>
-          <tr><th>Titre</th><th class="montant">Quantité</th><th class="montant">PRU</th><th class="montant">Cours</th><th class="montant">Valorisation</th><th class="montant">+/- latente</th>{#if !lectureSeule}<th>Nouveau cours</th>{/if}</tr>
+          <tr><th>Titre</th><th class="montant">Quantité</th><th class="montant">PRU</th><th class="montant">Cours</th><th class="montant">Valorisation</th><th class="montant">+/- latente</th><th class="montant" title="Plus-value des ventes déjà faites">Réalisée</th><th class="montant">Dividendes</th>{#if !lectureSeule}<th>Nouveau cours</th>{/if}</tr>
         </thead>
         <tbody>
           {#each visibles as p (p.titre_id)}
@@ -141,6 +157,8 @@
               <td class="montant" class:gain={p.plus_value_centimes > 0} class:perte={p.plus_value_centimes < 0}>
                 {p.plus_value ?? "—"}{#if p.plus_value_pct}<br /><small>{p.plus_value_pct}</small>{/if}
               </td>
+              <td class="montant">{p.realisee}</td>
+              <td class="montant">{p.dividendes}</td>
               {#if !lectureSeule}
                 <td><input class="cours" inputmode="decimal" placeholder="Cours du jour" aria-label="Cours du jour de {p.nom}" bind:value={cours[p.titre_id]} onkeydown={(e) => e.key === "Enter" && enregistrerCours(p)} onblur={() => enregistrerCours(p)} /></td>
               {/if}
@@ -152,13 +170,12 @@
     {#if vue.positions.some((p) => p.soldee)}
       <label class="case"><input type="checkbox" bind:checked={voirSoldees} /> Montrer les titres entièrement vendus</label>
     {/if}
-    <p class="doux"><small>PRU : prix de revient moyen pondéré, frais d'achat compris. Un titre sans cours est compté à son prix de revient. Plus-values réalisées et dividendes : {vue.positions.map((p) => `${p.nom} ${p.realisee} / ${p.dividendes}`).join(" · ")}.</small></p>
   {:else}
-    <p class="doux">Aucun titre sur ce compte pour l'instant : saisissez un premier achat ci-dessous.</p>
+    <p class="doux">Aucun titre sur ce compte pour l'instant : saisissez un premier achat ci-dessus.</p>
   {/if}
 
-  {#if !lectureSeule}
-    <form class="saisie carte" onsubmit={ajouter}>
+  {#snippet mouvement()}
+    <form class="champs-ligne carte saisie" onsubmit={ajouter} transition:slide={{ duration: duree(180) }}>
       <label>Opération
         <select bind:value={saisie.nature}>
           <option value="achat">Achat</option>
@@ -183,7 +200,7 @@
       <label>{saisie.nature === "achat" ? "Montant payé, frais compris" : "Montant reçu, net de frais"} <input bind:value={saisie.montant} inputmode="decimal" required /></label>
       <button class="primaire" type="submit">Enregistrer</button>
     </form>
-  {/if}
+  {/snippet}
 
   {#if vue.mouvements.length}
     <h3>Mouvements</h3>
@@ -198,21 +215,22 @@
               <td>{m.titre}</td>
               <td class="montant">{m.quantite}</td>
               <td class="montant">{m.montant}</td>
-              {#if !lectureSeule}<td><button class="mini" onclick={() => retirer(m)} title="Supprimer ce mouvement et son opération">Supprimer</button></td>{/if}
+              {#if !lectureSeule}<td><button class="mini danger" onclick={() => retirer(m)} title="Supprimer ce mouvement et son opération">Supprimer</button></td>{/if}
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
   {/if}
-  <p><button class="lien" onclick={() => onaller("registre")}>← Registre du compte</button></p>
 {/if}
 
 <style>
-  .entete { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: end; }
-  .entete label, .saisie label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
-  .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; }
-  .saisie { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-top: 0.75rem; }
+  .entete-page button { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .choix-compte { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--texte-doux); font-size: 0.9rem; }
+  .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: end; }
+  .totaux div { display: grid; }
+  .totaux small { color: var(--texte-doux); }
+  .fort { font-size: 1.4rem; line-height: 1.2; }
   .saisie input:not([type="date"]) { width: 9rem; }
   input.cours { width: 7rem; }
   .doux { color: var(--texte-doux); }

@@ -20,6 +20,12 @@ export function motifLibelle(libelle) {
   return mots.slice(0, 2).join(" ") || (libelle ?? "").trim();
 }
 
+/** Symbole usuel d'une devise, comme côté Rust (Devise::symbole) ; le code reste tel quel sinon. */
+export const symbole = (code) => ({ EUR: "€", USD: "$", GBP: "£", JPY: "¥" })[code] ?? code;
+
+/** Centimes et code de devise → « 1 234,56 € ». */
+export const montantDevise = (centimes, code) => `${montantCourt(centimes)} ${symbole(code)}`;
+
 /** Centimes → « 1 234,56 » (séparateur des milliers fin, comme le reste de l'application). */
 export function montantCourt(centimes, decimales = true) {
   const n = Number(centimes ?? 0) / 100;

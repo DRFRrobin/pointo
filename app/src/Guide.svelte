@@ -1,16 +1,23 @@
 <script>
   // Guide intégré (F1 ou bouton « ? ») : panneau latéral, recherche hors ligne sans accents.
   import { fly, fade } from "svelte/transition";
+  import { tick } from "svelte";
   import { chercher, RUBRIQUES } from "./lib/guide.js";
   import { duree } from "./lib/reglages.svelte.js";
   import Icone from "./Icone.svelte";
 
-  let { onglet, onfermer, onvisite, onaide } = $props();
+  let { onglet, rubrique = null, onfermer, onvisite, onaide, onraccourcis } = $props();
   let recherche = $state("");
   let champ = $state(null);
   const resultats = $derived(chercher(recherche, onglet));
   const ici = $derived(new Set(RUBRIQUES.filter((r) => r.onglets.includes(onglet)).map((r) => r.id)));
   let ouverte = $state(null);
+  // Rubrique demandée par la recherche universelle : dépliée et amenée à l'écran.
+  $effect(() => {
+    if (!rubrique) return;
+    ouverte = rubrique;
+    tick().then(() => document.getElementById(`guide-${rubrique}`)?.scrollIntoView({ block: "start" }));
+  });
   $effect(() => {
     champ?.focus();
   });
@@ -29,9 +36,10 @@
     placeholder="Rechercher : rapprocher, échéance, devise…"
     aria-label="Rechercher dans le guide"
   />
-  {#if onvisite || onaide}
+  {#if onvisite || onaide || onraccourcis}
     <div class="lancer">
-      {#if onvisite}<button class="visite" onclick={onvisite}>▶ Visite guidée</button>{/if}
+      {#if onvisite}<button class="visite" onclick={onvisite}><Icone nom="visite" taille="1.05em" /> Visite guidée</button>{/if}
+      {#if onraccourcis}<button onclick={onraccourcis}><Icone nom="clavier" taille="1.05em" /> Raccourcis clavier</button>{/if}
       {#if onaide}
         <button class="ia" onclick={() => onaide(recherche.trim())} title="Poser votre question à l'IA : elle connaît ce guide et vos comptes">
           <Icone nom="assistant" taille="1.05em" /> Demander de l'aide à l'IA
@@ -45,9 +53,9 @@
   <div class="liste">
     {#each resultats as r (r.id)}
       {@const deplie = recherche.trim() !== "" || ouverte === r.id || (ouverte === null && ici.has(r.id))}
-      <section class:ici={ici.has(r.id)}>
+      <section id="guide-{r.id}" class:ici={ici.has(r.id)}>
         <button class="titre lien" aria-expanded={deplie} onclick={() => (ouverte = deplie ? "" : r.id)}>
-          <span aria-hidden="true">{deplie ? "▾" : "▸"}</span> {r.titre}
+          <span class="fleche" class:deplie aria-hidden="true"><Icone nom="suivant" taille="0.9em" /></span> {r.titre}
           {#if ici.has(r.id) && !recherche}<small>cet écran</small>{/if}
         </button>
         {#if deplie}
@@ -112,6 +120,8 @@
     padding: 0.35rem 0.2rem !important;
     font-weight: 600;
   }
+  .fleche { display: inline-grid; transition: rotate var(--vitesse); }
+  .fleche.deplie { rotate: 90deg; }
   .titre small {
     margin-left: 0.4rem;
     font-weight: 500;

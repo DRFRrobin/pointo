@@ -4,6 +4,8 @@
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import RepriseMoney from "./RepriseMoney.svelte";
   import { onMount } from "svelte";
+  import Icone from "./Icone.svelte";
+  import { annoncer } from "./lib/annonces.svelte.js";
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
     enregistrerProfilImport, supprimerProfilImport, annuler,
@@ -106,8 +108,40 @@
     erreur = "";
     resultat = null;
     analyse = null;
-    const c = await choisirFichier("Relevé bancaire", ["ofx", "qfx", "qif", "csv", "txt", "xlsx", "mny"]);
-    if (!c) return;
+    const c = await choisirFichier("Relevé bancaire", EXTENSIONS);
+    if (c) await prendreFichier(c);
+  }
+
+  // Fichier déposé depuis l'Explorateur : comme s'il avait été choisi.
+  const EXTENSIONS = ["ofx", "qfx", "qif", "csv", "txt", "xlsx", "mny"];
+  let survolDepot = $state(false);
+  onMount(() => {
+    const webview = window.__TAURI__?.webview?.getCurrentWebview?.();
+    if (!webview || lectureSeule) return;
+    let fin = null;
+    let detruit = false;
+    webview
+      .onDragDropEvent(({ payload }) => {
+        // Une analyse ou une reprise est en cours : un fichier déposé par mégarde ne l'efface pas.
+        const libre = !analyse && !repriseMoney && !occupe;
+        if (payload.type !== "drop") return (survolDepot = libre && payload.type !== "leave");
+        survolDepot = false;
+        const f = payload.paths?.[0];
+        if (!f || !libre) return;
+        if (!EXTENSIONS.includes(f.split(".").pop().toLowerCase())) return annoncer("Ce fichier n'est pas un relevé : OFX, QIF, CSV, XLSX ou MNY.", { genre: "erreur" });
+        erreur = "";
+        resultat = null;
+        if (compteId !== null) prendreFichier(f);
+      })
+      .then((f) => (detruit ? f() : (fin = f)))
+      .catch(() => {});
+    return () => {
+      detruit = true;
+      fin?.();
+    };
+  });
+
+  async function prendreFichier(c) {
     // Un fichier Money ne s'importe pas dans un compte : il se reprend en entier.
     if (/\.mny$/i.test(c)) {
       cheminMoney = c;
@@ -255,6 +289,17 @@
   }
 </script>
 
+{#snippet money()}
+  <div class="depot carte">
+    <span class="rond"><Icone nom="dossier" taille="1.7rem" /></span>
+    <div>
+      <h3>Vous venez de Microsoft Money ?</h3>
+      <p class="doux">Pointo reprend le fichier .mny en entier : comptes, catégories, opérations et échéances. Le fichier Money n'est pas modifié.</p>
+      <button onclick={() => (repriseMoney = true)}>Reprendre un fichier Money (.mny)…</button>
+    </div>
+  </div>
+{/snippet}
+
 <h2>Importer un relevé</h2>
 {#if lectureSeule}
   <p class="erreur">Le fichier est en lecture seule : l'import est impossible.</p>
@@ -263,8 +308,6 @@
 
   {#if repriseMoney}
     <RepriseMoney bind:chemin={cheminMoney} onmodifie={async () => { onmodifie(); comptes = (await listeComptes().catch(() => [])).filter((c) => !c.ferme); compteId ??= choisirCompte(comptes); }} onfermer={() => { repriseMoney = false; cheminMoney = ""; }} />
-  {:else if !analyse && !resultat}
-    <p class="lien-money"><button class="lien" onclick={() => (repriseMoney = true)}>Reprendre un fichier Microsoft Money (.mny)…</button></p>
   {/if}
 
   {#if repriseMoney}
@@ -305,12 +348,21 @@
   {:else if !analyse && charge && !comptes.length}
     <p>Un relevé s'importe dans un compte. Commencez par créer votre premier compte.</p>
     <button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>
+    {@render money()}
   {:else if !analyse}
-    <div class="barre">
-      <label>Compte
-        <select bind:value={compteId} onchange={() => (compteActif.id = compteId)}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
-      </label>
-      <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier (OFX, QIF, CSV, XLSX)…</button>
+    <!-- Glisser un relevé depuis l'Explorateur (événements de la fenêtre Tauri) ou le choisir. -->
+    <div class="depot carte" class:survol={survolDepot}>
+      <span class="rond"><Icone nom="import" taille="1.7rem" /></span>
+      <div>
+        <h3>Un relevé téléchargé depuis le site de votre banque</h3>
+        <p class="doux">Glissez le fichier ici, ou choisissez-le. Formats : OFX, QIF, CSV, XLSX. Les opérations déjà présentes sont reconnues, et rien n'est enregistré avant votre accord.</p>
+        <div class="champs-ligne">
+          <label>Dans le compte
+            <select bind:value={compteId} onchange={() => (compteActif.id = compteId)}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
+          </label>
+          <button class="primaire" onclick={choisir} disabled={compteId === null}>Choisir un fichier…</button>
+        </div>
+      </div>
     </div>
     {#if apercu?.comptes_ofx?.length > 1}
       <div class="carte">
@@ -389,6 +441,7 @@
         {/if}
       </div>
     {/if}
+    {#if !apercu}{@render money()}{/if}
   {:else}
     <p><strong>{analyse.nom}</strong> ({analyse.format}) : {pluriel(analyse.lignes.length, "ligne")}, dont
       {decompte.creer} {decompte.creer > 1 ? "nouvelles" : "nouvelle"}, {decompte.fusionner} déjà {decompte.fusionner > 1 ? "saisies" : "saisie"}
@@ -464,6 +517,14 @@
 {/if}
 
 <style>
+  .depot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; padding: 1.1rem 1.2rem; max-width: 46rem; }
+  .depot h3 { margin: 0 0 0.2rem; }
+  .depot p { margin: 0 0 0.8rem; }
+  .depot .champs-ligne select { max-width: 18rem; }
+  .depot.survol { border: 2px dashed var(--encre); background: color-mix(in srgb, var(--encre) 8%, var(--surface)); }
+  .rond { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; color: var(--encre-texte); background: color-mix(in srgb, var(--encre) 12%, transparent); transition: transform var(--vitesse); }
+  .survol .rond { transform: translateY(4px) scale(1.08); }
+  .doux { color: var(--texte-doux); }
   .proposition-ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
   .proposition-ia input { width: 10rem; }
   .proposition-ia select { max-width: 14rem; }
