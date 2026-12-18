@@ -3,6 +3,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 // Visionneuse PDF (pdf.js) : polices standard et tables de caractères livrées avec l'application,
 // sous `pdfjs/`, pour afficher hors ligne les PDF qui n'embarquent pas leurs polices.
@@ -50,7 +51,27 @@ function moteurWeb() {
         res.end(readFileSync(chemin));
       });
     },
+    // Installable comme une application (Chrome, Edge) : manifeste et couleur de la barre.
+    transformIndexHtml(html) {
+      return html.replace("</head>", `    <link rel="manifest" href="manifest.webmanifest" />\n    <meta name="theme-color" content="#1d3bd1" />\n  </head>`);
+    },
     generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "manifest.webmanifest",
+        source: JSON.stringify({
+          name: "Pointo",
+          short_name: "Pointo",
+          description: "Tenir ses comptes, pointer, rapprocher. Vos fichiers restent sur votre ordinateur.",
+          lang: "fr",
+          start_url: "./",
+          scope: "./",
+          display: "standalone",
+          background_color: "#12151d",
+          theme_color: "#1d3bd1",
+          icons: [{ src: "logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+        }, null, 2),
+      });
       for (const nom of ["pointo_web.js", "pointo_web_bg.wasm"]) {
         this.emitFile({ type: "asset", fileName: `moteur/${nom}`, source: readFileSync(join(racineMoteur, nom)) });
       }
@@ -58,8 +79,40 @@ function moteurWeb() {
   };
 }
 
+// Hors ligne : un service worker garde toute l'application (interface, moteur, polices, pdf.js)
+// dans le navigateur ; la liste est celle des fichiers produits, et change avec eux.
+function horsLigne() {
+  const dossierPublic = join(dirname(fileURLToPath(import.meta.url)), "public");
+  return {
+    name: "pointo-hors-ligne",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const fichiers = ["./", ...Object.keys(bundle), ...readdirSync(dossierPublic)].filter((f) => f !== "hors-ligne.js");
+      const version = createHash("sha256").update(JSON.stringify(Object.values(bundle).map((b) => b.fileName + (b.code ?? b.source?.length ?? "")))).digest("hex").slice(0, 12);
+      this.emitFile({
+        type: "asset",
+        fileName: "hors-ligne.js",
+        source: `// Généré à la construction (vite.config.js) : Pointo en ligne sans connexion.
+const CACHE = "pointo-${version}";
+const FICHIERS = ${JSON.stringify(fichiers)};
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((cles) => Promise.all(cles.filter((k) => k.startsWith("pointo-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r ?? fetch(e.request)));
+});
+`,
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [svelte(), ressourcesPdf(), ...(mode === "web" ? [moteurWeb()] : [])],
+  plugins: [svelte(), ressourcesPdf(), ...(mode === "web" ? [moteurWeb(), horsLigne()] : [])],
   define: { __POINTO_WEB__: JSON.stringify(mode === "web") },
   base: mode === "web" ? "./" : "/",
   clearScreen: false,

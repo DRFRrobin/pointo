@@ -3,57 +3,203 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="Pointo, logiciel libre de comptes personnels pour Windows : pointer, rapprocher, tout en local.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Pointo, logiciel libre de comptes personnels : saisir, pointer, rapprocher. En ligne sans rien installer, ou pour Windows. Vos comptes restent sur votre ordinateur.">
+  <meta name="theme-color" content="#1d3bd1">
   <title>Pointo · tenir ses comptes, pointer, rapprocher</title>
   <link rel="icon" href="logo.svg">
+  <link rel="preload" href="polices/archivo-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header class="hero">
-    <img src="logo.svg" alt="" width="88" height="88">
-    <h1>Pointo</h1>
-    <p class="accroche">Tenir ses comptes, pointer, rapprocher.</p>
-    <p>Logiciel libre pour Windows, dans l'esprit de Microsoft Money : comptes, opérations, pointage et rapprochement, dans un outil moderne, rapide et <strong>entièrement local</strong>.</p>
-    <p class="actions">
-      <a class="bouton principal" href="https://github.com/DRFRrobin/pointo/releases/latest">Télécharger pour Windows</a>
-      <a class="bouton" href="envoi/">📱 Envoyer des tickets</a>
-    </p>
+<body class="accueil">
+  <a class="evitement" href="#contenu">Aller au contenu</a>
+
+  <header class="barre">
+    <a class="marque" href="./" aria-label="Pointo, accueil">
+      <img src="logo.svg" alt="" width="32" height="32">
+      <span>Pointo</span>
+    </a>
+    <nav class="liens" aria-label="Sections">
+      <a href="#fonctions">Fonctions</a>
+      <a href="#versions">En ligne ou Windows</a>
+      <a href="#confidentialite">Confidentialité</a>
+      <a href="envoi/">Envoyer des tickets</a>
+    </nav>
+    <div class="appels">
+      <a class="bouton discret" href="#telecharger">Télécharger</a>
+      <a class="bouton plein" href="app/">Pointo en ligne</a>
+    </div>
   </header>
 
-  <main>
-    <section class="cartes">
-      <article>
-        <h2>Local d'abord</h2>
-        <p>Un fichier <code>.pointo</code> sur votre PC, chiffrable. Aucun compte en ligne, aucune télémétrie.</p>
-      </article>
-      <article>
-        <h2>Pointer et rapprocher</h2>
-        <p>Registre au clavier, import OFX, QIF, CSV et XLSX sans doublon, rapprochement avec le relevé.</p>
-      </article>
-      <article>
-        <h2>Tickets de caisse</h2>
-        <p>Photographiez vos tickets, même depuis le téléphone en 4G : Pointo propose l'opération, vous validez.</p>
-      </article>
-      <article>
-        <h2>IA facultative</h2>
-        <p>Lecture des tickets sur le PC, avec LM Studio ou Claude. Le logiciel reste complet sans elle.</p>
-      </article>
+  <main id="contenu">
+    <section class="ouverture" aria-labelledby="titre">
+      <div class="texte">
+        <h1 id="titre">Vos comptes, pointés ligne à ligne.</h1>
+        <p class="chapeau">Pointo tient vos comptes comme vous le feriez avec un relevé et un crayon : vous saisissez, vous pointez, vous rapprochez. Libre et gratuit, dans l'esprit de Microsoft Money, et tout reste sur votre ordinateur.</p>
+        <div class="actions">
+          <a class="bouton plein grand" href="app/">Ouvrir Pointo en ligne</a>
+          <a class="bouton contour grand" href="#telecharger">Télécharger pour Windows</a>
+        </div>
+        <p class="precision">Rien à installer pour la version en ligne, et elle continue de marcher sans connexion. Pour voir sans rien saisir : <a href="app/?demo">ouvrir la démonstration</a>.</p>
+      </div>
+
+      <figure class="releve" aria-label="Exemple de relevé pointé : cinq opérations cochées, solde rapproché.">
+        <figcaption>
+          <strong>Relevé de décembre</strong>
+          <span>Compte courant</span>
+        </figcaption>
+        <table>
+          <tbody>
+            <tr><td class="date">02/12</td><td>Agence immobilière</td><td class="somme">−750,00</td><td class="coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 6"/></svg></td></tr>
+            <tr><td class="date">05/12</td><td>Supermarché</td><td class="somme">−49,72</td><td class="coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 6"/></svg></td></tr>
+            <tr><td class="date">08/12</td><td>Énergie</td><td class="somme">−68,40</td><td class="coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 6"/></svg></td></tr>
+            <tr><td class="date">12/12</td><td>Opérateur internet</td><td class="somme">−29,99</td><td class="coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 6"/></svg></td></tr>
+            <tr><td class="date">15/12</td><td>Salaire</td><td class="somme credit">+2 450,00</td><td class="coche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 6"/></svg></td></tr>
+          </tbody>
+          <tfoot>
+            <tr><td colspan="2">Solde pointé</td><td class="somme">3 453,85</td><td></td></tr>
+          </tfoot>
+        </table>
+        <p class="tampon" aria-hidden="true">Rapproché</p>
+      </figure>
     </section>
 
-    <section class="explication">
-      <h2>Envoyer des tickets depuis le téléphone</h2>
-      <ol>
-        <li>Dans Pointo, ouvrez un compte et cliquez sur <strong>📱 Depuis le téléphone…</strong></li>
-        <li>Scannez le QR code avec l'appareil photo du téléphone, ou ouvrez <a href="envoi/">cette page</a> et tapez le code affiché.</li>
-        <li>Prenez vos tickets en photo : ils arrivent dans Pointo, prêts à être validés.</li>
+    <section class="apercu" aria-labelledby="titre-apercu">
+      <h2 id="titre-apercu">Un seul écran pour savoir où vous en êtes</h2>
+      <p class="intro">Soldes, prochaines factures, dépenses du mois et prévision des deux mois à venir. Les captures viennent de la démonstration de Pointo en ligne.</p>
+      <picture>
+        <source srcset="images/accueil-dark.webp" media="(prefers-color-scheme: dark)">
+        <img class="capture" src="images/accueil-light.webp" width="2160" height="1350" alt="Accueil de Pointo : comptes, dépenses de décembre par catégorie, prévision de solde sur 60 jours." loading="lazy">
+      </picture>
+    </section>
+
+    <section class="fonctions" id="fonctions" aria-labelledby="titre-fonctions">
+      <div class="colonne">
+        <h2 id="titre-fonctions">Ce que Pointo fait pour vous</h2>
+        <ul class="registre">
+          <li>
+            <h3>Un registre qu'on remplit au clavier</h3>
+            <p>Date, tiers, catégorie, montant, Entrée. Ventilations, chèques et virements entre comptes compris.</p>
+          </li>
+          <li>
+            <h3>Le pointage et le rapprochement</h3>
+            <p>Cochez ce qui figure sur le relevé de la banque : Pointo calcule l'écart jusqu'au centime et le relevé est rapproché.</p>
+          </li>
+          <li>
+            <h3>L'échéancier</h3>
+            <p>Loyer, abonnements, salaire, échéances de prêt : Pointo les prévoit, les rappelle et les saisit pour vous.</p>
+          </li>
+          <li>
+            <h3>Budgets et prévision</h3>
+            <p>Le solde des prochaines semaines, le point le plus bas avant la paie et les budgets qui dérapent.</p>
+          </li>
+          <li>
+            <h3>Rapports</h3>
+            <p>Où va votre argent, l'évolution mois par mois, qui vous payez, votre patrimoine.</p>
+          </li>
+          <li>
+            <h3>Placements et prêts</h3>
+            <p>Titres et cours, tableau d'amortissement et capital restant dû.</p>
+          </li>
+        </ul>
+      </div>
+      <div class="captures">
+        <picture>
+          <source srcset="images/registre-dark.webp" media="(prefers-color-scheme: dark)">
+          <img class="capture" src="images/registre-light.webp" width="2160" height="1350" alt="Registre du compte courant : opérations pointées et à pointer, prévision de solde, saisie d'une dépense." loading="lazy">
+        </picture>
+        <picture>
+          <source srcset="images/rapport-dark.webp" media="(prefers-color-scheme: dark)">
+          <img class="capture" src="images/rapport-light.webp" width="2160" height="1350" alt="Rapport « Où va mon argent » : dépenses de décembre par catégorie, comparées au mois précédent et à la moyenne sur 12 mois." loading="lazy">
+        </picture>
+      </div>
+    </section>
+
+    <section class="versions" id="versions" aria-labelledby="titre-versions">
+      <h2 id="titre-versions">En ligne ou pour Windows</h2>
+      <p class="intro">Les deux ouvrent les mêmes fichiers <code>.pointo</code> : commencez en ligne, continuez sur Windows, ou l'inverse.</p>
+      <div class="defilement">
+        <table class="comparaison">
+          <caption class="masque">Fonctions de Pointo en ligne et de Pointo pour Windows</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span class="masque">Fonction</span></th>
+              <th scope="col">En ligne</th>
+              <th scope="col">Windows</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Comptes, registre, pointage, rapprochement</th><td class="oui">Oui</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Échéancier, budgets, rapports, prévision</th><td class="oui">Oui</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Fichier protégé par mot de passe</th><td class="oui">Oui</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Fonctionne sans connexion</th><td class="oui">Oui, après la première visite</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Rien à installer</th><td class="oui">Oui</td><td class="non">Non</td></tr>
+            <tr><th scope="row">Import des relevés OFX, QIF, CSV, XLSX</th><td class="non">Non</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Lecture des tickets de caisse, assistant IA</th><td class="non">Non</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Tickets envoyés depuis le téléphone</th><td class="non">Non</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Sauvegardes automatiques</th><td class="non">Non</td><td class="oui">Oui</td></tr>
+            <tr><th scope="row">Reprise d'un fichier Microsoft Money</th><td class="non">Non</td><td class="oui">Oui</td></tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td></td>
+              <td><a class="bouton plein" href="app/">Ouvrir en ligne</a></td>
+              <td><a class="bouton contour" href="#telecharger">Télécharger</a></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="note">En ligne, Chrome et Edge enregistrent directement dans le fichier choisi. Les autres navigateurs le téléchargent à chaque enregistrement.</p>
+    </section>
+
+    <section class="confidentialite" id="confidentialite" aria-labelledby="titre-confidentialite">
+      <h2 id="titre-confidentialite">Vos comptes ne quittent pas votre ordinateur.</h2>
+      <dl>
+        <div>
+          <dt>Aucun compte à créer</dt>
+          <dd>Pas d'inscription, pas de serveur qui garde vos données, pas de publicité ni de mesure d'audience.</dd>
+        </div>
+        <div>
+          <dt>Un fichier à vous</dt>
+          <dd>Tout tient dans un fichier <code>.pointo</code>, que vous rangez où vous voulez et que vous pouvez protéger par un mot de passe.</dd>
+        </div>
+        <div>
+          <dt>En ligne aussi</dt>
+          <dd>La page charge Pointo une fois. Ensuite, votre fichier est lu et calculé dans l'onglet du navigateur : il n'est envoyé nulle part.</dd>
+        </div>
+        <div>
+          <dt>Libre</dt>
+          <dd>Pointo est publié sous licence GPL-3.0. Son code est public et chacun peut vérifier ce qu'il fait.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="telephone" id="telephone" aria-labelledby="titre-telephone">
+      <h2 id="titre-telephone">Envoyer des tickets depuis le téléphone</h2>
+      <p class="intro">Avec Pointo pour Windows, photographiez vos tickets de caisse où que vous soyez : ils arrivent dans Pointo, prêts à être validés.</p>
+      <ol class="etapes">
+        <li>Dans Pointo, ouvrez un compte et choisissez <strong>Depuis le téléphone…</strong></li>
+        <li>Scannez le QR code avec l'appareil photo du téléphone, ou ouvrez <a href="envoi/">la page d'envoi</a> et tapez le code affiché.</li>
+        <li>Prenez vos tickets en photo : Pointo propose l'opération, vous la validez.</li>
       </ol>
-      <p>Les photos vont directement du téléphone au PC, chiffrées avec le code : seul votre PC peut les lire. Le téléphone et le PC n'ont pas besoin d'être sur le même réseau (4G comprise).</p>
+      <p class="note">Les photos vont directement du téléphone au PC, chiffrées avec le code : seul votre PC peut les lire. Les deux n'ont pas besoin d'être sur le même réseau, la 4G suffit.</p>
+    </section>
+
+    <section class="telecharger" id="telecharger" aria-labelledby="titre-telecharger">
+      <div>
+        <h2 id="titre-telecharger">Pointo pour Windows</h2>
+        <p>Pour Windows 10 et 11. Toutes les fonctions, les mises à jour automatiques et l'import de vos relevés bancaires.</p>
+      </div>
+      <div class="actions">
+        <a class="bouton plein grand" href="https://github.com/DRFRrobin/pointo/releases/latest">Télécharger la dernière version</a>
+        <a class="bouton contour grand" href="app/">Ou l'utiliser en ligne</a>
+      </div>
     </section>
   </main>
 
-  <footer>
-    <p>Pointo est un logiciel libre (GPL-3.0). <a href="https://github.com/DRFRrobin/pointo">Code source</a></p>
+  <footer class="pied">
+    <p>Pointo est un logiciel libre, publié sous licence GPL-3.0.</p>
+    <p><a href="https://github.com/DRFRrobin/pointo">Code source</a> <a href="https://github.com/DRFRrobin/pointo/releases">Toutes les versions</a> <a href="envoi/">Envoyer des tickets</a></p>
   </footer>
 </body>
 </html>

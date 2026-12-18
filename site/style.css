@@ -89,3 +89,197 @@ button:disabled { opacity: 0.6; }
 #liste li span.vignette-pdf { color: #fff; }
 .option { display: flex; gap: 0.6rem; align-items: flex-start; color: var(--doux); font-size: 0.95rem; }
 .option input { margin-top: 0.25rem; width: 1.1rem; height: 1.1rem; }
+
+/* ---------------------------------------------------------------------------------------------
+   Page d'accueil. Le site emprunte son vocabulaire au relevé bancaire qu'on pointe au crayon :
+   papier réglé, encre bleue de Pointo, coches rouges. Une seule famille, Archivo, élargie pour
+   les titres (axe de largeur) et normale pour le texte.
+   --------------------------------------------------------------------------------------------- */
+@font-face {
+  font-family: "Archivo";
+  src: url("polices/archivo-latin-standard-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+.accueil {
+  --encre: #1d3bd1;
+  --encre-nuit: #0f1d6b;
+  --encre-texte: #1d3bd1;
+  --papier: #f6f7fb;
+  --feuille: #ffffff;
+  --reglure: #d9deec;
+  --marge: #f3b7b9;
+  --crayon: #d93a40;
+  --texte: #18203a;
+  --doux: #555f78;
+  --ombre-feuille: 0 1px 0 rgba(24, 32, 58, 0.04), 0 18px 40px -24px rgba(15, 29, 107, 0.35);
+  background: var(--papier);
+  color: var(--texte);
+  font: 400 1.0625rem/1.6 "Archivo", system-ui, "Segoe UI", sans-serif;
+  font-stretch: 100%;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+  .accueil {
+    --encre-texte: #9fb0ff;
+    --papier: #10131c;
+    --feuille: #181c28;
+    --reglure: #2a3042;
+    --marge: #6b2a33;
+    --crayon: #ff6b70;
+    --texte: #e8ebf4;
+    --doux: #a6aec2;
+    --ombre-feuille: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  }
+}
+.accueil main { max-width: none; margin: 0; padding: 0; }
+.accueil h1, .accueil h2, .accueil h3 { font-stretch: 118%; letter-spacing: -0.015em; line-height: 1.08; }
+.accueil h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); font-weight: 750; margin: 0 0 0.6rem; }
+.accueil h3 { font-size: 1.12rem; font-weight: 700; margin: 0; line-height: 1.25; }
+.accueil a { color: var(--encre-texte); text-underline-offset: 0.18em; }
+.accueil code { font: inherit; font-weight: 600; }
+.accueil :focus-visible { outline: 3px solid var(--encre-texte); outline-offset: 3px; border-radius: 6px; }
+.accueil .masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.accueil .evitement { position: absolute; left: 1rem; top: -4rem; z-index: 10; background: var(--feuille); padding: 0.5rem 0.9rem; border-radius: 8px; }
+.accueil .evitement:focus { top: 0.75rem; }
+.accueil .intro { color: var(--doux); max-width: 38rem; margin: 0 0 2rem; font-size: 1.12rem; }
+.accueil .note { color: var(--doux); font-size: 0.95rem; max-width: 44rem; margin: 1.25rem 0 0; }
+
+/* Sections : même largeur, rythme vertical régulier. */
+.accueil main > section { scroll-margin-top: 4rem; max-width: 72rem; margin: 0 auto; padding: clamp(3.5rem, 8vw, 6.5rem) 1.25rem 0; }
+
+/* Boutons. */
+.accueil .bouton {
+  min-height: 2.6rem; padding: 0.5rem 1.05rem; border-radius: 10px; font-weight: 650; font-stretch: 108%;
+  text-decoration: none; transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.accueil .bouton.plein { background: var(--encre); border: 1px solid var(--encre); color: #fff; }
+.accueil .bouton.plein:hover { background: var(--encre-nuit); border-color: var(--encre-nuit); }
+.accueil .bouton.contour { background: transparent; border: 1.5px solid var(--encre-texte); color: var(--encre-texte); }
+.accueil .bouton.contour:hover { background: color-mix(in srgb, var(--encre) 8%, transparent); }
+.accueil .bouton.discret { background: transparent; border: 1px solid transparent; color: var(--texte); }
+.accueil .bouton.discret:hover { border-color: var(--reglure); }
+.accueil .bouton.grand { min-height: 3.2rem; padding-inline: 1.4rem; font-size: 1.05rem; }
+.accueil .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 2rem 0 0; }
+
+/* Barre du haut, collée en haut de l'écran. */
+.accueil .barre {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1.5rem;
+  max-width: none; padding: 0.7rem max(1.25rem, calc((100vw - 72rem) / 2 + 1.25rem));
+  background: color-mix(in srgb, var(--papier) 88%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--reglure);
+}
+.accueil .marque { display: flex; align-items: center; gap: 0.55rem; color: var(--texte); text-decoration: none; font-weight: 800; font-stretch: 120%; font-size: 1.25rem; }
+.accueil .marque img { border-radius: 8px; }
+.accueil .liens { display: flex; gap: 1.4rem; margin-right: auto; }
+.accueil .liens a { color: var(--doux); text-decoration: none; font-size: 0.97rem; }
+.accueil .liens a:hover { color: var(--texte); }
+.accueil .appels { display: flex; gap: 0.5rem; }
+@media (max-width: 62rem) { .accueil .liens { display: none; } .accueil .marque { margin-right: auto; } }
+@media (max-width: 26rem) { .accueil .appels .discret { display: none; } }
+
+/* Ouverture : le texte à gauche, le relevé pointé à droite. */
+.accueil .ouverture {
+  display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center;
+}
+.accueil .ouverture h1 { font-size: clamp(2.6rem, 6vw, 4.6rem); font-weight: 820; font-stretch: 122%; margin: 0; color: var(--texte); text-wrap: balance; }
+.accueil .chapeau { font-size: clamp(1.1rem, 1.6vw, 1.25rem); color: var(--doux); max-width: 34rem; margin: 1.4rem 0 0; }
+.accueil .precision { color: var(--doux); font-size: 0.95rem; margin: 1.1rem 0 0; max-width: 34rem; }
+@media (max-width: 54rem) { .accueil .ouverture { grid-template-columns: minmax(0, 1fr); } }
+
+/* Le relevé : une feuille réglée avec sa marge rouge, qu'on pointe ligne à ligne. */
+.accueil .releve {
+  position: relative; margin: 0; background: var(--feuille); border-radius: 6px; box-shadow: var(--ombre-feuille);
+  padding: 1.4rem 1.2rem 1.6rem 3.1rem;
+  background-image: linear-gradient(to right, transparent 2.35rem, var(--marge) 2.35rem, var(--marge) calc(2.35rem + 2px), transparent calc(2.35rem + 2px));
+}
+.accueil .releve figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 0.6rem; border-bottom: 2px solid var(--texte); }
+.accueil .releve figcaption strong { font-stretch: 115%; font-size: 1.1rem; }
+.accueil .releve figcaption span { color: var(--doux); font-size: 0.92rem; }
+.accueil .releve table { width: 100%; border-collapse: collapse; font-size: 0.98rem; }
+.accueil .releve td { padding: 0.62rem 0.3rem; border-bottom: 1px solid var(--reglure); }
+.accueil .releve .date { color: var(--doux); width: 3.6rem; }
+.accueil .releve .somme { text-align: right; white-space: nowrap; }
+.accueil .releve .credit { color: var(--encre-texte); }
+.accueil .releve tfoot td { border-bottom: 0; padding-top: 0.9rem; font-weight: 700; }
+.accueil .releve tfoot td:first-child { color: var(--doux); font-weight: 500; }
+.accueil .coche { width: 2.2rem; text-align: center; }
+.accueil .coche svg { width: 1.35rem; height: 1.35rem; vertical-align: middle; overflow: visible; }
+.accueil .coche path {
+  fill: none; stroke: var(--crayon); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 24; stroke-dashoffset: 0;
+}
+.accueil .tampon {
+  position: absolute; right: 1.4rem; bottom: -1.1rem; margin: 0; padding: 0.3rem 0.9rem;
+  border: 2.5px solid var(--crayon); border-radius: 6px; color: var(--crayon); background: var(--feuille);
+  font-weight: 800; font-stretch: 125%; letter-spacing: 0.02em; transform: rotate(-5deg);
+}
+/* Le seul mouvement de la page : les coches arrivent une à une, puis le tampon. */
+@media (prefers-reduced-motion: no-preference) {
+  .accueil .coche path { stroke-dashoffset: 24; animation: pointer 0.38s ease-out forwards; }
+  .accueil .releve tbody tr:nth-child(1) path { animation-delay: 0.7s; }
+  .accueil .releve tbody tr:nth-child(2) path { animation-delay: 1.15s; }
+  .accueil .releve tbody tr:nth-child(3) path { animation-delay: 1.6s; }
+  .accueil .releve tbody tr:nth-child(4) path { animation-delay: 2.05s; }
+  .accueil .releve tbody tr:nth-child(5) path { animation-delay: 2.5s; }
+  .accueil .tampon { opacity: 0; animation: tamponner 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) 3.1s forwards; }
+}
+@keyframes pointer { to { stroke-dashoffset: 0; } }
+@keyframes tamponner { from { opacity: 0; transform: rotate(-5deg) scale(1.5); } to { opacity: 1; transform: rotate(-5deg) scale(1); } }
+
+/* Captures : posées comme une feuille, sans cadre de fenêtre inventé. */
+.accueil .capture { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--reglure); box-shadow: var(--ombre-feuille); }
+
+/* Fonctions : les lignes d'un registre, chacune réglée et pointée. */
+.accueil .fonctions { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(2rem, 5vw, 4rem); align-items: start; }
+.accueil .registre { list-style: none; margin: 1.6rem 0 0; padding: 0; border-top: 2px solid var(--texte); }
+.accueil .registre li {
+  display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); column-gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid var(--reglure);
+}
+.accueil .registre li::before {
+  content: ""; grid-row: span 2; width: 1.1rem; height: 1.1rem; margin-top: 0.12rem; border: 1.5px solid var(--crayon); border-radius: 4px;
+  background: no-repeat center / 0.8rem url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 6' fill='none' stroke='%23d93a40' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.accueil .registre p { margin: 0.25rem 0 0; color: var(--doux); }
+.accueil .captures { display: grid; gap: 1.5rem; position: sticky; top: 5.5rem; }
+@media (max-width: 54rem) { .accueil .fonctions { grid-template-columns: minmax(0, 1fr); } .accueil .captures { position: static; } }
+
+/* Comparaison : un vrai tableau, oui et non écrits en toutes lettres. */
+.accueil .defilement { overflow-x: auto; }
+.accueil .comparaison { width: 100%; min-width: 34rem; border-collapse: collapse; background: var(--feuille); border-radius: 8px; box-shadow: var(--ombre-feuille); }
+.accueil .comparaison th, .accueil .comparaison td { padding: 0.85rem 1.1rem; text-align: left; border-bottom: 1px solid var(--reglure); }
+.accueil .comparaison thead th { font-stretch: 115%; font-size: 1.05rem; border-bottom: 2px solid var(--texte); width: 22%; }
+.accueil .comparaison thead th:first-child { width: auto; }
+.accueil .comparaison tbody th { font-weight: 500; }
+.accueil .comparaison .oui { color: var(--texte); font-weight: 600; }
+.accueil .comparaison .oui::before {
+  content: ""; display: inline-block; width: 0.95rem; height: 0.95rem; margin-right: 0.45rem; vertical-align: -0.1rem;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 6' fill='none' stroke='%23d93a40' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.accueil .comparaison .non { color: var(--doux); }
+.accueil .comparaison tfoot td { border-bottom: 0; padding-block: 1.1rem; }
+
+/* Confidentialité : le seul aplat d'encre de la page. */
+.accueil main > .confidentialite {
+  max-width: none; margin-top: clamp(3.5rem, 8vw, 6.5rem); padding: clamp(3rem, 7vw, 5.5rem) max(1.25rem, calc((100vw - 72rem) / 2 + 1.25rem));
+  background: var(--encre-nuit); color: #eef1ff;
+}
+.accueil .confidentialite h2 { font-size: clamp(2rem, 4.5vw, 3.4rem); max-width: 18ch; margin-bottom: 2.4rem; }
+.accueil .confidentialite dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 2rem 2.5rem; margin: 0; }
+.accueil .confidentialite dt { font-weight: 700; font-stretch: 112%; font-size: 1.08rem; padding-top: 0.8rem; border-top: 1px solid rgba(238, 241, 255, 0.35); }
+.accueil .confidentialite dd { margin: 0.4rem 0 0; color: #c7cff5; }
+
+/* Téléphone : trois étapes, vraiment dans l'ordre. */
+.accueil .etapes { margin: 0; padding: 0; list-style: none; counter-reset: etape; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.5rem; }
+.accueil .etapes li { counter-increment: etape; padding-top: 0.8rem; border-top: 2px solid var(--texte); }
+.accueil .etapes li::before { content: counter(etape); display: block; font-weight: 800; font-stretch: 125%; font-size: 2rem; line-height: 1; color: var(--crayon); margin-bottom: 0.5rem; }
+
+/* Téléchargement. */
+.accueil main > .telecharger { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.5rem 3rem; padding-bottom: 1rem; }
+.accueil .telecharger p { color: var(--doux); max-width: 36rem; margin: 0; }
+.accueil .telecharger .actions { margin: 0; }
+
+.accueil .pied { max-width: 72rem; margin: clamp(3.5rem, 8vw, 6rem) auto 0; padding: 1.8rem 1.25rem 2.5rem; border-top: 1px solid var(--reglure); color: var(--doux); font-size: 0.95rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
+.accueil .pied p { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
