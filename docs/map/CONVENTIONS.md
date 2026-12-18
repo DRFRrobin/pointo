@@ -10,13 +10,15 @@
 - Aucune donnée bancaire réelle dans le dépôt : jeux de test anonymisés.
 
 ## Chaque PR
-- Incrémenter la version de patch (sauf PR de documentation seule : un changement de version déclenche une release) dans `Cargo.toml` (workspace), `app/package.json`, `app/package-lock.json`, `app/src-tauri/tauri.conf.json` (et `Cargo.lock`).
+- Incrémenter la version de patch (sauf PR de documentation seule : un changement de version déclenche une release) dans `Cargo.toml` (workspace), `app/package.json`, `app/package-lock.json`, `app/src-tauri/tauri.conf.json` (et `Cargo.lock`, `app/web/Cargo.lock`).
 - Ajouter `## [x.y.z] - AAAA-MM-JJ` dans `CHANGELOG.md`, rédigé pour l'utilisateur (Ajouté / Modifié / Corrigé) ; `npm test` le vérifie.
 - Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier`.
 - Suivre `.github/pull_request_template.md`.
 
 ## Interface
-- Nouvelle commande Tauri : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
+- Nouvelle commande Tauri (`#[tauri::command(async)]`) : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
+- Nouveau module d'écran à reprendre dans Pointo en ligne : l'ajouter à `MODULES` (`app/web/build.rs`) **et** à `app/web/src/lib.rs`. Une commande ajoutée à un module déjà repris y arrive seule ; elle ne doit donc pas dépendre de Windows ni du réseau.
+- Enregistrement d'un formulaire : l'envelopper dans `sansDoublon` (`lib/garde.js`).
 - Nouveau `src/lib/*.test.js` : l'ajouter à la liste du script `test` de `app/package.json` (pas de glob).
 - Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `node scripts/extraire-textes.mjs --manquants en` liste les manques. Données utilisateur : `translate="no"`.
 - Libellés et boutons non sélectionnables ; données (tableaux, montants, champs) sélectionnables.
@@ -26,6 +28,10 @@
 - Vérification visuelle : captures avant/après en clair, sombre, Noël et fenêtre étroite (dossier partagé `captures/<sujet>/` du projet).
 
 ## Pièges connus
+- Fichiers en CRLF sur le poste Windows : un remplacement multi-lignes par `sed`/`perl` échoue sans rien dire ; normaliser les fins de ligne.
+- Instance unique (`fr.pointo.app`) : lancer une autre version pendant que Pointo est ouvert lui transmet le fichier et se ferme. Les réglages du PC sont communs aux deux.
+- `app/web` est hors du workspace : `cargo test`, `clippy` et `ci.yml` ne le compilent pas ; seul `site.yml` le construit. `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.
+- Pointo en ligne : la date du jour est en UTC ; la taille du fichier est limitée par la mémoire de l'onglet.
 - Aperçu navigateur (`npm run dev`, sans Tauri) : `api.js` répond avec des données factices (`factice`) ; toute nouvelle commande utile à l'écran doit y avoir sa réponse factice pour les captures. Visite guidée à passer (« Passer »), navigateur en `fr-FR`.
 - Windows/WebView2 réserve le glisser-déposer HTML5 aux fichiers : déplacer des éléments à la souris doit se faire avec des événements pointeur, pas `draggable`.
 - `cargo test` sans `-p` ne compile pas l'app ; `-p pointo-app` exige `app/dist` (`npm run build`) et WebView2/WebKit.
