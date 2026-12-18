@@ -1,0 +1,35 @@
+# Moteur de Pointo pour le navigateur (prototype) : les mêmes commandes que l'application, compilées
+# en WebAssembly, sur un fichier .pointo chargé en mémoire. Espace de travail à part : il se
+# construit pour la cible wasm32-unknown-unknown (voir README.md).
+[workspace]
+members = [".", "macros", "tauri"]
+
+[package]
+name = "pointo-web"
+version = "0.2.18"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pointo-core = { path = "../../crates/pointo-core" }
+pointo-store = { path = "../../crates/pointo-store" }
+pointo-export = { path = "../../crates/pointo-export" }
+tauri = { package = "pointo-web-tauri", path = "tauri" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+wasm-bindgen = "0.2"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# Hôte JavaScript de SQLite (horloge, aléa, mémoire) et système de fichiers en mémoire.
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen", "sqlcipher"] }
+# Date du jour depuis le navigateur.
+jiff = { version = "1", default-features = false, features = ["std", "js"] }
+
+[profile.release]
+opt-level = "s"
+lto = true

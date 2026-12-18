@@ -1,0 +1,10 @@
+# Ce que les modules de l'application attendent de Tauri, pour la version navigateur.
+[package]
+name = "pointo-web-tauri"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pointo-web-macros = { path = "../macros" }
+serde = "1"

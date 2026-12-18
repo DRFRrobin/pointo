@@ -35,6 +35,7 @@
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
   import BoutonsFenetre from "./BoutonsFenetre.svelte";
+  import { versionWeb } from "./lib/web.js";
   import { menuFenetreAuClic, suivreHauteurBandeau } from "./lib/bandeauModal.js";
   import { zoneDefilement, defilementClavier } from "./lib/defilement.js";
   import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
@@ -366,7 +367,7 @@
       { libelle: "Enregistrer sous…", icone: "copier", raccourci: "Ctrl+Maj+S", desactive: fichier.demo, aide: "Enregistrer une copie complète ailleurs (clé USB, autre dossier), avec la même protection. Pointo reste sur le fichier ouvert.", action: enregistrerSous },
       "-",
       { libelle: "Fermer le fichier", icone: "fermer", action: fermer },
-      { libelle: modifiable ? "Enregistrer et quitter" : "Quitter Pointo", icone: "quitter", aide: "Fermer le fichier, puis Pointo", action: enregistrerQuitter },
+      ...(versionWeb ? [] : [{ libelle: modifiable ? "Enregistrer et quitter" : "Quitter Pointo", icone: "quitter", aide: "Fermer le fichier, puis Pointo", action: enregistrerQuitter }]),
     ];
   }
   function ouvrirMenuFichier() {
@@ -768,7 +769,7 @@
          installée, recherche, nouveautés). Pointo cherche déjà une mise à jour à chaque lancement. -->
     <button class="version" onclick={() => aller("parametres", { page: "maj" })} title="Pointo v{numero} : rechercher une mise à jour, voir les nouveautés" aria-label="Version {numero}, mises à jour">v{numero}</button>
   </div>
-  <BoutonsFenetre />
+  {#if !versionWeb}<BoutonsFenetre />{/if}
 </header>
 
 <!-- Tout ce qui est sous la barre bleue défile ici : l'ascenseur commence sous la barre, et les

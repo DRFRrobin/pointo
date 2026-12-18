@@ -988,11 +988,20 @@ pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     let mut commande = std::process::Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut commande = std::process::Command::new("xdg-open");
-    commande
-        .arg(&chemin)
-        .spawn()
-        .map_err(|e| format!("Aucun programme n'a pu ouvrir le fichier : {e}"))?;
-    Ok(())
+    // Version navigateur (app/web) : pas d'autre programme à lancer.
+    #[cfg(not(any(windows, unix)))]
+    return Err(format!(
+        "Ouvrez « {} » depuis la visionneuse de Pointo.",
+        chemin.display()
+    ));
+    #[cfg(any(windows, unix))]
+    {
+        commande
+            .arg(&chemin)
+            .spawn()
+            .map_err(|e| format!("Aucun programme n'a pu ouvrir le fichier : {e}"))?;
+        Ok(())
+    }
 }
 
 #[tauri::command]

@@ -162,6 +162,10 @@ pub(crate) fn connexion_sur(
     if let Some(k) = cle {
         c.pragma_update(None, "key", k)?;
     }
+    // Navigateur : pas de mémoire partagée pour le journal WAL ; en accès exclusif, SQLite
+    // sait quand même lire un fichier resté en mode WAL et le repasser en journal classique.
+    #[cfg(target_family = "wasm")]
+    c.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     match c.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
         r.get::<_, i64>(0)
     }) {
@@ -202,6 +206,10 @@ fn reglages_lecture(c: &Connection) -> ResultatStockage<()> {
 /// même si Pointo plante ou si Windows s'éteint sans le fermer, et une copie (clé USB,
 /// OneDrive) n'emporte jamais un fichier à moitié à jour.
 fn reglages_ecriture(c: &Connection) -> ResultatStockage<()> {
+    // Navigateur : le fichier vit en mémoire et n'est écrit sur le disque qu'à l'enregistrement.
+    #[cfg(target_family = "wasm")]
+    c.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = MEMORY;")?;
+    #[cfg(not(target_family = "wasm"))]
     c.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA journal_mode = WAL;
@@ -453,6 +461,15 @@ impl Fichier {
             occupant: Some(occupant),
             cle: cle.map(str::to_owned),
         })
+    }
+
+    /// Ouvre (ou crée, s'il n'existe pas) la base `nom` du système de fichiers de SQLite, sans
+    /// verrou ni sauvegarde automatique : version navigateur, où le fichier a été chargé en
+    /// mémoire et où l'interface l'enregistre elle-même. Chiffré si `mot_de_passe` est donné.
+    pub fn ouvrir_base(nom: &str, mot_de_passe: Option<&str>) -> ResultatStockage<Self> {
+        let cle = mot_de_passe.filter(|m| !m.is_empty());
+        let c = connexion_sur(Path::new(nom), None, cle)?;
+        Self::preparer(c, None, None, None, cle)
     }
 
     /// Fichier en mémoire, pour les tests et le fichier de démonstration.

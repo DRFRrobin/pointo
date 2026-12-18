@@ -36,10 +36,34 @@ function ressourcesPdf() {
 }
 
 // Tauri attend l'interface sur le port 1420 en développement et dans `dist` à la construction.
-export default defineConfig({
-  plugins: [svelte(), ressourcesPdf()],
+// Version navigateur (`--mode web`) : le moteur WebAssembly d'app/web/pkg est servi et copié
+// sous moteur/ ; l'interface s'adresse à lui au lieu de Tauri.
+const racineMoteur = join(dirname(fileURLToPath(import.meta.url)), "web", "pkg");
+function moteurWeb() {
+  return {
+    name: "pointo-moteur-web",
+    configureServer(serveur) {
+      serveur.middlewares.use("/moteur/", (req, res, suite) => {
+        const chemin = normalize(join(racineMoteur, decodeURIComponent((req.url ?? "").split("?")[0]).replace(/^\/+/, "")));
+        if (!chemin.startsWith(racineMoteur + sep) || !existsSync(chemin) || !statSync(chemin).isFile()) return suite();
+        res.setHeader("Content-Type", chemin.endsWith(".wasm") ? "application/wasm" : "text/javascript");
+        res.end(readFileSync(chemin));
+      });
+    },
+    generateBundle() {
+      for (const nom of ["pointo_web.js", "pointo_web_bg.wasm"]) {
+        this.emitFile({ type: "asset", fileName: `moteur/${nom}`, source: readFileSync(join(racineMoteur, nom)) });
+      }
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  plugins: [svelte(), ressourcesPdf(), ...(mode === "web" ? [moteurWeb()] : [])],
+  define: { __POINTO_WEB__: JSON.stringify(mode === "web") },
+  base: mode === "web" ? "./" : "/",
   clearScreen: false,
   // `fs.allow` : le protocole de la liaison avec le téléphone est partagé avec site/envoi.
   server: { port: 1420, strictPort: true, fs: { allow: [".."] } },
-  build: { outDir: "dist", emptyOutDir: true, target: "es2021" },
-});
+  build: { outDir: mode === "web" ? "dist-web" : "dist", emptyOutDir: true, target: "es2021" },
+}));
