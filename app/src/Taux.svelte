@@ -75,7 +75,7 @@
 {#if !lectureSeule}
   <div class="barre carte">
     <input placeholder="Devise (USD)" size="8" bind:value={saisie.devise} />
-    <input type="date" bind:value={saisie.date} />
+    <input type="date" min="1900-01-01" max="2100-12-31" bind:value={saisie.date} />
     <input placeholder="Taux (0,92)" size="10" bind:value={saisie.taux} />
     <button class="primaire" onclick={() => agir(() => definirTaux(saisie.devise, saisie.date, saisie.taux))}>Enregistrer</button>
   </div>

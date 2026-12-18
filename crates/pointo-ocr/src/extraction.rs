@@ -568,6 +568,25 @@ fn cle(nom: &str) -> String {
         .collect()
 }
 
+/// Comme [`cle`], mais les mots restent séparés par une espace, avec une espace au début et à
+/// la fin : « E.Leclerc - Total » → « E LECLERC TOTAL » entouré d'espaces, pour chercher un
+/// nom par mots entiers.
+fn cle_en_mots(texte: &str) -> String {
+    let mots: Vec<String> = normaliser(texte)
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned)
+        .collect();
+    format!(" {} ", mots.join(" "))
+}
+
+/// Mots imprimés sur tous les tickets : un tiers qui porte l'un de ces noms n'est pas cherché
+/// dans le texte (il y serait toujours trouvé).
+const MOTS_DE_TICKET: &[&str] = &[
+    "TOTAL", "TTC", "MONTANT", "PAYE", "PAYER", "ESPECES", "CREDIT", "DEBIT", "RENDU",
+    "REMISE", "MERCI", "TICKET", "SOLDE", "ARTICLES", "ARTICLE", "PAIEMENT", "FACTURE",
+];
+
 /// Rapproche le commerçant lu d'un nom déjà connu de Pointo (tiers existants, tickets déjà
 /// corrigés) : « CARREFOUR MKT » lu devient « Carrefour Market » s'il est connu ainsi. À défaut,
 /// cherche un nom connu sur tout le ticket (en-tête, site web, pied de page), y compris avec
@@ -612,17 +631,34 @@ pub fn nom_connu(commercant: Option<&str>, lignes: &[String], connus: &[String])
         }
     }
     let cles: Vec<String> = lignes.iter().map(|l| cle(l)).collect();
-    let present = |c: &str, i: usize, l: &String| {
+    // Recherche par mots entiers : un tiers « Total » ne doit pas se reconnaître dans « TOTAL
+    // TTC », ni « Carte » dans « CARTE BANCAIRE ». Un commerçant déjà lu en tête de ticket
+    // n'est pas remplacé par un nom trouvé plus bas (pied de page, ligne de total).
+    let mots: Vec<String> = lignes.iter().map(|l| cle_en_mots(l)).collect();
+    let lignes_cherchees = if commercant.is_some_and(|c| cle(c).len() >= 3) {
+        LIGNES_ENTETE
+    } else {
+        usize::MAX
+    };
+    let present = |n: &String, c: &str, i: usize, l: &String| {
         let longueur = if i < LIGNES_ENTETE {
             LONGUEUR_ENTETE
         } else {
             LONGUEUR_PARTOUT
         };
-        c.len() >= longueur && l.contains(c)
+        c.len() >= longueur
+            && !MOTS_DE_TICKET.contains(&c)
+            && !MOTS_GENERIQUES.contains(&c)
+            && l.contains(&cle_en_mots(n))
     };
     let trouves: Vec<_> = connus
         .iter()
-        .filter(|(_, c)| cles.iter().enumerate().any(|(i, l)| present(c, i, l)))
+        .filter(|(n, c)| {
+            mots.iter()
+                .take(lignes_cherchees)
+                .enumerate()
+                .any(|(i, l)| present(n, c, i, l))
+        })
         .collect();
     if let Some(n) = plus_long(trouves) {
         return Some(n);
@@ -846,6 +882,21 @@ mod tests {
         // Trop court pour être cherché dans le texte (« ED » est partout).
         let l = lignes("MERCI DE VOTRE VISITE");
         assert_eq!(nom_connu(None, &l, &connus), None);
+    }
+
+    #[test]
+    fn tiers_au_nom_de_mot_de_ticket_ignore() {
+        // La station « Total » est un tiers connu : un ticket Lidl qui porte « TOTAL TTC »
+        // ne devient pas « Total », ni un ticket où « TOTALEMENT » apparaît.
+        let connus = vec!["Total".to_owned(), "Martin".into()];
+        let l = lignes("SUPERETTE DU PORT\nPAIN 1,20\nTOTAL TTC 1,20");
+        assert_eq!(nom_connu(Some("Superette du Port"), &l, &connus), None);
+        assert_eq!(nom_connu(None, &l, &connus), None);
+        // Mot entier seulement : « MARTINEZ » n'est pas « Martin ».
+        let l = lignes("xx\nPAIN 1,20\nMERCI MARTINEZ");
+        assert_eq!(nom_connu(None, &l, &connus), None);
+        let l = lignes("xx\nPAIN 1,20\nMERCI MARTIN");
+        assert_eq!(nom_connu(None, &l, &connus).as_deref(), Some("Martin"));
     }
 
     /// Cas réalistes : logo illisible en tête, nom ailleurs sur le ticket.

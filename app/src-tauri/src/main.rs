@@ -520,6 +520,10 @@ fn main() {
     if let Some(port) = mcp::port_du_pont(&std::env::args().collect::<Vec<_>>()) {
         std::process::exit(mcp::pont(port));
     }
+    // Relancé par une mise à jour : l'ancienne version tient encore le verrou « une seule
+    // instance » pendant qu'elle se ferme ; sans attendre, ce lancement lui serait renvoyé et
+    // se fermerait aussitôt (« la mise à jour ferme Pointo »).
+    maj::attendre_fin_ancienne_version(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
@@ -534,6 +538,8 @@ fn main() {
             // Les fenêtres existent déjà quand `setup` s'exécute : l'état est installé en
             // premier, sinon l'interface peut l'interroger avant qu'il existe (écran bloqué sur
             // « Chargement… »). Le fichier passé au lancement s'ouvre ensuite en arrière-plan.
+            // Copies de justificatifs laissées par une session arrêtée brutalement.
+            registre::effacer_copies_temporaires();
             let donnees = app.path().app_data_dir().ok();
             app.manage(Etat {
                 session: Mutex::new(Session::nouvelle(
@@ -788,6 +794,16 @@ fn main() {
                     s.fermer();
                     Ok(())
                 });
+                registre::effacer_copies_temporaires();
+                // L'adaptateur Claude (cmd → npx → node) ne meurt pas avec Pointo sous Windows :
+                // il est arrêté, sans retarder la sortie de plus de 3 s si une question est en
+                // cours (son verrou est alors tenu).
+                let (fin, attente) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    ia::arreter_agent_acp();
+                    let _ = fin.send(());
+                });
+                let _ = attente.recv_timeout(std::time::Duration::from_secs(3));
             }
         });
 }

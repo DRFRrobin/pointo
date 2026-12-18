@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Placements titre par titre (étape 3, tâche 3.10) : positions d'un compte de placement
   // (quantité, prix de revient moyen, cours, valorisation, plus-value), achats, ventes,
   // dividendes et cours saisis à la main. Chaque mouvement passe par une opération du compte.
@@ -34,7 +35,9 @@
     }
   }
 
-  async function ajouter(ev) {
+  const ajouter = sansDoublon(ajouterSansGarde);
+
+  async function ajouterSansGarde(ev) {
     ev.preventDefault();
     erreur = "";
     try {
@@ -48,7 +51,9 @@
     }
   }
 
-  async function retirer(m) {
+  const retirer = sansDoublon(retirerSansGarde);
+
+  async function retirerSansGarde(m) {
     erreur = "";
     try {
       await supprimerMouvement(m.id);
@@ -171,7 +176,7 @@
         <label>Nom <input bind:value={saisie.nom} required /></label>
         <label>ISIN <input bind:value={saisie.isin} maxlength="12" placeholder="Facultatif" /></label>
       {/if}
-      <label>Date <input type="date" bind:value={saisie.date} required /></label>
+      <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={saisie.date} required /></label>
       {#if saisie.nature !== "dividende"}
         <label>Quantité <input bind:value={saisie.quantite} inputmode="decimal" required /></label>
       {/if}
@@ -208,7 +213,7 @@
   .entete label, .saisie label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; }
   .saisie { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-top: 0.75rem; }
-  .saisie input:not([type="date"]) { width: 9rem; }
+  .saisie input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 9rem; }
   input.cours { width: 7rem; }
   .doux { color: var(--texte-doux); }
   .montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

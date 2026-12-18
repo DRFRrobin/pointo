@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Tableau d'amortissement d'un compte de prêt (étape 3, tâche 3.9) : paramètres du prêt,
   // mensualité et coût total, capital restant dû, échéancier année par année (détail des mois
   // au clic). Le calcul se refait à chaque saisie ; « Enregistrer » garde les paramètres dans
@@ -46,7 +47,9 @@
     minuteur = setTimeout(() => charger(true), 250);
   }
 
-  async function enregistrer() {
+  const enregistrer = sansDoublon(enregistrerSansGarde);
+
+  async function enregistrerSansGarde() {
     erreur = "";
     try {
       await definirPret(compteId, { ...saisie, duree_mois: Number(saisie.duree_mois) });
@@ -58,7 +61,9 @@
     }
   }
 
-  async function passees(inscrire) {
+  const passees = sansDoublon(passeesSansGarde);
+
+  async function passeesSansGarde(inscrire) {
     erreur = "";
     try {
       if (inscrire) {
@@ -128,7 +133,7 @@
     {#if saisie.assurance_mode !== "aucune"}
       <label>{saisie.assurance_mode === "taux" ? "Taux d'assurance (%)" : "Assurance par mois"} <input bind:value={saisie.assurance_valeur} oninput={modifie} inputmode="decimal" disabled={lectureSeule} /></label>
     {/if}
-    <label>Première échéance <input type="date" bind:value={saisie.premiere_echeance} oninput={modifie} disabled={lectureSeule} /></label>
+    <label>Première échéance <input type="date" min="1900-01-01" max="2100-12-31" bind:value={saisie.premiere_echeance} oninput={modifie} disabled={lectureSeule} /></label>
     <label>Payé depuis
       <select bind:value={saisie.compte_payeur} disabled={lectureSeule} onchange={() => (info = "")}>
         <option value={null}>Aucun (rien n'est inscrit)</option>
@@ -216,7 +221,7 @@
 <style>
   .reglages { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
   .reglages label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
-  .reglages input:not([type="date"]) { width: 9rem; }
+  .reglages input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 9rem; }
   .attente { border-left: 3px solid var(--crayon); }
   .attente .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0 0; }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0.4rem 0; }
@@ -231,6 +236,6 @@
   .defile { overflow-x: auto; }
   @media (max-width: 640px) {
     th:nth-child(2), td:nth-child(2), th:nth-child(5), td:nth-child(5) { display: none; }
-    .reglages input:not([type="date"]) { width: 7rem; }
+    .reglages input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 7rem; }
   }
 </style>

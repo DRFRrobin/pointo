@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Registre d'un compte, façon Money : en-tête du compte (soldes, Rapprocher…, Tickets), vues
   // rapides, liste des opérations suivie des échéances à venir (lignes hachurées), courbe de
   // prévision, et formulaire de saisie ancré en bas. Choisir une ligne la charge dans le
@@ -8,7 +9,7 @@
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
   import { reglages } from "./lib/reglages.svelte.js";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
     genererPrelevementsCarte, aujourdHui, annuler, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, choisirPhotos, lireTicket, reglagesIa,
@@ -278,7 +279,8 @@
   // Échéances attendues mais masquées par un filtre ou un tri : on le dit, sinon on les croit perdues.
   const prevuesMasquees = $derived(!rappro ? (prevision?.lignes.length ?? 0) - prevuesGardees.length : 0);
   let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
-  async function saisirPrevue(l) {
+  const saisirPrevue = sansDoublon(saisirPrevueSansGarde);
+  async function saisirPrevueSansGarde(l) {
     erreur = "";
     const cle = `${l.echeance_id}:${l.date}`;
     try {
@@ -294,7 +296,8 @@
       erreur = String(e);
     }
   }
-  async function ignorerPrevue(l) {
+  const ignorerPrevue = sansDoublon(ignorerPrevueSansGarde);
+  async function ignorerPrevueSansGarde(l) {
     erreur = "";
     try {
       await ignorerOccurrence(l.echeance_id, l.date);
@@ -339,7 +342,8 @@
       erreur = String(e);
     }
   }
-  async function commencerRappro() {
+  const commencerRappro = sansDoublon(commencerRapproSansGarde);
+  async function commencerRapproSansGarde() {
     erreur = "";
     try {
       await demarrerRapprochement(compteId, dialogueRappro.date, dialogueRappro.solde);
@@ -550,6 +554,31 @@
     zone.style.scrollPaddingTop = fixe ? `calc(${hauteurTete}px + 3rem)` : "";
     return () => (zone.style.scrollPaddingTop = "");
   });
+  // Recherche tapée au clavier : une seule relecture 200 ms après la dernière lettre (au lieu
+  // de quatre appels par lettre). Seule la liste dépend du texte cherché.
+  let minuterieRecherche;
+  function rechercher() {
+    clearTimeout(minuterieRecherche);
+    minuterieRecherche = setTimeout(relireListe, 200);
+  }
+  async function relireListe() {
+    const lecture = ++derniereLecture;
+    if (compteId === null) return (toutes = []);
+    suivreFiltres();
+    try {
+      const resultat = await registre(compteId, filtre, tri, decroissant);
+      if (lecture !== derniereLecture) return;
+      toutes = resultat;
+      erreur = "";
+      await tick();
+      majPosition();
+      majFenetre();
+    } catch (e) {
+      if (lecture === derniereLecture) erreur = String(e);
+    }
+  }
+  onDestroy(() => clearTimeout(minuterieRecherche));
+
   async function recharger() {
     const lecture = ++derniereLecture;
     if (compteId === null) return (toutes = []);
@@ -701,7 +730,7 @@
     corps?.focus({ preventScroll: true });
   }
   function allerAujourdhui() {
-    allerLigne(indexPourDate(lignes, aujourd, tri, decroissant));
+    allerLigne(indexPourDate(lignes, aujourd(), tri, decroissant));
   }
   let boiteDate = $state(null); // null | { texte, erreur } : petite boîte « Aller à la date »
   let champAllerDate = $state();
@@ -711,7 +740,7 @@
     champAllerDate?.focus();
   }
   function validerAllerDate() {
-    const d = interpreterDate(boiteDate.texte, aujourd);
+    const d = interpreterDate(boiteDate.texte, aujourd());
     if (!d) return (boiteDate.erreur = "Date non reconnue (ex. 15, 15/11, 15/11/2026).");
     boiteDate = null;
     allerLigne(indexPourDate(lignes, d, tri, decroissant));
@@ -812,7 +841,8 @@
     await tick();
     boiteSuppression?.showModal();
   }
-  async function confirmerSuppression() {
+  const confirmerSuppression = sansDoublon(confirmerSuppressionSansGarde);
+  async function confirmerSuppressionSansGarde() {
     const s = suppression;
     if (!s) return;
     if (s.rapprochees && !s.confirme) {
@@ -984,7 +1014,8 @@
     }
   }
 
-  const aujourd = aujourdHui();
+  // Relu à chaque usage : l'application peut rester ouverte après minuit.
+  const aujourd = () => aujourdHui();
   const debitCredit = $derived(reglages.colonnes === "debit_credit");
   const nbColonnes = $derived(7 + (debitCredit ? 1 : 0) + (reglages.memo_seconde_ligne ? 0 : 1));
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
@@ -1050,7 +1081,7 @@
         <button class="lien" onclick={reinitialiserFiltres} title="Revenir à la vue Toutes, sans filtre, triée par date (la vue de chaque compte est mémorisée sur ce PC)">Réinitialiser</button>
       {/if}
     </div>
-    <input class="recherche" placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={recharger} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
+    <input class="recherche" placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={rechercher} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
     <button
       class:actif={filtresOuverts}
       aria-expanded={filtresOuverts}
@@ -1060,8 +1091,8 @@
   </div>
   {#if filtresOuverts}
     <div class="barre filtres" id="filtres-registre">
-      <label>Du <input type="date" bind:value={filtre.du} onchange={() => { vueRapide = null; recharger(); }} /></label>
-      <label>Au <input type="date" bind:value={filtre.au} onchange={() => { vueRapide = null; recharger(); }} /></label>
+      <label>Du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={filtre.du} onchange={() => { vueRapide = null; recharger(); }} /></label>
+      <label>Au <input type="date" min="1900-01-01" max="2100-12-31" bind:value={filtre.au} onchange={() => { vueRapide = null; recharger(); }} /></label>
       <label>Montant de <input size="7" bind:value={filtre.montant_min} onchange={recharger} placeholder="min" /></label>
       <label>à <input size="7" bind:value={filtre.montant_max} onchange={recharger} placeholder="max" /></label>
       <label>Catégorie
@@ -1151,7 +1182,7 @@
         <tr
           class:active={!mesure && i === curseur}
           class:choisie={!mesure && selection.has(l.id)}
-          class:futur={l.date > aujourd}
+          class:futur={l.date > aujourd()}
           class:mesure
           onclick={(e) => clicLigne(e, i)}
           oncontextmenu={(e) => { if (!mesure) menuLigne(e, l, i); }}
@@ -1370,7 +1401,7 @@
     {#if dialogueRappro.propose}<p class="propose">Pré-rempli d'après le dernier relevé importé : vérifiez qu'il s'agit bien du relevé à rapprocher.</p>{/if}
     <p class="doux">Solde de début : <strong>{dialogueRappro.debut} {dialogueRappro.devise}</strong> (fin du rapprochement précédent).</p>
     <div class="champs-rappro">
-      <label>Date du relevé <input type="date" bind:value={dialogueRappro.date} /></label>
+      <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={dialogueRappro.date} /></label>
       <label>{dialogueRappro.libelle} : solde final <input bind:value={dialogueRappro.solde} placeholder="0,00" size="12" onkeydown={(e) => e.key === "Enter" && commencerRappro()} /></label>
     </div>
     {#if dialogueRappro.erreur}<p class="erreur" role="alert">{dialogueRappro.erreur}</p>{/if}

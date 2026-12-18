@@ -948,14 +948,29 @@ pub fn nom_de_fichier_sur(nom: &str) -> String {
 
 /// Copie d'une pièce jointe dans le dossier temporaire de Pointo (le fichier de comptes n'est
 /// pas touché) : pour l'ouvrir avec un autre programme ou la faire relire par l'IA.
+fn dossier_copies() -> std::path::PathBuf {
+    std::env::temp_dir().join("Pointo").join("pieces")
+}
+
+/// Efface les copies de justificatifs ouvertes ou réanalysées : elles sont en clair, même
+/// quand le fichier .pointo est chiffré. Appelé au démarrage et à la fermeture de Pointo.
+pub fn effacer_copies_temporaires() {
+    let _ = std::fs::remove_dir_all(dossier_copies());
+}
+
 fn copie_temporaire(etat: &Etat, id: i64) -> Resultat<std::path::PathBuf> {
     let (nom, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
-    let dossier = std::env::temp_dir()
-        .join("Pointo")
-        .join("pieces")
-        .join(id.to_string());
+    // Dossier nommé d'après le contenu : les numéros de pièces se recoupent d'un fichier à
+    // l'autre, une copie ne doit pas en écraser une autre.
+    let dossier = dossier_copies().join(&pointo_store::pieces::empreinte(&contenu)[..16]);
     std::fs::create_dir_all(&dossier).map_err(|e| format!("Copie impossible : {e}"))?;
-    let chemin = dossier.join(nom_de_fichier_sur(&nom));
+    // Extension d'après le contenu, jamais celle du nom d'origine : une pièce « facture.hta »
+    // (fichier .pointo reçu d'un tiers) qui commence par %PDF serait sinon exécutée par
+    // Windows à l'ouverture.
+    let extension = if contenu.starts_with(b"%PDF") { "pdf" } else { "jpg" };
+    let base = nom_de_fichier_sur(&nom);
+    let base = base.rsplit_once('.').map_or(base.as_str(), |(b, _)| b);
+    let chemin = dossier.join(format!("{base}.{extension}"));
     std::fs::write(&chemin, contenu).map_err(|e| format!("Copie impossible : {e}"))?;
     Ok(chemin)
 }

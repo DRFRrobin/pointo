@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // « Catégories et tiers » façon Money : la liste à gauche (deux onglets, recherche), la fiche
   // de l'élément choisi à droite : totaux du mois et de l'année, douze mois en barres, dernières
   // opérations (clic : ouvertes dans leur registre), budget. Les actions (renommer, fusionner,
@@ -74,7 +75,9 @@
     filtre = "";
   }
 
-  async function agir(f, message = "") {
+  const agir = sansDoublon(agirSansGarde);
+
+  async function agirSansGarde(f, message = "") {
     erreur = "";
     info = "";
     try {

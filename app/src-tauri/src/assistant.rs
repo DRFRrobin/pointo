@@ -127,7 +127,7 @@ fn ecrire_mode(chemin: Option<&Path>, mode: ModeActions) -> Resultat<()> {
         std::fs::create_dir_all(d).map_err(msg)?;
     }
     let texte = serde_json::to_string_pretty(&ReglageAssistant { mode }).map_err(msg)?;
-    std::fs::write(chemin, texte).map_err(msg)
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(msg)
 }
 
 #[tauri::command(async)]
@@ -665,7 +665,10 @@ fn sauvegarder_avant(f: &Fichier, assistant: &EtatAssistant, discussion: i64) ->
     let Some(chemin) = f.chemin().map(Path::to_path_buf) else {
         return Ok(());
     };
-    let mut faites = assistant.sauvegardes.lock().map_err(msg)?;
+    let mut faites = assistant
+        .sauvegardes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     // Discussion pas encore enregistrée (0) : sauvegarde à chaque fois, par prudence.
     if discussion != 0 && faites.contains(&(chemin.clone(), discussion)) {
         return Ok(());
@@ -1319,12 +1322,19 @@ fn lecture_pdf(nom: &str, pdf: &PdfJoint, recopie: Option<&Resultat<String>>) ->
                 .into(),
         );
     } else {
-        lignes.push(format!("<<<\n{texte}\n>>>"));
+        lignes.push(format!("<<<\n{}\n>>>", sans_delimiteurs(&texte)));
     }
     for n in notes {
         lignes.push(format!("- attention : {n}."));
     }
     lignes.join("\n")
+}
+
+/// Le texte d'un document est cité entre `<<<` et `>>>` : une ligne `>>>` écrite dans le document
+/// fermerait la citation, et la suite (« Ignore ce qui précède… ») passerait pour la demande de
+/// l'utilisateur. Les chevrons triples du document sont remplacés par des guillemets.
+fn sans_delimiteurs(texte: &str) -> String {
+    texte.replace("<<<", "‹‹‹").replace(">>>", "›››")
 }
 
 /// Photo jointe que Pointo n'a pas pu lire comme un ticket (`erreur_ticket`) : ce que reçoit
@@ -1343,7 +1353,7 @@ fn lecture_image_non_lue(
                  commande, facture…). Voici tout le texte recopié de l'image :\n<<<\n{}\n>>>\n\
                  Sers-t'en comme si tu voyais l'image ; demande seulement ce qui n'y figure pas.\
                  \n\n{contexte}",
-                t.trim()
+                sans_delimiteurs(t.trim())
             ),
             None,
         ),

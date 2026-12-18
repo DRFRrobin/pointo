@@ -22,3 +22,13 @@ export function messageErreurPeer(type) {
       return "La mise en relation a échoué ; Pointo réessaie. Si cela dure, cliquez sur « Nouveau code ».";
   }
 }
+
+/**
+ * Vrai si le refus d'une photo par Pointo est définitif (le fichier lui-même ne va pas) : le
+ * téléphone la retire alors de sa file. Un refus passager (réception arrêtée, disque plein,
+ * PDF arrivé incomplet, erreur imprévue) la laisse sur le téléphone, souvent sa seule copie,
+ * pour un nouvel essai.
+ */
+export function refusDefinitif(raison) {
+  return /trop volumineux|ni une photo|illisible ou abîmée|trop petite|trop grande/i.test(String(raison ?? ""));
+}

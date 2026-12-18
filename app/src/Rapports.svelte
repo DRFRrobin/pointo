@@ -193,8 +193,8 @@
           </select>
         </label>
       {:else if rapport === "tiers"}
-        <label>Du <input type="date" bind:value={debut} /></label>
-        <label>au <input type="date" bind:value={fin} /></label>
+        <label>Du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={debut} /></label>
+        <label>au <input type="date" min="1900-01-01" max="2100-12-31" bind:value={fin} /></label>
       {:else if rapport === "prevision"}
         <label>Horizon
           <select bind:value={jours}>

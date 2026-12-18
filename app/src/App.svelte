@@ -461,6 +461,8 @@
             const autre = etat.chemin !== fichier?.chemin;
             fichier = etat;
             if (autre) {
+              // Les numéros de compte de l'ancien fichier ne veulent rien dire dans le nouveau.
+              compteActif.id = null;
               onglet = "accueil";
               params = null;
               historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
@@ -589,6 +591,12 @@
       fermerParametres();
       return;
     }
+    // Une fenêtre modale ouverte (détail d'une opération, mot de passe…) garde le clavier :
+    // changer d'écran la détruirait avec sa saisie, et Ctrl+Z défairait une action derrière
+    // elle, qu'« Enregistrer » réécrirait ensuite avec des données périmées.
+    const modaleOuverte = paletteOuverte || visiteOuverte
+      || document.querySelector("dialog[open]:modal, [aria-modal=true]");
+    if (modaleOuverte && (e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() !== "s") return;
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();

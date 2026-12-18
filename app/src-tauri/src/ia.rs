@@ -126,7 +126,7 @@ fn ecrire_json(chemin: Option<&std::path::Path>, valeur: &impl Serialize) -> Res
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let texte = serde_json::to_string_pretty(valeur).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat<()> {
@@ -135,7 +135,7 @@ fn ecrire_reglages(chemin: Option<&std::path::Path>, r: &ReglagesIa) -> Resultat
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let texte = serde_json::to_string_pretty(r).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Clé d'API du fournisseur réglé, lue dans le fichier de comptes ouvert (aucune pour un

@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   import { onMount } from "svelte";
   import { detailVirement, enregistrerVirement, supprimerVirement, aujourdHui } from "./lib/api.js";
 
@@ -28,7 +29,9 @@
     dialogue?.showModal();
   });
 
-  async function enregistrer() {
+  const enregistrer = sansDoublon(enregistrerSansGarde);
+
+  async function enregistrerSansGarde() {
     erreur = "";
     try {
       await enregistrerVirement(v, confirme);
@@ -37,7 +40,8 @@
       erreur = String(e);
     }
   }
-  async function supprimer() {
+  const supprimer = sansDoublon(supprimerSansGarde);
+  async function supprimerSansGarde() {
     try {
       await supprimerVirement(v.id, confirme);
       onmodifie();
@@ -52,7 +56,7 @@
     <h2>{v.id ? "Modifier le virement" : "Nouveau virement"}</h2>
     <p><small>Les deux opérations (sortie et entrée) sont créées, modifiées et supprimées ensemble. Un virement n'est pas une dépense.</small></p>
     <div class="grille">
-      <label>Date <input type="date" bind:value={v.date} /></label>
+      <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={v.date} /></label>
       <label>Depuis
         <select bind:value={v.compte_source}>{#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}</select>
       </label>
