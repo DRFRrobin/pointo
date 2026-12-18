@@ -11,6 +11,7 @@
   import { chercherReglages, pagesVisibles, reglagesVisibles } from "./lib/parametres.js";
   import { SEULEMENT_WINDOWS, LIEN_WINDOWS } from "./lib/enLigne.js";
   import { versionWeb } from "./lib/web.js";
+  import Installation from "./Installation.svelte";
   import brutJournal from "../../CHANGELOG.md?raw";
   import Icone from "./Icone.svelte";
   import Aide from "./Aide.svelte";
@@ -393,6 +394,8 @@
             </div>
           </div>
         </section>
+      {:else if page === "installation"}
+        <section class="carte" id="reglage-installation"><Installation /></section>
       {:else if page === "application"}
         <section class="carte">
           <ul class="seulement">

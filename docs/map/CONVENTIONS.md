@@ -24,6 +24,7 @@
 - Devise affichée : `symbole(code)` ou `montantDevise` (`lib/format.js`), jamais le code brut.
 - Nouvelle fonction : la rendre trouvable dans Ctrl+K (`entreesPalette` d'`App.svelte`, avec `cle`, `icone`, `mots`), et dans « Nouveau » (`creations`) si elle crée quelque chose.
 - Animations : durées à partir de `--vitesse` (CSS) ou `duree()` (Svelte), pour respecter le réglage, Windows et l'affichage léger.
+- Téléphone et tablette (en ligne) : règles dans `web.css`, préfixées `:root:root:root body` pour passer devant les composants ; cibles de 2,5 rem au doigt, champs d'au moins 16 px (zoom d'iPhone). Tableau large : `{@attach enFiches}`.
 - Fonction impossible dans Pointo en ligne : l'ajouter à `lib/enLigne.js` (écran, page, rubrique) ou la masquer avec `versionWeb` ; jamais de bouton qui échoue.
 - Enregistrement d'un formulaire : l'envelopper dans `sansDoublon` (`lib/garde.js`).
 - Nouveau `src/lib/*.test.js` : l'ajouter à la liste du script `test` de `app/package.json` (pas de glob).

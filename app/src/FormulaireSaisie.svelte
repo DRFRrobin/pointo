@@ -1,4 +1,5 @@
 <script>
+  import { appareil } from "./lib/appareil.svelte.js";
   import { sansDoublon } from "./lib/garde.js";
   // Formulaire de saisie ancré sous le registre, comme dans Money : des onglets Dépense,
   // Recette, Virement, Ventilée (Alt+D / Alt+R / Alt+V / Alt+E), une ligne de champs, Entrée pour
@@ -359,12 +360,12 @@
       </label>
     {/if}
     <label class="montant-champ"><span>Montant{#if compte}{" "}<small translate="no">{compte.devise}</small>{/if}</span>
-      <input class="montant" bind:value={f.montant} onblur={finirMontant} placeholder="0,00" autocomplete="off" title="Calculs possibles : 12,50+3,20 · 3*4,99 · (100-12,5)/2" />
+      <input class="montant" inputmode={appareil.tactile ? "decimal" : undefined} bind:value={f.montant} onblur={finirMontant} placeholder="0,00" autocomplete="off" title="Calculs possibles : 12,50+3,20 · 3*4,99 · (100-12,5)/2" />
       {#if calcul}<small class="calcul">= {calcul}</small>{/if}
     </label>
     {#if devisesDifferentes}
       <label class="montant-champ"><span>Crédité <small translate="no">{f.sortant ? autreCompte?.devise : compte?.devise}</small></span>
-        <input class="montant" bind:value={f.montant_credite} placeholder="0,00" />
+        <input class="montant" inputmode="decimal" bind:value={f.montant_credite} placeholder="0,00" />
       </label>
     {/if}
     <button class="primaire enregistrer" onclick={enregistrer} title={rapprochee && !confirme ? MESSAGE_RAPPROCHE : "Enregistrer l'opération (Entrée)"}>{enEdition ? "Enregistrer" : "Ajouter"} <span class="touche" aria-hidden="true">↵</span></button>
@@ -392,7 +393,7 @@
       {#each f.ventilation as l, i}
         <div class="ligne-ventilation">
           <ChoixCategorie {categories} comptes={autres.filter((c) => c.devise === compte?.devise)} bind:value={l.categorie_id} bind:compte={l.compte_virement} ariaLabel="Catégorie ou compte de la ligne {i + 1}" />
-          <input class="montant" bind:value={l.montant} placeholder="0,00" aria-label="Montant de la ligne {i + 1}" size="9" />
+          <input class="montant" inputmode={appareil.tactile ? "decimal" : undefined} bind:value={l.montant} placeholder="0,00" aria-label="Montant de la ligne {i + 1}" size="9" />
           <input bind:value={l.memo} placeholder="Mémo" aria-label="Mémo de la ligne {i + 1}" />
           <button class="mini" onclick={() => f.ventilation.splice(i, 1)} disabled={f.ventilation.length <= 1} aria-label="Retirer la ligne {i + 1}">✕</button>
         </div>

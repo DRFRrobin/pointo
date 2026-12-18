@@ -1,4 +1,5 @@
 <script>
+  import { enFiches } from "./lib/fiches.js";
   import { sansDoublon } from "./lib/garde.js";
   // Placements titre par titre (étape 3, tâche 3.10) : positions d'un compte de placement
   // (quantité, prix de revient moyen, cours, valorisation, plus-value), achats, ventes,
@@ -142,7 +143,7 @@
 
   {#if vue.positions.length}
     <div class="defile">
-      <table>
+      <table {@attach enFiches}>
         <thead>
           <tr><th>Titre</th><th class="montant">Quantité</th><th class="montant">PRU</th><th class="montant">Cours</th><th class="montant">Valorisation</th><th class="montant">+/- latente</th><th class="montant" title="Plus-value des ventes déjà faites">Réalisée</th><th class="montant">Dividendes</th>{#if !lectureSeule}<th>Nouveau cours</th>{/if}</tr>
         </thead>

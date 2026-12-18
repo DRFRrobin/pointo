@@ -1,4 +1,5 @@
 <script>
+  import { enFiches } from "./lib/fiches.js";
   import { sansDoublon } from "./lib/garde.js";
   // Échéancier façon Money : les factures et dépôts à venir rangés par urgence (en retard,
   // aujourd'hui, cette semaine, ce mois-ci, plus tard), avec Payer / Déposer (montant ajustable)
@@ -410,7 +411,7 @@
 {/snippet}
 
 <div class="defile-x">
-<table>
+<table {@attach enFiches}>
   <thead><tr><th>Échéance</th><th>Récurrence</th><th class="montant">Montant</th><th>Prochaine</th><th></th></tr></thead>
   <tbody>
     {#each echeances as e}
@@ -454,7 +455,7 @@
   </small></p>
   {#if abonnements.abonnements.length}
     <div class="defile-x">
-    <table>
+    <table {@attach enFiches}>
       <thead><tr><th>Tiers</th><th>Rythme</th><th class="montant">Montant</th><th>Paiements</th><th>Prochain attendu</th><th class="montant">Sur un an</th><th></th></tr></thead>
       <tbody>
         {#each abonnements.abonnements as a (a.cle)}

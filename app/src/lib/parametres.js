@@ -39,7 +39,11 @@ export const PAGES_PARAMETRES = [
     intro: "Exports, sauvegardes, chiffrement du fichier et ouverture des fichiers .pointo.",
   },
   {
-    id: "application", titre: "Application Windows", icone: "donnees", separateur: true,
+    id: "installation", titre: "Installer Pointo", icone: "telephone", separateur: true,
+    intro: "Pointo en ligne s'ajoute à l'écran d'accueil d'un téléphone ou d'une tablette, et au bureau d'un ordinateur. Il s'ouvre alors comme une application, même sans connexion.",
+  },
+  {
+    id: "application", titre: "Application Windows", icone: "donnees",
     intro: "Pointo en ligne tient vos comptes dans le navigateur. Ces fonctions ont besoin de l'application, gratuite elle aussi ; elle ouvre les mêmes fichiers .pointo.",
   },
 ];
@@ -49,6 +53,7 @@ export const pagesVisibles = (enLigne) => PAGES_PARAMETRES.filter((p) => pageDis
 
 /** Réglages trouvables : libellé, détail, page, ancre (id de l'élément), mots-clés. */
 export const INDEX_REGLAGES = [
+  { libelle: "Installer Pointo", detail: "Sur l'écran d'accueil ou le bureau", page: "installation", ancre: "reglage-installation", mots: "ajouter ecran accueil telephone tablette icone application raccourci bureau dock partager" },
   { libelle: "Langue", detail: "Français, English, Español, Português, Română, Deutsch, Italiano, Nederlands", page: "apparence", ancre: "reglage-langue", mots: "langue language idioma lingua sprache taal limba traduction anglais english espagnol portugais roumain allemand italien neerlandais" },
   { libelle: "Thème", detail: "Comme Windows, clair, sombre ou nuit", page: "apparence", ancre: "reglage-theme", mots: "couleurs mode sombre clair nuit contraste windows" },
   { libelle: "Couleur d'accent", detail: "Barre du haut, boutons et liens", page: "apparence", ancre: "reglage-accent", mots: "couleur bleu violet vert" },

@@ -7,6 +7,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.23] - 2026-12-18
+
+Pointo en ligne s'adapte au téléphone, à la tablette et à l'ordinateur, et s'installe comme une application. L'application Windows ne change pas.
+
+### Ajouté
+
+- **Installer Pointo en ligne** : sur l'écran d'accueil d'un téléphone ou d'une tablette, et sur un ordinateur. Le bouton est sur l'écran de démarrage et dans Paramètres › Installer Pointo, avec la marche à suivre quand le navigateur ne propose rien (iPhone : Partager, puis « Sur l'écran d'accueil »).
+- **Téléphone et tablette** : une barre en bas de l'écran (Accueil, Registre, Nouveau, Échéancier, Menu) ; la saisie d'une opération s'ouvre dans un volet ; le geste « retour » ferme ce qui est ouvert, puis revient à l'écran précédent.
+- **Reprendre** : quand le navigateur ne peut pas écrire dans le fichier (iPhone, Firefox…), une copie est gardée sur l'appareil et proposée à l'ouverture. Un point jaune sur « Fichier » signale des modifications à enregistrer. Une copie protégée par mot de passe reste chiffrée.
+
+### Modifié
+
+- **Téléphone** : les opérations, les budgets, les échéances et les règles s'affichent en fiches ; les fenêtres occupent la largeur de l'écran.
+- **Au doigt** : boutons et champs plus grands, clavier à chiffres pour les montants, plus de zoom involontaire dans les champs sur iPhone.
+
+### Corrigé
+
+- **Pointo en ligne** : les boutons Réduire, Agrandir et Fermer de Windows s'affichaient sur la barre bleue quand une fenêtre était ouverte.
+- **Pointo en ligne** : une modification faite juste avant de fermer le fichier pouvait ne pas être enregistrée.
+
 ## [0.2.22] - 2026-12-18
 
 Pointo en ligne ne montre plus que ce qui y fonctionne. L'application Windows ne change pas.

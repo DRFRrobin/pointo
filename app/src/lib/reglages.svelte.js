@@ -3,12 +3,13 @@
 // de comptes, et appliqués dès le démarrage.
 
 import { noelActif } from "./noel.js";
+import { versionWeb } from "./web.js";
 
 const CLE = "pointo.reglages";
 
 export const TAILLES = [80, 90, 100, 110, 125, 150, 175];
 export const THEMES = [
-  ["systeme", "Comme Windows"],
+  ["systeme", versionWeb ? "Comme l'appareil" : "Comme Windows"],
   ["clair", "Clair"],
   ["sombre", "Sombre"],
   ["nuit", "Nuit (contraste élevé)"],

@@ -15,6 +15,8 @@ Entrée : `main.js` (langue, thème, menu contextuel, garde du zoom, bandeau de 
 ## app/src/lib (fonctions ; `*.test.js` = tests `node --test`, listés dans `package.json`)
 - `api.js` : pont vers Rust (`appeler`), `messageErreur`, commandes lentes. **Tout appel Rust passe ici.**
 - `annonces.svelte.js` : `annoncer`, `annoncerAnnulable` (avec « Annuler »). `maconnerie.js` : cartes de l'Accueil sans trou. `recherche.js` : `classer`, `noter`, `retenir`.
+- `appareil.svelte.js` : tactile, téléphone, volet, installation (en ligne). `installer.js` : marche à suivre par navigateur. `reprise.js` : copies gardées dans le navigateur. `fiches.js` : tableau en fiches sur téléphone.
+- `web.css` (racine de `src`) : mise en page téléphone et tablette, chargée en ligne seulement ; `BarreBas.svelte`, `Installation.svelte`.
 - `enLigne.js` : ce qui n'existe pas en ligne (écrans, pages, rubriques, méthodes de protection).
 - `web.js` : Pointo en ligne (`versionWeb`, `appelerWeb`, choix et enregistrement des fichiers).
 - État partagé (`*.svelte.js`) : `compteActif`, `discussion` (assistant), `chargement`, `reglages` (localStorage), `telephone` (WebRTC/PeerJS), `menuContextuel`.

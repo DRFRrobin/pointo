@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-18 · 0.2.23 : en ligne sur téléphone et tablette, installation, copies de reprise · `web.css`, `BarreBas.svelte`, `Installation.svelte`, `lib/{appareil.svelte,installer,reprise,fiches,web}.js`, `vite.config.js`, `app/web/images/`
 - 2026-12-18 · 0.2.22 : Pointo en ligne sans les fonctions propres au PC · `lib/enLigne.js`, `lib/{parametres,guide,web}.js`, `App.svelte`, `Parametres.svelte`
 - 2026-12-18 · 0.2.21 : ergonomie (bouton « Nouveau », Ctrl+K élargi, annonces, en-têtes harmonisés, animations, glisser un relevé) · `App.svelte`, `lib/{recherche,annonces.svelte,maconnerie}.js`, `app.css`, écrans `app/src/*.svelte`
 - 2026-12-18 · Carte mise à jour (Pointo en ligne, graphiques, audit) · `docs/map/*`

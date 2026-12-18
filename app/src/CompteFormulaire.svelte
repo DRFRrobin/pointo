@@ -53,7 +53,7 @@
   {/if}
 
   <div class="deux">
-    <label>Solde d'ouverture <input bind:value={f.solde_ouverture} inputmode="decimal" required /></label>
+    <label>Solde d'ouverture <input bind:value={f.solde_ouverture} required /></label>
     <label>Date d'ouverture <input type="date" min="1900-01-01" max="2100-12-31" bind:value={f.date_ouverture} required /></label>
   </div>
 
