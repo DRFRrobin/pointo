@@ -757,7 +757,7 @@ const factice = {
 
   vue_rapprochement: { libelle_releve: "Relevé bancaire", devise: "EUR", solde_debut: "1 500,00", en_cours: null, historique: [], releve_propose: { date: "2026-11-28", solde: "1 457,90" } },
   journal_audit: [],
-  recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-65,00", total_revenus: "250,00",
+  recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-100,00", total_revenus: "250,00",
     lignes: [
       { categorie_id: 1, libelle: "Alimentation : Courses", total: "-45,00", centimes: -4500, mois_precedent: "-38,00", moyenne_12_mois: "-41,00", moyenne_12_mois_centimes: -4100 },
       { categorie_id: 4, libelle: "Alimentation : Restaurant", total: "-18,00", centimes: -1800, mois_precedent: "-30,00", moyenne_12_mois: "-25,00", moyenne_12_mois_centimes: -2500 },
