@@ -602,7 +602,8 @@ const factice = {
   rapport_mensuel: { devise: "EUR", total_depenses: "-21 350,00 €", total_revenus: "29 400,00 €", moyenne_depenses: "-1 779,17 €", moyenne_revenus: "2 450,00 €",
     mois: ["déc. 2025", "janv. 2026", "févr. 2026", "mars 2026", "avr. 2026", "mai 2026", "juin 2026", "juil. 2026", "août 2026", "sept. 2026", "oct. 2026", "nov. 2026"].map((libelle, i) => {
       const dep = -(150000 + ((i * 37) % 9) * 9000);
-      return { annee: i === 0 ? 2025 : 2026, mois: i === 0 ? 12 : i, libelle, depenses: `${(dep / 100).toFixed(2).replace(".", ",")} €`, depenses_centimes: dep, revenus: "2 450,00 €", revenus_centimes: 245000, solde: `${((245000 + dep) / 100).toFixed(2).replace(".", ",")} €`, solde_centimes: 245000 + dep };
+      const categories = [["Logement", 0.45], ["Alimentation", 0.3], ["Transport", 0.12], ["Loisirs", 0.08], ["Santé", 0.05]].map(([l, k]) => ({ libelle: l, centimes: Math.round(dep * (k + (i % 3) * 0.01 * (l === "Loisirs" ? 3 : 0))) }));
+      return { categories, annee: i === 0 ? 2025 : 2026, mois: i === 0 ? 12 : i, libelle, depenses: `${(dep / 100).toFixed(2).replace(".", ",")} €`, depenses_centimes: dep, revenus: "2 450,00 €", revenus_centimes: 245000, solde: `${((245000 + dep) / 100).toFixed(2).replace(".", ",")} €`, solde_centimes: 245000 + dep };
     }) },
   rapport_tiers: { devise: "EUR", debut: "2025-11-21", fin: "2026-11-20", total_depenses: "-11 432,10 €", total_revenus: "29 400,00 €", lignes: [
     { tiers_id: 1, nom: "Propriétaire", total: "-9 000,00 €", centimes: -900000, nombre: 12 },
@@ -758,11 +759,19 @@ const factice = {
   journal_audit: [],
   recapitulatif: { titre: "Récapitulatif – aperçu", devise: "EUR", comparaisons: true, total_depenses: "-65,00", total_revenus: "250,00",
     lignes: [
-      { categorie_id: 1, libelle: "Alimentation : Courses", total: "-45,00", centimes: -4500, mois_precedent: "-38,00", moyenne_12_mois: "-41,00" },
-      { categorie_id: 2, libelle: "Loisirs", total: "-20,00", centimes: -2000, mois_precedent: "0,00", moyenne_12_mois: "-12,00" },
+      { categorie_id: 1, libelle: "Alimentation : Courses", total: "-45,00", centimes: -4500, mois_precedent: "-38,00", moyenne_12_mois: "-41,00", moyenne_12_mois_centimes: -4100 },
+      { categorie_id: 4, libelle: "Alimentation : Restaurant", total: "-18,00", centimes: -1800, mois_precedent: "-30,00", moyenne_12_mois: "-25,00", moyenne_12_mois_centimes: -2500 },
+      { categorie_id: 2, libelle: "Loisirs", total: "-20,00", centimes: -2000, mois_precedent: "0,00", moyenne_12_mois: "-12,00", moyenne_12_mois_centimes: -1200 },
+      { categorie_id: 5, libelle: "Transport : Carburant", total: "-9,00", centimes: -900, mois_precedent: "-60,00", moyenne_12_mois: "-55,00", moyenne_12_mois_centimes: -5500 },
+      { categorie_id: 7, libelle: "Logement : Électricité", total: "-8,00", centimes: -800, mois_precedent: "-89,00", moyenne_12_mois: "-80,00", moyenne_12_mois_centimes: -8000 },
       { categorie_id: 3, libelle: "Salaire", total: "250,00", centimes: 25000, mois_precedent: "250,00", moyenne_12_mois: "250,00" },
     ] },
   operations_recap: [],
+  plus_grosses_depenses: [
+    { id: 1, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-14", tiers: "Hypermarché", memo: "", montant: "-219,49 €", centimes: -21949 },
+    { id: 2, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-25", tiers: "EDF", memo: "Novembre", montant: "-89,00 €", centimes: -8900 },
+    { id: 3, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-13", tiers: "Le Petit Bistrot", memo: "", montant: "-81,61 €", centimes: -8161 },
+  ],
   budgets: { titre: "Budgets – aperçu", devise: "EUR", mois_ecoule: 40, total_budget: "450,00", total_realise: "268,40", total_reste: "181,60", total_reste_centimes: 18160, hors_budget: "56,40", nombre_depasses: 1,
     lignes: [
       { categorie_id: 1, parent_id: null, nom: "Alimentation", libelle: "Alimentation", budget: "350,00", budget_saisie: "350,00", periode: "mensuel", report_actif: false, report: null, report_centimes: 0, realise: "143,40", realise_centimes: 14340, reste: "206,60", reste_centimes: 20660, pourcent: 40, etat: "dans_le_budget", proposition: "380,00" },
@@ -1235,6 +1244,7 @@ export const rechercherOperations = (texte) => appeler("rechercher_operations", 
 export const previsionCompte = (compte_id, jours = 60) => appeler("prevision_compte", { compteId: compte_id, jours });
 export const rapportMensuel = (param) => appeler("rapport_mensuel", { param });
 export const rapportTiers = (param) => appeler("rapport_tiers", { param });
+export const plusGrossesDepenses = (param, nombre) => appeler("plus_grosses_depenses", { param, nombre });
 export const operationsRapport = (param, tiers_id) => appeler("operations_rapport", { param, tiersId: tiers_id });
 export const rapportPatrimoine = (param) => appeler("rapport_patrimoine", { param });
 export const rapportPrevision = (param) => appeler("rapport_prevision", { param });

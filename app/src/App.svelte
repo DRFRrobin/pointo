@@ -905,7 +905,7 @@
   {:else if !fichier.ouvert}
     <Bienvenue onouvert={(e) => (fichier = e)} />
   {:else if onglet === "accueil"}
-    <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} />
+    <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
   {:else if onglet === "exports"}
