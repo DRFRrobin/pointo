@@ -3,6 +3,7 @@
   import { onMount, tick } from "svelte";
   import { annoncerAnnulable } from "./lib/annonces.svelte.js";
   import Aide from "./Aide.svelte";
+  import { versionWeb } from "./lib/web.js";
   import Icone from "./Icone.svelte";
   import { listeRegles, listeCategories, enregistrerRegle, supprimerRegle } from "./lib/api.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
@@ -104,7 +105,7 @@
       </tr>
     {:else}
       <tr><td colspan="5"><div class="ecran-vide"><Icone nom="regles" taille="2rem" />
-        <p>{regles.length ? "Aucune règle ne correspond." : "Aucune règle pour l'instant. Exemple : si le libellé contient « CARREFOUR », alors catégorie Courses. Après un import, Pointo vous en propose d'après vos choix."}</p></div></td></tr>
+        <p>{regles.length ? "Aucune règle ne correspond." : versionWeb ? "Aucune règle pour l'instant. Exemple : si le libellé contient « CARREFOUR », alors catégorie Courses." : "Aucune règle pour l'instant. Exemple : si le libellé contient « CARREFOUR », alors catégorie Courses. Après un import, Pointo vous en propose d'après vos choix."}</p></div></td></tr>
     {/each}
   </tbody>
 </table>

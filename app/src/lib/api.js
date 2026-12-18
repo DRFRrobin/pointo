@@ -4,7 +4,7 @@ import { commencer, avancer } from "./chargement.svelte.js";
 import { premierePage, estPdf, extrairePdf, messagePdf } from "./pdf.js";
 
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-import { versionWeb, appelerWeb, choisirFichierWeb, choisirNouveauWeb, choisirAutreWeb } from "./web.js";
+import { versionWeb, appelerWeb, choisirFichierWeb, choisirNouveauWeb, choisirAutreWeb, telechargerPieceWeb } from "./web.js";
 export const MESSAGE_MAJ = "Téléchargement de la mise à jour…";
 
 // Erreurs techniques fréquentes (Windows, SQLite, réseau) traduites en phrases utiles ; le détail
@@ -1012,6 +1012,7 @@ export const enregistrerPiece = (id, chemin) => appeler("enregistrer_piece", { i
 export const ouvrirPiece = (id) => appeler("ouvrir_piece", { id });
 /** « Enregistrer sous… » d'une pièce jointe ; renvoie le chemin choisi ou null. */
 export async function enregistrerPieceSous(piece) {
+  if (versionWeb) return telechargerPieceWeb(piece.id, piece.nom);
   const pdf = /\.pdf$/i.test(piece.nom);
   const extension = pdf ? "pdf" : (piece.nom.split(".").pop() || "jpg");
   const chemin = await choisirEnregistrement("Enregistrer une copie", piece.nom, pdf ? "Document PDF" : "Image", extension);

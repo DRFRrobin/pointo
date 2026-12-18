@@ -1,4 +1,5 @@
 <script>
+  import { versionWeb } from "./lib/web.js";
   // Recherche universelle (Ctrl+K) : aller à un écran ou à un compte, lancer une action
   // (« rapprocher Livret A », « nouvelle échéance »), ou retrouver une opération dans tous les
   // comptes. Flèches pour choisir, Entrée pour ouvrir, Échap pour fermer.
@@ -140,7 +141,7 @@
         {#if r.raccourci}<kbd>{r.raccourci}</kbd>{/if}
       </li>
     {:else}
-      <li class="vide" role="presentation">Rien trouvé. Essayez un autre mot : « budget », « sauvegarde », « thème », le nom d'un tiers…</li>
+      <li class="vide" role="presentation">{versionWeb ? "Rien trouvé. Essayez un autre mot : « budget », « échéance », « thème », le nom d'un tiers…" : "Rien trouvé. Essayez un autre mot : « budget », « sauvegarde », « thème », le nom d'un tiers…"}</li>
     {/each}
   </ul>
   <p class="aide"><kbd>↑</kbd> <kbd>↓</kbd> choisir · <kbd>Entrée</kbd> ouvrir · une opération se trouve par son tiers, son mémo, son n° de chèque ou sa catégorie</p>

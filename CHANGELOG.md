@@ -7,6 +7,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.22] - 2026-12-18
+
+Pointo en ligne ne montre plus que ce qui y fonctionne. L'application Windows ne change pas.
+
+### Modifié
+
+- **Pointo en ligne** : l'IA (Questions, assistants, lecture des tickets), l'import de relevés, les exports et sauvegardes automatiques, le changement de protection et les taux de change automatiques n'y apparaissent plus : ils ont besoin de l'application. Les menus, la recherche, les Paramètres, le guide et les raccourcis suivent.
+- **Pointo en ligne** : Paramètres › Application Windows liste ce que l'application fait en plus, avec le lien de téléchargement.
+
+### Ajouté
+
+- **Pointo en ligne** : « Enregistrer » une pièce jointe la télécharge.
+
+### Corrigé
+
+- **Pointo en ligne** : l'écran Devises affichait une erreur au lieu des taux saisis, la demande de mot de passe un nom de fichier interne, et le logo manquait dans la barre bleue.
+
 ## [0.2.21] - 2026-12-18
 
 Pointo plus facile à prendre en main : tout se crée et se retrouve depuis la barre bleue, chaque action répond, et les écrans se ressemblent.

@@ -1,6 +1,8 @@
 // Pages des Paramètres et index de la recherche « Chercher un réglage ». Aucune clé de
 // configuration ici : seulement des libellés, des mots-clés et l'ancre du réglage dans sa page.
 
+import { pageDisponible } from "./enLigne.js";
+
 /** Pages, dans l'ordre de la colonne de navigation. `retablir` : réglages d'affichage remis par défaut. */
 export const PAGES_PARAMETRES = [
   {
@@ -36,7 +38,14 @@ export const PAGES_PARAMETRES = [
     id: "donnees", titre: "Données et sauvegardes", icone: "donnees",
     intro: "Exports, sauvegardes, chiffrement du fichier et ouverture des fichiers .pointo.",
   },
+  {
+    id: "application", titre: "Application Windows", icone: "donnees", separateur: true,
+    intro: "Pointo en ligne tient vos comptes dans le navigateur. Ces fonctions ont besoin de l'application, gratuite elle aussi ; elle ouvre les mêmes fichiers .pointo.",
+  },
 ];
+
+/** Pages de cette version de Pointo (application, ou en ligne). */
+export const pagesVisibles = (enLigne) => PAGES_PARAMETRES.filter((p) => pageDisponible(p.id, enLigne));
 
 /** Réglages trouvables : libellé, détail, page, ancre (id de l'élément), mots-clés. */
 export const INDEX_REGLAGES = [
@@ -69,6 +78,9 @@ export const INDEX_REGLAGES = [
   { libelle: "Chiffrement du fichier", detail: "Mot de passe, fichier-clé", page: "donnees", ancre: "reglage-chiffrement", mots: "chiffrement mot de passe proteger fichier cle securite" },
   { libelle: "Ouvrir les fichiers .pointo", detail: "Association avec Windows (version portable)", page: "donnees", mots: "association double clic explorateur portable windows fichier" },
 ];
+
+/** Réglages de cette version de Pointo. */
+export const reglagesVisibles = (enLigne) => INDEX_REGLAGES.filter((r) => pageDisponible(r.page, enLigne));
 
 /** Minuscules sans accents, pour comparer « clé » et « cle ». */
 export const normaliser = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();

@@ -1,4 +1,5 @@
 <script>
+  import { versionWeb } from "./lib/web.js";
   import { dateFr, symbole } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
@@ -104,7 +105,7 @@
     <input type="date" min="1900-01-01" max="2100-12-31" bind:value={debut} onchange={charger} aria-label="Du" />
     <input type="date" min="1900-01-01" max="2100-12-31" bind:value={fin} onchange={charger} aria-label="Au" />
   {/if}
-  <button onclick={pdf} disabled={!recap}>Exporter en PDF</button>
+  {#if !versionWeb}<button onclick={pdf} disabled={!recap}>Exporter en PDF</button>{/if}
 </div>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 {#if info}<p>{info}</p>{/if}

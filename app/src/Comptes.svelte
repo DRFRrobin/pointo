@@ -15,6 +15,7 @@
   } from "./lib/api.js";
   import CompteFormulaire from "./CompteFormulaire.svelte";
   import Icone from "./Icone.svelte";
+  import { versionWeb } from "./lib/web.js";
   import { iso } from "./lib/saisie.js";
   import { prendre, demande, compteActif } from "./lib/compteActif.svelte.js";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
@@ -29,7 +30,7 @@
       { libelle: "Ouvrir le registre", icone: "registre", action: () => { compteActif.id = c.id; onaller("registre"); } },
       "-",
       !lectureSeule && { libelle: "Modifier…", icone: "crayon", desactive: !detail, action: () => (edition = { ...detail, rubrique_id: r.id }) },
-      !lectureSeule && !c.ferme && (rangement.defaut === c.id
+      !lectureSeule && !versionWeb && !c.ferme && (rangement.defaut === c.id
         ? { libelle: "Ne plus utiliser par défaut", icone: "etoile", action: () => choisirParDefaut(c) }
         : { libelle: "Définir comme compte par défaut", icone: "etoile", action: () => choisirParDefaut(c) }),
       !lectureSeule && { libelle: "Monter", icone: "chevron-haut", desactive: i === 0 && k === 0, action: () => decalerCompte(r, k, -1) },
@@ -351,7 +352,7 @@
   <p class="aide">
     Les comptes sont rangés par catégorie, dans cet ordre, dans la barre latérale et sur l'Accueil.
     Faites glisser un compte ou une catégorie par sa poignée <Icone nom="poignee" taille="1em" />, ou utilisez les flèches.
-    L'étoile <Icone nom="etoile" taille="1em" /> choisit le compte par défaut, où l'IA ajoute une opération quand vous ne nommez pas de compte.
+    {#if !versionWeb}L'étoile <Icone nom="etoile" taille="1em" /> choisit le compte par défaut, où l'IA ajoute une opération quand vous ne nommez pas de compte.{/if}
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.
   </p>
 
@@ -465,7 +466,7 @@
                   title="Faire glisser pour déplacer le compte"
                   aria-hidden="true"
                 ><Icone nom="poignee" /></span>
-                <button
+                {#if !versionWeb}<button
                   class="etoile"
                   class:choisie={rangement.defaut === c.id}
                   aria-pressed={rangement.defaut === c.id}
@@ -473,7 +474,7 @@
                   title={rangement.defaut === c.id ? "Compte par défaut : l'IA y ajoute les opérations quand vous ne nommez pas de compte. Cliquer pour le retirer." : "Définir comme compte par défaut"}
                   disabled={lectureSeule || c.ferme}
                   onclick={() => choisirParDefaut(c)}
-                ><Icone nom="etoile" taille="1em" /></button>
+                ><Icone nom="etoile" taille="1em" /></button>{/if}
                 <span class="nom"><span translate="no">{c.nom}</span>{#if rangement.defaut === c.id}<span class="etiquette defaut">par défaut</span>{/if}{#if c.ferme}<span class="etiquette">fermé</span>{/if}</span>
                 <span class="type">{c.libelle_type}{#if detail?.banque} · {detail.banque}{/if}{#if detail?.numero_masque} · {detail.numero_masque}{/if}</span>
                 <span class="outils">

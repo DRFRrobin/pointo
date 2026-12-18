@@ -36,8 +36,9 @@
   import Raccourcis from "./Raccourcis.svelte";
   import Annonces from "./Annonces.svelte";
   import { annoncer, brancherAnnuler } from "./lib/annonces.svelte.js";
-  import { INDEX_REGLAGES, PAGES_PARAMETRES } from "./lib/parametres.js";
+  import { PAGES_PARAMETRES, reglagesVisibles } from "./lib/parametres.js";
   import { RUBRIQUES } from "./lib/guide.js";
+  import { ecranDisponible, rubriqueDisponible } from "./lib/enLigne.js";
   import Icone from "./Icone.svelte";
   import BoutonsFenetre from "./BoutonsFenetre.svelte";
   import { versionWeb } from "./lib/web.js";
@@ -53,7 +54,7 @@
 
   appliquer();
   // Affichage léger sur un PC modeste ou quand la mémoire libre devient rare (ressources.rs).
-  etatRessources().then(appliquerAffichageLeger).catch(() => {});
+  if (!versionWeb) etatRessources().then(appliquerAffichageLeger).catch(() => {});
   ecouterRessources(appliquerAffichageLeger);
 
   // Les grandes zones (barre latérale, Ctrl+1 à Ctrl+7, dans cet ordre de raccourcis) et les
@@ -69,7 +70,7 @@
     ["budgets", "Budgets", "budgets"],
     ["placements", "Placements", "placements"],
     ["assistant", "Questions", "assistant"],
-  ].map(([c, l, i, debut]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null, debut]);
+  ].filter(([c]) => ecranDisponible(c, versionWeb)).map(([c, l, i, debut]) => [c, l, i, RACCOURCIS.includes(c) ? `Ctrl+${RACCOURCIS.indexOf(c) + 1}` : null, debut]);
   const GERER = [
     ["comptes", "Comptes", "comptes"],
     ["categories", "Catégories et tiers", "categories"],
@@ -77,7 +78,7 @@
     ["taux", "Devises", "devises"],
     ["exports", "Exports et sauvegardes", "exports"],
     ["chiffrement", "Chiffrement", "cadenas"],
-  ];
+  ].filter(([c]) => ecranDisponible(c, versionWeb));
   const LIBELLES = Object.fromEntries([
     ...ZONES.map(([c, l]) => [c, l]),
     ...GERER.map(([c, l]) => [c, l]),
@@ -103,6 +104,8 @@
   // Paramètres : l'écran d'où on vient, pour y revenir (bouton Retour, Échap, ⚙ à nouveau).
   let avantParametres = $state({ onglet: "accueil", params: null });
   function aller(o, p = null) {
+    // Pointo en ligne : un écran absent (raccourci, lien) mène à la page qui dit où le trouver.
+    if (!ecranDisponible(o, versionWeb)) return aller("parametres", { page: "application" });
     if (o === "parametres" && onglet !== "parametres") avantParametres = { onglet, params };
     onglet = o;
     params = p;
@@ -219,11 +222,11 @@
       ["tiers", "Qui je paie"], ["patrimoine", "Évolution du patrimoine"], ["prevision", "Prévision de trésorerie"],
     ].map(([id, l]) => ({ cle: `rapport:${id}`, surRecherche: true, groupe: "Rapports", libelle: l, icone: "rapports", mots: "rapport graphique statistique", faire: () => aller("rapports", { rapport: id }) }));
     const pages = Object.fromEntries(PAGES_PARAMETRES.map((p) => [p.id, p]));
-    const reglagesTrouvables = INDEX_REGLAGES.map((r) => ({
+    const reglagesTrouvables = reglagesVisibles(versionWeb).map((r) => ({
       cle: `reglage:${r.libelle}`, surRecherche: true, groupe: "Réglages", libelle: r.libelle, detail: r.detail, icone: pages[r.page]?.icone, mots: `reglage parametre ${r.mots}`,
       faire: () => aller("parametres", { page: r.page, ancre: r.ancre ?? "" }),
     }));
-    const aides = RUBRIQUES.map((r) => ({ cle: `guide:${r.id}`, surRecherche: true, groupe: "Guide", libelle: r.titre, icone: "aide", mots: "aide comment", faire: () => ouvrirGuide(r.id) }));
+    const aides = RUBRIQUES.filter((r) => rubriqueDisponible(r.id, versionWeb)).map((r) => ({ cle: `guide:${r.id}`, surRecherche: true, groupe: "Guide", libelle: r.titre, icone: "aide", mots: "aide comment", faire: () => ouvrirGuide(r.id) }));
     return [
       ...actions,
       ...ecrans,
@@ -240,7 +243,7 @@
     aller("registre");
   }
   const creations = (nomCompte = null) => [
-    { cle: "action:saisie", libelle: nomCompte ? `Nouvelle opération dans ${nomCompte}` : "Nouvelle opération", icone: "plus", raccourci: "Ctrl+N", mots: "saisir depense recette ajouter creer", faire: () => saisir() },
+    { cle: "action:saisie", libelle: nomCompte ? `Nouvelle opération dans ${nomCompte}` : "Nouvelle opération", icone: "plus", raccourci: versionWeb ? null : "Ctrl+N", mots: "saisir depense recette ajouter creer", faire: () => saisir() },
     { cle: "action:virement", libelle: "Nouveau virement", icone: "virement", mots: "transfert entre comptes", faire: () => saisir("virement") },
     ...(versionWeb ? [] : [
       { cle: "action:ticket", libelle: "Lire un ticket ou une facture…", icone: "ticket", mots: "photo pdf recu justificatif cheque scanner", faire: () => { demander("tickets"); aller("registre"); } },
@@ -482,7 +485,7 @@
   onMount(() => ecouterBrouillons(() => compterBrouillons()));
   // Envoi depuis le téléphone : une session encore ouverte avant le redémarrage reprend (même code).
   onMount(() => {
-    setTimeout(() => reprendreEnvoiTelephone().catch(() => {}), 1500);
+    if (!versionWeb) setTimeout(() => reprendreEnvoiTelephone().catch(() => {}), 1500);
   });
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
@@ -562,8 +565,10 @@
         // Deux images plus tard, l'interface est peinte : la fenêtre peut apparaître sans éclair blanc.
         requestAnimationFrame(() => requestAnimationFrame(() => demarragePret().catch(() => {})));
       }
-      chercherMiseAJour();
-      chercherMajOcr();
+      if (!versionWeb) {
+        chercherMiseAJour();
+        chercherMajOcr();
+      }
     })();
     return () => {
       fini = true;
@@ -769,6 +774,7 @@
         echeancesInfo = r.creees || r.a_valider.length ? r : null;
       })
       .catch(() => {});
+    if (versionWeb) return;
     // Taux BCE du jour (silencieux : hors connexion, les taux connus continuent de servir).
     actualiserTauxBce(false)
       .then((message) => {
@@ -820,7 +826,7 @@
     </button>
   {/if}
   <div class="marque">
-    <span class="logo"><img src="/logo.svg" alt="" width="30" height="30" /><h1>Pointo</h1></span>
+    <span class="logo"><img src="logo.svg" alt="" width="30" height="30" /><h1>Pointo</h1></span>
     {#if fichier?.ouvert}
       <span class="fichier" title={fichier.chemin ?? fichier.nom}>{fichier.nom}{fichier.demo ? " (démonstration)" : ""}</span>
     {/if}
@@ -834,7 +840,7 @@
       <Icone nom="recherche" /><span class="texte-chercher">Rechercher…</span><kbd>Ctrl+K</kbd>
     </button>
     {#if !fichier.lecture_seule}
-      <button class="nouveau" class:ouvert={menuNouveauOuvert} bind:this={boutonNouveau} onpointerdown={() => (fermerNouveau = menuNouveauOuvert)} onclick={ouvrirMenuNouveau} aria-haspopup="menu" aria-expanded={menuNouveauOuvert} aria-label="Nouveau" title="Nouveau : dépense, recette, virement, ticket, échéance, compte… (Ctrl+N : opération)">
+      <button class="nouveau" class:ouvert={menuNouveauOuvert} bind:this={boutonNouveau} onpointerdown={() => (fermerNouveau = menuNouveauOuvert)} onclick={ouvrirMenuNouveau} aria-haspopup="menu" aria-expanded={menuNouveauOuvert} aria-label="Nouveau" title={versionWeb ? "Nouveau : dépense, recette, virement, échéance, compte…" : "Nouveau : dépense, recette, virement, ticket, échéance, compte… (Ctrl+N : opération)"}>
         <Icone nom="plus" taille="1.05em" /><span class="texte-nouveau">Nouveau</span>
       </button>
     {/if}
@@ -867,7 +873,7 @@
     {/if}
     <!-- Version et mises à jour : un seul accès, la page Paramètres › Mises à jour (version
          installée, recherche, nouveautés). Pointo cherche déjà une mise à jour à chaque lancement. -->
-    <button class="version" onclick={() => aller("parametres", { page: "maj" })} title="Pointo v{numero} : rechercher une mise à jour, voir les nouveautés" aria-label="Version {numero}, mises à jour">v{numero}</button>
+    <button class="version" onclick={() => aller("parametres", { page: versionWeb ? "journal" : "maj" })} title={versionWeb ? `Pointo v${numero} : voir les nouveautés` : `Pointo v${numero} : rechercher une mise à jour, voir les nouveautés`} aria-label={versionWeb ? `Version ${numero}, nouveautés` : `Version ${numero}, mises à jour`}>v{numero}</button>
   </div>
   {#if !versionWeb}<BoutonsFenetre />{/if}
 </header>
@@ -925,7 +931,7 @@
   {/if}
 </div>
 
-<ActionsMcp onmodifie={modifie} />
+{#if !versionWeb}<ActionsMcp onmodifie={modifie} />{/if}
 
 <div class="corps" class:avec-barre={fichier?.ouvert && !etroite}>
 {#if fichier?.ouvert && (!etroite || tiroirOuvert)}
@@ -967,7 +973,7 @@
     <strong>Fichier endommagé.</strong> Le contrôle fait à l'ouverture a trouvé des erreurs dans ce
     fichier (copie interrompue, conflit de synchronisation…). Les sauvegardes automatiques sont
     suspendues pour ne pas remplacer les bonnes copies.
-    <button onclick={() => aller("exports")}>Restaurer une sauvegarde…</button>
+    {#if !versionWeb}<button onclick={() => aller("exports")}>Restaurer une sauvegarde…</button>{/if}
   </div>
 {/if}
 
@@ -1057,7 +1063,7 @@
     rubrique={rubriqueGuide}
     onraccourcis={() => { guideOuvert = false; raccourcisOuverts = true; }}
     onvisite={fichier?.ouvert ? lancerVisite : null}
-    onaide={fichier?.ouvert ? demanderAideIa : null}
+    onaide={fichier?.ouvert && !versionWeb ? demanderAideIa : null}
   />
 {/if}
 {#if visiteOuverte}

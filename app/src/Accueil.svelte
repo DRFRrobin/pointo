@@ -138,7 +138,7 @@
   <h2>Accueil</h2>
   {#if !lectureSeule}
     <div class="raccourcis-accueil" role="group" aria-label="Actions courantes">
-      <button class="grand" onclick={() => onsaisir()} title="Nouvelle opération (Ctrl+N)"><Icone nom="plus" taille="1.3em" />Saisir une opération</button>
+      <button class="grand" onclick={() => onsaisir()} title={versionWeb ? "Nouvelle opération" : "Nouvelle opération (Ctrl+N)"}><Icone nom="plus" taille="1.3em" />Saisir une opération</button>
       {#if !versionWeb}
         <button class="grand" onclick={() => { demander("tickets"); onaller("registre"); }} title="Une photo ou un PDF : Pointo lit le montant, la date et le commerçant"><Icone nom="ticket" taille="1.3em" />Lire un ticket</button>
         <button class="grand" onclick={() => onaller("import")} title="OFX, QIF, CSV ou XLSX"><Icone nom="import" taille="1.3em" />Importer un relevé</button>

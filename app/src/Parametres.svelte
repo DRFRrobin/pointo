@@ -8,7 +8,9 @@
   import { reglagesIa, reglagesMcp, etatModuleOcr, etatRessources, reglerRessources } from "./lib/api.js";
   import { CHOIX_RESSOURCES, NOMS_PROFILS, resumeMachine, profilEnVigueur, appliquerAffichageLeger } from "./lib/ressources.js";
   import { lireJournal, nouveautes } from "./lib/journal.js";
-  import { PAGES_PARAMETRES, chercherReglages } from "./lib/parametres.js";
+  import { chercherReglages, pagesVisibles, reglagesVisibles } from "./lib/parametres.js";
+  import { SEULEMENT_WINDOWS, LIEN_WINDOWS } from "./lib/enLigne.js";
+  import { versionWeb } from "./lib/web.js";
   import brutJournal from "../../CHANGELOG.md?raw";
   import Icone from "./Icone.svelte";
   import Aide from "./Aide.svelte";
@@ -26,6 +28,8 @@
     onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true,
     version = "", onchercher = () => {}, onaller = () => {},
   } = $props();
+
+  const PAGES_PARAMETRES = pagesVisibles(versionWeb);
 
   // Chaque changement est appliqué et mémorisé immédiatement.
   $effect(() => {
@@ -78,7 +82,7 @@
 
   // Recherche dans les réglages.
   let recherche = $state("");
-  const resultats = $derived(chercherReglages(recherche, undefined, reglages.langue && reglages.langue !== "fr" ? t : null));
+  const resultats = $derived(chercherReglages(recherche, reglagesVisibles(versionWeb), reglages.langue && reglages.langue !== "fr" ? t : null));
   let enEvidence = $state("");
 
   async function ouvrir(id, ancre = "") {
@@ -153,6 +157,7 @@
   }
 
   function actualiserEtats() {
+    if (versionWeb) return; // ces états sont ceux de fonctions absentes en ligne
     etatRessources().then(voirRessources).catch(() => {});
     reglagesIa().then((v) => (etats.ia = etatIa(v))).catch(() => {});
     reglagesMcp().then((v) => (etats.assistants = etatMcp(v))).catch(() => {});
@@ -217,7 +222,7 @@
       <div class="tete-page">
         <h2>{courante.titre}</h2>
         <span class="droite">
-          {#if courante.stockage}<span class="stockage">{courante.stockage}</span>{/if}
+          {#if courante.stockage}<span class="stockage">{versionWeb ? "Enregistré dans ce navigateur" : courante.stockage}</span>{/if}
           {#if courante.retablir}
             {#if confirmerRetablir}
               <span class="stockage">Remettre les réglages de cette page par défaut ?</span>
@@ -388,6 +393,15 @@
             </div>
           </div>
         </section>
+      {:else if page === "application"}
+        <section class="carte">
+          <ul class="seulement">
+            {#each SEULEMENT_WINDOWS as [icone, nom, texte]}
+              <li><span class="icone"><Icone nom={icone} taille="1.35rem" /></span><span><strong>{nom}</strong><small>{texte}</small></span></li>
+            {/each}
+          </ul>
+          <a class="telecharger" href={LIEN_WINDOWS} target="_blank" rel="noopener">Télécharger Pointo pour Windows</a>
+        </section>
       {:else if page === "journal"}
         <Journal {version} titre={false} />
       {:else if page === "donnees"}
@@ -519,6 +533,13 @@
   .interrupteur input:checked + .piste .bouton { left: 1.2rem; }
   .interrupteur:has(input:focus-visible) .piste { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
 
+  .seulement { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.9rem; }
+  .seulement li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.8rem; align-items: center; }
+  .seulement .icone { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 10px; color: var(--encre-texte); background: color-mix(in srgb, var(--encre) 12%, transparent); }
+  .seulement li > span:last-child { display: grid; }
+  .seulement small { color: var(--texte-doux); font-size: 0.9rem; }
+  .telecharger { display: inline-block; padding: 0.5rem 1.1rem; border-radius: 8px; background: var(--encre); color: var(--sur-encre); font-weight: 600; text-decoration: none; }
+  .telecharger:hover { filter: brightness(1.08); }
   .resultats { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
   .resultats button {
     display: flex; align-items: center; gap: 1rem; width: 100%; text-align: left; font-weight: 400;

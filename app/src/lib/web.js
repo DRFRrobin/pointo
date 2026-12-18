@@ -27,7 +27,8 @@ const FILTRE = [{ description: "Fichier de comptes Pointo", accept: { "applicati
 const pickers = typeof window !== "undefined" && "showOpenFilePicker" in window;
 
 function retenir(entree) {
-  const chemin = `navigateur:${++numero}:${entree.nom}`;
+  // Des « / » : les écrans montrent la fin du chemin, donc le nom du fichier.
+  const chemin = `navigateur/${++numero}/${entree.nom}`;
   choisis.set(chemin, entree);
   return chemin;
 }
@@ -87,6 +88,12 @@ async function ecrire(entree, octets) {
   });
   lien.click();
   setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
+}
+
+/** Pièce jointe enregistrée par le navigateur, sous son nom. */
+export async function telechargerPieceWeb(id, nom) {
+  const m = await charger();
+  await ecrire({ nom }, m.piece(BigInt(id)));
 }
 
 async function enregistrer() {
