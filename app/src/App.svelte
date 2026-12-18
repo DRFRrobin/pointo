@@ -36,6 +36,8 @@
   import Raccourcis from "./Raccourcis.svelte";
   import Annonces from "./Annonces.svelte";
   import { annoncer, brancherAnnuler } from "./lib/annonces.svelte.js";
+  import { appareil } from "./lib/appareil.svelte.js";
+  import BarreBas from "./BarreBas.svelte";
   import { PAGES_PARAMETRES, reglagesVisibles } from "./lib/parametres.js";
   import { RUBRIQUES } from "./lib/guide.js";
   import { ecranDisponible, rubriqueDisponible } from "./lib/enLigne.js";
@@ -89,8 +91,9 @@
   // Barre latérale : complète, réduite à des icônes (réglage, ou fenêtre moyenne), ou tiroir
   // (fenêtre étroite, ouvert par le bouton menu).
   let largeur = $state(typeof window === "undefined" ? 1400 : window.innerWidth);
-  const etroite = $derived(largeur < 760);
-  const reduite = $derived(!etroite && (reglages.barre === "icones" || largeur < 1100));
+  // En ligne, une tablette tenue droite a aussi la barre du bas : pas de survol pour déplier la barre latérale.
+  const etroite = $derived(largeur < 760 || appareil.volet);
+  const reduite = $derived(!etroite && (reglages.barre === "icones" || (largeur < 1100 && !appareil.tactile)));
   let tiroirOuvert = $state(false);
   $effect(() => {
     if (!etroite) tiroirOuvert = false;
@@ -272,7 +275,29 @@
   /** Menu ouvert juste sous un bouton de la barre du haut. */
   function menuSous(bouton, entrees, titre) {
     const r = bouton.getBoundingClientRect();
-    ouvrirMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4, target: bouton }, entrees, titre);
+    const y = r.top > innerHeight / 2 ? r.top - 4 : r.bottom + 4; // barre du bas : au-dessus
+    ouvrirMenu({ preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: y, target: bouton }, entrees, titre);
+  }
+  // Pointo en ligne, au doigt : le geste « retour » ferme ce qui est ouvert, puis revient à l'écran
+  // précédent, au lieu de quitter la page. Le navigateur ignore une étape ajoutée avant un toucher.
+  let retourPret = false;
+  function preparerRetour() {
+    if (!appareil.tactile || retourPret) return;
+    retourPret = true;
+    history.pushState({ pointo: true }, "");
+  }
+  function gesteRetour() {
+    if (!retourPret) return;
+    retourPret = false;
+    const modale = [...document.querySelectorAll("dialog[open]")].at(-1);
+    if (modale) modale.requestClose ? modale.requestClose() : modale.close();
+    else if (menuContextuel.ouvert) fermerMenu(true);
+    else if (document.querySelector(".volet-saisie.ouvert")) document.querySelector(".tete-volet button")?.click();
+    else if (tiroirOuvert) tiroirOuvert = false;
+    else if (guideOuvert) guideOuvert = false;
+    else if (fichier?.ouvert && peutReculer(historique)) precedent();
+    else return history.back();
+    preparerRetour();
   }
   let raccourcisOuverts = $state(false);
 
@@ -814,13 +839,13 @@
   <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} onouvert={(e) => { protegeExterne = null; protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; }} />
 {/if}
 
-<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onpointerdown={clicAilleurs} onmouseup={boutonSouris} oncontextmenu={menuGeneral} />
+<svelte:window bind:innerWidth={largeur} onkeydown={clavier} onclick={preparerRetour} onpopstate={gesteRetour} onpointerdown={clicAilleurs} onmouseup={boutonSouris} oncontextmenu={menuGeneral} />
 
 <!-- La barre bleue sert de barre de titre : on y fait glisser la fenêtre et un double-clic
      l'agrandit ou la restaure (zones libres, logo et nom du fichier ; jamais les boutons ni la
      recherche). Clic droit sur une zone libre : menu de la fenêtre, comme dans Windows. -->
 <header class:defile data-tauri-drag-region="deep" oncontextmenu={menuFenetreAuClic} {@attach suivreHauteurBandeau}>
-  {#if fichier?.ouvert && etroite}
+  {#if fichier?.ouvert && etroite && !versionWeb}
     <button class="icone menu" bind:this={boutonMenu} aria-expanded={tiroirOuvert} aria-controls="navigation" onclick={() => (tiroirOuvert = !tiroirOuvert)} aria-label="Menu" title="Menu">
       <span class="hamburger" class:croix={tiroirOuvert} aria-hidden="true"><i></i><i></i><i></i></span>
     </button>
@@ -839,7 +864,7 @@
     <button class="chercher" onclick={() => (paletteOuverte = true)} title="Aller à un compte, un écran, une action ou une opération (Ctrl+K)">
       <Icone nom="recherche" /><span class="texte-chercher">Rechercher…</span><kbd>Ctrl+K</kbd>
     </button>
-    {#if !fichier.lecture_seule}
+    {#if !fichier.lecture_seule && !(versionWeb && etroite)}
       <button class="nouveau" class:ouvert={menuNouveauOuvert} bind:this={boutonNouveau} onpointerdown={() => (fermerNouveau = menuNouveauOuvert)} onclick={ouvrirMenuNouveau} aria-haspopup="menu" aria-expanded={menuNouveauOuvert} aria-label="Nouveau" title={versionWeb ? "Nouveau : dépense, recette, virement, échéance, compte…" : "Nouveau : dépense, recette, virement, ticket, échéance, compte… (Ctrl+N : opération)"}>
         <Icone nom="plus" taille="1.05em" /><span class="texte-nouveau">Nouveau</span>
       </button>
@@ -859,6 +884,7 @@
       <button
         class="fermer fichier-menu"
         class:fait={enregistre}
+        class:a-enregistrer={appareil.aEnregistrer && !enregistre}
         class:ouvert={menuFichierOuvert}
         bind:this={boutonFichier}
         onpointerdown={() => (fermerAuClic = menuFichierOuvert)}
@@ -866,6 +892,7 @@
         disabled={enregistrement}
         aria-haspopup="menu"
         aria-expanded={menuFichierOuvert}
+        aria-label={appareil.aEnregistrer && !enregistre ? "Fichier : modifications à enregistrer" : undefined}
         title={enregistre ? `Tout est enregistré dans ${fichier.nom}.pointo` : "Enregistrer, enregistrer sous, fermer le fichier, quitter"}
       >
         <Icone nom={enregistre ? "coche" : "enregistrer"} taille="1.05em" /><span class="texte-fichier">{enregistre ? "Enregistré" : "Fichier"}</span><Icone nom="chevron" taille="0.95em" />
@@ -1051,6 +1078,17 @@
 </div>
 </div>
 </div>
+{#if versionWeb && etroite && fichier?.ouvert}
+  <BarreBas
+    {onglet}
+    {tiroirOuvert}
+    lectureSeule={fichier.lecture_seule}
+    bind:boutonMenu
+    onaller={(o) => { tiroirOuvert = false; aller(o); }}
+    onnouveau={(b) => { boutonNouveau = b; ouvrirMenuNouveau(); }}
+    onmenu={() => (tiroirOuvert = !tiroirOuvert)}
+  />
+{/if}
 
 {#if paletteOuverte}
   <Palette entrees={entreesPalette} onfermer={() => (paletteOuverte = false)} onoperation={ouvrirOperation} />

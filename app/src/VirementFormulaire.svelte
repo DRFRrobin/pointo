@@ -79,9 +79,9 @@
     {#if v.compte_source === v.compte_destination}<p class="erreur">Choisissez deux comptes différents.</p>{/if}
     <div class="grille">
       <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={v.date} /></label>
-      <label>{autreDevise ? "Montant envoyé" : "Montant"} ({deviseDe(v.compte_source)}) <input class="montant" bind:value={v.montant_debite} placeholder="300,00" /></label>
+      <label>{autreDevise ? "Montant envoyé" : "Montant"} ({deviseDe(v.compte_source)}) <input class="montant" inputmode="decimal" bind:value={v.montant_debite} placeholder="300,00" /></label>
       {#if autreDevise}
-        <label>Montant reçu ({deviseDe(v.compte_destination)}) <input class="montant" bind:value={v.montant_credite} /></label>
+        <label>Montant reçu ({deviseDe(v.compte_destination)}) <input class="montant" inputmode="decimal" bind:value={v.montant_credite} /></label>
       {/if}
       <label>Mémo <input bind:value={v.memo} /></label>
     </div>

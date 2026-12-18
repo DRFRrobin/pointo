@@ -32,6 +32,7 @@
   import Icone from "./Icone.svelte";
   import Segments from "./Segments.svelte";
   import { versionWeb } from "./lib/web.js";
+  import { appareil } from "./lib/appareil.svelte.js";
   import MontantAnime from "./MontantAnime.svelte";
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
@@ -393,6 +394,7 @@
   let formulaire = $state();
   let ligneFormulaire = $state(null); // id de l'opération chargée dans le formulaire
   let demandeMode = $state(null);
+  let voletSaisie = $state(false); // Pointo en ligne, téléphone et tablette : la saisie s'ouvre dans un volet
 
   let chargement = false; // charger() en cours : il choisit lui-même le compte à afficher
   async function charger() {
@@ -660,7 +662,9 @@
       await tick();
       ligneFormulaire = null;
       if (typeof s === "string") demandeMode = { mode: s };
-      formulaire?.focaliser(true);
+      voletSaisie = true;
+      // Dans le volet, pas de curseur : le clavier du téléphone couvrirait les champs.
+      if (!appareil.volet) formulaire?.focaliser(true);
     }
     if (prendre("rapprocher") != null && !lectureSeule) rapprocher();
   }
@@ -675,6 +679,7 @@
     const corrigee = ligneFormulaire;
     const avant = new Set(toutes.map((l) => l.id));
     ligneFormulaire = null;
+    voletSaisie = false;
     selection = new Set();
     curseur = -1;
     confirmer(message);
@@ -754,6 +759,8 @@
 
   function clicLigne(e, i) {
     if (e.target.closest("button, input, select, a")) return;
+    // Téléphone et tablette : toucher une opération ouvre sa fiche.
+    if (appareil.volet) return void (edition = lignes[i].id);
     if (e.shiftKey && ancre >= 0) activer(i, true);
     else if (e.ctrlKey || e.metaKey) {
       const s = new Set(selection);
@@ -892,7 +899,7 @@
     }
     const rapprochee = l.etat === "rapproche";
     ouvrirMenu(e, [
-      !lectureSeule && { libelle: "Modifier", icone: "crayon", raccourci: "Entrée", action: () => formulaire?.focaliser() },
+      !lectureSeule && { libelle: "Modifier", icone: "crayon", raccourci: "Entrée", action: () => (appareil.volet ? (edition = l.id) : formulaire?.focaliser()) },
       { libelle: "Détails et pièces jointes…", icone: "oeil", action: () => (edition = l.id) },
       l.pieces && { libelle: l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe", icone: "trombone", action: () => voirPieces(null, l) },
       "-",
@@ -1086,7 +1093,7 @@
         <button class="lien" onclick={reinitialiserFiltres} title="Revenir à la vue Toutes, sans filtre, triée par date (la vue de chaque compte est mémorisée sur ce PC)">Réinitialiser</button>
       {/if}
     </div>
-    <input class="recherche" placeholder="Rechercher… (Ctrl+F)" bind:value={filtre.texte} oninput={rechercher} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
+    <input class="recherche" placeholder={appareil.tactile ? "Rechercher…" : "Rechercher… (Ctrl+F)"} bind:value={filtre.texte} oninput={rechercher} bind:this={champRecherche} aria-label="Rechercher dans le registre" />
     <button
       class:actif={filtresOuverts}
       aria-expanded={filtresOuverts}
@@ -1338,7 +1345,11 @@
               Aucune opération dans ce compte pour l'instant.
               {#if !lectureSeule}
                 {#if versionWeb}
-                  Saisissez une première opération dans le formulaire ci-dessous.
+                  {#if appareil.volet}
+                    <button class="primaire" onclick={() => (voletSaisie = true)}>Saisir une opération</button>
+                  {:else}
+                    Saisissez une première opération dans le formulaire ci-dessous.
+                  {/if}
                 {:else}
                   Importez un relevé de votre banque, ou saisissez une première opération dans le formulaire ci-dessous.
                   <button onclick={() => onaller("import")}>Importer un relevé…</button>
@@ -1386,6 +1397,11 @@
   {/if}
   </div>
   {#if !lectureSeule && compteId !== null}
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <div class="volet-saisie" class:ouvert={voletSaisie} onclick={(e) => { if (e.target === e.currentTarget) voletSaisie = false; }}>
+    {#if appareil.volet && voletSaisie}
+      <div class="tete-volet"><strong translate="no">{compte?.nom}</strong><button onclick={() => (voletSaisie = false)} aria-label="Fermer"><Icone nom="fermer" taille="1.3em" /></button></div>
+    {/if}
     <FormulaireSaisie
       bind:this={formulaire}
       {compteId}
@@ -1395,8 +1411,9 @@
       {demandeMode}
       onenregistre={enregistre}
       onnouvelle={() => { ligneFormulaire = null; selection = new Set(); curseur = -1; }}
-      onplus={(id) => (edition = id)}
+      onplus={(id) => { voletSaisie = false; edition = id; }}
     />
+    </div>
   {/if}
 {/if}
 
@@ -1499,6 +1516,7 @@
 {/if}
 
 <style>
+  .volet-saisie { display: contents; } /* un vrai volet sur téléphone, en ligne : web.css */
   /* Titres de colonnes visibles pendant le défilement (sous le bandeau de rapprochement). */
   .registre thead th { position: sticky; top: var(--hauteur-tete, 0px); z-index: 2; }
   .tete-registre {

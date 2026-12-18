@@ -184,7 +184,7 @@
   {/if}
 
   <div class="defile-x">
-  <table>
+  <table class="tableau-budgets">
     <thead>
       <tr>
         <th>Catégorie</th><th class="montant">Budget</th><th class="montant">Dépensé</th>

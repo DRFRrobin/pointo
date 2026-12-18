@@ -52,8 +52,9 @@ function bandeauDeSecours(erreur) {
 }
 
 function demarrer() {
-  // Chaque fenêtre modale garde les boutons de la fenêtre utilisables (lib/bandeauModal.js).
-  brancherBandeauModal();
+  // Chaque fenêtre modale garde les boutons de la fenêtre utilisables (lib/bandeauModal.js) ; dans
+  // un navigateur, il n'y en a pas.
+  if (!versionWeb) brancherBandeauModal();
   try {
     mount(App, { target: document.getElementById("app") });
   } catch (e) {
@@ -70,6 +71,6 @@ function demarrer() {
 }
 
 // Le dictionnaire est chargé avant le premier affichage, pour ne pas montrer le français un instant.
-changerLangue(langueValide(reglages.langue))
+Promise.all([changerLangue(langueValide(reglages.langue)), versionWeb ? import("./web.css") : null])
   .catch(() => {})
   .then(demarrer);

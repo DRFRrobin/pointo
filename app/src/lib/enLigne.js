@@ -8,8 +8,9 @@ const RUBRIQUES = ["assistant", "ia", "mcp", "import", "exports", "chiffrement",
 const METHODES = ["mot_de_passe_memorise", "fichier_cle", "mot_de_passe_et_fichier_cle"];
 
 export const ecranDisponible = (code, enLigne) => !enLigne || !ECRANS.includes(code);
-/** La page « Application Windows » n'a de sens qu'en ligne ; les autres suivent la liste. */
-export const pageDisponible = (id, enLigne) => (enLigne ? !PAGES.includes(id) : id !== "application");
+/** Pages qui n'ont de sens qu'en ligne ; les autres suivent la liste. */
+const PAGES_EN_LIGNE = ["installation", "application"];
+export const pageDisponible = (id, enLigne) => (enLigne ? !PAGES.includes(id) : !PAGES_EN_LIGNE.includes(id));
 export const rubriqueDisponible = (id, enLigne) => !enLigne || !RUBRIQUES.includes(id);
 export const methodeDisponible = (code, enLigne) => !enLigne || !METHODES.includes(code);
 

@@ -9,13 +9,13 @@ test("dans l'application, rien n'est retiré", () => {
   for (const e of ["assistant", "import", "exports", "chiffrement", "registre"]) assert.ok(ecranDisponible(e, false));
   for (const m of METHODES) assert.ok(methodeDisponible(m.code, false));
   for (const r of RUBRIQUES) assert.ok(rubriqueDisponible(r.id, false));
-  assert.deepEqual(pagesVisibles(false).map((p) => p.id), PAGES_PARAMETRES.map((p) => p.id).filter((id) => id !== "application"));
+  assert.deepEqual(pagesVisibles(false).map((p) => p.id), PAGES_PARAMETRES.map((p) => p.id).filter((id) => !["installation", "application"].includes(id)));
 });
 
 test("en ligne, l'IA, les imports, les exports et la protection disparaissent", () => {
   for (const e of ["assistant", "import", "exports", "chiffrement"]) assert.ok(!ecranDisponible(e, true));
   for (const e of ["accueil", "registre", "rapprochement", "echeances", "rapports", "budgets", "placements", "comptes", "categories", "regles", "taux"]) assert.ok(ecranDisponible(e, true));
-  assert.deepEqual(pagesVisibles(true).map((p) => p.id), ["apparence", "registre", "journal", "application"]);
+  assert.deepEqual(pagesVisibles(true).map((p) => p.id), ["apparence", "registre", "journal", "installation", "application"]);
   assert.ok(!pageDisponible("ia", true));
 });
 

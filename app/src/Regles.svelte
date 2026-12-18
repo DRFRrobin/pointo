@@ -1,4 +1,5 @@
 <script>
+  import { enFiches } from "./lib/fiches.js";
   import { sansDoublon } from "./lib/garde.js";
   import { onMount, tick } from "svelte";
   import { annoncerAnnulable } from "./lib/annonces.svelte.js";
@@ -87,7 +88,7 @@
   </form>
 {/if}
 
-<table>
+<table {@attach enFiches}>
   <thead><tr><th>Priorité</th><th>Condition</th><th>Catégorie</th><th>Tiers</th><th></th></tr></thead>
   <tbody>
     {#each visibles as r (r.id)}

@@ -16,11 +16,15 @@
   import { duree } from "./lib/reglages.svelte.js";
   import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
   import { erreurProtege } from "./lib/chiffrement.js";
-  import { versionWeb } from "./lib/web.js";
+  import { versionWeb, reprises, reprendre, oublierReprise } from "./lib/web.js";
+  import Installation from "./Installation.svelte";
 
   let { onouvert } = $props();
   let recents = $state([]);
   let erreur = $state("");
+  // Pointo en ligne : copies gardées dans le navigateur.
+  let copies = $state([]);
+  let aOublier = $state(null);
   let assistant = $state(false);
   // Fichier protégé dont on attend le mot de passe.
   let protege = $state(null);
@@ -31,6 +35,7 @@
       history.replaceState(null, "", location.pathname);
       return demo();
     }
+    if (versionWeb) copies = await reprises();
     recents = await fichiersRecents();
     protege = (await fichierProtegeEnAttente().catch(() => null)) ?? null;
   });
@@ -60,6 +65,17 @@
   }
   const ouvrirRecent = (chemin) => essayer(() => ouvrirFichier(chemin), chemin);
   const demo = () => essayer(ouvrirDemo);
+  async function ouvrirCopie(c) {
+    const chemin = await reprendre(c.id).catch((e) => void (erreur = String(e?.message ?? e)));
+    if (chemin) await essayer(() => ouvrirFichier(chemin), chemin);
+  }
+  async function oublierCopie(c) {
+    // Une copie qui n'est dans aucun fichier serait perdue : on demande avant.
+    if (!c.enregistre && aOublier !== c.id) return void (aOublier = c.id);
+    await oublierReprise(c.id);
+    copies = await reprises();
+  }
+  const quand = (d) => new Date(d).toLocaleString(document.documentElement.lang || "fr", { dateStyle: "medium", timeStyle: "short" });
 
   /** « C:\\Comptes\\Maison.pointo » → nom du fichier et dossier, affichés l'un sous l'autre. */
   const decouper = (chemin) => {
@@ -97,7 +113,24 @@
 {:else}
 <section>
   <h2>Bienvenue dans Pointo</h2>
-  <p>Tenez vos comptes, pointez, rapprochez. Tout reste sur votre PC, dans un seul fichier.</p>
+  <p>{versionWeb ? "Tenez vos comptes, pointez, rapprochez. Tout reste sur votre appareil, dans un seul fichier." : "Tenez vos comptes, pointez, rapprochez. Tout reste sur votre PC, dans un seul fichier."}</p>
+
+  {#if copies.length}
+    <h3>Reprendre</h3>
+    <ul class="copies">
+      {#each copies as c (c.id)}
+        <li out:slide={{ duration: duree(160) }}>
+          <button class="recent" onclick={() => ouvrirCopie(c)}><Icone nom="document" taille="1.4rem" /><span><strong translate="no">{c.nom.replace(/\.pointo$/i, "")}</strong><small>{c.enregistre ? "Copie gardée dans ce navigateur" : "Pas encore enregistré dans un fichier"} · <span translate="no">{quand(c.date)}</span></small></span></button>
+          {#if aOublier === c.id}
+            <button class="danger" onclick={() => oublierCopie(c)}>Supprimer</button>
+            <button onclick={() => (aOublier = null)}>Annuler</button>
+          {:else}
+            <button class="oublier" onclick={() => oublierCopie(c)} aria-label="Retirer cette copie du navigateur" title="Retirer cette copie du navigateur"><Icone nom="fermer" taille="1em" /></button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
   <div class="actions">
     <button class="choix principal" onclick={nouveau}>
@@ -110,6 +143,8 @@
       <Icone nom="visite" taille="1.6rem" /><span><strong>Essayer la démonstration</strong><small>Des comptes fictifs, rien n'est enregistré</small></span>
     </button>
   </div>
+
+  {#if versionWeb}<Installation replie />{/if}
 
   {#if erreur}<p class="negatif" role="alert">{erreur}</p>{/if}
 
@@ -154,7 +189,7 @@
   .choix { display: flex; align-items: center; gap: 0.8rem; padding: 0.9rem 1rem; border-radius: 14px; text-align: left; }
   .choix > :global(svg) { color: var(--encre-texte); transition: transform var(--vitesse); }
   .choix:hover > :global(svg) { transform: scale(1.12); }
-  .choix span, .recent span { display: grid; min-width: 0; }
+  .choix > span, .recent > span { display: grid; min-width: 0; }
   .choix small, .recent small { color: var(--texte-doux); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .choix.principal { grid-column: 1 / -1; background: var(--encre); color: var(--sur-encre); border-color: var(--encre); }
   .choix.principal > :global(svg) { color: inherit; }

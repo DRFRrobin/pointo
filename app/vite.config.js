@@ -53,13 +53,22 @@ function moteurWeb() {
     },
     // Installable comme une application (Chrome, Edge) : manifeste et couleur de la barre.
     transformIndexHtml(html) {
-      return html.replace("</head>", `    <link rel="manifest" href="manifest.webmanifest" />\n    <meta name="theme-color" content="#1d3bd1" />\n  </head>`);
+      return html
+        .replace('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
+        .replace("</head>", `    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icone-180.png" />
+    <meta name="theme-color" content="#1d3bd1" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pointo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>`);
     },
     generateBundle() {
       this.emitFile({
         type: "asset",
         fileName: "manifest.webmanifest",
         source: JSON.stringify({
+          id: "./",
           name: "Pointo",
           short_name: "Pointo",
           description: "Tenir ses comptes, pointer, rapprocher. Vos fichiers restent sur votre ordinateur.",
@@ -69,9 +78,23 @@ function moteurWeb() {
           display: "standalone",
           background_color: "#12151d",
           theme_color: "#1d3bd1",
-          icons: [{ src: "logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+          categories: ["finance", "productivity"],
+          icons: [
+            { src: "icone-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: "icone-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: "icone-pleine-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+            { src: "logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+          ],
+          // Montrées par Chrome et Edge dans la fenêtre d'installation.
+          screenshots: [
+            { src: "capture-telephone.png", sizes: "780x1688", type: "image/png", form_factor: "narrow", label: "L'Accueil sur un téléphone" },
+            { src: "capture-ordinateur.png", sizes: "1400x900", type: "image/png", form_factor: "wide", label: "L'Accueil sur un ordinateur" },
+          ],
         }, null, 2),
       });
+      // Icônes d'installation et captures, dessinées depuis logo.svg et la démonstration.
+      const images = join(racineMoteur, "..", "images");
+      for (const nom of readdirSync(images)) this.emitFile({ type: "asset", fileName: nom, source: readFileSync(join(images, nom)) });
       for (const nom of ["pointo_web.js", "pointo_web_bg.wasm"]) {
         this.emitFile({ type: "asset", fileName: `moteur/${nom}`, source: readFileSync(join(racineMoteur, nom)) });
       }
@@ -87,7 +110,7 @@ function horsLigne() {
     name: "pointo-hors-ligne",
     enforce: "post",
     generateBundle(_options, bundle) {
-      const fichiers = ["./", ...Object.keys(bundle), ...readdirSync(dossierPublic)].filter((f) => f !== "hors-ligne.js");
+      const fichiers = ["./", ...Object.keys(bundle), ...readdirSync(dossierPublic)].filter((f) => f !== "hors-ligne.js" && !f.startsWith("capture-"));
       const version = createHash("sha256").update(JSON.stringify(Object.values(bundle).map((b) => b.fileName + (b.code ?? b.source?.length ?? "")))).digest("hex").slice(0, 12);
       this.emitFile({
         type: "asset",

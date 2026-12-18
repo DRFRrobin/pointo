@@ -16,6 +16,7 @@
   import CompteFormulaire from "./CompteFormulaire.svelte";
   import Icone from "./Icone.svelte";
   import { versionWeb } from "./lib/web.js";
+  import { appareil } from "./lib/appareil.svelte.js";
   import { iso } from "./lib/saisie.js";
   import { prendre, demande, compteActif } from "./lib/compteActif.svelte.js";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
@@ -350,10 +351,14 @@
   />
 {:else}
   <p class="aide">
+    {#if appareil.tactile}
+    Les comptes sont rangés par catégorie, dans cet ordre, dans le menu et sur l'Accueil. Les flèches changent l'ordre.
+    {:else}
     Les comptes sont rangés par catégorie, dans cet ordre, dans la barre latérale et sur l'Accueil.
     Faites glisser un compte ou une catégorie par sa poignée <Icone nom="poignee" taille="1em" />, ou utilisez les flèches.
     {#if !versionWeb}L'étoile <Icone nom="etoile" taille="1em" /> choisit le compte par défaut, où l'IA ajoute une opération quand vous ne nommez pas de compte.{/if}
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.
+    {/if}
   </p>
 
   {#if rangement.tri !== "manuel"}

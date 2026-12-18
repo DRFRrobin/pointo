@@ -18,7 +18,8 @@ disque à l'enregistrement.
 - **Interface** : la même que l'application (`app/src`). En mode `web`, `lib/api.js` envoie les
   commandes à `lib/web.js`, qui parle au moteur et gère l'ouverture et l'enregistrement des fichiers
   (API d'accès aux fichiers de Chrome et Edge : « Enregistrer » réécrit le fichier choisi, et
-  chaque modification est enregistrée automatiquement ; ailleurs, le fichier est téléchargé).
+  chaque modification est enregistrée automatiquement ; ailleurs, le fichier est téléchargé ou partagé,
+  et une copie de reprise est gardée dans le navigateur, `lib/reprise.js`).
 
 ## Construire et lancer
 
