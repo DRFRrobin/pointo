@@ -1,5 +1,8 @@
 <script>
   import { onMount } from "svelte";
+  import { dateFr } from "./lib/format.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
+  import Aide from "./Aide.svelte";
   import { listeTaux, definirTaux, supprimerTaux, aujourdHui, etatTauxBce, activerTauxBce, actualiserTauxBce } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -39,10 +42,11 @@
     charger();
   });
 
-  async function agir(f) {
+  async function agir(f, message = "") {
     erreur = "";
     try {
       await f();
+      if (message) annoncerAnnulable(message);
       await charger();
       onmodifie();
     } catch (e) {
@@ -51,8 +55,10 @@
   }
 </script>
 
-<h2>Taux de change</h2>
-<p><small>Saisis à la main : 1 unité de la devise vaut … {donnees.reference}. Un taux reste valable jusqu'au suivant. Le patrimoine de l'Accueil et les opérations en devise étrangère s'en servent.</small></p>
+<div class="entete-page">
+  <h2>Devises</h2>
+  <span class="aide-titre"><Aide titre="À propos des taux de change">Saisis à la main : 1 unité de la devise vaut … {donnees.reference}. Un taux reste valable jusqu'au suivant. Le patrimoine de l'Accueil et les opérations en devise étrangère s'en servent.</Aide></span>
+</div>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 {#if bce}
   <section class="carte">
@@ -73,21 +79,23 @@
   </section>
 {/if}
 {#if !lectureSeule}
-  <div class="barre carte">
-    <input placeholder="Devise (USD)" size="8" bind:value={saisie.devise} />
-    <input type="date" min="1900-01-01" max="2100-12-31" bind:value={saisie.date} />
-    <input placeholder="Taux (0,92)" size="10" bind:value={saisie.taux} />
-    <button class="primaire" onclick={() => agir(() => definirTaux(saisie.devise, saisie.date, saisie.taux))}>Enregistrer</button>
-  </div>
+  <form class="champs-ligne carte" onsubmit={(e) => { e.preventDefault(); agir(async () => { await definirTaux(saisie.devise, saisie.date, saisie.taux); saisie.taux = ""; }, "Taux enregistré."); }}>
+    <label>Devise <input placeholder="USD" size="5" maxlength="3" bind:value={saisie.devise} /></label>
+    <label>À partir du <input type="date" min="1900-01-01" max="2100-12-31" bind:value={saisie.date} /></label>
+    <label>1 {saisie.devise.toUpperCase() || "unité"} vaut, en {donnees.reference} <input placeholder="0,92" size="10" bind:value={saisie.taux} /></label>
+    <button class="primaire" disabled={!saisie.devise.trim() || !saisie.taux.trim()}>Enregistrer</button>
+  </form>
 {/if}
 <table>
   <thead><tr><th>Devise</th><th>À partir du</th><th class="montant">Taux ({donnees.reference})</th><th></th></tr></thead>
   <tbody>
     {#each donnees.taux as t}
       <tr>
-        <td>{t.devise}</td><td>{t.date}</td><td class="montant">{t.taux}</td>
-        <td>{#if !lectureSeule}<button class="mini danger" onclick={() => agir(() => supprimerTaux(t.devise, t.date))}>Supprimer</button>{/if}</td>
+        <td>{t.devise}</td><td>{dateFr(t.date)}</td><td class="montant">{t.taux}</td>
+        <td class="montant">{#if !lectureSeule}<button class="mini danger" onclick={() => agir(() => supprimerTaux(t.devise, t.date), "Taux supprimé.")}>Supprimer</button>{/if}</td>
       </tr>
+    {:else}
+      <tr><td colspan="4"><div class="ecran-vide"><p>Aucun taux. Vous n'en avez besoin que si un compte ou une opération est dans une autre devise que {donnees.reference}.</p></div></td></tr>
     {/each}
   </tbody>
 </table>

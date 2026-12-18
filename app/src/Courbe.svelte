@@ -68,7 +68,7 @@
       {#if seuil != null}
         <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(seuil)} y2={y(seuil)} class="seuil" />
       {/if}
-      <path d={trace} class="ligne" />
+      <path d={trace} class="ligne" pathLength="1" />
       <circle cx={x(points.length - 1)} cy={y(valeurs.at(-1))} r="4" class="point" />
       {#if repere != null && points[repere]}
         <circle cx={x(repere)} cy={y(points[repere].centimes)} r="4.5" class="repere" />
@@ -96,9 +96,11 @@
   .courbe { position: relative; margin: 0; width: 100%; min-width: 0; }
   svg { display: block; overflow: visible; touch-action: none; }
   svg.cliquable { cursor: pointer; }
-  .aire { fill: color-mix(in srgb, var(--serie-1) 12%, transparent); }
+  .aire { fill: color-mix(in srgb, var(--serie-1) 12%, transparent); animation: apparaitre calc(var(--vitesse) * 4) ease-out; }
   .grille { stroke: var(--grille); }
-  .ligne { fill: none; stroke-linecap: round; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; }
+  .ligne { fill: none; stroke-linecap: round; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; animation: tracer calc(var(--vitesse) * 4) ease-out; }
+  /* Le trait se dessine de gauche à droite ; les tirets ne servent que pendant l'animation. */
+  @keyframes tracer { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
   .zero { stroke: var(--texte-doux); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.7; }
   .seuil { stroke: var(--crayon); stroke-width: 1; stroke-dasharray: 5 4; }
   .zone-negative { fill: color-mix(in srgb, var(--crayon) 8%, transparent); }

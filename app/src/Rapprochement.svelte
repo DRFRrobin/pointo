@@ -3,6 +3,10 @@
   import { compteActif, choisirCompte, demander } from "./lib/compteActif.svelte.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { onMount } from "svelte";
+  import { annoncer } from "./lib/annonces.svelte.js";
+  import Aide from "./Aide.svelte";
+  import Icone from "./Icone.svelte";
+  import MontantAnime from "./MontantAnime.svelte";
   import {
     listeComptes, vueRapprochement, demarrerRapprochement, modifierRapprochement,
     abandonnerRapprochement, terminerRapprochement, annulerDernierRapprochement,
@@ -15,7 +19,6 @@
   let compteId = $state(null);
   let vue = $state(null);
   let erreur = $state("");
-  let info = $state("");
   let formulaire = $state({ date: aujourdHui(), solde: "" });
   let edition = $state(false); // modification de la date / du solde du relevé en cours
   let pause = $state(false);
@@ -46,10 +49,9 @@
 
   async function action(f, message = "") {
     erreur = "";
-    info = "";
     try {
       await f();
-      if (message) info = message;
+      if (message) annoncer(message);
       await charger();
       onmodifie();
     } catch (e) {
@@ -74,7 +76,11 @@
     edition = true;
   }
 
-  const pointer = (o) => action(() => basculerPointage(o.id));
+  let pointeeA = $state(null); // case qu'on vient de cliquer (animation)
+  const pointer = (o) => {
+    pointeeA = o.id;
+    return action(() => basculerPointage(o.id));
+  };
   /** Case d'en-tête : pointe toute la colonne, ou la dépointe si tout y est déjà pointé. */
   const pointerListe = (liste) => {
     const toutes = liste.length > 0 && liste.every((o) => o.pointee);
@@ -107,7 +113,7 @@
     action(async () => {
       const n = await terminerRapprochement(vue.en_cours.id, ajuster);
       confirmeAjustement = false;
-      info = `Rapprochement terminé : ${n} opération(s) rapprochée(s).`;
+      annoncer(`Rapprochement terminé : ${n} opération(s) rapprochée(s).`);
       formulaire = { date: aujourdHui(), solde: "" };
     });
 
@@ -123,45 +129,50 @@
   const doublons = $derived((vue?.en_cours?.operations ?? []).filter((o) => o.doublon));
 </script>
 
+<div class="entete-page">
+  <h2>Rapprochements</h2>
+  <span class="aide-titre"><Aide titre="À propos du rapprochement">Rapprocher, c'est vérifier que vos opérations correspondent au relevé de la banque : cochez celles qui y figurent jusqu'à un écart nul, puis « Terminer » les verrouille.</Aide></span>
+  {#if comptes.length}
+    <label class="choix">Compte
+      <select bind:value={compteId} onchange={() => { compteActif.id = compteId; vue = null; pause = false; erreur = ""; charger(); }}>
+        {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
+      </select>
+    </label>
+  {/if}
+</div>
 {#if comptes.length === 0}
   <p>Le rapprochement compare un compte à son relevé bancaire. Commencez par créer votre premier compte.</p>
   {#if !lectureSeule}<button class="primaire" onclick={() => onaller("comptes")}>Créer un compte</button>{/if}
 {:else}
-  <div class="barre">
-    <label>Compte
-      <select bind:value={compteId} onchange={() => { compteActif.id = compteId; vue = null; pause = false; erreur = ""; info = ""; charger(); }}>
-        {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
-      </select>
-    </label>
-  </div>
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-  {#if info}<p>{info}</p>{/if}
 
   {#if vue}
     {#if !vue.en_cours}
-      <h2>Nouveau rapprochement</h2>
-      <p>Solde de début : <strong>{vue.solde_debut} {vue.devise}</strong></p>
+      <section class="carte depart">
+      <h3>Nouveau rapprochement</h3>
+      <p>Prenez votre relevé bancaire et recopiez sa date et son solde final. Solde de début : <strong>{vue.solde_debut} {vue.devise}</strong></p>
       {#if !lectureSeule}
-        <div class="barre">
+        <form class="champs-ligne" onsubmit={(e) => { e.preventDefault(); commencer(); }}>
           <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date} /></label>
           <label>{vue.libelle_releve} : solde final
             <input bind:value={formulaire.solde} placeholder="0,00" size="12" />
           </label>
-          <button class="primaire" onclick={commencer}>Commencer</button>
-        </div>
+          <button class="primaire">Commencer</button>
+        </form>
       {/if}
+      </section>
     {:else if pause}
-      <h2>Rapprochement en pause</h2>
+      <h3>Rapprochement en pause</h3>
       <p>Le pointage est conservé, même si vous fermez le fichier.</p>
       <button class="primaire" onclick={() => (pause = false)}>Reprendre</button>
     {:else}
       {@const r = vue.en_cours}
-      <h2>Rapprochement au {dateFr(r.date_releve)}</h2>
+      <h3>Rapprochement au {dateFr(r.date_releve)}</h3>
       <div class="bandeau" class:nul={r.ecart_centimes === 0}>
         <span>Solde de début<br /><strong>{r.solde_debut}</strong></span>
         <span>{vue.libelle_releve}<br /><strong>{r.solde_fin}</strong></span>
         <span>Total pointé<br /><strong>{r.total_pointe}</strong></span>
-        <span>Écart<br /><strong class:negatif={r.ecart_centimes !== 0}>{r.ecart}</strong></span>
+        <span>Écart<br /><strong class:negatif={r.ecart_centimes !== 0}><MontantAnime centimes={r.ecart_centimes} texte={r.ecart} /></strong></span>
       </div>
       {#if !lectureSeule}
         {#if edition}
@@ -241,6 +252,7 @@
                       <button
                         class="case"
                         class:cochee={o.pointee}
+                        class:vient={pointeeA === o.id}
                         disabled={lectureSeule}
                         onclick={() => pointer(o)}
                         title={o.pointee ? "Pointée : cliquer pour dépointer" : "Non pointée : cliquer pour pointer"}
@@ -265,9 +277,9 @@
       </div>
     {/if}
 
-    <h2>Historique</h2>
+    <h3>Historique</h3>
     {#if vue.historique.length === 0}
-      <p><em>Aucun rapprochement terminé.</em></p>
+      <p class="doux">Aucun rapprochement terminé sur ce compte.</p>
     {:else}
       <table>
         <thead>
@@ -289,11 +301,12 @@
       {/if}
     {/if}
 
-    <h2>
-      <button class="mini" onclick={() => (afficherAudit = !afficherAudit)}>
-        Journal des modifications d'opérations rapprochées ({audit.length}) {afficherAudit ? "▲" : "▼"}
+    <p class="journal">
+      <button class="lien" aria-expanded={afficherAudit} onclick={() => (afficherAudit = !afficherAudit)}>
+        <span class="fleche" class:ouvert={afficherAudit} aria-hidden="true"><Icone nom="suivant" taille="0.9em" /></span>
+        Journal des modifications d'opérations rapprochées ({audit.length})
       </button>
-    </h2>
+    </p>
     {#if afficherAudit}
       {#if audit.length === 0}
         <p><em>Aucune modification confirmée.</em></p>
@@ -312,7 +325,14 @@
 {/if}
 
 <style>
+  .choix { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--texte-doux); font-size: 0.9rem; }
+  .depart { max-width: 46rem; }
+  .depart h3 { margin-top: 0; }
+  .journal { margin-top: 1.2rem; }
+  .fleche { display: inline-grid; transition: rotate var(--vitesse); }
+  .fleche.ouvert { rotate: 90deg; }
   .bandeau {
+    transition: background var(--vitesse), border-color var(--vitesse);
     display: flex; flex-wrap: wrap; gap: 0.4rem 2rem; padding: 0.55rem 1rem; margin-bottom: 0.6rem;
     border-radius: var(--rayon); box-shadow: var(--ombre); color: var(--texte-doux); font-size: 0.9rem;
     background: color-mix(in srgb, #ffb703 18%, var(--surface)); border: 1px solid color-mix(in srgb, #ffb703 55%, var(--bordure));

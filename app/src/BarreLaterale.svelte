@@ -3,6 +3,8 @@
   // solde, puis le patrimoine et « Gérer ». Un clic sur un compte ouvre son registre.
   // Réduite à des icônes (réglage ou fenêtre moyenne), elle se déplie au survol ; en fenêtre
   // étroite, elle s'ouvre en tiroir depuis le bouton menu de la barre du haut.
+  import { crossfade, slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
   import Icone from "./Icone.svelte";
   import { chat } from "./lib/discussion.svelte.js";
   import { compteActif, demander } from "./lib/compteActif.svelte.js";
@@ -83,7 +85,12 @@
     if (triOuvert && !menuTri?.contains(e.target) && !boutonTri?.contains(e.target)) triOuvert = false;
   }
 
+  // Le repère de l'écran ouvert glisse d'une entrée à l'autre.
+  const [envoyer, recevoir] = crossfade({ duration: () => duree(220) });
+
   let gererOuvert = $state(false);
+  // « Gérer » est en bas de la barre : sa liste, une fois dépliée, est amenée à l'écran.
+  const montrerGerer = (e) => e.currentTarget.scrollIntoView({ block: "nearest", behavior: duree(1) ? "smooth" : "auto" });
   const dansGerer = $derived(gerer.some(([c]) => c === onglet));
   $effect(() => {
     if (dansGerer) gererOuvert = true;
@@ -93,10 +100,14 @@
 
 <svelte:window onpointerdown={clicDehors} />
 
+{#snippet repere()}
+  <span class="repere" aria-hidden="true" in:recevoir={{ key: "repere" }} out:envoyer={{ key: "repere" }}></span>
+{/snippet}
+
 <nav class="laterale" class:reduite class:tiroir aria-label="Navigation principale">
   <ul class="zones">
-    {#each zones as [code, libelle, icone, raccourci]}
-      <li>
+    {#each zones as [code, libelle, icone, raccourci, debut]}
+      <li class:debut>
         <button
           class="zone"
           class:actif={onglet === code}
@@ -104,6 +115,7 @@
           title={raccourci ? `${libelle} (${raccourci})` : libelle}
           onclick={() => onaller(code)}
         >
+          {#if onglet === code}{@render repere()}{/if}
           <Icone nom={icone} />
           <span class="texte">{libelle}</span>
           {#if code === "assistant" && chat.envoi}
@@ -169,6 +181,7 @@
                 onclick={() => oncompte(c.id)}
                 oncontextmenu={(e) => menuCompte(e, c)}
               >
+                {#if onglet === "registre" && compteId === c.id}{@render repere()}{/if}
                 <span class="initiale" aria-hidden="true">{c.nom.slice(0, 1).toUpperCase()}</span>
                 <span class="nom"><span translate="no">{c.nom}</span>{#if c.rapprochement_en_cours}<span class="pause" title="Rapprochement en pause"> ◔</span>{/if}</span>
                 <span class="solde" class:negatif={c.actuel_centimes < 0}>{c.solde_actuel}</span>
@@ -189,16 +202,17 @@
   </div>
 
   <div class="pied">
-    <button class="zone" class:actif={dansGerer} aria-expanded={gererOuvert} onclick={() => (gererOuvert = !gererOuvert)} title="Comptes, catégories et tiers, règles, devises, exports">
+    <button class="zone" class:contient={dansGerer} aria-expanded={gererOuvert} onclick={() => (gererOuvert = !gererOuvert)} title="Comptes, catégories et tiers, règles, devises, exports et sauvegardes, chiffrement">
       <Icone nom="gerer" />
       <span class="texte">Gérer</span>
-      <span class="chevron" aria-hidden="true">{gererOuvert ? "▴" : "▾"}</span>
+      <span class="chevron" class:ouvert={gererOuvert} aria-hidden="true"><Icone nom="chevron" taille="1.1em" /></span>
     </button>
     {#if gererOuvert}
-      <ul class="gerer">
+      <ul class="gerer" transition:slide={{ duration: duree(180) }} onintroend={montrerGerer}>
         {#each gerer as [code, libelle, icone]}
           <li>
             <button class="zone sous" class:actif={onglet === code} aria-current={onglet === code ? "page" : undefined} onclick={() => onaller(code)} title={libelle}>
+              {#if onglet === code}{@render repere()}{/if}
               <Icone nom={icone} />
               <span class="texte">{libelle}</span>
             </button>
@@ -236,6 +250,8 @@
   }
   ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
   button.zone, button.compte {
+    position: relative;
+    isolation: isolate;
     width: 100%;
     display: flex;
     align-items: center;
@@ -253,12 +269,13 @@
     white-space: nowrap;
   }
   button.zone:hover, button.compte:hover { background: color-mix(in srgb, var(--encre) 9%, transparent); }
-  button.actif {
-    background: color-mix(in srgb, var(--encre) 15%, transparent);
-    box-shadow: inset 3px 0 0 var(--encre);
-    color: var(--encre-texte);
-    font-weight: 600;
+  button.actif { color: var(--encre-texte); font-weight: 600; }
+  button.contient { color: var(--encre-texte); }
+  .repere {
+    position: absolute; inset: 0; z-index: -1;
+    background: color-mix(in srgb, var(--encre) 15%, transparent); box-shadow: inset 3px 0 0 var(--encre);
   }
+  li.debut { margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid color-mix(in srgb, var(--bordure) 70%, transparent); }
   .texte, .nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .badge {
     min-width: 1.2rem; height: 1.2rem; padding: 0 0.3rem; box-sizing: border-box; border-radius: 999px;
@@ -333,7 +350,8 @@
   .vide { padding: 0 0.9rem; color: var(--texte-doux); font-size: 0.9rem; }
   .pied { border-top: 1px solid var(--bordure); padding-top: 0.3rem; display: grid; gap: 1px; }
   .sous { padding-left: 1.6rem !important; font-size: 0.93rem; }
-  .chevron { font-size: 0.75rem; color: var(--texte-doux); }
+  .chevron { display: grid; color: var(--texte-doux); transition: rotate var(--vitesse); }
+  .chevron.ouvert { rotate: 180deg; }
   .reduire { color: var(--texte-doux) !important; font-size: 0.9rem; }
 
   /* Réduite : seulement les icônes et les initiales des comptes ; elle se déplie au survol ou

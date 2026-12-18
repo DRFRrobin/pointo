@@ -11,11 +11,21 @@
   import Courbe from "./Courbe.svelte";
   import Repartition from "./Repartition.svelte";
   import { regrouper, parRacine, ecart, couleur } from "./lib/graphiques.js";
-  import { montantCourt } from "./lib/format.js";
+  import { montantCourt, montantDevise } from "./lib/format.js";
+  import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
+  import { maconnerie } from "./lib/maconnerie.js";
+  import { versionWeb } from "./lib/web.js";
+  import { demander } from "./lib/compteActif.svelte.js";
+  import Icone from "./Icone.svelte";
+  import Segments from "./Segments.svelte";
+  import MontantAnime from "./MontantAnime.svelte";
 
   // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran ;
   // onoperation(op) : ouvre une opération dans son registre.
-  let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {}, onoperation = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {}, onoperation = () => {}, onsaisir = () => {} } = $props();
   let donnees = $state(null);
   let erreur = $state("");
   let personnaliser = $state(false);
@@ -44,12 +54,13 @@
         .then((r) => (grosses = r))
         .catch(() => (grosses = null));
     }
-    if (actif("depenses") || actif("habitude")) {
+    {
+      // Toujours lu : les chiffres du mois, en tête de page, s'en servent.
       recapitulatif({ compte_id: null, devise, mode: "mois", annee: Number(auj.slice(0, 4)), mois: Number(auj.slice(5, 7)), debut: auj, fin: auj })
         .then((r) => (depenses = r))
         .catch(() => (depenses = null));
     }
-    if (actif("prevision")) {
+    {
       rapportPrevision({ nombre: 60 }).then((r) => (prevision = r)).catch(() => (prevision = null));
     }
   }
@@ -73,9 +84,10 @@
       factures = [];
     }
   }
-  async function agir(f) {
+  async function agir(f, message = "") {
     try {
       await f();
+      if (message) annoncerAnnulable(message);
       onmodifie();
       await charger();
     } catch (e) {
@@ -110,26 +122,70 @@
   const habitude = $derived(racines.slice(0, 5));
   const maxHabitude = $derived(Math.max(1, ...habitude.flatMap((l) => [Math.abs(l.centimes), Math.abs(l.moyenne)])));
   const maxGrosse = $derived(Math.max(1, ...(grosses ?? []).map((o) => Math.abs(o.centimes))));
+  // Le mois en deux barres : ce qui est entré, ce qui est sorti, et ce qu'il reste.
+  const recuMois = $derived((depenses?.lignes ?? []).reduce((s, l) => s + Math.max(0, l.centimes), 0));
+  const sortiMois = $derived((depenses?.lignes ?? []).reduce((s, l) => s + Math.min(0, l.centimes), 0));
+  const maxMois = $derived(Math.max(1, recuMois, -sortiMois));
+  const total = $derived(donnees?.patrimoine ?? (donnees?.totaux?.length === 1 ? donnees.totaux[0] : null));
+  const faitPour = (o) => (o.compte_destination ? `Virement « ${o.libelle} » enregistré.` : o.centimes < 0 ? `« ${o.libelle} » payée.` : `« ${o.libelle} » déposée.`);
   const jourDuMois = Number(auj.slice(8, 10));
   const pointBas = $derived(prevision?.point_bas ? prevision.points.findIndex((p) => p.date === prevision.point_bas.date) : null);
-  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
+  const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "!" };
   const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 </script>
 
 <div class="entete">
   <h2>Accueil</h2>
-  <button class:actif={personnaliser} aria-pressed={personnaliser} onclick={() => (personnaliser = !personnaliser)}>{personnaliser ? "Terminer" : "Personnaliser"}</button>
+  {#if !lectureSeule}
+    <div class="raccourcis-accueil" role="group" aria-label="Actions courantes">
+      <button class="grand" onclick={() => onsaisir()} title="Nouvelle opération (Ctrl+N)"><Icone nom="plus" taille="1.3em" />Saisir une opération</button>
+      {#if !versionWeb}
+        <button class="grand" onclick={() => { demander("tickets"); onaller("registre"); }} title="Une photo ou un PDF : Pointo lit le montant, la date et le commerçant"><Icone nom="ticket" taille="1.3em" />Lire un ticket</button>
+        <button class="grand" onclick={() => onaller("import")} title="OFX, QIF, CSV ou XLSX"><Icone nom="import" taille="1.3em" />Importer un relevé</button>
+      {/if}
+    </div>
+  {/if}
+  <button class:actif={personnaliser} aria-pressed={personnaliser} onclick={() => (personnaliser = !personnaliser)}>{#if !personnaliser}<Icone nom="gerer" taille="1em" />{/if} {personnaliser ? "Terminer" : "Personnaliser"}</button>
 </div>
 
+{#if donnees && !erreur}
+  <section class="synthese" aria-label="En bref">
+    {#if total}
+      <div class="chiffre">
+        <span class="nom-chiffre">Patrimoine</span>
+        <strong class="valeur-chiffre" class:negatif={total.actuel?.startsWith("-")}>{total.actuel}</strong>
+        <button class="lien" onclick={() => onaller("rapports", { rapport: "patrimoine" })}>Voir son évolution</button>
+      </div>
+    {/if}
+    {#if depenses}
+      <div class="chiffre">
+        <span class="nom-chiffre">Reste de {NOMS_MOIS[Number(auj.slice(5, 7)) - 1]}</span>
+        <strong class="valeur-chiffre"><MontantAnime centimes={recuMois + sortiMois} texte={montantDevise(recuMois + sortiMois, depenses.devise)} /></strong>
+        <span class="duo" title="Reçu : {montantCourt(recuMois)} · Dépensé : {montantCourt(-sortiMois)}">
+          <span><i class="recu" style:width="{(recuMois / maxMois) * 100}%"></i></span>
+          <span><i class="sorti" style:width="{(-sortiMois / maxMois) * 100}%"></i></span>
+        </span>
+      </div>
+    {/if}
+    {#if prevision?.point_bas}
+      <div class="chiffre">
+        <span class="nom-chiffre">Point bas prévu</span>
+        <strong class="valeur-chiffre" class:negatif={prevision.point_bas.centimes < 0}>{prevision.point_bas_texte}</strong>
+        <button class="lien" onclick={() => onaller("rapports", { rapport: "prevision" })}>Le {dateFr(prevision.point_bas.date)}, comptes courants</button>
+      </div>
+    {/if}
+  </section>
+{/if}
+
 {#if personnaliser}
-  <div class="carte personnaliser">
+  <div class="carte personnaliser" transition:slide={{ duration: duree(180) }}>
     <p>Choisissez les modules de l'Accueil et leur ordre.</p>
     <ul>
       {#each reglages.accueil as m, i (m.id)}
-        <li>
+        <li animate:flip={{ duration: duree(200) }}>
           <label><input type="checkbox" checked={m.visible} onchange={() => basculer(i)} /> {NOMS[m.id]}</label>
-          <button class="mini" onclick={() => deplacer(i, -1)} disabled={i === 0} aria-label="Monter {NOMS[m.id]}">↑</button>
-          <button class="mini" onclick={() => deplacer(i, 1)} disabled={i === reglages.accueil.length - 1} aria-label="Descendre {NOMS[m.id]}">↓</button>
+          <button class="mini" onclick={() => deplacer(i, -1)} disabled={i === 0} aria-label="Monter {NOMS[m.id]}"><Icone nom="chevron-haut" taille="1em" /></button>
+          <button class="mini" onclick={() => deplacer(i, 1)} disabled={i === reglages.accueil.length - 1} aria-label="Descendre {NOMS[m.id]}"><Icone nom="chevron-bas" taille="1em" /></button>
         </li>
       {/each}
     </ul>
@@ -139,11 +195,13 @@
 {#if erreur}
   <p class="negatif">Erreur : {erreur}</p>
 {:else if !donnees}
-  <p>Chargement…</p>
+  <div class="modules attente" aria-busy="true" aria-label="Chargement…">
+    {#each [11, 9, 8, 10] as h}<div class="module carte squelette" style:height="{h}rem"></div>{/each}
+  </div>
 {:else}
-  <div class="modules">
-    {#each visibles as m (m.id)}
-      <section class="module carte mod-{m.id}" aria-labelledby="module-{m.id}">
+  <div class="modules" {@attach maconnerie}>
+    {#each visibles as m, rang (m.id)}
+      <section class="module carte mod-{m.id}" style:--rang={rang} aria-labelledby="module-{m.id}" animate:flip={{ duration: duree(260) }}>
         {#if m.id === "comptes"}
           <div class="tete"><h3 id="module-comptes">Mes comptes</h3><button class="lien" onclick={() => onaller("comptes")}>Gérer les comptes</button></div>
           <table>
@@ -198,14 +256,14 @@
           {#if factures.length}
             <ul class="liste">
               {#each factures.slice(0, 7) as o (`${o.echeance_id}|${o.date}`)}
-                <li class:retard={o.date < auj}>
+                <li out:slide={{ duration: duree(200) }} class:retard={o.date < auj}>
                   <span class="date">{o.date === auj ? "Aujourd'hui" : dateFr(o.date)}</span>
                   <span class="quoi">{o.libelle || "(sans libellé)"}<small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""}</small></span>
                   <span class="montant" class:negatif={o.centimes < 0}>{o.montant}</span>
                   <span class="actions">
                     {#if !lectureSeule && o.actionnable && (o.date <= auj || o.mode === "rappel")}
-                      <button class="mini primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, null))}>{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
-                      <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date))}>Ignorer</button>
+                      <button class="mini primaire" onclick={() => agir(() => validerOccurrence(o.echeance_id, o.date, null), faitPour(o))}>{o.compte_destination ? "Virer" : o.centimes < 0 ? "Payer" : "Déposer"}</button>
+                      <button class="mini" onclick={() => agir(() => ignorerOccurrence(o.echeance_id, o.date), `« ${o.libelle} » ignorée cette fois.`)}>Ignorer</button>
                     {/if}
                   </span>
                 </li>
@@ -220,9 +278,8 @@
           {#if depenses}
             <p class="total">Dépensé : <strong class="negatif">{depenses.total_depenses} {depenses.devise}</strong> · Reçu : <strong>{depenses.total_revenus} {depenses.devise}</strong></p>
             {#if depensesMois.length}
-              <div class="forme" role="group" aria-label="Forme du graphique">
-                <button class="mini" class:actif={reglages.forme_depenses !== "barre"} aria-pressed={reglages.forme_depenses !== "barre"} onclick={() => (reglages.forme_depenses = "anneau")}>Anneau</button>
-                <button class="mini" class:actif={reglages.forme_depenses === "barre"} aria-pressed={reglages.forme_depenses === "barre"} onclick={() => (reglages.forme_depenses = "barre")}>Barre</button>
+              <div class="forme">
+                <Segments etiquette="Forme du graphique" options={[["anneau", "Anneau"], ["barre", "Barre"]]} valeur={reglages.forme_depenses === "barre" ? "barre" : "anneau"} onchoisir={(v) => (reglages.forme_depenses = v)} />
               </div>
               <Repartition
                 parts={repartition.parts}
@@ -320,7 +377,7 @@
             <ul class="liste">
               {#if enRetard && !donnees.anomalies?.anomalies?.some((x) => x.genre === "echeance_en_retard")}
                 <li class="retard">
-                  <span class="date">⏰</span>
+                  <span class="date">!</span>
                   <button class="lien quoi" onclick={() => onaller("echeances")}>{enRetard} échéance{enRetard > 1 ? "s" : ""} en retard à valider</button>
                 </li>
               {/if}
@@ -331,7 +388,7 @@
                     title={a.genre === "echeance_en_retard" ? "Ouvrir l'échéancier" : "Ouvrir le registre du compte"}>{a.titre}<small>{a.detail} · {a.compte}</small></button>
                   <span></span>
                   <span class="actions">
-                    {#if !lectureSeule}<button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle))} title="Ne plus signaler ce point">Écarter</button>{/if}
+                    {#if !lectureSeule}<button class="mini" onclick={() => agir(() => ecarterAnomalie(a.cle), "Point écarté.")} title="Ne plus signaler ce point">Écarter</button>{/if}
                   </span>
                 </li>
               {/each}
@@ -359,14 +416,31 @@
 {/if}
 
 <style>
-  .entete { display: flex; align-items: center; gap: 0.75rem; }
+  .entete { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .entete h2 { margin-right: auto; }
+  .entete button { display: inline-flex; align-items: center; gap: 0.35rem; }
+  /* En bref : trois chiffres et les trois gestes les plus courants, avant les modules. */
+  .synthese { display: flex; flex-wrap: wrap; gap: 0.75rem 2.2rem; align-items: center; margin: 0.2rem 0 1rem; padding: 0.2rem 0.1rem; }
+  .chiffre { display: grid; gap: 0.1rem; align-content: start; min-width: 9rem; }
+  .nom-chiffre { font-size: 0.88rem; color: var(--texte-doux); }
+  .valeur-chiffre { font-family: "Archivo Variable", "Archivo", sans-serif; font-size: 1.6rem; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chiffre .lien { justify-self: start; padding: 0; font-size: 0.85rem; }
+  .duo { display: grid; gap: 3px; width: 10rem; padding-top: 0.25rem; }
+  .duo > span { height: 5px; border-radius: 3px; background: var(--brume); overflow: hidden; }
+  .duo i { display: block; height: 100%; border-radius: 3px; transition: width calc(var(--vitesse) * 2.5) ease-out; }
+  .duo .recu { background: var(--succes); }
+  .duo .sorti { background: var(--crayon); }
+  .raccourcis-accueil { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .grand { font-weight: 600; }
+  .grand :global(svg) { color: var(--encre-texte); transition: transform var(--vitesse); }
+  .grand:hover :global(svg) { transform: translateY(-2px); }
   .entete button.actif { border-color: var(--encre); color: var(--encre-texte); }
   .personnaliser ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-width: 26rem; }
   .personnaliser li { display: flex; gap: 0.4rem; align-items: center; }
   .personnaliser label { flex: 1; }
-  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: var(--marge-carte); align-items: start; }
-  .module { margin: 0; min-width: 0; }
+  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); column-gap: var(--marge-carte); grid-auto-rows: 4px; align-items: start; }
+  .modules.attente { grid-auto-rows: auto; gap: var(--marge-carte); }
+  .module { margin: 0; min-width: 0; animation: monter calc(var(--vitesse) * 1.8) ease-out both; animation-delay: calc(var(--rang, 0) * var(--vitesse) * 0.22); }
   .module.mod-comptes { grid-column: 1 / -1; }
   /* Les alertes de budget se replient selon la largeur de leur carte, pas de la fenêtre : en deux
      colonnes, la carte est étroite même sur un grand écran. */
@@ -378,14 +452,15 @@
   .liste li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.3rem 0.2rem; border-bottom: 1px solid var(--bordure); }
   .liste li.retard .date { color: var(--crayon); font-weight: 600; }
   .icone-anomalie { display: inline-block; width: 1.1rem; text-align: center; font-weight: 700; color: var(--texte-doux); }
+  .liste li.anomalie { grid-template-columns: 7.6rem minmax(0, 1fr) auto auto; }
+  .anomalie .date { white-space: nowrap; }
   .anomalie.double .icone-anomalie, .anomalie.montant_inhabituel .icone-anomalie { color: var(--crayon); }
   .quoi { display: grid; min-width: 0; text-align: left; }
   .quoi small { margin: 0; color: var(--texte-doux); opacity: 1; }
   .liste .actions { display: flex; gap: 0.25rem; }
   .plus { margin: 0.3rem 0 0; }
   .nom-barre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .forme { display: flex; gap: 0.25rem; justify-content: flex-end; margin: -0.2rem 0 0.4rem; }
-  .forme .actif { border-color: var(--encre); color: var(--encre-texte); }
+  .forme { display: flex; justify-content: flex-end; margin: -0.2rem 0 0.4rem; font-size: 0.92rem; }
   .grosses { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
   .ligne-grosse {
     width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; align-items: center; text-align: left;
@@ -393,11 +468,11 @@
   }
   .ligne-grosse:hover { background: color-mix(in srgb, var(--encre) 7%, transparent); }
   .ligne-grosse .montant { font-variant-numeric: tabular-nums; font-weight: 600; }
-  .trait { grid-column: 1 / -1; height: 4px; border-radius: 0 4px 4px 0; background: var(--serie-1); }
+  .trait { transform-origin: left; animation: pousser calc(var(--vitesse) * 3) ease-out both; grid-column: 1 / -1; height: 4px; border-radius: 0 4px 4px 0; background: var(--serie-1); }
   .habitude { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
   .habitude li { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(4rem, 1fr) 4.5rem 4.2rem; gap: 0.6rem; align-items: center; font-size: 0.92rem; }
   .piste { position: relative; height: 0.9rem; }
-  .piste .valeur { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+  .piste .valeur { transform-origin: left; animation: pousser calc(var(--vitesse) * 3) ease-out both; position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
   .repere-moyenne { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; margin-left: -1px; background: var(--texte); border-radius: 1px; }
   .habitude .montant, .ecart { font-variant-numeric: tabular-nums; text-align: right; }
   .ecart { color: var(--texte-doux); font-size: 0.85rem; }
@@ -443,7 +518,7 @@
   .alerte-budget.en_avance { border-left-color: var(--encre); }
   .alerte-budget:hover .nom-budget { color: var(--encre-texte); text-decoration: underline; text-underline-offset: 2px; }
   .jauge { height: 0.5rem; border-radius: 999px; background: var(--brume); overflow: hidden; }
-  .jauge span { display: block; height: 100%; background: #e08a00; }
+  .jauge span { display: block; height: 100%; border-radius: inherit; background: #e08a00; transform-origin: left; animation: pousser calc(var(--vitesse) * 3) ease-out both; }
   .depasse .jauge span { background: var(--crayon); }
   .en_avance .jauge span { background: var(--encre); }
   .detail { text-align: right; font-size: 0.9rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }

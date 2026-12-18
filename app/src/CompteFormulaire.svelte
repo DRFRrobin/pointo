@@ -19,10 +19,11 @@
   }
 </script>
 
-<form onsubmit={soumettre}>
+<form class="carte" onsubmit={soumettre}>
   <h3>{f.id ? "Modifier le compte" : "Nouveau compte"}</h3>
 
-  <label>Nom <input bind:value={f.nom} required /></label>
+  <!-- svelte-ignore a11y_autofocus -->
+  <label>Nom <input bind:value={f.nom} required autofocus /></label>
 
   <label>Type
     <select bind:value={f.type_compte} onchange={changerType}>
@@ -51,15 +52,24 @@
     </label>
   {/if}
 
+  <div class="deux">
+    <label>Solde d'ouverture <input bind:value={f.solde_ouverture} inputmode="decimal" required /></label>
+    <label>Date d'ouverture <input type="date" min="1900-01-01" max="2100-12-31" bind:value={f.date_ouverture} required /></label>
+  </div>
+
+  <!-- L'essentiel tient en quatre champs ; le reste se remplit quand on veut. -->
+  <details open={!!f.id}>
+  <summary>Banque, devise, taux et notes (facultatif)</summary>
+  <div class="suite">
   <label>Banque <input bind:value={f.banque} /></label>
   <label>Numéro de compte <input bind:value={f.numero} autocomplete="off" /></label>
   <label>Devise (code ISO, ex. EUR) <input bind:value={f.devise} maxlength="3" required /></label>
-  <label>Solde d'ouverture <input bind:value={f.solde_ouverture} inputmode="decimal" required /></label>
-  <label>Date d'ouverture <input type="date" min="1900-01-01" max="2100-12-31" bind:value={f.date_ouverture} required /></label>
   <label>Taux d'intérêt annuel (%) <input bind:value={f.taux_interet} inputmode="decimal" /></label>
   <label>Plafond <input bind:value={f.plafond} inputmode="decimal" /></label>
   <label>Couleur <input type="color" value={f.couleur || "#1d3bd1"} oninput={(e) => (f.couleur = e.currentTarget.value)} /></label>
   <label>Notes <textarea bind:value={f.notes} rows="3"></textarea></label>
+  </div>
+  </details>
 
   <div class="boutons">
     <button type="submit" class="primaire">Enregistrer</button>
@@ -71,7 +81,7 @@
   form {
     display: grid;
     gap: 0.75rem;
-    max-width: 480px;
+    max-width: 32rem;
   }
   label {
     display: grid;
@@ -84,6 +94,10 @@
     font: inherit;
     padding: 0.4rem 0.5rem;
   }
+  h3 { margin: 0; }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .suite { display: grid; gap: 0.75rem; padding-top: 0.75rem; }
+  summary { cursor: pointer; color: var(--encre-texte); }
   .boutons {
     display: flex;
     gap: 0.75rem;

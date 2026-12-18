@@ -7,6 +7,10 @@
   import { onMount, tick } from "svelte";
   import { ouvrirMenu } from "./lib/menuContextuel.svelte.js";
   import Barres from "./Barres.svelte";
+  import Segments from "./Segments.svelte";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
   import { dateFr } from "./lib/format.js";
   import {
     listeCategories, creerCategorie, renommerCategorie, fusionnerCategories, supprimerCategorie,
@@ -22,7 +26,6 @@
   let choix = $state(null); // id choisi dans la vue courante
   let fiche = $state(null);
   let erreur = $state("");
-  let info = $state("");
   let nouveau = $state({ nom: "", parent: null, nature: "depense" });
   let ajout = $state(false);
   let renomme = $state(null); // texte en cours
@@ -79,12 +82,11 @@
 
   async function agirSansGarde(f, message = "") {
     erreur = "";
-    info = "";
     try {
       await f();
       await charger();
       onmodifie();
-      info = message;
+      if (message) annoncerAnnulable(message);
     } catch (e) {
       erreur = String(e);
     }
@@ -106,7 +108,7 @@
       else await fusionnerTiers(source, cible);
       fusion = null;
       choix = cible;
-    }, "Fusion faite : toutes les opérations ont suivi. Ctrl+Z pour annuler.");
+    }, "Fusion faite : toutes les opérations ont suivi.");
   }
   function supprimer() {
     const id = choix;
@@ -154,14 +156,10 @@
 
 <h2>Catégories et tiers</h2>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-{#if info}<p class="info" role="status">{info}</p>{/if}
 
 <div class="volets">
   <section class="liste carte" aria-label="Liste">
-    <div class="onglets" role="tablist">
-      <button role="tab" aria-selected={vue === "categories"} class:actif={vue === "categories"} onclick={() => changerVue("categories")}>Catégories <small>{categories.length}</small></button>
-      <button role="tab" aria-selected={vue === "tiers"} class:actif={vue === "tiers"} onclick={() => changerVue("tiers")}>Tiers <small>{tiers.length}</small></button>
-    </div>
+    <Segments large etiquette="Catégories ou tiers" options={[["categories", "Catégories", categories.length], ["tiers", "Tiers", tiers.length]]} valeur={vue} onchoisir={changerVue} />
     <div class="outils">
       <input type="search" placeholder={vue === "categories" ? "Filtrer les catégories" : "Filtrer les tiers"} bind:value={filtre} aria-label="Filtrer" />
       {#if vue === "categories" && !lectureSeule}
@@ -169,7 +167,7 @@
       {/if}
     </div>
     {#if ajout && vue === "categories"}
-      <div class="ajout">
+      <div class="ajout" transition:slide={{ duration: duree(160) }}>
         <input placeholder="Nom de la catégorie" bind:value={nouveau.nom} bind:this={champNouveau} />
         <select bind:value={nouveau.parent} aria-label="Niveau">
           <option value={null}>Premier niveau</option>
@@ -208,7 +206,8 @@
         {#if vue === "tiers"}<p><button class="lien" onclick={() => onaller("rapports", { rapport: "tiers" })}>Voir le rapport « Qui je paie » →</button></p>{/if}
       </div>
     {:else}
-      <div class="carte">
+      {#key choix}
+      <div class="carte arrive">
         <div class="titre">
           {#if renomme !== null}
             <input bind:value={renomme} aria-label="Nouveau nom" onkeydown={(e) => e.key === "Enter" && renommer()} />
@@ -232,6 +231,7 @@
           {/if}
         {/if}
       </div>
+      {/key}
 
       {#if !lectureSeule}
         <div class="carte actions">
@@ -298,10 +298,6 @@
   .volets { display: grid; grid-template-columns: minmax(15rem, 22rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
   @media (max-width: 820px) { .volets { grid-template-columns: 1fr; } }
   .liste { padding: 0.5rem; position: sticky; top: 0.5rem; max-height: calc(100vh - var(--haut-bandeau) - 2rem); display: flex; flex-direction: column; }
-  .onglets { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }
-  .onglets button { box-shadow: none; transform: none; }
-  .onglets button.actif { background: var(--encre); color: var(--sur-encre); border-color: var(--encre); }
-  .onglets small { opacity: 0.75; }
   .outils { display: flex; gap: 0.4rem; margin: 0.5rem 0; }
   .outils input { flex: 1; min-width: 0; }
   .ajout { display: grid; gap: 0.35rem; margin-bottom: 0.5rem; }
@@ -318,6 +314,7 @@
   .usages { font-size: 0.78rem; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .fiche { display: grid; gap: var(--marge-carte); }
   .fiche .carte { margin: 0; }
+  .arrive { animation: monter calc(var(--vitesse) * 1.2) ease-out; }
   .vide { color: var(--texte-doux); }
   .titre { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .titre h3 { margin: 0; font-size: 1.2rem; }
@@ -341,5 +338,4 @@
   .op-texte small { color: var(--texte-doux); }
   .negatif { color: var(--crayon); }
   .doux { color: var(--texte-doux); }
-  .info { color: var(--succes); }
 </style>

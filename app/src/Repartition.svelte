@@ -102,13 +102,14 @@
   .repartition { margin: 0; display: grid; gap: 0.75rem; align-items: center; min-width: 0; }
   .forme-anneau { grid-template-columns: auto minmax(0, 1fr); }
   .forme-anneau .vide { grid-column: 1 / -1; }
-  svg { display: block; overflow: visible; }
+  svg { display: block; overflow: visible; animation: eclore calc(var(--vitesse) * 2.6) cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes eclore { from { opacity: 0; transform: rotate(-40deg) scale(0.86); } to { opacity: 1; transform: none; } }
   circle { transition: stroke-width var(--vitesse), opacity var(--vitesse); }
   .cliquable { cursor: pointer; }
   .attenue { opacity: 0.35; }
   .petit { font-size: 12px; fill: var(--texte-doux); }
   .fort { font-size: 17px; font-weight: 600; fill: var(--texte); font-variant-numeric: tabular-nums; }
-  .barre { display: flex; gap: 2px; height: 1.4rem; }
+  .barre { transform-origin: left; animation: pousser calc(var(--vitesse) * 2.6) ease-out; display: flex; gap: 2px; height: 1.4rem; }
   .barre span { min-width: 3px; height: 100%; transition: opacity var(--vitesse); }
   .barre span:first-child { border-radius: 4px 0 0 4px; }
   .barre span:last-child { border-radius: 0 4px 4px 0; }

@@ -88,9 +88,11 @@
           onkeydown={(e) => (e.key === "Enter" || e.key === " ") && onchoisir?.(g, i)}
         >
           <rect x="0" y="0" width={pas} height={hauteur - bas} class="fond" />
-          {#each segments(g) as s}
-            {#if s.hauteur > 0}<path d={forme(s, !empile || s.k === fin)} style:fill={teinte(s.k)} />{/if}
-          {/each}
+          <g class="colonne" style:--rang={i} style:transform-origin="0 {hauteur - bas}px">
+            {#each segments(g) as s}
+              {#if s.hauteur > 0}<path d={forme(s, !empile || s.k === fin)} style:fill={teinte(s.k)} />{/if}
+            {/each}
+          </g>
           <text x={pas / 2} y={hauteur - 5} text-anchor="middle">{courte(g.libelle)}</text>
         </g>
       {/each}
@@ -126,6 +128,8 @@
   .reference { stroke: var(--texte-doux); stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
   .libelle-reference { fill: var(--texte-doux); font-size: 11px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
   .fond { fill: transparent; }
+  .colonne { animation: pousse calc(var(--vitesse) * 2.4) cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(var(--rang) * var(--vitesse) * 0.12); }
+  @keyframes pousse { from { transform: scaleY(0); } to { transform: none; } }
   .groupe:hover .fond, .groupe.actif .fond { fill: color-mix(in srgb, var(--encre) 7%, transparent); }
   .groupe.cliquable { cursor: pointer; }
   .groupe:focus-visible { outline: 2px solid var(--encre-texte); }

@@ -4,6 +4,10 @@
   // renomme, supprime et réordonne les catégories, et on déplace les comptes (glisser-déposer
   // ou flèches, au clavier aussi). Tout est enregistré dans le fichier et s'annule par Ctrl+Z.
   import { onMount, tick } from "svelte";
+  import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { annoncerAnnulable } from "./lib/annonces.svelte.js";
   import {
     listeComptes, typesDeCompte, enregistrerCompte, fermerCompte, supprimerCompte,
     rangementComptes, rangerComptes, creerRubrique, renommerRubrique, supprimerRubrique, definirTriComptes,
@@ -87,10 +91,11 @@
 
   const action = sansDoublon(actionSansGarde);
 
-  async function actionSansGarde(f) {
+  async function actionSansGarde(f, message = "") {
     erreur = "";
     try {
       await f();
+      if (message) annoncerAnnulable(message);
       await charger();
       onmodifie();
       return true;
@@ -104,9 +109,9 @@
     action(async () => {
       await enregistrerCompte(compte);
       edition = null;
-    });
-  const basculerFerme = (c) => action(() => fermerCompte(c.id, !c.ferme));
-  const supprimer = (c) => action(() => supprimerCompte(c.id));
+    }, compte.id ? "Compte modifié." : `Compte « ${compte.nom} » créé.`);
+  const basculerFerme = (c) => action(() => fermerCompte(c.id, !c.ferme), c.ferme ? `« ${c.nom} » est rouvert.` : `« ${c.nom} » est fermé : son historique est gardé.`);
+  const supprimer = (c) => action(() => supprimerCompte(c.id), `Compte « ${c.nom} » supprimé.`);
 
   // --- Rangement ------------------------------------------------------------------------------
 
@@ -359,7 +364,7 @@
   {/if}
 
   {#if nouvelleRubrique !== null}
-    <form class="nouvelle" onsubmit={ajouterRubrique}>
+    <form class="nouvelle" transition:slide={{ duration: duree(160) }} onsubmit={ajouterRubrique}>
       <label>Nom de la nouvelle catégorie
         <!-- svelte-ignore a11y_autofocus -->
         <input bind:value={nouvelleRubrique} maxlength="60" placeholder="Par exemple : Cartes, Enfants, Comptes pro" autofocus
@@ -379,6 +384,7 @@
         class:apres={cible?.type === "rubrique" && cible.id === r.id && cible.apres}
         aria-labelledby="rubrique-{r.id}"
         data-rubrique={r.id}
+        animate:flip={{ duration: duree(220) }}
       >
         <header>
           <span
@@ -446,6 +452,7 @@
                 class:avant={cible?.type === "compte" && cible.id === c.id && !cible.apres}
                 class:apres={cible?.type === "compte" && cible.id === c.id && cible.apres}
                 data-compte={c.id}
+                animate:flip={{ duration: duree(200) }}
                 oncontextmenu={(e) => { if (!e.target.closest("select")) menuCompte(e, r, i, k, c); }}
               >
                 <span
@@ -592,6 +599,9 @@
   }
   li:first-child { border-top: 0; }
   li:hover { background: color-mix(in srgb, var(--encre) 4%, transparent); }
+  /* Les outils s'effacent un peu tant qu'on ne vise pas la ligne : les noms ressortent. */
+  li .outils { opacity: 0.62; transition: opacity var(--vitesse); }
+  li:hover .outils, li:focus-within .outils { opacity: 1; }
   li.avant { box-shadow: inset 0 3px 0 var(--encre); }
   li.apres { box-shadow: inset 0 -3px 0 var(--encre); }
   li.ferme .nom, li.ferme .type { opacity: 0.6; }

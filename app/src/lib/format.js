@@ -20,6 +20,9 @@ export function motifLibelle(libelle) {
   return mots.slice(0, 2).join(" ") || (libelle ?? "").trim();
 }
 
+/** Centimes et code de devise → « 1 234,56 € » (le code reste tel quel hors euro). */
+export const montantDevise = (centimes, code) => `${montantCourt(centimes)} ${code === "EUR" ? "€" : code}`;
+
 /** Centimes → « 1 234,56 » (séparateur des milliers fin, comme le reste de l'application). */
 export function montantCourt(centimes, decimales = true) {
   const n = Number(centimes ?? 0) / 100;

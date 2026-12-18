@@ -120,8 +120,9 @@ export function parDefaut(cles) {
   return cles.every((c) => JSON.stringify(reglages[c]) === JSON.stringify(DEFAUT[c]));
 }
 
-/** Durée d'animation à utiliser dans les transitions Svelte (0 si désactivées). */
+/** Durée d'animation à utiliser dans les transitions Svelte (0 si désactivées ou en affichage léger). */
 export function duree(ms) {
   const reduit = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  return reglages.animations && !reduit ? ms : 0;
+  const leger = typeof document !== "undefined" && document.documentElement.dataset.leger === "oui";
+  return reglages.animations && !reduit && !leger ? ms : 0;
 }

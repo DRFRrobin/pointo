@@ -8,6 +8,8 @@
   // Pas de champ N° (numéro de chèque) : le numéro d'une opération importée ou saisie avant la
   // v0.1.88 reste dans f.numero et est renvoyé tel quel à l'enregistrement.
   import { untrack } from "svelte";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
   import {
@@ -356,16 +358,16 @@
         </select>
       </label>
     {/if}
-    <label class="montant-champ">Montant{#if compte}{" "}<small>{compte.devise}</small>{/if}
+    <label class="montant-champ"><span>Montant{#if compte}{" "}<small translate="no">{compte.devise}</small>{/if}</span>
       <input class="montant" bind:value={f.montant} onblur={finirMontant} placeholder="0,00" autocomplete="off" title="Calculs possibles : 12,50+3,20 · 3*4,99 · (100-12,5)/2" />
       {#if calcul}<small class="calcul">= {calcul}</small>{/if}
     </label>
     {#if devisesDifferentes}
-      <label class="montant-champ">Crédité <small>{f.sortant ? autreCompte?.devise : compte?.devise}</small>
+      <label class="montant-champ"><span>Crédité <small translate="no">{f.sortant ? autreCompte?.devise : compte?.devise}</small></span>
         <input class="montant" bind:value={f.montant_credite} placeholder="0,00" />
       </label>
     {/if}
-    <button class="primaire enregistrer" onclick={enregistrer} title={rapprochee && !confirme ? MESSAGE_RAPPROCHE : "Entrée"}>{enEdition ? "Enregistrer" : "Entrée ↵"}</button>
+    <button class="primaire enregistrer" onclick={enregistrer} title={rapprochee && !confirme ? MESSAGE_RAPPROCHE : "Enregistrer l'opération (Entrée)"}>{enEdition ? "Enregistrer" : "Ajouter"} <span class="touche" aria-hidden="true">↵</span></button>
   </div>
 
   <div class="champs second">
@@ -386,7 +388,7 @@
   </div>
 
   {#if mode === "ventilee"}
-    <div class="ventilation">
+    <div class="ventilation" transition:slide={{ duration: duree(180) }}>
       {#each f.ventilation as l, i}
         <div class="ligne-ventilation">
           <ChoixCategorie {categories} comptes={autres.filter((c) => c.devise === compte?.devise)} bind:value={l.categorie_id} bind:compte={l.compte_virement} ariaLabel="Catégorie ou compte de la ligne {i + 1}" />
@@ -419,6 +421,7 @@
 
 <style>
   .formulaire {
+    transition: border-color var(--vitesse), box-shadow var(--vitesse);
     position: sticky; bottom: 0; z-index: 5; margin-top: 0.5rem;
     background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon) var(--rayon) 0 0;
     box-shadow: 0 -6px 18px -10px rgba(0, 0, 0, 0.35); padding: 0.45rem 0.75rem 0.55rem;
@@ -441,6 +444,7 @@
   .montant { text-align: right; }
   .calcul { position: absolute; right: 0.2rem; bottom: -1.05rem; font-size: 0.78rem; color: var(--encre-texte); }
   .enregistrer { white-space: nowrap; align-self: end; }
+  .touche { opacity: 0.75; }
   .liens { display: flex; gap: 0.4rem; align-items: end; }
   .ventilation { display: grid; gap: 0.3rem; margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed var(--bordure); max-height: 12rem; overflow-y: auto; }
   .ligne-ventilation { display: grid; grid-template-columns: minmax(10rem, 1.4fr) 8rem minmax(8rem, 1fr) auto; gap: 0.4rem; }
