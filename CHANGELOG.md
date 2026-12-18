@@ -7,6 +7,40 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.19] - 2026-12-18
+
+Une version de fiabilité : environ 70 corrections de bugs, de sécurité et de performances. Vos fichiers `.pointo` s'ouvrent tels quels, sans conversion.
+
+### Modifié
+
+- **Fenêtre plus réactive** : les traitements longs (ouverture d'un gros fichier, imports, rapports, exports…) se font en arrière-plan ; la fenêtre ne se fige plus pendant qu'ils tournent.
+- **Échéances mensuelles comptées à partir de la date de début** : une échéance « le 5 du mois » qui commence le 20 novembre a sa première date le 5 décembre, et « 12 mensualités » en donne bien 12 (il en manquait une quand le jour choisi tombait avant la date de début dans le premier mois).
+- **Import QIF de plusieurs comptes refusé** : un fichier QIF qui contient les opérations de plusieurs comptes (export « tous les comptes » de Money) est refusé avec un message, au lieu de tout mélanger dans un seul compte. Exportez chaque compte séparément. Les sections de placements (achats et ventes de titres) d'un QIF sont ignorées.
+- **Export CSV protégé** : un texte qui commence par `=`, `+`, `-` ou `@` (un libellé de virement, par exemple) est précédé d'une apostrophe, pour qu'Excel ne le prenne pas pour une formule. Les montants ne changent pas.
+- **Devise d'un compte** : elle ne peut plus être changée quand le compte a déjà des opérations (leurs montants deviendraient faux). Un compte ne peut plus non plus être lié à lui-même.
+- **Assistant (abonnement Claude)** : l'adaptateur qui relie Pointo à Claude est figé en version 0.116.0, au lieu de prendre la dernière version publiée ; une mise à jour de l'adaptateur ne peut plus casser l'assistant d'un jour à l'autre.
+- **Montants et dates bornés** : les dates hors de 1900–2100 (une « année 26 » mal saisie, par exemple) et les montants démesurés sont refusés, à la saisie comme à l'import.
+
+### Corrigé
+
+- **Pas de modification à moitié** : chaque action s'enregistre en entier ou pas du tout, même en cas d'erreur ; une annulation (Ctrl+Z) défait toujours tout le lot.
+- **Opérations en double** : un double appui sur Entrée dans un formulaire ne crée plus deux opérations.
+- **Virements** : supprimer une moitié d'un virement, ou une opération dont le miroir est rapproché, demande maintenant confirmation au lieu de laisser l'autre moitié fausse sans prévenir.
+- **Import de relevés** : les opérations et le solde initial s'enregistrent ensemble, après une sauvegarde ; deux opérations d'un même relevé qui ont le même identifiant ne sont plus perdues ; une ventilation illisible est classée « Non classé ».
+- **Fusion de catégories** : des sous-catégories de même nom sont fusionnées au lieu d'être en double.
+- **Ouverture des fichiers** : un fichier vide ou une base qui n'est pas un fichier Pointo est refusée avec un message clair ; le bandeau d'erreur disparaît une fois un fichier protégé ouvert ; un fichier Money tronqué ne fait plus planter la lecture.
+- **Exports** : les très grosses archives ZIP (plus de 4 Go) sont correctes ; les PDF affichent tous les caractères accentués et typographiques.
+- **Registre** : la recherche attend la fin de la frappe avant de filtrer ; les raccourcis clavier ne passent plus sous une fenêtre ouverte par-dessus.
+- **Envoi depuis le téléphone** : une photo refusée pour une raison passagère reste sur le téléphone et repart plus tard.
+- **Lecture des tickets** : un commerçant connu est reconnu par mots entiers (un tiers « Total » ne se reconnaît plus dans la ligne « TOTAL TTC » d'un ticket) ; les copies temporaires des justificatifs sont effacées.
+- **Mise à jour de la version portable** : la nouvelle version attend que l'ancienne soit fermée avant de la remplacer.
+
+### Sécurité
+
+- **Assistant** : il ignore les consignes cachées dans un document ou un relevé qu'on lui fait lire ; les clés d'accès ne figurent plus dans les journaux.
+- **Pont MCP** : les requêtes trop longues et celles qui ne viennent pas de l'ordinateur lui-même sont refusées.
+- **Publication** : une release n'est construite qu'après la réussite de tous les tests sur la branche principale, avec des outils de construction figés.
+
 ## [0.2.18] - 2026-12-13
 
 Les chèques sont lus et saisis par l'IA : photo ou PDF d'un chèque, ou simple demande à l'assistant.
