@@ -1,5 +1,5 @@
 <script>
-  import { dateFr } from "./lib/format.js";
+  import { dateFr, symbole } from "./lib/format.js";
   import { onMount, tick } from "svelte";
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
@@ -157,10 +157,10 @@
   {#if avecBudget.length}
     <section class="carte resume" aria-label="Budgets mensuels">
       <div class="chiffres">
-        <div><small>Reste à dépenser</small><strong class="fort" class:negatif={vue.total_reste_centimes < 0}>{vue.total_reste} {vue.devise}</strong></div>
-        <div><small>Dépensé</small><strong>{vue.total_realise} {vue.devise}</strong></div>
-        <div><small>Budgété</small><strong>{vue.total_budget} {vue.devise}</strong></div>
-        <div><small>Hors budget</small><strong>{vue.hors_budget} {vue.devise}</strong></div>
+        <div><small>Reste à dépenser</small><strong class="fort" class:negatif={vue.total_reste_centimes < 0}>{vue.total_reste} {symbole(vue.devise)}</strong></div>
+        <div><small>Dépensé</small><strong>{vue.total_realise} {symbole(vue.devise)}</strong></div>
+        <div><small>Budgété</small><strong>{vue.total_budget} {symbole(vue.devise)}</strong></div>
+        <div><small>Hors budget</small><strong>{vue.hors_budget} {symbole(vue.devise)}</strong></div>
       </div>
       {#if partDepensee != null}
         <div class="jauge grande {vue.total_reste_centimes < 0 ? 'depasse' : partDepensee >= 80 ? 'bientot_atteint' : ''}" role="img" aria-label="{partDepensee} % des budgets mensuels dépensés">

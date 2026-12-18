@@ -3,6 +3,10 @@
   // Boîte « À valider » (2.5, F-64, F-65) : opérations proposées par un assistant à travers le
   // serveur MCP. Rien n'entre au registre sans votre accord ; chaque décision s'annule (Ctrl+Z).
   import { onMount } from "svelte";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
+  import { dateFr } from "./lib/format.js";
+  import Icone from "./Icone.svelte";
   import { listeBrouillons, validerBrouillon, rejeterBrouillon, listeCategories } from "./lib/api.js";
 
   let { lectureSeule = false, onferme, onmodifie } = $props();
@@ -65,17 +69,20 @@
 </script>
 
 <dialog bind:this={dialogue} onclose={onferme} class="boite">
-  <h2>À valider</h2>
+  <div class="tete-dialogue">
+    <h2>À valider{#if brouillons.length}{" "}<small>({brouillons.length})</small>{/if}</h2>
+    <button onclick={() => dialogue.close()} aria-label="Fermer" title="Fermer (Échap)"><Icone nom="fermer" /></button>
+  </div>
   <p class="aide">
     Opérations proposées par un assistant (Claude, LM Studio…). Vérifiez-les, corrigez si besoin, puis validez :
     rien n'entre au registre sans votre accord.
   </p>
   {#if brouillons.length === 0}
-    <p>Plus rien à valider.</p>
+    <div class="ecran-vide"><Icone nom="coche" taille="2.2rem" /><p>Plus rien à valider.</p></div>
   {/if}
   {#each brouillons as b (b.id)}
-    <article class="carte">
-      <header><strong>{b.compte}</strong> <small>· proposée par {b.source}, le {b.cree_le.slice(0, 10)}</small></header>
+    <article class="carte" out:slide={{ duration: duree(200) }}>
+      <header><strong>{b.compte}</strong> <small>· proposée par {b.source}, le {dateFr(b.cree_le.slice(0, 10))}</small></header>
       <div class="grille">
         <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={b.date} disabled={lectureSeule} /></label>
         <label>Tiers <input bind:value={b.tiers} disabled={lectureSeule} /></label>
@@ -112,7 +119,6 @@
   {/each}
   {#if lectureSeule}<p class="aide">Fichier ouvert en lecture seule : validation impossible ici.</p>{/if}
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-  <div class="barre"><button onclick={() => dialogue.close()}>Fermer</button></div>
 </dialog>
 
 <style>

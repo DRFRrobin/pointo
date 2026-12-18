@@ -12,9 +12,11 @@
   import {
     detailOperation, enregistrerOperation, supprimerOperation, aujourdHui, tiersDuCompte,
     listePieces, ajouterPiece, supprimerPiece, choisirFichier, imagePiece, listeComptes,
-    contenuPiece, ouvrirPiece, enregistrerPieceSous, copiePiece, tournerPiece, lireTicket,
+    contenuPiece, ouvrirPiece, enregistrerPieceSous, copiePiece, tournerPiece, lireTicket, annuler,
   } from "./lib/api.js";
   import { differences } from "./lib/reanalyse.js";
+  import { slide } from "svelte/transition";
+  import { duree } from "./lib/reglages.svelte.js";
   import Icone from "./Icone.svelte";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
@@ -38,6 +40,19 @@
   let devise = $state(false);
   let comptes = $state([]);
   let dialogue;
+  // Fermer avec des changements non enregistrés (croix, Échap, « Fermer ») : on demande d'abord.
+  let depart = "";
+  let quitter = $state(false);
+  const changee = () => !lectureSeule && !!op && depart !== JSON.stringify(op);
+  function fermer() {
+    if (changee() && !quitter) quitter = true;
+    else dialogue.close();
+  }
+  function echap(e) {
+    if (!changee() || quitter) return;
+    e.preventDefault();
+    quitter = true;
+  }
   // Comptes vers lesquels une ligne de ventilation peut virer sa part : même devise, ouverts.
   const autresComptes = $derived.by(() => {
     const ici = comptes.find((c) => c.id === (op?.compte_id ?? compteId));
@@ -59,6 +74,7 @@
             virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "",
           };
       devise = !!op.origine_devise;
+      depart = JSON.stringify(op);
       comptes = await listeComptes().catch(() => []);
       tiersCompte = await tiersDuCompte(op.compte_id).catch(() => []);
       if (id) pieces = await listePieces(id);
@@ -101,7 +117,7 @@
     if (bloqueParRapprochement()) return;
     try {
       await enregistrerOperation(op, confirmeRapproche);
-      onmodifie();
+      onmodifie(op.id ? "Opération modifiée." : "Opération enregistrée.");
     } catch (e) {
       erreur = String(e);
     }
@@ -114,7 +130,7 @@
     if (bloqueParRapprochement()) return;
     try {
       await supprimerOperation(op.id, confirmeRapproche);
-      onmodifie();
+      onmodifie(`Opération « ${op.tiers || op.memo || op.montant} » supprimée.`);
     } catch (e) {
       erreur = String(e);
     }
@@ -132,9 +148,26 @@
       erreur = String(e);
     }
   }
+  // Une pièce retirée par erreur se remet tout de suite, sans quitter la fiche.
+  let retiree = $state("");
   async function retirer(pid) {
-    await supprimerPiece(pid);
-    pieces = await listePieces(op.id);
+    const nom = pieces.find((p) => p.id === pid)?.nom ?? "";
+    try {
+      await supprimerPiece(pid);
+      pieces = await listePieces(op.id);
+      retiree = nom;
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  async function remettre() {
+    retiree = "";
+    try {
+      await annuler();
+      pieces = await listePieces(op.id);
+    } catch (e) {
+      erreur = String(e);
+    }
   }
   // Tourner une photo jointe (prise de travers) : enregistrée dans ce sens, miniature comprise.
   async function tourner(pid, quarts = 1) {
@@ -199,9 +232,12 @@
   }
 </script>
 
-<dialog bind:this={dialogue} onclose={onferme}>
+<dialog bind:this={dialogue} class="fiche" onclose={onferme} oncancel={echap} onkeydown={(e) => { if (e.key === "Enter" && e.ctrlKey && op && !lectureSeule) { e.preventDefault(); enregistrer(); } }}>
   {#if op}
-    <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
+    <div class="tete-dialogue">
+      <h2>{op.id ? "Modifier l'opération" : "Opération ventilée"}</h2>
+      <button onclick={fermer} aria-label="Fermer" title="Fermer (Échap)"><Icone nom="fermer" /></button>
+    </div>
     {#if op.placement}
       <p>Cette opération est un mouvement de titres : son montant et sa date se modifient dans l'écran Placements.</p>
     {/if}
@@ -243,7 +279,7 @@
 
     <label class="ligne"><input type="checkbox" bind:checked={devise} /> Montant dans une autre devise</label>
     {#if devise}
-      <div class="grille">
+      <div class="grille" transition:slide={{ duration: duree(160) }}>
         <label>Devise <input bind:value={op.origine_devise} size="4" placeholder="USD" /></label>
         <div class="champ">Montant d'origine <MontantSens bind:value={op.origine_montant} label="Montant d'origine" placeholder="100,00" /></div>
         <label>Taux (vide = dernier taux saisi) <input bind:value={op.origine_taux} placeholder="0,92" /></label>
@@ -254,23 +290,26 @@
     <h3>Ventilation</h3>
     {#if op.ventilation.length}
       {#each op.ventilation as l, i}
-        <div class="barre">
+        <div class="barre ligne-vent">
           <ChoixCategorie {categories} comptes={autresComptes} bind:value={l.categorie_id} bind:compte={l.compte_virement} />
           <MontantSens bind:value={l.montant} size="9" label="Montant de la ligne" defaut={sensPrincipal} />
           <input bind:value={l.memo} placeholder="Article / mémo" />
           <button class="mini danger" onclick={() => op.ventilation.splice(i, 1)}>Retirer</button>
         </div>
       {/each}
-      <button onclick={ajouterLigne}>+ Ajouter une ligne</button>
-      <p class:erreur={reste !== 0}>
-        {reste === 0 ? "Ventilation complète." : `Reste non affecté : ${formater(reste)}`}
-      </p>
+      <div class="barre">
+        <button onclick={ajouterLigne}><Icone nom="plus" taille="1em" /> Ajouter une ligne</button>
+        <strong class:complet={reste === 0} class:manque={reste !== 0} role="status">{reste === 0 ? "Ventilation complète." : `Reste non affecté : ${formater(reste)}`}</strong>
+      </div>
     {:else}
       <button onclick={ventiler} disabled={!op.montant}>Ventiler sur plusieurs catégories</button>
     {/if}
 
     {#if op.id}
       <h3>Pièces jointes</h3>
+      {#if retiree}
+        <p class="retiree" role="status" transition:slide={{ duration: duree(160) }}>« <span translate="no">{retiree}</span> » retirée. <button class="lien" onclick={remettre}>La remettre</button></p>
+      {/if}
       <div class="barre">
         {#each pieces as p}
           <figure oncontextmenu={(e) => menuPiece(e, p)}>
@@ -283,19 +322,19 @@
                 <MiniaturePdf nom={p.nom} charger={() => contenuPiece(p.id)} />
               </button>
               <button class="mini" onclick={() => (pieceVue = p)}>Afficher le PDF</button>
-            {:else}<span>📄</span>{/if}
+            {:else}<Icone nom="document" taille="2rem" />{/if}
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
               {#if !lectureSeule}
                 <span class="actions-piece">
                   <button class="mini" onclick={() => reanalyser(p)} title="Faire relire cette pièce par l'IA et comparer avec l'opération"><Icone nom="etincelle" taille="0.95em" /> Réanalyser</button>
-                  {#if p.miniature}<button class="mini" onclick={() => tourner(p.id, 1)} title="Tourner la photo à droite (enregistrée dans ce sens)" aria-label="Tourner la photo à droite">⟳</button>{/if}
+                  {#if p.miniature}<button class="mini" onclick={() => tourner(p.id, 1)} title="Tourner la photo à droite (enregistrée dans ce sens)" aria-label="Tourner la photo à droite"><Icone nom="regenerer" taille="0.95em" /></button>{/if}
                   <button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>
                 </span>
               {/if}
             </figcaption>
           </figure>
         {/each}
-        {#if !lectureSeule}<button onclick={joindre}>Joindre une photo ou un PDF…</button>{/if}
+        {#if !lectureSeule}<button class="joindre" onclick={joindre}><Icone nom="trombone" taille="1.2em" /> Joindre une photo ou un PDF…</button>{/if}
       </div>
       {#if reanalyse}
         <div class="reanalyse" role="status">
@@ -325,11 +364,18 @@
     {/if}
 
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-    <div class="barre">
-      {#if !lectureSeule}<button class="primaire" onclick={enregistrer} title={rapprochee && !confirmeRapproche ? MESSAGE_RAPPROCHE : undefined}>Enregistrer</button>{/if}
-      {#if op.id && !lectureSeule}<button onclick={supprimer}>Supprimer</button>{/if}
-      <button onclick={() => dialogue.close()}>Fermer</button>
+    <div class="pied-dialogue">
+      {#if quitter}
+        <strong role="alert">Fermer sans enregistrer vos changements ?</strong>
+        <button class="fin danger" onclick={() => dialogue.close()}>Ne pas enregistrer</button>
+        <button onclick={() => (quitter = false)}>Continuer</button>
+        <button class="primaire" onclick={enregistrer}>Enregistrer</button>
+      {:else}
+      {#if op.id && !lectureSeule}<button class="danger" onclick={supprimer}><Icone nom="corbeille" taille="1em" /> Supprimer</button>{/if}
       {#if rapprochee && !confirmeRapproche && !lectureSeule && erreur !== MESSAGE_RAPPROCHE}<span class="bloque-rapproche">🔒 Cochez « Je confirme » pour enregistrer.</span>{/if}
+      <button class="fin" onclick={fermer}>Fermer</button>
+      {#if !lectureSeule}<button class="primaire" onclick={enregistrer} title={rapprochee && !confirmeRapproche ? MESSAGE_RAPPROCHE : "Enregistrer (Ctrl+Entrée)"}>Enregistrer</button>{/if}
+      {/if}
     </div>
   {:else if erreur}
     <p class="erreur">{erreur}</p>
@@ -354,6 +400,12 @@
 {/if}
 
 <style>
+  .fiche h3 { margin-top: 1.1rem; }
+  .fiche button:has(:global(svg)) { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .complet { color: var(--succes); }
+  .manque { color: var(--crayon); }
+  .retiree { margin: 0 0 0.5rem; color: var(--texte-doux); }
+  .joindre { border-style: dashed; padding: 0.8rem 1rem; }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; margin-bottom: 0.5rem; }
   label, .champ { display: flex; flex-direction: column; font-size: 0.85rem; gap: 0.15rem; }
   .lecture { font-size: 0.95rem; color: var(--texte); padding: 0.35rem 0; font-variant-numeric: tabular-nums; }

@@ -283,6 +283,15 @@ dialog[open]::backdrop { animation: apparaitre var(--vitesse) ease-out; }
 .champs-ligne > label > :where(input, select) { font-size: 0.95rem; color: var(--texte); }
 /* Tableau large dans une fenêtre étroite : il défile dans son cadre au lieu d'être coupé. */
 .defile-x { overflow-x: auto; overscroll-behavior-x: contain; }
+/* Fenêtre (dialogue) : titre et croix en haut, actions collées en bas même si le contenu défile. */
+.tete-dialogue { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.7rem; }
+.tete-dialogue h2 { margin: 0; }
+.tete-dialogue > button { display: grid; place-items: center; flex: none; padding: 0.35rem; border-color: transparent; background: none; box-shadow: none; color: var(--texte-doux); }
+.pied-dialogue {
+  position: sticky; bottom: calc(-1 * var(--pied, 0.55rem)); z-index: 4; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+  margin: 1rem 0 0; padding: 0.6rem 0; background: var(--surface); border-top: 1px solid var(--bordure);
+}
+.pied-dialogue .fin { margin-left: auto; }
 /* Écran sans contenu : une phrase utile et l'action qui permet d'avancer. */
 .ecran-vide { display: grid; justify-items: center; gap: 0.6rem; padding: 2rem 1rem; text-align: center; color: var(--texte-doux); }
 .ecran-vide p { margin: 0; max-width: 34rem; }

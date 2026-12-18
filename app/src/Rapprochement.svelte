@@ -1,5 +1,5 @@
 <script>
-  import { dateFr } from "./lib/format.js";
+  import { dateFr, symbole } from "./lib/format.js";
   import { compteActif, choisirCompte, demander } from "./lib/compteActif.svelte.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
   import { onMount } from "svelte";
@@ -150,7 +150,7 @@
     {#if !vue.en_cours}
       <section class="carte depart">
       <h3>Nouveau rapprochement</h3>
-      <p>Prenez votre relevé bancaire et recopiez sa date et son solde final. Solde de début : <strong>{vue.solde_debut} {vue.devise}</strong></p>
+      <p>Prenez votre relevé bancaire et recopiez sa date et son solde final. Solde de début : <strong>{vue.solde_debut} {symbole(vue.devise)}</strong></p>
       {#if !lectureSeule}
         <form class="champs-ligne" onsubmit={(e) => { e.preventDefault(); commencer(); }}>
           <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={formulaire.date} /></label>
@@ -194,7 +194,7 @@
 
       {#if r.ecart_centimes !== 0}
         <section class="aide">
-          <h3>Aide à la recherche de l'écart ({r.ecart} {vue.devise})</h3>
+          <h3>Aide à la recherche de l'écart ({r.ecart} {symbole(vue.devise)})</h3>
           <ul>
             {#if suspectes.length}
               <li>{suspectes.length} opération(s) ont un montant égal à l'écart ou à sa moitié (signe inversé) : repérées « écart ? » ci-dessous.</li>
@@ -209,7 +209,7 @@
           {#if !lectureSeule}
             <label>
               <input type="checkbox" bind:checked={confirmeAjustement} />
-              Créer une opération « Écart de rapprochement » de {r.ecart} {vue.devise}
+              Créer une opération « Écart de rapprochement » de {r.ecart} {symbole(vue.devise)}
             </label>
             <button disabled={!confirmeAjustement} onclick={() => terminer(true)}>Ajuster et terminer</button>
           {/if}

@@ -2,7 +2,7 @@
   // Histogramme mensuel en SVG : une ou plusieurs séries par mois, côte à côte ou empilées
   // (`empile`), en centimes, valeurs absolues. Graduations discrètes, ligne de référence en
   // pointillé (moyenne…), bulle au survol. Clic sur un mois : `onchoisir(groupe, index)`.
-  import { montantCourt } from "./lib/format.js";
+  import { montantCourt, symbole } from "./lib/format.js";
   import { couleur as couleurSerie, graduations } from "./lib/graphiques.js";
 
   let {
@@ -81,7 +81,7 @@
           transform="translate({gauche + i * pas} 0)"
           role={onchoisir ? "button" : undefined}
           tabindex={onchoisir ? 0 : undefined}
-          aria-label="{g.libelle} : {g.valeurs.map((v, k) => `${series[k]} ${montantCourt(Math.abs(v))} ${devise}`).join(', ')}"
+          aria-label="{g.libelle} : {g.valeurs.map((v, k) => `${series[k]} ${montantCourt(Math.abs(v))} ${symbole(devise)}`).join(', ')}"
           onpointerenter={() => (survol = i)}
           onpointerleave={() => (survol = null)}
           onclick={() => onchoisir?.(g, i)}
@@ -98,7 +98,7 @@
       {/each}
       {#if reference?.centimes}
         <line x1={gauche} x2={largeur} y1={y(reference.centimes)} y2={y(reference.centimes)} class="reference" />
-        <text x={largeur} y={y(reference.centimes) - 5} text-anchor="end" class="libelle-reference">{reference.libelle} {montantCourt(Math.abs(reference.centimes), false)} {devise}</text>
+        <text x={largeur} y={y(reference.centimes) - 5} text-anchor="end" class="libelle-reference">{reference.libelle} {montantCourt(Math.abs(reference.centimes), false)} {symbole(devise)}</text>
       {/if}
     </svg>
     {#if survol != null}
@@ -107,9 +107,9 @@
       <div class="bulle" class:a-gauche={cx > largeur / 2} style:left="{cx > largeur / 2 ? cx - pas / 2 - 4 : cx + pas / 2 + 4}px">
         <small>{groupes[survol].libelle}</small>
         {#each groupes[survol].valeurs as v, k}
-          {#if v || !empile}<span><i class="pastille" style:background={teinte(k)}></i><span translate="no">{series[k]}</span> : <strong>{montantCourt(Math.abs(v))} {devise}</strong></span>{/if}
+          {#if v || !empile}<span><i class="pastille" style:background={teinte(k)}></i><span translate="no">{series[k]}</span> : <strong>{montantCourt(Math.abs(v))} {symbole(devise)}</strong></span>{/if}
         {/each}
-        {#if empile}<span class="total">Total : <strong>{montantCourt(cumul(groupes[survol]))} {devise}</strong></span>{/if}
+        {#if empile}<span class="total">Total : <strong>{montantCourt(cumul(groupes[survol]))} {symbole(devise)}</strong></span>{/if}
       </div>
     {/if}
     {#if series.length > 1}

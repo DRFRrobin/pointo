@@ -1,5 +1,5 @@
 <script>
-  import { dateFr } from "./lib/format.js";
+  import { dateFr, symbole } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
     listeComptes, recapitulatif, operationsRecap, exporterRecapPdf,
@@ -112,8 +112,8 @@
 {#if recap}
   <h2>{recap.titre}</h2>
   <p>
-    Dépenses : <strong class="negatif">{recap.total_depenses} {recap.devise}</strong> ·
-    Revenus : <strong>{recap.total_revenus} {recap.devise}</strong>
+    Dépenses : <strong class="negatif">{recap.total_depenses} {symbole(recap.devise)}</strong> ·
+    Revenus : <strong>{recap.total_revenus} {symbole(recap.devise)}</strong>
     <small>(virements entre comptes exclus)</small>
   </p>
 

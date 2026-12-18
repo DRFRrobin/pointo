@@ -13,11 +13,11 @@ tickets de caisse photographiés et répondre à vos questions ; le logiciel res
   ⬇️ <a href="https://github.com/DRFRrobin/pointo/releases/latest">Télécharger la dernière version</a>
 </p>
 
-> **État : v0.2, étapes 1 à 3 du [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md) codées.**
+> **État : version 0.2, étapes 1 à 3 du [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md) codées.**
 > Le registre, l'import des relevés, le pointage, le rapprochement, les échéances, les rapports,
 > les budgets, les prêts, les placements, la lecture des tickets et la reprise des fichiers
 > Microsoft Money sont en place et testés automatiquement (Linux et Windows en CI). Pointo est
-> encore en **pré-version 0.1** : gardez une sauvegarde de vos données. Restent notamment la
+> encore jeune (versions **0.2**) : gardez une sauvegarde de vos données. Restent notamment la
 > signature de code Windows et les canaux de mise à jour Stable / Bêta.
 
 ## Installer

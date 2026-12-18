@@ -1,4 +1,5 @@
 <script>
+  import Icone from "./Icone.svelte";
   import { calculerMontant } from "./lib/saisie.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
@@ -205,7 +206,7 @@
     occupe = true;
     try {
       await validerTicket(chemin, op, rattacher, exempleCorrige());
-      onmodifie();
+      onmodifie(rattacher === null ? `Opération enregistrée (${[op.tiers, op.montant].filter(Boolean).join(", ")}).` : "Justificatif joint à l'opération.");
     } catch (e) {
       erreur = String(e);
     }
@@ -236,7 +237,7 @@
         <button class="agrandir-photo" onclick={() => (pleinEcran = true)} title={pdf ? "Afficher le PDF en grand (toutes les pages)" : "Voir la photo en grand"}>
           <img src={apercu} alt="{pdf ? 'Première page du PDF' : 'Ticket de caisse'} (cliquer pour l'agrandir)" />
         </button>
-        <button class="mini plein-ecran" onclick={() => (pleinEcran = true)}>⛶ Plein écran</button>
+        <button class="mini plein-ecran" onclick={() => (pleinEcran = true)}><Icone nom="oeil" taille="1em" /> Plein écran</button>
         {#if pdf}<span class="badge-pdf">PDF</span>{/if}
       {:else}<div class="attente">{pdf ? "Affichage du PDF…" : "Chargement de la photo…"}</div>{/if}
     </figure>
@@ -324,7 +325,7 @@
       {/if}
 
       {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
-      <div class="barre">
+      <div class="pied-dialogue">
         <button class="primaire" onclick={valider} disabled={occupe || etatLecture === "en_cours"}>
           {rattacher === null ? "Créer l'opération" : "Joindre la photo"}
         </button>
@@ -392,6 +393,7 @@
     background: #c62828; color: #fff; font-size: 0.75rem; font-weight: 700;
   }
   .plein-ecran { position: absolute; top: 0.5rem; right: 0.5rem; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
+  .plein-ecran { display: inline-flex; align-items: center; gap: 0.3rem; }
   .panneau-titre { margin: 0 0 0.3rem; }
   .une-colonne { grid-template-columns: 1fr; }
   .texte-lu { white-space: pre-wrap; font-size: 0.85rem; background: var(--brume); padding: 0.5rem; border-radius: 6px; }

@@ -37,7 +37,7 @@
   import { annoncer, annoncerAnnulable } from "./lib/annonces.svelte.js";
   import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
-  import { montantCourt } from "./lib/format.js";
+  import { montantCourt, symbole } from "./lib/format.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
@@ -1396,7 +1396,7 @@
     <h3 id="titre-boite-rappro">Rapprocher {compte?.nom}</h3>
     <p>Recopiez la date et le solde final de votre relevé. Vous pointerez ensuite, dans le registre, les opérations qui y figurent.</p>
     {#if dialogueRappro.propose}<p class="propose">Pré-rempli d'après le dernier relevé importé : vérifiez qu'il s'agit bien du relevé à rapprocher.</p>{/if}
-    <p class="doux">Solde de début : <strong>{dialogueRappro.debut} {dialogueRappro.devise}</strong> (fin du rapprochement précédent).</p>
+    <p class="doux">Solde de début : <strong>{dialogueRappro.debut} {symbole(dialogueRappro.devise)}</strong> (fin du rapprochement précédent).</p>
     <div class="champs-rappro">
       <label>Date du relevé <input type="date" min="1900-01-01" max="2100-12-31" bind:value={dialogueRappro.date} /></label>
       <label>{dialogueRappro.libelle} : solde final <input bind:value={dialogueRappro.solde} placeholder="0,00" size="12" onkeydown={(e) => e.key === "Enter" && commencerRappro()} /></label>
@@ -1457,7 +1457,7 @@
     {categories}
     {lectureSeule}
     onferme={() => (edition = null)}
-    onmodifie={() => { edition = null; ligneFormulaire = null; recharger(); onmodifie(); }}
+    onmodifie={(message) => { edition = null; ligneFormulaire = null; recharger(); onmodifie(); if (message) confirmer(message); }}
     onvirement={(id) => { edition = null; virement = { id }; }}
   />
 {/if}
@@ -1475,7 +1475,7 @@
       onpasser={lot.chemins.length > 1 ? () => suivant(false) : null}
       onecarter={lot.telephone ? () => suivant(false, true) : null}
       onferme={terminerLot}
-      onmodifie={() => { recharger(); onmodifie(); suivant(true); }}
+      onmodifie={(message) => { recharger(); onmodifie(); suivant(true); if (message) confirmer(message); }}
     />
   {/key}
 {/if}
@@ -1485,7 +1485,7 @@
     {comptes}
     {compteId}
     onferme={() => (virement = null)}
-    onmodifie={() => { virement = null; recharger(); onmodifie(); }}
+    onmodifie={(message) => { virement = null; recharger(); onmodifie(); if (message) confirmer(message); }}
   />
 {/if}
 

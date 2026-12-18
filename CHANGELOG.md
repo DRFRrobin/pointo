@@ -27,6 +27,10 @@ Pointo plus facile à prendre en main : tout se crée et se retrouve depuis la b
 - **Registre** : la courbe de prévision prend moins de place, la ligne qu'on vient de saisir s'éclaire un instant, et le bouton du formulaire s'appelle « Ajouter ».
 - **Échéancier** : le formulaire s'ouvre sous le titre, prêt à remplir, au lieu du milieu de la page.
 - **Budgets, Rapprochements, Règles, Devises, Exports, Importer, écran de démarrage** : titre, aide (« ? ») et champs nommés à la même place partout ; la question avant de restaurer une sauvegarde s'affiche sous la sauvegarde choisie.
+- **Fiche d'une opération** : elle prévient avant de se fermer avec des changements non enregistrés, une pièce jointe retirée par erreur se remet d'un clic, et Ctrl+Entrée enregistre. Les boutons restent visibles en bas de la fenêtre.
+- **Virement** : un bouton inverse les deux comptes, et la confirmation « opération rapprochée » n'apparaît que si elle est nécessaire.
+- **Placements et prêts** : les chiffres clés en tête, la saisie à la demande ; plus-values réalisées et dividendes ont leur colonne, et une jauge montre l'avancement du prêt.
+- **Montants** : « € » au lieu de « EUR » dans l'Accueil, les budgets, les rapports et les graphiques.
 - **Nouveau compte** : quatre champs suffisent, le reste est replié.
 - **Animations** : changements d'écran, graphiques, jauges, soldes, listes et boutons. Elles s'arrêtent avec le réglage « Animations », avec celui de Windows et en affichage léger.
 

@@ -2,7 +2,7 @@
   // Répartition d'un total (dépenses du mois…) en anneau ou en barre : les parts viennent de
   // `regrouper` (lib/graphiques.js). Survol : la part au centre (anneau) ou dans la bulle ;
   // clic sur une part ou sa légende : `onchoisir(part)`.
-  import { montantCourt } from "./lib/format.js";
+  import { montantCourt, symbole } from "./lib/format.js";
   import { couleur } from "./lib/graphiques.js";
 
   let {
@@ -29,7 +29,7 @@
   });
   const pct = (p) => `${Math.round(p.part * 100)} %`;
   const actif = $derived(survol != null ? parts[survol] : null);
-  const aria = $derived(`${titre} : ${parts.map((p) => `${p.libelle} ${montantCourt(Math.abs(p.centimes), false)} ${devise} (${pct(p)})`).join(", ")}`);
+  const aria = $derived(`${titre} : ${parts.map((p) => `${p.libelle} ${montantCourt(Math.abs(p.centimes), false)} ${symbole(devise)} (${pct(p)})`).join(", ")}`);
 </script>
 
 <figure class="repartition forme-{forme}">
@@ -55,7 +55,7 @@
         {/each}
       </g>
       <text x="75" y="68" text-anchor="middle" class="petit">{actif ? pct(actif) : "Dépensé"}</text>
-      <text x="75" y="88" text-anchor="middle" class="fort">{montantCourt(actif ? Math.abs(actif.centimes) : total, false)} {devise}</text>
+      <text x="75" y="88" text-anchor="middle" class="fort">{montantCourt(actif ? Math.abs(actif.centimes) : total, false)} {symbole(devise)}</text>
     </svg>
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -89,7 +89,7 @@
           >
             <i class="pastille" style:background={couleur(p.rang)}></i>
             <span class="nom" translate="no">{p.libelle}</span>
-            <span class="valeur">{montantCourt(Math.abs(p.centimes), false)} {devise}</span>
+            <span class="valeur">{montantCourt(Math.abs(p.centimes), false)} {symbole(devise)}</span>
             <span class="pct">{pct(p)}</span>
           </button>
         </li>

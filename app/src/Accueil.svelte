@@ -11,7 +11,7 @@
   import Courbe from "./Courbe.svelte";
   import Repartition from "./Repartition.svelte";
   import { regrouper, parRacine, ecart, couleur } from "./lib/graphiques.js";
-  import { montantCourt, montantDevise } from "./lib/format.js";
+  import { montantCourt, montantDevise, symbole } from "./lib/format.js";
   import { flip } from "svelte/animate";
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
@@ -276,7 +276,7 @@
         {:else if m.id === "depenses"}
           <div class="tete"><h3 id="module-depenses">Dépenses de {NOMS_MOIS[Number(auj.slice(5, 7)) - 1]}</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "ou-va" })}>Où va mon argent</button></div>
           {#if depenses}
-            <p class="total">Dépensé : <strong class="negatif">{depenses.total_depenses} {depenses.devise}</strong> · Reçu : <strong>{depenses.total_revenus} {depenses.devise}</strong></p>
+            <p class="total">Dépensé : <strong class="negatif">{depenses.total_depenses} {symbole(depenses.devise)}</strong> · Reçu : <strong>{depenses.total_revenus} {symbole(depenses.devise)}</strong></p>
             {#if depensesMois.length}
               <div class="forme">
                 <Segments etiquette="Forme du graphique" options={[["anneau", "Anneau"], ["barre", "Barre"]]} valeur={reglages.forme_depenses === "barre" ? "barre" : "anneau"} onchoisir={(v) => (reglages.forme_depenses = v)} />
@@ -322,7 +322,7 @@
             <ul class="habitude">
               {#each habitude as l, i (l.libelle)}
                 {@const e = ecart(l.centimes, l.moyenne)}
-                <li title="Ce mois-ci : {montantCourt(Math.abs(l.centimes))} {depenses.devise} · moyenne sur 12 mois : {montantCourt(Math.abs(l.moyenne))} {depenses.devise}">
+                <li title="Ce mois-ci : {montantCourt(Math.abs(l.centimes))} {symbole(depenses.devise)} · moyenne sur 12 mois : {montantCourt(Math.abs(l.moyenne))} {symbole(depenses.devise)}">
                   <span class="nom-barre" translate="no">{l.libelle}</span>
                   <span class="piste">
                     <span class="valeur" style:width="{(Math.abs(l.centimes) / maxHabitude) * 100}%" style:background={couleur(0)}></span>

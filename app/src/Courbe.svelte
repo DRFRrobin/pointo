@@ -2,7 +2,7 @@
   // Courbe de solde (prévision, patrimoine…) dessinée en SVG : une aire au-dessus ou sous zéro,
   // la ligne du zéro, un repère sur le point le plus bas, une bulle au survol. Les valeurs sont
   // en centimes. Clic sur un point : `onchoisir(point, index)`.
-  import { montantCourt, dateFr } from "./lib/format.js";
+  import { montantCourt, symbole, dateFr } from "./lib/format.js";
   import { graduations } from "./lib/graphiques.js";
 
   let {
@@ -50,7 +50,7 @@
       height={hauteur}
       viewBox="0 0 {largeur} {hauteur}"
       role="img"
-      aria-label="{titre} : de {montantCourt(valeurs[0])} {devise} à {montantCourt(valeurs.at(-1))} {devise}, minimum {montantCourt(Math.min(...valeurs))} {devise}"
+      aria-label="{titre} : de {montantCourt(valeurs[0])} {symbole(devise)} à {montantCourt(valeurs.at(-1))} {symbole(devise)}, minimum {montantCourt(Math.min(...valeurs))} {symbole(devise)}"
       onpointermove={bouger}
       onpointerleave={() => (survol = null)}
       onclick={() => survol != null && onchoisir?.(points[survol], survol)}
@@ -84,7 +84,7 @@
     {#if survol != null}
       <div class="bulle" style:left="{Math.min(Math.max(x(survol), 70), largeur - 70)}px">
         <small>{libelle(points[survol])}</small>
-        <strong class:negatif={points[survol].centimes < 0}>{montantCourt(points[survol].centimes)} {devise}</strong>
+        <strong class:negatif={points[survol].centimes < 0}>{montantCourt(points[survol].centimes)} {symbole(devise)}</strong>
       </div>
     {/if}
   {:else}
