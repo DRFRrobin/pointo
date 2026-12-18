@@ -28,8 +28,10 @@ let minuterie = null;
 let prevenir = () => {};
 /** Prévient quand des modifications attendent d'être enregistrées dans un fichier. */
 export const surEtatFichier = (fn) => (prevenir = fn);
+let version = 0; // change à chaque modification : une saisie faite pendant un enregistrement reste à enregistrer
 function marquer(v) {
   modifie = v;
+  if (v) version++;
   prevenir(v && !courant?.poignee?.createWritable);
 }
 
@@ -118,30 +120,40 @@ export async function telechargerPieceWeb(id, nom) {
   await ecrire({ nom }, m.piece(BigInt(id)));
 }
 
-async function enregistrer() {
+// Enregistrements l'un après l'autre : sinon une copie plus ancienne pouvait remplacer la dernière.
+let file = Promise.resolve();
+const enFile = (agir) => (file = file.then(agir, agir));
+
+const enregistrer = () => enFile(ecrireFichier);
+async function ecrireFichier() {
   const m = await charger();
   if (!courant) throw new Error("La démonstration ne s'enregistre pas : créez ou ouvrez un fichier.");
   const entree = courant;
+  const v = version;
   const octets = m.exporter();
   await ecrire(entree, octets);
-  if (courant === entree) marquer(false);
-  if (!entree.poignee) await garderCopie({ id: entree.id, nom: entree.nom, octets, enregistre: true }).catch(() => {});
+  if (courant === entree && version === v) marquer(false);
+  if (!entree.poignee) await garderCopie({ id: entree.id, nom: entree.nom, octets, enregistre: version === v }).catch(() => {});
   else if (entree.copie) await oublierCopie(entree.id).catch(() => {});
 }
 
 /** Garde dans le navigateur une copie du fichier ouvert, pour le reprendre si la page se ferme. */
-async function garder(enregistre) {
+const garder = (enregistre) => enFile(() => ecrireCopie(enregistre));
+async function ecrireCopie(enregistre) {
   const m = await charger();
+  if (!courant) return;
   courant.copie = true;
   await garderCopie({ id: courant.id, nom: courant.nom, octets: m.exporter(), enregistre });
 }
 /** Enregistre ce qui attend : dans le fichier si le navigateur le permet, sinon dans la copie. */
-async function sauver() {
+const sauver = () => {
   clearTimeout(minuterie);
-  if (!courant || !modifie) return;
-  if (!courant.poignee?.createWritable) return garder(false);
-  await enregistrer().catch(() => garder(false));
-}
+  return enFile(async () => {
+    if (!courant || !modifie) return;
+    if (!courant.poignee?.createWritable) return ecrireCopie(false);
+    await ecrireFichier().catch(() => ecrireCopie(false));
+  });
+};
 
 /** Copies de reprise à proposer au démarrage : { id, nom, date, enregistre }. */
 export async function reprises() {
@@ -161,7 +173,8 @@ function noterModification() {
   if (!courant) return;
   marquer(true);
   clearTimeout(minuterie);
-  minuterie = setTimeout(() => sauver().catch(() => {}), 1500);
+  // Page déjà à l'arrière-plan : elle peut disparaître, on n'attend pas.
+  minuterie = setTimeout(() => sauver().catch(() => {}), document.hidden ? 0 : 1500);
 }
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {

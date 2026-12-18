@@ -218,4 +218,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
         run: |
-          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false -f make_latest=legacy
