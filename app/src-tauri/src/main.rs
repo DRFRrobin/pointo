@@ -434,6 +434,7 @@ fn main() {
             rapports::rapport_mensuel,
             rapports::rapport_tiers,
             rapports::operations_rapport,
+            rapports::plus_grosses_depenses,
             rapports::rapport_patrimoine,
             rapports::rapport_prevision,
             rapports::rapports_favoris,

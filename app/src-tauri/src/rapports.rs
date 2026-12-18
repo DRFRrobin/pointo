@@ -107,6 +107,14 @@ pub struct MoisDto {
     pub revenus_centimes: i64,
     pub solde: String,
     pub solde_centimes: i64,
+    /// Dépenses du mois par catégorie principale (centimes négatifs), la plus grosse d'abord.
+    pub categories: Vec<PartDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PartDto {
+    pub libelle: String,
+    pub centimes: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -124,6 +132,7 @@ pub fn mensuel(f: &Fichier, p: &ParamRapport, aujourd_hui: Date) -> Resultat<Rap
     let (annee, mois) = fin_de_serie(p, aujourd_hui);
     let nombre = if p.nombre == 0 { 12 } else { p.nombre.min(60) };
     let series = par_mois(&per.operations, annee, mois, nombre);
+    let racines = noms_racines(f)?;
     let d = per.devise;
     let total_d: Montant = series.iter().map(|m| m.depenses).sum();
     let total_r: Montant = series.iter().map(|m| m.revenus).sum();
@@ -144,6 +153,7 @@ pub fn mensuel(f: &Fichier, p: &ParamRapport, aujourd_hui: Date) -> Resultat<Rap
                     revenus_centimes: m.revenus.en_centimes(),
                     solde: solde.formater(d),
                     solde_centimes: solde.en_centimes(),
+                    categories: depenses_par_racine(&per.operations, &racines, m.annee, m.mois),
                 }
             })
             .collect(),
@@ -152,6 +162,56 @@ pub fn mensuel(f: &Fichier, p: &ParamRapport, aujourd_hui: Date) -> Resultat<Rap
         moyenne_depenses: Montant::centimes(total_d.en_centimes() / n).formater(d),
         moyenne_revenus: Montant::centimes(total_r.en_centimes() / n).formater(d),
     })
+}
+
+/// Nom de la catégorie principale de chaque catégorie (elle-même si elle n'a pas de parent).
+fn noms_racines(f: &Fichier) -> Resultat<HashMap<i64, String>> {
+    let cats = f.lister_categories().map_err(msg)?;
+    let noms: HashMap<i64, String> = cats.iter().map(|c| (c.id.0, c.nom.clone())).collect();
+    Ok(cats
+        .iter()
+        .map(|c| {
+            let racine = c.parent_id.map_or(c.id.0, |p| p.0);
+            let nom = noms.get(&racine).cloned().unwrap_or_else(|| c.nom.clone());
+            (c.id.0, nom)
+        })
+        .collect())
+}
+
+/// Dépenses d'un mois regroupées par catégorie principale, virements exclus.
+fn depenses_par_racine(
+    operations: &[Operation],
+    racines: &HashMap<i64, String>,
+    annee: i32,
+    mois: u32,
+) -> Vec<PartDto> {
+    let Some((debut, fin)) = pointo_core::recapitulatif::bornes_du_mois(annee, mois) else {
+        return Vec::new();
+    };
+    let mut totaux: HashMap<String, i64> = HashMap::new();
+    for o in operations
+        .iter()
+        .filter(|o| !o.est_virement() && o.date >= debut && o.date <= fin)
+    {
+        for (cat, m) in o.parts_par_categorie() {
+            if m.est_debit() {
+                let nom = cat
+                    .and_then(|c| racines.get(&c.0).cloned())
+                    .unwrap_or_else(|| "(Sans catégorie)".to_owned());
+                *totaux.entry(nom).or_default() += m.en_centimes();
+            }
+        }
+    }
+    let mut parts: Vec<PartDto> = totaux
+        .into_iter()
+        .map(|(libelle, centimes)| PartDto { libelle, centimes })
+        .collect();
+    parts.sort_by(|a, b| {
+        a.centimes
+            .cmp(&b.centimes)
+            .then_with(|| a.libelle.cmp(&b.libelle))
+    });
+    parts
 }
 
 #[tauri::command(async)]
@@ -286,23 +346,63 @@ pub fn operations_de(
         .operations
         .iter()
         .filter(|o| !o.est_virement() && o.date >= debut && o.date <= fin && o.tiers_id == cible)
-        .map(|o| OperationRapportDto {
-            id: o.id.0,
-            compte_id: o.compte_id.0,
-            compte: per.comptes.get(&o.compte_id.0).cloned().unwrap_or_default(),
-            date: o.date.to_string(),
-            tiers: o
-                .tiers_id
-                .and_then(|t| noms.get(&t.0).cloned())
-                .or_else(|| o.libelle_bancaire.clone())
-                .unwrap_or_default(),
-            memo: o.memo.clone(),
-            montant: o.montant.formater(per.devise),
-            centimes: o.montant.en_centimes(),
-        })
+        .map(|o| dto_operation(o, &per, &noms))
         .collect();
     sortie.sort_by(|a, b| (&b.date, b.id).cmp(&(&a.date, a.id)));
     Ok(sortie)
+}
+
+fn dto_operation(
+    o: &Operation,
+    per: &Perimetre,
+    noms: &HashMap<i64, String>,
+) -> OperationRapportDto {
+    OperationRapportDto {
+        id: o.id.0,
+        compte_id: o.compte_id.0,
+        compte: per.comptes.get(&o.compte_id.0).cloned().unwrap_or_default(),
+        date: o.date.to_string(),
+        tiers: o
+            .tiers_id
+            .and_then(|t| noms.get(&t.0).cloned())
+            .or_else(|| o.libelle_bancaire.clone())
+            .unwrap_or_default(),
+        memo: o.memo.clone(),
+        montant: o.montant.formater(per.devise),
+        centimes: o.montant.en_centimes(),
+    }
+}
+
+/// Les `nombre` plus grosses dépenses de la période (virements exclus), la plus grosse d'abord.
+pub fn grosses_depenses(
+    f: &Fichier,
+    p: &ParamRapport,
+    nombre: usize,
+    aujourd_hui: Date,
+) -> Resultat<Vec<OperationRapportDto>> {
+    let per = perimetre(f, p)?;
+    let (debut, fin) = periode(p, aujourd_hui)?;
+    let noms = noms_tiers(f)?;
+    let mut ops: Vec<&Operation> = per
+        .operations
+        .iter()
+        .filter(|o| !o.est_virement() && o.date >= debut && o.date <= fin && o.montant.est_debit())
+        .collect();
+    ops.sort_by(|a, b| a.montant.cmp(&b.montant).then(b.date.cmp(&a.date)));
+    ops.truncate(nombre.clamp(1, 50));
+    Ok(ops
+        .into_iter()
+        .map(|o| dto_operation(o, &per, &noms))
+        .collect())
+}
+
+#[tauri::command(async)]
+pub fn plus_grosses_depenses(
+    etat: tauri::State<'_, Etat>,
+    param: ParamRapport,
+    nombre: usize,
+) -> Resultat<Vec<OperationRapportDto>> {
+    etat.avec(|s| grosses_depenses(s.fichier()?, &param, nombre, date::aujourd_hui()))
 }
 
 #[tauri::command(async)]
@@ -687,6 +787,20 @@ mod tests {
             ops.iter().map(|o| o.centimes).sum::<i64>(),
             premier.centimes
         );
+
+        // Les catégories d'un mois font le total de ses dépenses.
+        for x in &m.mois {
+            let somme: i64 = x.categories.iter().map(|c| c.centimes).sum();
+            assert_eq!(somme, x.depenses_centimes);
+            assert!(x
+                .categories
+                .windows(2)
+                .all(|w| w[0].centimes <= w[1].centimes));
+        }
+        let grosses = grosses_depenses(&f, &p, 5, jour()).unwrap();
+        assert!(!grosses.is_empty() && grosses.len() <= 5);
+        assert!(grosses.windows(2).all(|w| w[0].centimes <= w[1].centimes));
+        assert!(grosses.iter().all(|o| o.centimes < 0));
 
         let pat = patrimoine(&f, &p, jour()).unwrap();
         assert_eq!(pat.mois.len(), 12);

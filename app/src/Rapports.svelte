@@ -8,6 +8,7 @@
   import Courbe from "./Courbe.svelte";
   import Barres from "./Barres.svelte";
   import { dateFr } from "./lib/format.js";
+  import { regrouper, couleur } from "./lib/graphiques.js";
   import {
     listeComptes, rapportMensuel, rapportTiers, operationsRapport, rapportPatrimoine, rapportPrevision,
     rapportsFavoris, enregistrerRapportsFavoris, aujourdHui,
@@ -121,6 +122,26 @@
     }
   }
 
+  // Mois par mois : les catégories principales de 10 % ou plus de la période, le reste en « Autres ».
+  const empilement = $derived.by(() => {
+    if (rapport !== "mensuel" || !donnees?.mois) return null;
+    const totaux = new Map();
+    for (const m of donnees.mois) for (const c of m.categories ?? []) totaux.set(c.libelle, (totaux.get(c.libelle) ?? 0) + c.centimes);
+    const { parts } = regrouper([...totaux].map(([libelle, centimes]) => ({ libelle, centimes })), 0.1, 6);
+    const noms = parts.filter((p) => p.rang != null).map((p) => p.libelle);
+    const autres = parts.some((p) => p.rang == null);
+    const groupes = donnees.mois.map((m) => {
+      const valeurs = noms.map((n) => m.categories?.find((c) => c.libelle === n)?.centimes ?? 0);
+      if (autres) valeurs.push(m.depenses_centimes - valeurs.reduce((s, v) => s + v, 0));
+      return { libelle: m.libelle, valeurs };
+    });
+    return {
+      series: autres ? [...noms, "Autres"] : noms,
+      couleurs: [...noms.map((_, i) => couleur(i)), ...(autres ? [couleur(null)] : [])],
+      groupes,
+    };
+  });
+  const moyenneDepenses = $derived(donnees?.mois?.length ? Math.round(donnees.mois.reduce((s, m) => s + m.depenses_centimes, 0) / donnees.mois.length) : 0);
   const maxTiers = $derived(rapport === "tiers" && donnees?.lignes ? Math.max(1, ...donnees.lignes.map((l) => Math.abs(l.centimes))) : 1);
   const pointBas = $derived(rapport === "prevision" && donnees?.point_bas ? donnees.points.findIndex((p) => p.date === donnees.point_bas.date) : null);
 </script>
@@ -142,12 +163,19 @@
           {:else if r.id === "tiers"}
             {#each [34, 24, 16, 10, 6] as w, i}<rect x="2" y={2 + i * 7} width={w * 3.4} height="5" rx="1.5" fill="currentColor" opacity={1 - i * 0.15} />{/each}
           {:else if r.id === "ou-va"}
-            <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="7" stroke-dasharray="40 48" />
-            <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="7" opacity="0.4" stroke-dasharray="25 63" stroke-dashoffset="-42" />
+            <circle cx="18" cy="18" r="14" fill="none" stroke-width="7" stroke-dasharray="38 50" style:stroke={couleur(0)} />
+            <circle cx="18" cy="18" r="14" fill="none" stroke-width="7" stroke-dasharray="20 68" stroke-dashoffset="-40" style:stroke={couleur(1)} />
+            <circle cx="18" cy="18" r="14" fill="none" stroke-width="7" stroke-dasharray="26 62" stroke-dashoffset="-62" style:stroke={couleur(null)} />
             {#each [0, 1, 2] as i}<rect x="42" y={6 + i * 9} width={70 - i * 18} height="5" rx="1.5" fill="currentColor" opacity="0.6" />{/each}
           {:else}
             {#each [18, 26, 14, 30, 22, 20, 28, 16] as hgt, i}
-              <rect x={4 + i * 14.5} y={34 - hgt} width="5.5" height={hgt} rx="1" fill="currentColor" opacity="0.85" />
+              {#if r.id === "mensuel"}
+                <rect x={4 + i * 14.5} y={34 - hgt} width="8" height={hgt * 0.5} style:fill={couleur(0)} />
+                <rect x={4 + i * 14.5} y={34 - hgt * 0.8} width="8" height={hgt * 0.3 - 1} style:fill={couleur(1)} />
+                <rect x={4 + i * 14.5} y={34 - hgt} width="8" height={hgt * 0.2 - 1} rx="1" style:fill={couleur(null)} />
+              {:else}
+                <rect x={4 + i * 14.5} y={34 - hgt} width="5.5" height={hgt} rx="1" fill="currentColor" opacity="0.85" />
+              {/if}
               {#if r.id === "revenus"}<rect x={10 + i * 14.5} y="8" width="5.5" height="26" rx="1" fill="currentColor" opacity="0.35" />{/if}
             {/each}
           {/if}
@@ -210,14 +238,32 @@
 
     {#if donnees && (rapport === "mensuel" || rapport === "revenus")}
       <div class="carte">
-        <Barres
-          titre={parId[rapport].titre}
-          devise={donnees.devise}
-          series={rapport === "revenus" ? ["Dépenses", "Revenus"] : ["Dépenses"]}
-          groupes={donnees.mois.map((m) => ({ libelle: m.libelle, valeurs: rapport === "revenus" ? [m.depenses_centimes, m.revenus_centimes] : [m.depenses_centimes] }))}
-          actif={moisActif}
-          onchoisir={(_, i) => (moisActif = moisActif === i ? null : i)}
-        />
+        {#if rapport === "mensuel" && empilement?.series.length}
+          <Barres
+            titre="{parId[rapport].titre}, par catégorie"
+            devise={donnees.devise}
+            series={empilement.series}
+            couleurs={empilement.couleurs}
+            groupes={empilement.groupes}
+            empile
+            reference={{ centimes: moyenneDepenses, libelle: "Moyenne" }}
+            hauteur={240}
+            actif={moisActif}
+            onchoisir={(_, i) => (moisActif = moisActif === i ? null : i)}
+          />
+        {:else}
+          <Barres
+            titre={parId[rapport].titre}
+            devise={donnees.devise}
+            series={rapport === "revenus" ? ["Dépenses", "Revenus"] : ["Dépenses"]}
+            couleurs={["var(--crayon)", "var(--succes)"]}
+            groupes={donnees.mois.map((m) => ({ libelle: m.libelle, valeurs: rapport === "revenus" ? [m.depenses_centimes, m.revenus_centimes] : [m.depenses_centimes] }))}
+            reference={{ centimes: moyenneDepenses, libelle: "Dépenses moyennes" }}
+            hauteur={220}
+            actif={moisActif}
+            onchoisir={(_, i) => (moisActif = moisActif === i ? null : i)}
+          />
+        {/if}
         <p class="totaux">
           <span>Dépenses : <strong class="negatif">{donnees.total_depenses}</strong> <small>(moyenne {donnees.moyenne_depenses} par mois)</small></span>
           {#if rapport === "revenus"}<span>Revenus : <strong>{donnees.total_revenus}</strong> <small>(moyenne {donnees.moyenne_revenus} par mois)</small></span>{/if}
@@ -382,7 +428,7 @@
   @media (max-width: 900px) { .deux { grid-template-columns: 1fr; } }
   .tiers td:first-child { position: relative; }
   .nom-tiers { position: relative; z-index: 1; }
-  .jauge { position: absolute; left: 0; bottom: 2px; height: 3px; border-radius: 2px; background: var(--crayon); opacity: 0.55; }
+  .jauge { position: absolute; left: 0; bottom: 1px; height: 4px; border-radius: 0 4px 4px 0; background: var(--crayon); opacity: 0.8; }
   .jauge.revenu { background: var(--succes); }
   .detail { margin-top: var(--marge-carte); }
   .detail h3 { margin-top: 0; }

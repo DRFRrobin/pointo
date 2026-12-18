@@ -3,6 +3,7 @@
   // la ligne du zéro, un repère sur le point le plus bas, une bulle au survol. Les valeurs sont
   // en centimes. Clic sur un point : `onchoisir(point, index)`.
   import { montantCourt, dateFr } from "./lib/format.js";
+  import { graduations } from "./lib/graphiques.js";
 
   let {
     points = [], // [{ libelle?, date?, centimes }]
@@ -16,7 +17,7 @@
 
   let largeur = $state(600);
   let survol = $state(null);
-  const marge = { haut: 12, bas: 22, gauche: 8, droite: 8 };
+  const marge = { haut: 12, bas: 22, gauche: 48, droite: 10 };
 
   const valeurs = $derived(points.map((p) => p.centimes));
   const min = $derived(Math.min(0, ...valeurs, seuil ?? 0));
@@ -29,6 +30,8 @@
   // Quelques étiquettes en bas (début, milieu, fin).
   const etiquettes = $derived(points.length ? [0, Math.floor((points.length - 1) / 2), points.length - 1].filter((v, i, t) => t.indexOf(v) === i) : []);
   const negatif = $derived(min < 0);
+  // Graduations au-dessus et au-dessous de zéro.
+  const ticks = $derived([...graduations(max), ...graduations(-min).map((v) => -v)]);
 
   function bouger(e) {
     if (!points.length) return;
@@ -53,21 +56,20 @@
       onclick={() => survol != null && onchoisir?.(points[survol], survol)}
       class:cliquable={!!onchoisir}
     >
-      <defs>
-        <linearGradient id="degrade-courbe" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stop-color="var(--encre)" stop-opacity="0.28" />
-          <stop offset="1" stop-color="var(--encre)" stop-opacity="0.02" />
-        </linearGradient>
-      </defs>
+      {#each ticks as t}
+        <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(t)} y2={y(t)} class="grille" />
+        <text x={marge.gauche - 6} y={y(t) + 4} text-anchor="end">{montantCourt(t, false)}</text>
+      {/each}
       {#if negatif}
-        <rect x="0" y={y(0)} width={largeur} height={Math.max(0, hauteur - marge.bas - y(0))} class="zone-negative" />
+        <rect x={marge.gauche} y={y(0)} width={largeur - marge.gauche - marge.droite} height={Math.max(0, hauteur - marge.bas - y(0))} class="zone-negative" />
       {/if}
-      <path d={aire} fill="url(#degrade-courbe)" />
+      <path d={aire} class="aire" />
       <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(0)} y2={y(0)} class="zero" />
       {#if seuil != null}
         <line x1={marge.gauche} x2={largeur - marge.droite} y1={y(seuil)} y2={y(seuil)} class="seuil" />
       {/if}
       <path d={trace} class="ligne" />
+      <circle cx={x(points.length - 1)} cy={y(valeurs.at(-1))} r="4" class="point" />
       {#if repere != null && points[repere]}
         <circle cx={x(repere)} cy={y(points[repere].centimes)} r="4.5" class="repere" />
       {/if}
@@ -94,16 +96,18 @@
   .courbe { position: relative; margin: 0; width: 100%; min-width: 0; }
   svg { display: block; overflow: visible; touch-action: none; }
   svg.cliquable { cursor: pointer; }
-  .ligne { fill: none; stroke: var(--encre-texte); stroke-width: 2; stroke-linejoin: round; }
+  .aire { fill: color-mix(in srgb, var(--serie-1) 12%, transparent); }
+  .grille { stroke: var(--grille); }
+  .ligne { fill: none; stroke-linecap: round; stroke: var(--serie-1); stroke-width: 2; stroke-linejoin: round; }
   .zero { stroke: var(--texte-doux); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.7; }
   .seuil { stroke: var(--crayon); stroke-width: 1; stroke-dasharray: 5 4; }
   .zone-negative { fill: color-mix(in srgb, var(--crayon) 8%, transparent); }
   .repere { fill: var(--crayon); stroke: var(--surface); stroke-width: 2; }
-  .point { fill: var(--encre-texte); stroke: var(--surface); stroke-width: 2; }
+  .point { fill: var(--serie-1); stroke: var(--surface); stroke-width: 2; }
   .curseur { stroke: var(--texte-doux); stroke-width: 1; opacity: 0.5; }
-  text { font-size: 11px; fill: var(--texte-doux); }
+  text { font-size: 11px; fill: var(--texte-doux); font-variant-numeric: tabular-nums; }
   .bulle {
-    position: absolute; top: 0; transform: translateX(-50%); pointer-events: none;
+    position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; z-index: 2;
     display: grid; justify-items: center; padding: 0.2rem 0.5rem; border-radius: 6px;
     background: var(--surface); border: 1px solid var(--bordure); box-shadow: var(--ombre); font-size: 0.85rem; white-space: nowrap;
   }

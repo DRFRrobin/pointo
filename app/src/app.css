@@ -262,3 +262,23 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); 
 
 @keyframes apparaitre { from { opacity: 0; } to { opacity: 1; } }
 @keyframes monter { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* Séries des graphiques : couleurs distinctes pour les daltoniens, dans un ordre fixe ; le gris
+   est réservé à « Autres ». */
+:root {
+  --serie-1: #257de0; --serie-2: #f47230; --serie-3: #00b894; --serie-4: #f2a600;
+  --serie-5: #ee7fac; --serie-6: #008a17; --serie-7: #6a4ce2; --serie-8: #ec4647;
+  --serie-autres: #b3b3b3; --grille: #e7e7e7;
+}
+:root[data-theme="sombre"], :root[data-theme="nuit"] {
+  --serie-1: #338ced; --serie-2: #e76624; --serie-3: #00a888; --serie-4: #d28e05;
+  --serie-5: #e24d8b; --serie-6: #0aac23; --serie-7: #9887ef; --serie-8: #eb6263;
+  --serie-autres: #5e5e5e; --grille: #303030;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="systeme"] {
+    --serie-1: #338ced; --serie-2: #e76624; --serie-3: #00a888; --serie-4: #d28e05;
+    --serie-5: #e24d8b; --serie-6: #0aac23; --serie-7: #9887ef; --serie-8: #eb6263;
+    --serie-autres: #5e5e5e; --grille: #303030;
+  }
+}

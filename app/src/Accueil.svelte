@@ -5,13 +5,17 @@
   import { dateFr } from "./lib/format.js";
   import { onMount } from "svelte";
   import {
-    accueil, ecarterAnomalie, retablirAnomalies, traiterEcheances, echeancesAVenir, validerOccurrence, ignorerOccurrence, recapitulatif, rapportPrevision, aujourdHui,
+    accueil, ecarterAnomalie, retablirAnomalies, traiterEcheances, echeancesAVenir, validerOccurrence, ignorerOccurrence, recapitulatif, rapportPrevision, aujourdHui, plusGrossesDepenses,
   } from "./lib/api.js";
   import { reglages, MODULES_ACCUEIL } from "./lib/reglages.svelte.js";
   import Courbe from "./Courbe.svelte";
+  import Repartition from "./Repartition.svelte";
+  import { regrouper, parRacine, ecart, couleur } from "./lib/graphiques.js";
+  import { montantCourt } from "./lib/format.js";
 
-  // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran.
-  let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {} } = $props();
+  // onouvrir(id) : ouvre le registre de ce compte ; onaller(onglet) : change d'écran ;
+  // onoperation(op) : ouvre une opération dans son registre.
+  let { lectureSeule = false, rafraichir = 0, onouvrir = () => {}, onaller = () => {}, onmodifie = () => {}, onoperation = () => {} } = $props();
   let donnees = $state(null);
   let erreur = $state("");
   let personnaliser = $state(false);
@@ -19,6 +23,7 @@
   let enRetard = $state(0);
   let depenses = $state(null);
   let prevision = $state(null);
+  let grosses = $state(null);
 
   const auj = aujourdHui();
   const NOMS = Object.fromEntries(MODULES_ACCUEIL);
@@ -34,7 +39,12 @@
     }
     const actif = (id) => reglages.accueil.some((m) => m.id === id && m.visible);
     if (actif("factures") || actif("verifier")) chargerFactures();
-    if (actif("depenses")) {
+    if (actif("grosses")) {
+      plusGrossesDepenses({ compte_id: null, devise, debut: `${auj.slice(0, 8)}01`, fin: auj }, 5)
+        .then((r) => (grosses = r))
+        .catch(() => (grosses = null));
+    }
+    if (actif("depenses") || actif("habitude")) {
       recapitulatif({ compte_id: null, devise, mode: "mois", annee: Number(auj.slice(0, 4)), mois: Number(auj.slice(5, 7)), debut: auj, fin: auj })
         .then((r) => (depenses = r))
         .catch(() => (depenses = null));
@@ -93,7 +103,14 @@
   }
 
   const depensesMois = $derived((depenses?.lignes ?? []).filter((l) => l.centimes < 0).sort((a, b) => a.centimes - b.centimes));
-  const maxDepense = $derived(Math.max(1, ...depensesMois.map((l) => Math.abs(l.centimes))));
+  // Dépenses du mois par catégorie principale : les parts de 20 % ou plus ont leur nom.
+  const racines = $derived(parRacine(depensesMois.map((l) => ({ ...l, moyenne: l.moyenne_12_mois_centimes ?? 0 }))));
+  const repartition = $derived(regrouper(racines, 0.2, 5));
+  // Ce mois-ci et d'habitude : les cinq plus grosses catégories, comparées à leur moyenne.
+  const habitude = $derived(racines.slice(0, 5));
+  const maxHabitude = $derived(Math.max(1, ...habitude.flatMap((l) => [Math.abs(l.centimes), Math.abs(l.moyenne)])));
+  const maxGrosse = $derived(Math.max(1, ...(grosses ?? []).map((o) => Math.abs(o.centimes))));
+  const jourDuMois = Number(auj.slice(8, 10));
   const pointBas = $derived(prevision?.point_bas ? prevision.points.findIndex((p) => p.date === prevision.point_bas.date) : null);
   const ICONES = { montant_inhabituel: "↗", frais_nouveaux: "€", double: "⧉", echeance_en_retard: "⏰" };
   const NOMS_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -203,20 +220,65 @@
           {#if depenses}
             <p class="total">Dépensé : <strong class="negatif">{depenses.total_depenses} {depenses.devise}</strong> · Reçu : <strong>{depenses.total_revenus} {depenses.devise}</strong></p>
             {#if depensesMois.length}
-              <ul class="barres">
-                {#each depensesMois.slice(0, 6) as l (l.categorie_id ?? "aucune")}
-                  <li>
-                    <span class="nom-barre">{l.libelle}</span>
-                    <span class="barre-fond"><span style:width="{(Math.abs(l.centimes) / maxDepense) * 100}%"></span></span>
-                    <span class="montant">{l.total.replace(/^-/, "")}</span>
-                  </li>
-                {/each}
-              </ul>
+              <div class="forme" role="group" aria-label="Forme du graphique">
+                <button class="mini" class:actif={reglages.forme_depenses !== "barre"} aria-pressed={reglages.forme_depenses !== "barre"} onclick={() => (reglages.forme_depenses = "anneau")}>Anneau</button>
+                <button class="mini" class:actif={reglages.forme_depenses === "barre"} aria-pressed={reglages.forme_depenses === "barre"} onclick={() => (reglages.forme_depenses = "barre")}>Barre</button>
+              </div>
+              <Repartition
+                parts={repartition.parts}
+                total={repartition.total}
+                devise={depenses.devise}
+                forme={reglages.forme_depenses === "barre" ? "barre" : "anneau"}
+                titre="Dépenses du mois par catégorie"
+                onchoisir={() => onaller("rapports", { rapport: "ou-va" })}
+              />
             {:else}
               <p class="doux">Aucune dépense ce mois-ci.</p>
             {/if}
           {:else}
             <p class="doux">Calcul…</p>
+          {/if}
+        {:else if m.id === "grosses"}
+          <div class="tete"><h3 id="module-grosses">Plus grosses dépenses de {NOMS_MOIS[Number(auj.slice(5, 7)) - 1]}</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "tiers" })}>Qui je paie</button></div>
+          {#if grosses?.length}
+            <ol class="grosses">
+              {#each grosses as o (o.id)}
+                <li>
+                  <button class="ligne-grosse" onclick={() => onoperation(o)} title="Ouvrir dans le registre de {o.compte}">
+                    <span class="quoi"><span translate="no">{o.tiers || o.memo || "(sans tiers)"}</span><small>{dateFr(o.date)} · <span translate="no">{o.compte}</span></small></span>
+                    <span class="montant">{o.montant.replace(/^-/, "")}</span>
+                    <span class="trait" style:width="{(Math.abs(o.centimes) / maxGrosse) * 100}%"></span>
+                  </button>
+                </li>
+              {/each}
+            </ol>
+          {:else if grosses}
+            <p class="doux">Aucune dépense ce mois-ci.</p>
+          {:else}
+            <p class="doux">Calcul…</p>
+          {/if}
+        {:else if m.id === "habitude"}
+          <div class="tete"><h3 id="module-habitude">Ce mois-ci et d'habitude</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "mensuel" })}>Mois par mois</button></div>
+          {#if !depenses}
+            <p class="doux">Calcul…</p>
+          {:else if habitude.length}
+            <ul class="habitude">
+              {#each habitude as l, i (l.libelle)}
+                {@const e = ecart(l.centimes, l.moyenne)}
+                <li title="Ce mois-ci : {montantCourt(Math.abs(l.centimes))} {depenses.devise} · moyenne sur 12 mois : {montantCourt(Math.abs(l.moyenne))} {depenses.devise}">
+                  <span class="nom-barre" translate="no">{l.libelle}</span>
+                  <span class="piste">
+                    <span class="valeur" style:width="{(Math.abs(l.centimes) / maxHabitude) * 100}%" style:background={couleur(0)}></span>
+                    {#if l.moyenne}<span class="repere-moyenne" style:left="{(Math.abs(l.moyenne) / maxHabitude) * 100}%"></span>{/if}
+                  </span>
+                  <span class="montant">{montantCourt(Math.abs(l.centimes), false)}</span>
+                  <span class="ecart" class:plus={e > 0}>{e == null ? "nouveau" : `${e > 0 ? "+" : ""}${e} %`}</span>
+                </li>
+              {/each}
+            </ul>
+            <p class="doux legende-habitude"><small><span class="echantillon"></span> moyenne d'un mois sur les 12 derniers · mois en cours au jour {jourDuMois}</small></p>
+          {:else}
+            <p class="doux">Aucune dépense ce mois-ci.</p>
           {/if}
         {:else if m.id === "prevision"}
           <div class="tete"><h3 id="module-prevision">Prévision de solde</h3><button class="lien" onclick={() => onaller("rapports", { rapport: "prevision" })}>Détail</button></div>
@@ -321,11 +383,27 @@
   .quoi small { margin: 0; color: var(--texte-doux); opacity: 1; }
   .liste .actions { display: flex; gap: 0.25rem; }
   .plus { margin: 0.3rem 0 0; }
-  .barres { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-  .barres li { display: grid; grid-template-columns: minmax(6rem, 12rem) 1fr 6.5rem; gap: 0.5rem; align-items: center; font-size: 0.92rem; }
   .nom-barre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .barre-fond { height: 0.55rem; border-radius: 999px; background: var(--brume); overflow: hidden; }
-  .barre-fond span { display: block; height: 100%; background: var(--crayon); opacity: 0.75; border-radius: 999px; }
+  .forme { display: flex; gap: 0.25rem; justify-content: flex-end; margin: -0.2rem 0 0.4rem; }
+  .forme .actif { border-color: var(--encre); color: var(--encre-texte); }
+  .grosses { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
+  .ligne-grosse {
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; align-items: center; text-align: left;
+    font: inherit; color: inherit; background: transparent; border: 0; box-shadow: none; transform: none; padding: 0.3rem 0.4rem; border-radius: 6px; cursor: pointer;
+  }
+  .ligne-grosse:hover { background: color-mix(in srgb, var(--encre) 7%, transparent); }
+  .ligne-grosse .montant { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .trait { grid-column: 1 / -1; height: 4px; border-radius: 0 4px 4px 0; background: var(--serie-1); }
+  .habitude { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+  .habitude li { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(4rem, 1fr) 4.5rem 4.2rem; gap: 0.6rem; align-items: center; font-size: 0.92rem; }
+  .piste { position: relative; height: 0.9rem; }
+  .piste .valeur { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+  .repere-moyenne { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; margin-left: -1px; background: var(--texte); border-radius: 1px; }
+  .habitude .montant, .ecart { font-variant-numeric: tabular-nums; text-align: right; }
+  .ecart { color: var(--texte-doux); font-size: 0.85rem; }
+  .ecart.plus { color: var(--crayon); font-weight: 600; }
+  .legende-habitude { margin: 0.5rem 0 0; }
+  .echantillon { display: inline-block; width: 2px; height: 0.8rem; background: var(--texte); vertical-align: -2px; margin-right: 0.2rem; }
   table {
     border-collapse: collapse;
     width: 100%;

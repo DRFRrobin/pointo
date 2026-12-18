@@ -40,6 +40,7 @@ pub struct LigneRecapDto {
     pub centimes: i64,
     pub mois_precedent: Option<String>,
     pub moyenne_12_mois: Option<String>,
+    pub moyenne_12_mois_centimes: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +171,7 @@ pub fn construire(f: &Fichier, p: &ParamRecap) -> Resultat<RecapDto> {
             centimes: l.total.en_centimes(),
             mois_precedent: l.mois_precedent.map(|m| m.formater_nombre(c.devise)),
             moyenne_12_mois: l.moyenne_12_mois.map(|m| m.formater_nombre(c.devise)),
+            moyenne_12_mois_centimes: l.moyenne_12_mois.map(|m| m.en_centimes()),
         })
         .collect();
     Ok(RecapDto {

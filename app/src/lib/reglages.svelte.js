@@ -34,6 +34,8 @@ export const DENSITES = [
 export const MODULES_ACCUEIL = [
   ["factures", "Factures et dépôts"],
   ["depenses", "Dépenses du mois"],
+  ["grosses", "Plus grosses dépenses du mois"],
+  ["habitude", "Ce mois-ci et d'habitude"],
   ["prevision", "Prévision de solde"],
   ["budgets", "Budgets"],
   ["verifier", "Points à vérifier"],
@@ -49,6 +51,8 @@ const DEFAUT = {
   taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte",
   // Registre : colonnes Débit / Crédit, mémo en seconde ligne, courbe de prévision dépliée.
   colonnes: "debit_credit", memo_seconde_ligne: true, prevision_registre: true,
+  // Accueil : dépenses du mois en anneau ou en barre.
+  forme_depenses: "anneau",
   // Barre latérale : « complete » (comptes et soldes) ou « icones » (réduite).
   barre: "complete",
   // Thème de Noël : « auto » (du 1er décembre au 6 janvier), « toujours » ou « jamais ».
