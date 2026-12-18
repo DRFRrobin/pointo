@@ -170,7 +170,7 @@
                 oncontextmenu={(e) => menuCompte(e, c)}
               >
                 <span class="initiale" aria-hidden="true">{c.nom.slice(0, 1).toUpperCase()}</span>
-                <span class="nom">{c.nom}{#if c.rapprochement_en_cours}<span class="pause" title="Rapprochement en pause"> ◔</span>{/if}</span>
+                <span class="nom"><span translate="no">{c.nom}</span>{#if c.rapprochement_en_cours}<span class="pause" title="Rapprochement en pause"> ◔</span>{/if}</span>
                 <span class="solde" class:negatif={c.actuel_centimes < 0}>{c.solde_actuel}</span>
               </button>
             </li>

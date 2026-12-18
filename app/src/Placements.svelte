@@ -213,7 +213,7 @@
   .entete label, .saisie label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; }
   .saisie { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin-top: 0.75rem; }
-  .saisie input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 9rem; }
+  .saisie input:not([type="date"]) { width: 9rem; }
   input.cours { width: 7rem; }
   .doux { color: var(--texte-doux); }
   .montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

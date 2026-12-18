@@ -1036,7 +1036,7 @@
   <div class="entete-compte">
     <div class="titre-compte">
       <select class="choix-compte" bind:value={compteId} aria-label="Compte" onchange={() => afficherCompte(compteId)}>
-        {#each comptes as c}<option value={c.id}>{c.nom}</option>{/each}
+        {#each comptes as c}<option value={c.id} translate="no">{c.nom}</option>{/each}
       </select>
       {#if infos}
         <span class="sous">{[infos.libelle_type, infos.banque, infos.numero_masque].filter(Boolean).join(" · ")}{#if infos.dernier_import}{" "}· relevé importé le {dateFr(infos.dernier_import)}{/if}{#if infos.dernier_rapprochement}{" "}· rapproché au {dateFr(infos.dernier_rapprochement)}{/if}</span>
@@ -1204,7 +1204,7 @@
           </td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
-            <span>{#if l.virement_de && l.virement_vers}<span class="trajet" title="Virement du compte « {l.virement_de} » vers le compte « {l.virement_vers} »"><span translate="no">{l.virement_de}</span> → <span translate="no">{l.virement_vers}</span></span>{#if l.tiers}{" · "}{l.tiers}{/if}{:else}{l.tiers}{/if}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
+            <span>{#if l.virement_de && l.virement_vers}<span class="trajet" title="Virement du compte « {l.virement_de} » vers le compte « {l.virement_vers} »"><span translate="no">{l.virement_de}</span> → <span translate="no">{l.virement_vers}</span></span>{#if l.tiers}{" · "}<span translate="no">{l.tiers}</span>{/if}{:else}<span translate="no">{l.tiers}</span>{/if}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}
@@ -1237,10 +1237,10 @@
           <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
-            <span>{l.libelle}{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
+            <span><span translate="no">{l.libelle}</span>{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
             <small class="memo">{l.en_retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
           </td>
-          <td>{l.categorie}</td>
+          <td translate="no">{l.categorie}</td>
           {#if !reglages.memo_seconde_ligne}<td></td>{/if}
           {#if saisieMontant?.cle === cle}
             <td class="montant" colspan={debitCredit ? 2 : 1}>

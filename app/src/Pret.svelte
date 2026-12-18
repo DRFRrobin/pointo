@@ -221,7 +221,7 @@
 <style>
   .reglages { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
   .reglages label { display: grid; gap: 0.2rem; font-size: 0.88rem; color: var(--texte-doux); }
-  .reglages input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 9rem; }
+  .reglages input:not([type="date"]) { width: 9rem; }
   .attente { border-left: 3px solid var(--crayon); }
   .attente .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0 0; }
   .totaux { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0.4rem 0; }
@@ -236,6 +236,6 @@
   .defile { overflow-x: auto; }
   @media (max-width: 640px) {
     th:nth-child(2), td:nth-child(2), th:nth-child(5), td:nth-child(5) { display: none; }
-    .reglages input:not([type="date" min="1900-01-01" max="2100-12-31"]) { width: 7rem; }
+    .reglages input:not([type="date"]) { width: 7rem; }
   }
 </style>
