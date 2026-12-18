@@ -306,7 +306,10 @@ mod tests {
     #[test]
     fn numero_de_l_ancienne_version() {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(pid_apres_maj(&args(&["pointo.exe", "--apres-maj", "4242"])), Some(4242));
+        assert_eq!(
+            pid_apres_maj(&args(&["pointo.exe", "--apres-maj", "4242"])),
+            Some(4242)
+        );
         assert_eq!(pid_apres_maj(&args(&["pointo.exe", "compte.pointo"])), None);
         assert_eq!(pid_apres_maj(&args(&["pointo.exe", "--apres-maj"])), None);
         // Aucun processus à attendre : rend la main tout de suite.

@@ -44,7 +44,12 @@ pub struct RequeteHttp {
 /// journal ni dans le message d'un test qui échoue.
 impl std::fmt::Debug for RequeteHttp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        const SECRETS: [&str; 4] = ["authorization", "x-api-key", "x-goog-api-key", "anthropic_api_key"];
+        const SECRETS: [&str; 4] = [
+            "authorization",
+            "x-api-key",
+            "x-goog-api-key",
+            "anthropic_api_key",
+        ];
         let entetes: Vec<(&str, &str)> = self
             .entetes
             .iter()

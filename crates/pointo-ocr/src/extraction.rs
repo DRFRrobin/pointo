@@ -583,8 +583,8 @@ fn cle_en_mots(texte: &str) -> String {
 /// Mots imprimés sur tous les tickets : un tiers qui porte l'un de ces noms n'est pas cherché
 /// dans le texte (il y serait toujours trouvé).
 const MOTS_DE_TICKET: &[&str] = &[
-    "TOTAL", "TTC", "MONTANT", "PAYE", "PAYER", "ESPECES", "CREDIT", "DEBIT", "RENDU",
-    "REMISE", "MERCI", "TICKET", "SOLDE", "ARTICLES", "ARTICLE", "PAIEMENT", "FACTURE",
+    "TOTAL", "TTC", "MONTANT", "PAYE", "PAYER", "ESPECES", "CREDIT", "DEBIT", "RENDU", "REMISE",
+    "MERCI", "TICKET", "SOLDE", "ARTICLES", "ARTICLE", "PAIEMENT", "FACTURE",
 ];
 
 /// Rapproche le commerçant lu d'un nom déjà connu de Pointo (tiers existants, tickets déjà

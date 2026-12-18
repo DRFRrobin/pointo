@@ -169,7 +169,10 @@ fn virement_refuse_vers_soi_meme_ou_autre_devise() {
 fn rapprocher(f: &Fichier, id: OperationId) {
     let etat = crate::conversion::vers_texte(&EtatPointage::Rapproche).unwrap();
     f.connexion
-        .execute("UPDATE operation SET etat = ?2 WHERE id = ?1", rusqlite::params![id.0, etat])
+        .execute(
+            "UPDATE operation SET etat = ?2 WHERE id = ?1",
+            rusqlite::params![id.0, etat],
+        )
         .unwrap();
 }
 
@@ -177,7 +180,13 @@ fn rapprocher(f: &Fichier, id: OperationId) {
 fn miroir_rapproche_protege_depuis_l_origine() {
     let mut f = Fichier::en_memoire().unwrap();
     let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
-    let pret = compte(&mut f, "Prêt", TypeCompte::PretImmobilier, Devise::EUR, -10_000_000);
+    let pret = compte(
+        &mut f,
+        "Prêt",
+        TypeCompte::PretImmobilier,
+        Devise::EUR,
+        -10_000_000,
+    );
     let op = mensualite(&mut f, courant, pret);
     let id = f.ajouter_operation(&op).unwrap();
     let miroir = f.operations_du_compte(pret).unwrap()[0].id;
@@ -192,7 +201,10 @@ fn miroir_rapproche_protege_depuis_l_origine() {
     op.ventilation.pop();
     op.montant = Montant::centimes(-28_000);
     assert!(f.modifier_operation(&op, false).is_err());
-    assert_eq!(f.obtenir_operation(miroir).unwrap().montant, Montant::centimes(30_460));
+    assert_eq!(
+        f.obtenir_operation(miroir).unwrap().montant,
+        Montant::centimes(30_460)
+    );
     // Le mémo de l'origine, lui, se modifie toujours.
     let mut op = f.obtenir_operation(id).unwrap();
     op.memo = "Mensualité".into();
@@ -263,8 +275,13 @@ fn lot_en_echec_ne_laisse_rien() {
     assert!(f.operations_du_compte(courant).unwrap().is_empty());
     assert!(f.connexion.is_autocommit());
     // La suite s'écrit normalement.
-    f.ajouter_operation(&Operation::nouvelle(OperationId(0), courant, d(4, 3), Montant::centimes(-300)))
-        .unwrap();
+    f.ajouter_operation(&Operation::nouvelle(
+        OperationId(0),
+        courant,
+        d(4, 3),
+        Montant::centimes(-300),
+    ))
+    .unwrap();
     assert_eq!(f.operations_du_compte(courant).unwrap().len(), 1);
 }
 
@@ -273,10 +290,18 @@ fn fusion_avec_sous_categories_homonymes_et_brouillon() {
     use pointo_core::NatureCategorie;
     let mut f = Fichier::en_memoire().unwrap();
     let courant = compte(&mut f, "Courant", TypeCompte::CompteCourant, Devise::EUR, 0);
-    let a = f.creer_categorie(None, "Alim A", NatureCategorie::Depense).unwrap();
-    let a_sup = f.creer_categorie(Some(a), "Marché", NatureCategorie::Depense).unwrap();
-    let b = f.creer_categorie(None, "Alim B", NatureCategorie::Depense).unwrap();
-    let b_sup = f.creer_categorie(Some(b), "Marché", NatureCategorie::Depense).unwrap();
+    let a = f
+        .creer_categorie(None, "Alim A", NatureCategorie::Depense)
+        .unwrap();
+    let a_sup = f
+        .creer_categorie(Some(a), "Marché", NatureCategorie::Depense)
+        .unwrap();
+    let b = f
+        .creer_categorie(None, "Alim B", NatureCategorie::Depense)
+        .unwrap();
+    let b_sup = f
+        .creer_categorie(Some(b), "Marché", NatureCategorie::Depense)
+        .unwrap();
     let mut op = Operation::nouvelle(OperationId(0), courant, d(5, 1), Montant::centimes(-500));
     op.categorie_id = Some(a_sup);
     let id = f.ajouter_operation(&op).unwrap();
@@ -287,7 +312,10 @@ fn fusion_avec_sous_categories_homonymes_et_brouillon() {
             rusqlite::params![
                 courant.0,
                 a.0,
-                format!("[{{\"categorie_id\":{},\"centimes\":-300,\"memo\":\"\"}}]", a_sup.0)
+                format!(
+                    "[{{\"categorie_id\":{},\"centimes\":-300,\"memo\":\"\"}}]",
+                    a_sup.0
+                )
             ],
         )
         .unwrap();
@@ -301,7 +329,10 @@ fn fusion_avec_sous_categories_homonymes_et_brouillon() {
         })
         .unwrap();
     assert_eq!(cat, b.0);
-    assert!(vent.contains(&format!("\"categorie_id\":{}", b_sup.0)), "{vent}");
+    assert!(
+        vent.contains(&format!("\"categorie_id\":{}", b_sup.0)),
+        "{vent}"
+    );
     // Un seul Ctrl+Z défait tout.
     f.annuler().unwrap();
     assert_eq!(f.obtenir_operation(id).unwrap().categorie_id, Some(a_sup));

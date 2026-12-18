@@ -12,7 +12,11 @@ const TABLE_CRC: [u32; 256] = {
         let mut crc = i as u32;
         let mut k = 0;
         while k < 8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
             k += 1;
         }
         table[i] = crc;
@@ -158,7 +162,14 @@ impl Zip {
         u16le(d, 0);
         u16le(d, n16);
         u16le(d, n16);
-        u32le(d, if zip64 { PLEIN32 } else { taille_central as u32 });
+        u32le(
+            d,
+            if zip64 {
+                PLEIN32
+            } else {
+                taille_central as u32
+            },
+        );
         u32le(d, if zip64 { PLEIN32 } else { debut_central as u32 });
         u16le(d, 0);
         self.donnees
@@ -195,7 +206,10 @@ mod tests {
         // Fin classique qui renvoie au ZIP64, et le vrai nombre dans la fin ZIP64.
         let fin = octets.len() - 22;
         assert_eq!(&octets[fin..fin + 4], &[0x50, 0x4b, 5, 6]);
-        assert_eq!(u16::from_le_bytes([octets[fin + 10], octets[fin + 11]]), u16::MAX);
+        assert_eq!(
+            u16::from_le_bytes([octets[fin + 10], octets[fin + 11]]),
+            u16::MAX
+        );
         let fin64 = fin - 20 - 56;
         assert_eq!(&octets[fin64..fin64 + 4], &[0x50, 0x4b, 6, 6]);
         let nombre = u64::from_le_bytes(octets[fin64 + 32..fin64 + 40].try_into().unwrap());

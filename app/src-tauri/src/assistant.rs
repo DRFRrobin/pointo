@@ -1322,7 +1322,7 @@ fn lecture_pdf(nom: &str, pdf: &PdfJoint, recopie: Option<&Resultat<String>>) ->
                 .into(),
         );
     } else {
-        lignes.push(format!("<<<\n{}\n>>>", sans_delimiteurs(&texte)));
+        lignes.push(format!("<<<\n{}\n>>>", sans_delimiteurs(texte)));
     }
     for n in notes {
         lignes.push(format!("- attention : {n}."));

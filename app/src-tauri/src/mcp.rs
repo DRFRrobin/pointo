@@ -219,17 +219,18 @@ pub fn lire_requete(flux: &mut impl Read) -> Result<Requete, String> {
     // Chaque ligne est lue dans la limite de ce qui reste des 32 Kio : sans cela, un programme
     // qui envoie des Go sans retour à la ligne ferait grossir la ligne jusqu'à saturer la
     // mémoire, avant le contrôle de taille.
-    let lire_ligne = |lecteur: &mut std::io::BufReader<_>, reste: usize| -> Result<String, String> {
-        let mut l = String::new();
-        Read::by_ref(lecteur)
-            .take(reste as u64)
-            .read_line(&mut l)
-            .map_err(|e| e.to_string())?;
-        if !l.is_empty() && !l.ends_with('\n') {
-            return Err("en-têtes invalides".into());
-        }
-        Ok(l)
-    };
+    let lire_ligne =
+        |lecteur: &mut std::io::BufReader<_>, reste: usize| -> Result<String, String> {
+            let mut l = String::new();
+            Read::by_ref(lecteur)
+                .take(reste as u64)
+                .read_line(&mut l)
+                .map_err(|e| e.to_string())?;
+            if !l.is_empty() && !l.ends_with('\n') {
+                return Err("en-têtes invalides".into());
+            }
+            Ok(l)
+        };
     let ligne = lire_ligne(&mut lecteur, ENTETES_MAX)?;
     let mut morceaux = ligne.split_whitespace();
     let methode = morceaux.next().ok_or("requête vide")?.to_owned();
@@ -309,7 +310,7 @@ pub fn repondre(
         return texte(403, "origine refusée");
     }
     // Défense en profondeur contre le « DNS rebinding » : le nom demandé doit être local.
-    if !requete.entete("host").is_none_or(|h| hote_local(h)) {
+    if !requete.entete("host").is_none_or(hote_local) {
         return texte(403, "hôte refusé");
     }
     if requete.chemin.split('?').next() != Some("/mcp") {
@@ -456,7 +457,10 @@ fn sauvegarder_avant(f: &pointo_store::Fichier, mcp: &EtatMcp) -> Result<(), Str
     };
     // Un verrou empoisonné (panique pendant une sauvegarde) ne doit pas bloquer toutes les
     // actions jusqu'au redémarrage.
-    let mut faites = mcp.sauvegardes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut faites = mcp
+        .sauvegardes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if faites.contains(&chemin) {
         return Ok(());
     }
@@ -497,7 +501,11 @@ fn executer_action(
     })?;
     let numero = mcp.suivant();
     if let Ok(mut a) = mcp.annulables.lock() {
-        a.push((numero, chemin.map(Path::to_path_buf), appliquee.annulation.clone()));
+        a.push((
+            numero,
+            chemin.map(Path::to_path_buf),
+            appliquee.annulation.clone(),
+        ));
         let trop = a.len().saturating_sub(ANNULABLES_MAX);
         a.drain(..trop);
     }
@@ -800,9 +808,11 @@ pub fn annuler_action_mcp(
     let message = comptes.avec(|s| {
         let f = s.fichier_mut()?;
         if f.chemin() != chemin.as_deref() {
-            return Err("cette modification a été faite dans un autre fichier : rien n'a été \
+            return Err(
+                "cette modification a été faite dans un autre fichier : rien n'a été \
                         annulé"
-                .into());
+                    .into(),
+            );
         }
         actions::annuler(f, &annulation)
     })?;

@@ -221,10 +221,11 @@ impl Fichier {
         self.ecrire_hors_annulation()?;
         let utiles = self.devises_etrangeres()?;
         let tx = self.connexion.savepoint()?;
-        let dernier: i64 =
-            tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM annuler_journal", [], |r| {
-                r.get(0)
-            })?;
+        let dernier: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM annuler_journal",
+            [],
+            |r| r.get(0),
+        )?;
         let mut ajoutes = 0;
         for (devise, micro) in taux.iter().filter(|(d, m)| utiles.contains(d) && *m > 0) {
             ajoutes += tx.execute(

@@ -967,7 +967,11 @@ fn copie_temporaire(etat: &Etat, id: i64) -> Resultat<std::path::PathBuf> {
     // Extension d'après le contenu, jamais celle du nom d'origine : une pièce « facture.hta »
     // (fichier .pointo reçu d'un tiers) qui commence par %PDF serait sinon exécutée par
     // Windows à l'ouverture.
-    let extension = if contenu.starts_with(b"%PDF") { "pdf" } else { "jpg" };
+    let extension = if contenu.starts_with(b"%PDF") {
+        "pdf"
+    } else {
+        "jpg"
+    };
     let base = nom_de_fichier_sur(&nom);
     let base = base.rsplit_once('.').map_or(base.as_str(), |(b, _)| b);
     let chemin = dossier.join(format!("{base}.{extension}"));

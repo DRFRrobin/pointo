@@ -127,8 +127,9 @@ impl Echeance {
             Periode::Mois => {
                 let premier = date::avec_jour(self.date_debut, 1)?;
                 let jour_debut = date::jour(self.date_debut);
-                let du_mois =
-                    |k: u32| jour_dans_le_mois(date::ajouter_mois(premier, k)?, self.jour, jour_debut);
+                let du_mois = |k: u32| {
+                    jour_dans_le_mois(date::ajouter_mois(premier, k)?, self.jour, jour_debut)
+                };
                 // Jour fixe (le 5) ou « 2ᵉ mardi » avant la date de début (le 20) : le mois du
                 // début n'a pas d'occurrence. Sans ce décalage, l'occurrence 0 tomberait avant le
                 // début et « 12 mensualités » n'en donnerait que 11.
@@ -314,15 +315,25 @@ mod tests {
     #[test]
     fn occurrences_comptees_a_partir_du_debut() {
         // Prêt de 12 mensualités le 5, signé le 20 novembre : 12 dates, la première en décembre.
-        let mut e = echeance(date(2026, 11, 20), Frequence::MENSUELLE, JourEcheance::Fixe(5));
+        let mut e = echeance(
+            date(2026, 11, 20),
+            Frequence::MENSUELLE,
+            JourEcheance::Fixe(5),
+        );
         e.duree = Duree::Occurrences(12);
-        let dates = e.occurrences_entre(date(2026, 1, 1), date(2030, 1, 1)).unwrap();
+        let dates = e
+            .occurrences_entre(date(2026, 1, 1), date(2030, 1, 1))
+            .unwrap();
         assert_eq!(dates.len(), 12);
         assert_eq!(dates[0], date(2026, 12, 5));
         assert_eq!(dates[11], date(2027, 11, 5));
         assert!(dates.iter().all(|d| *d >= e.date_debut));
         // Jour fixe après le début : le mois du début compte.
-        let e = echeance(date(2026, 11, 2), Frequence::MENSUELLE, JourEcheance::Fixe(5));
+        let e = echeance(
+            date(2026, 11, 2),
+            Frequence::MENSUELLE,
+            JourEcheance::Fixe(5),
+        );
         assert_eq!(e.date_theorique(0), Some(date(2026, 11, 5)));
     }
 

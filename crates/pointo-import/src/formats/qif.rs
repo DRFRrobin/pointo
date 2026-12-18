@@ -262,8 +262,12 @@ D28/11'26\nT2 500,00\nPSalaire ACME\nN0042\n^\n";
         let un = "!Account\nNCourant\nTBank\n^\n!Type:Bank\nD01/12/2026\nT-5,00\n^\n";
         assert_eq!(LecteurQif::default().lire(un.as_bytes()).unwrap().len(), 1);
         // Section de placements : ignorée (un achat n'est pas une recette).
-        let invst = "!Type:Bank\nD01/12/2026\nT-5,00\n^\n!Type:Invst\nD02/12/2026\nNBuy\nT500,00\n^\n";
-        assert_eq!(LecteurQif::default().lire(invst.as_bytes()).unwrap().len(), 1);
+        let invst =
+            "!Type:Bank\nD01/12/2026\nT-5,00\n^\n!Type:Invst\nD02/12/2026\nNBuy\nT500,00\n^\n";
+        assert_eq!(
+            LecteurQif::default().lire(invst.as_bytes()).unwrap().len(),
+            1
+        );
     }
 
     #[test]

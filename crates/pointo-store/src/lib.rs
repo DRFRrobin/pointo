@@ -951,6 +951,30 @@ impl Fichier {
     /// Met à jour tous les champs d'un compte (sauf son identifiant).
     pub fn modifier_compte(&mut self, compte: &Compte) -> ResultatStockage<()> {
         self.ecrire()?;
+        // Les montants sont stockés dans la plus petite unité de la devise : changer la devise
+        // d'un compte qui a des opérations les réinterpréterait (12,34 € → 1 234 ¥).
+        let (devise, operations): (String, bool) = self
+            .connexion
+            .query_row(
+                "SELECT devise, EXISTS (SELECT 1 FROM operation WHERE compte_id = ?1)
+                   FROM compte WHERE id = ?1",
+                [compte.id.0],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ErreurStockage::Introuvable(format!("compte {}", compte.id)))?;
+        if operations && devise != compte.devise.code() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "la devise d'un compte qui a des opérations ne peut pas changer : ouvrez un \
+                 nouveau compte dans l'autre devise"
+                    .into(),
+            ));
+        }
+        if compte.compte_lie == Some(compte.id) {
+            return Err(ErreurStockage::DonneeInvalide(
+                "un compte ne peut pas être lié à lui-même".into(),
+            ));
+        }
         let modifies = self.connexion.execute(
             "UPDATE compte SET nom = ?2, type = ?3, banque = ?4, numero = ?5, devise = ?6,
                     solde_ouverture = ?7, date_ouverture = ?8, taux_interet_pb = ?9, plafond = ?10,

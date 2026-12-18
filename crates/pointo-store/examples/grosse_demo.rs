@@ -21,7 +21,10 @@ struct Alea(u64);
 
 impl Alea {
     fn suivant(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         self.0 >> 33
     }
     fn entre(&mut self, min: i64, max: i64) -> i64 {
@@ -30,19 +33,91 @@ impl Alea {
 }
 
 const DEPENSES: &[(&str, &str, i64, i64, MoyenPaiement)] = &[
-    ("Supermarché Démo", "Supermarché", 2_000, 16_000, MoyenPaiement::Carte),
-    ("Hypermarché Fictif", "Supermarché", 4_000, 22_000, MoyenPaiement::Carte),
-    ("Boulangerie du Coin", "Boulangerie", 150, 1_800, MoyenPaiement::Carte),
-    ("Le Petit Bistrot", "Restaurant", 1_500, 9_000, MoyenPaiement::Carte),
-    ("Pizzeria Imaginaire", "Restaurant", 1_200, 5_500, MoyenPaiement::Carte),
-    ("Station Service Démo", "Carburant", 3_000, 9_500, MoyenPaiement::Carte),
-    ("Pharmacie de la Place", "Pharmacie", 500, 4_500, MoyenPaiement::Carte),
-    ("Librairie Exemple", "Loisirs", 800, 6_000, MoyenPaiement::Carte),
+    (
+        "Supermarché Démo",
+        "Supermarché",
+        2_000,
+        16_000,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Hypermarché Fictif",
+        "Supermarché",
+        4_000,
+        22_000,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Boulangerie du Coin",
+        "Boulangerie",
+        150,
+        1_800,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Le Petit Bistrot",
+        "Restaurant",
+        1_500,
+        9_000,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Pizzeria Imaginaire",
+        "Restaurant",
+        1_200,
+        5_500,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Station Service Démo",
+        "Carburant",
+        3_000,
+        9_500,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Pharmacie de la Place",
+        "Pharmacie",
+        500,
+        4_500,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Librairie Exemple",
+        "Loisirs",
+        800,
+        6_000,
+        MoyenPaiement::Carte,
+    ),
     ("Cinéma Fictif", "Loisirs", 900, 3_200, MoyenPaiement::Carte),
-    ("Bricolage Démo", "Divers", 1_000, 25_000, MoyenPaiement::Carte),
-    ("Garage Imaginaire", "Divers", 5_000, 60_000, MoyenPaiement::Cheque),
-    ("Énergie Fictive", "Électricité", 5_000, 12_000, MoyenPaiement::Prelevement),
-    ("Opérateur Imaginaire", "Internet", 2_999, 2_999, MoyenPaiement::Prelevement),
+    (
+        "Bricolage Démo",
+        "Divers",
+        1_000,
+        25_000,
+        MoyenPaiement::Carte,
+    ),
+    (
+        "Garage Imaginaire",
+        "Divers",
+        5_000,
+        60_000,
+        MoyenPaiement::Cheque,
+    ),
+    (
+        "Énergie Fictive",
+        "Électricité",
+        5_000,
+        12_000,
+        MoyenPaiement::Prelevement,
+    ),
+    (
+        "Opérateur Imaginaire",
+        "Internet",
+        2_999,
+        2_999,
+        MoyenPaiement::Prelevement,
+    ),
 ];
 
 /// Photo factice de 4000 × 3000 (bruit + dégradé) : lourde à décoder et à réduire, comme une
@@ -54,7 +129,8 @@ fn photo(alea: &mut Alea) -> Vec<u8> {
         Rgb([(x / 16) as u8 ^ h as u8, (y / 12) as u8, h as u8])
     });
     let mut sortie = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut sortie, image::ImageFormat::Png).expect("encodage PNG");
+    img.write_to(&mut sortie, image::ImageFormat::Png)
+        .expect("encodage PNG");
     sortie.into_inner()
 }
 
@@ -83,12 +159,18 @@ fn pdf(alea: &mut Alea, titre: &str, taille: usize) -> Vec<u8> {
         doc.extend_from_slice(b"\nendobj\n");
     }
     let xref = doc.len();
-    doc.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objets.len() + 1).as_bytes());
+    doc.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objets.len() + 1).as_bytes(),
+    );
     for p in positions {
         doc.extend_from_slice(format!("{p:010} 00000 n \n").as_bytes());
     }
     doc.extend_from_slice(
-        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objets.len() + 1).as_bytes(),
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objets.len() + 1
+        )
+        .as_bytes(),
     );
     doc
 }
@@ -110,32 +192,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let compte = |nom: &str, t: TypeCompte, c: i64, devise: Devise| {
         Compte::nouveau(CompteId(0), nom, t, devise, Montant::centimes(c), ouverture)
     };
-    let courant = f.creer_compte(&compte("Compte courant", TypeCompte::CompteCourant, 210_000, Devise::EUR))?;
-    let joint = f.creer_compte(&compte("Compte joint", TypeCompte::CompteCourant, 80_000, Devise::EUR))?;
-    let carte = f.creer_compte(&compte("Carte à débit différé", TypeCompte::CarteDebitDiffere, 0, Devise::EUR))?;
-    let livret = f.creer_compte(&compte("Livret A", TypeCompte::LivretA, 1_200_000, Devise::EUR))?;
-    let especes = f.creer_compte(&compte("Porte-monnaie", TypeCompte::Especes, 6_000, Devise::EUR))?;
+    let courant = f.creer_compte(&compte(
+        "Compte courant",
+        TypeCompte::CompteCourant,
+        210_000,
+        Devise::EUR,
+    ))?;
+    let joint = f.creer_compte(&compte(
+        "Compte joint",
+        TypeCompte::CompteCourant,
+        80_000,
+        Devise::EUR,
+    ))?;
+    let carte = f.creer_compte(&compte(
+        "Carte à débit différé",
+        TypeCompte::CarteDebitDiffere,
+        0,
+        Devise::EUR,
+    ))?;
+    let livret = f.creer_compte(&compte(
+        "Livret A",
+        TypeCompte::LivretA,
+        1_200_000,
+        Devise::EUR,
+    ))?;
+    let especes = f.creer_compte(&compte(
+        "Porte-monnaie",
+        TypeCompte::Especes,
+        6_000,
+        Devise::EUR,
+    ))?;
     let divers = f.categorie_par_nom("Divers")?;
 
     let (mut nb_depenses, mut nb_pieces, mut cheque) = (0, 0, 1_000_000i64);
     let mut jour = debut;
     while jour <= aujourd_hui {
         let anciennete = date::jours_entre(jour, aujourd_hui);
-        let etat = if anciennete > 45 {
-            EtatPointage::Pointe
-        } else if anciennete > 7 && alea.entre(0, 1) == 0 {
+        // Pointé au-delà de 45 jours, une fois sur deux entre 7 et 45 jours.
+        let etat = if anciennete > 45 || (anciennete > 7 && alea.entre(0, 1) == 0) {
             EtatPointage::Pointe
         } else {
             EtatPointage::NonPointe
         };
         if date::jour(jour) == 1 {
-            let mut salaire = Operation::nouvelle(OperationId(0), courant, jour, Montant::centimes(285_000));
+            let mut salaire =
+                Operation::nouvelle(OperationId(0), courant, jour, Montant::centimes(285_000));
             salaire.tiers_id = Some(f.tiers_ou_creer("Société Exemple SA")?);
             salaire.categorie_id = f.categorie_par_nom("Salaire")?;
             salaire.moyen_paiement = Some(MoyenPaiement::Virement);
             salaire.etat = etat;
             f.ajouter_operation(&salaire)?;
-            for (dest, c, memo) in [(livret, 30_000, "Épargne"), (joint, 60_000, "Participation au compte joint")] {
+            for (dest, c, memo) in [
+                (livret, 30_000, "Épargne"),
+                (joint, 60_000, "Participation au compte joint"),
+            ] {
                 f.creer_virement(&DemandeVirement {
                     date: jour,
                     compte_source: courant,
@@ -148,7 +258,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         // 1 à 2 dépenses par jour en moyenne, réparties sur les comptes.
         for _ in 0..alea.entre(0, 2) {
-            let (tiers, cat, min, max, moyen) = DEPENSES[alea.entre(0, DEPENSES.len() as i64 - 1) as usize];
+            let (tiers, cat, min, max, moyen) =
+                DEPENSES[alea.entre(0, DEPENSES.len() as i64 - 1) as usize];
             let compte_id = match alea.entre(0, 9) {
                 0..=4 => courant,
                 5..=6 => carte,
@@ -156,9 +267,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 _ => especes,
             };
             let montant = -alea.entre(min, max);
-            let mut op = Operation::nouvelle(OperationId(0), compte_id, jour, Montant::centimes(montant));
+            let mut op =
+                Operation::nouvelle(OperationId(0), compte_id, jour, Montant::centimes(montant));
             op.tiers_id = Some(f.tiers_ou_creer(tiers)?);
-            op.moyen_paiement = Some(if compte_id == especes { MoyenPaiement::Especes } else { moyen });
+            op.moyen_paiement = Some(if compte_id == especes {
+                MoyenPaiement::Especes
+            } else {
+                moyen
+            });
             op.etat = etat;
             if op.moyen_paiement == Some(MoyenPaiement::Cheque) {
                 cheque += 1;
@@ -169,7 +285,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let (Some(a), Some(b)) = (f.categorie_par_nom(cat)?, divers) {
                     let part = montant / 3;
                     op.ventilation = vec![
-                        LigneVentilation::categorie(a, Montant::centimes(montant - part), "Principal"),
+                        LigneVentilation::categorie(
+                            a,
+                            Montant::centimes(montant - part),
+                            "Principal",
+                        ),
                         LigneVentilation::categorie(b, Montant::centimes(part), "Le reste"),
                     ];
                 }
@@ -185,7 +305,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     f.ajouter_piece_jointe(id, &format!("ticket-{id}.png"), &photo(&mut alea))?;
                 } else {
                     let taille = alea.entre(1_000_000, 2_000_000) as usize;
-                    f.ajouter_piece_jointe(id, &format!("facture-{id}.pdf"), &pdf(&mut alea, &format!("Facture {tiers}"), taille))?;
+                    f.ajouter_piece_jointe(
+                        id,
+                        &format!("facture-{id}.pdf"),
+                        &pdf(&mut alea, &format!("Facture {tiers}"), taille),
+                    )?;
                 }
                 nb_pieces += 1;
             }

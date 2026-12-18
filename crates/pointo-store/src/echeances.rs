@@ -110,7 +110,11 @@ impl Fichier {
             Duree::JusquAu(d) => Some(d),
             _ => None,
         };
-        if [Some(e.date_debut), fin].into_iter().flatten().any(|d| !date::plausible(d)) {
+        if [Some(e.date_debut), fin]
+            .into_iter()
+            .flatten()
+            .any(|d| !date::plausible(d))
+        {
             return Err(ErreurStockage::DonneeInvalide(
                 "date de l'échéance hors de 1900 à 2100".into(),
             ));

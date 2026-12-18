@@ -210,7 +210,8 @@ pub fn deconnecter() -> Result<(), String> {
             continue;
         };
         if let Some(nouveau) = retirer(&texte)? {
-            crate::session::ecrire_sans_risque(&chemin, nouveau.as_bytes()).map_err(|e| e.to_string())?;
+            crate::session::ecrire_sans_risque(&chemin, nouveau.as_bytes())
+                .map_err(|e| e.to_string())?;
         }
     }
     Ok(())

@@ -353,14 +353,9 @@ pub fn valider_dans(
         }
         lignes.push((ligne, decision));
     }
-    if let (true, Some(s)) = (options.appliquer_solde_initial, releve.solde_initial) {
-        let mut c = f.obtenir_compte(compte).map_err(msg)?;
-        if f.operations_du_compte(compte).map_err(msg)?.is_empty() {
-            c.solde_ouverture = s.montant;
-            c.date_ouverture = s.date;
-            f.modifier_compte(&c).map_err(msg)?;
-        }
-    }
+    let solde = releve
+        .solde_initial
+        .filter(|_| options.appliquer_solde_initial);
     let infos = InfosFichier {
         nom,
         empreinte: pointo_store::pieces::empreinte(&octets),
@@ -369,12 +364,13 @@ pub fn valider_dans(
     };
     let format = releve.format;
     let r = f
-        .valider_import(
+        .valider_import_avec_solde(
             compte,
             &infos,
             lignes,
             pointer,
             pointo_core::date::aujourd_hui(),
+            solde,
         )
         .map_err(msg)?;
     if format == Format::Ofx {

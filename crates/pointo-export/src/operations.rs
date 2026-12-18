@@ -127,8 +127,7 @@ fn xml(texte: &str) -> String {
     let propre: String = texte
         .chars()
         .filter(|&c| {
-            matches!(c, '\t' | '\n' | '\r')
-                || (c >= ' ' && !matches!(c, '\u{FFFE}' | '\u{FFFF}'))
+            matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{FFFE}' | '\u{FFFF}'))
         })
         .take(CELLULE_MAX)
         .collect();

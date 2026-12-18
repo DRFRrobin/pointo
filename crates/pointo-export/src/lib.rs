@@ -96,7 +96,10 @@ mod tests {
         assert_eq!(champ_csv("Courses; maison", &r), "\"Courses; maison\"");
         assert_eq!(champ_csv("Le \"Bistrot\"", &r), "\"Le \"\"Bistrot\"\"\"");
         // Formules neutralisées (libellés venus de la banque).
-        assert_eq!(champ_csv("=HYPERLINK(\"x\")", &r), "\"'=HYPERLINK(\"\"x\"\")\"");
+        assert_eq!(
+            champ_csv("=HYPERLINK(\"x\")", &r),
+            "\"'=HYPERLINK(\"\"x\"\")\""
+        );
         assert_eq!(champ_csv("@SUM(A1)", &r), "\"'@SUM(A1)\"");
         assert_eq!(champ_csv("-2+3", &r), "\"'-2+3\"");
         assert_eq!(champ_csv("a\rb", &r), "\"a\rb\"");

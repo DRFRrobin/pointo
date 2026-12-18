@@ -559,16 +559,39 @@ impl Fichier {
         pointer: bool,
         aujourd_hui: Date,
     ) -> ResultatStockage<ResumeImport> {
+        self.valider_import_avec_solde(compte, infos, lignes, pointer, aujourd_hui, None)
+    }
+
+    /// [`Fichier::valider_import`], qui applique aussi le solde initial du relevé (`solde`)
+    /// à un compte encore vide : solde et lignes forment un seul Ctrl+Z, et une erreur
+    /// d'import ne laisse pas le solde d'ouverture modifié.
+    pub fn valider_import_avec_solde(
+        &mut self,
+        compte: CompteId,
+        infos: &InfosFichier,
+        lignes: Vec<(LigneImportee, DecisionFinale)>,
+        pointer: bool,
+        aujourd_hui: Date,
+        solde: Option<pointo_import::SoldeInitial>,
+    ) -> ResultatStockage<ResumeImport> {
         if self.lecture_seule {
             return Err(ErreurStockage::LectureSeule);
         }
+        // Avant le lot : une sauvegarde (`VACUUM INTO`) est impossible dans une transaction.
         if self.chemin().is_some() {
             self.sauvegarder_partout()?;
         }
-        self.ecrire()?;
-        // Tout l'import dans une seule transaction : une seule écriture sur le disque au lieu
-        // d'une par ligne, et en cas d'erreur le fichier reste tel qu'avant l'import.
-        self.en_transaction(|f| {
+        // Le lot est une transaction : une seule écriture sur le disque au lieu d'une par
+        // ligne, et en cas d'erreur le fichier reste tel qu'avant l'import.
+        self.en_un_lot(|f| {
+            if let Some(s) = solde {
+                let mut c = f.obtenir_compte(compte)?;
+                if f.operations_du_compte(compte)?.is_empty() {
+                    c.solde_ouverture = s.montant;
+                    c.date_ouverture = s.date;
+                    f.modifier_compte(&c)?;
+                }
+            }
             f.valider_import_dans_la_transaction(compte, infos, lignes, pointer, aujourd_hui)
         })
     }

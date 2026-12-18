@@ -15,7 +15,10 @@ name: Module OCR
 
 on:
   workflow_dispatch:
+  # Seulement depuis `main` : le module publié et signé est annoncé à tous les Pointo installés,
+  # il ne doit jamais venir d'une branche de travail non relue.
   push:
+    branches: [main]
     paths:
       - ".github/workflows/module-ocr.yml"
       - "outils/module-ocr/**"
@@ -164,7 +167,7 @@ jobs:
           }, indent=2))
           PY
           cat module-ocr.json
-          npx --yes @tauri-apps/cli@2 signer sign module-ocr.json
+          npx --yes @tauri-apps/cli@2.13.1 signer sign module-ocr.json
           if ! gh release view module-ocr > /dev/null 2>&1; then
             gh release create module-ocr --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Module de lecture : version courante" \

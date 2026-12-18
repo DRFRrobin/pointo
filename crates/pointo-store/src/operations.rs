@@ -384,7 +384,9 @@ impl Filtre {
             // La barre oblique inverse d'abord : c'est le caractère d'échappement de LIKE.
             let motif = format!(
                 "%{}%",
-                t.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
+                t.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
             );
             conditions.push(
                 "(t.nom LIKE ? ESCAPE '\\' OR o.memo LIKE ? ESCAPE '\\'
@@ -959,7 +961,11 @@ impl Fichier {
 pub(crate) const MONTANT_MAX: i64 = 100_000_000_000_000;
 
 fn verifier_bornes(op: &Operation) -> ResultatStockage<()> {
-    let hors = |m: Montant| m.en_centimes().checked_abs().is_none_or(|v| v > MONTANT_MAX);
+    let hors = |m: Montant| {
+        m.en_centimes()
+            .checked_abs()
+            .is_none_or(|v| v > MONTANT_MAX)
+    };
     if hors(op.montant)
         || op.ventilation.iter().any(|l| hors(l.montant))
         || op.origine.as_ref().is_some_and(|o| hors(o.montant))
