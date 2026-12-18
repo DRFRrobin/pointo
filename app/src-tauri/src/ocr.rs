@@ -267,7 +267,7 @@ struct Progression {
     total: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn etat_module_ocr(etat: tauri::State<'_, EtatOcr>) -> VueOcr {
     etat.vue()
 }
@@ -553,7 +553,7 @@ pub async fn telecharger_module_ocr(
     resultat.map(|()| etat.vue())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler_module_ocr(etat: tauri::State<'_, EtatOcr>) {
     etat.annuler.store(true, Ordering::SeqCst);
 }
@@ -609,7 +609,7 @@ pub async fn activer_module_ocr(etat: tauri::State<'_, EtatOcr>, actif: bool) ->
 
 /// Supprime le module du PC (toutes ses versions). Si le moteur a servi depuis le lancement,
 /// Windows garde sa bibliothèque ouverte : elle est effacée au prochain démarrage.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_module_ocr(etat: tauri::State<'_, EtatOcr>) -> Resultat<VueOcr> {
     if etat.en_cours.load(Ordering::SeqCst) {
         return Err("Attendez la fin du téléchargement, ou interrompez-le.".into());

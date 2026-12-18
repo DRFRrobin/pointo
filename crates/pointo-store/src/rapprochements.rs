@@ -258,7 +258,7 @@ impl Fichier {
                 "ce rapprochement est déjà clôturé".into(),
             ));
         }
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         let mut ops = operations_du_compte_tx(&tx, rappro.compte_id)?;
         let ecart = rappro.ecart(&ops);
         if !ecart.est_nul() {
@@ -318,7 +318,7 @@ impl Fichier {
             .into_iter()
             .next()
             .ok_or_else(|| ErreurStockage::Introuvable("rapprochement clôturé".into()))?;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         if let Some(a) = dernier.ajustement_id {
             tx.execute("DELETE FROM operation WHERE id = ?1", [a.0])?;
         }

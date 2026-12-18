@@ -151,7 +151,7 @@ pub fn construire_registre(
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn registre(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -386,7 +386,7 @@ pub fn enregistrer_operation_dans(
     .map_err(msg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detail_operation(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<OperationForm> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -395,7 +395,7 @@ pub fn detail_operation(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<Opera
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_operation(
     etat: tauri::State<'_, Etat>,
     operation: OperationForm,
@@ -404,7 +404,7 @@ pub fn enregistrer_operation(
     etat.avec(|s| enregistrer_operation_dans(s.fichier_mut()?, &operation, confirme))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_operation(etat: tauri::State<'_, Etat>, id: i64, confirme: bool) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -414,7 +414,7 @@ pub fn supprimer_operation(etat: tauri::State<'_, Etat>, id: i64, confirme: bool
 }
 
 /// Supprime les opérations sélectionnées dans le registre, en un seul Ctrl+Z.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_operations(
     etat: tauri::State<'_, Etat>,
     ids: Vec<i64>,
@@ -436,7 +436,7 @@ pub struct SuggestionDto {
     pub moyen_paiement: Option<MoyenPaiement>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn suggestions_tiers(
     etat: tauri::State<'_, Etat>,
     saisie: String,
@@ -472,7 +472,7 @@ pub struct TiersProposeDto {
     pub moyen_paiement: Option<MoyenPaiement>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tiers_du_compte(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -512,7 +512,7 @@ pub struct CategorieDto {
     pub usages: i64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_categories(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CategorieDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -539,7 +539,7 @@ pub fn liste_categories(etat: tauri::State<'_, Etat>) -> Resultat<Vec<CategorieD
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn creer_categorie(
     etat: tauri::State<'_, Etat>,
     parent_id: Option<i64>,
@@ -554,7 +554,7 @@ pub fn creer_categorie(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn renommer_categorie(etat: tauri::State<'_, Etat>, id: i64, nom: String) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -563,7 +563,7 @@ pub fn renommer_categorie(etat: tauri::State<'_, Etat>, id: i64, nom: String) ->
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn fusionner_categories(etat: tauri::State<'_, Etat>, source: i64, cible: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -572,7 +572,7 @@ pub fn fusionner_categories(etat: tauri::State<'_, Etat>, source: i64, cible: i6
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_categorie(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -595,7 +595,7 @@ pub struct RegleForm {
     pub priorite: i32,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_regles(etat: tauri::State<'_, Etat>) -> Resultat<Vec<RegleForm>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -619,7 +619,7 @@ pub fn liste_regles(etat: tauri::State<'_, Etat>) -> Resultat<Vec<RegleForm>> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resultat<()> {
     etat.avec(|s| {
         let f = s.fichier_mut()?;
@@ -647,7 +647,7 @@ pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resu
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_regle(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_regle(RegleId(id)).map_err(msg))
 }
@@ -667,7 +667,7 @@ pub struct DevisesDto {
     pub taux: Vec<TauxDto>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_taux(etat: tauri::State<'_, Etat>) -> Resultat<DevisesDto> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -687,7 +687,7 @@ pub fn liste_taux(etat: tauri::State<'_, Etat>) -> Resultat<DevisesDto> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_taux(
     etat: tauri::State<'_, Etat>,
     devise: String,
@@ -704,7 +704,7 @@ pub fn definir_taux(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_taux(etat: tauri::State<'_, Etat>, devise: String, date: String) -> Resultat<()> {
     etat.avec(|s| {
         let devise = Devise::nouvelle(&devise).map_err(msg)?;
@@ -756,7 +756,7 @@ fn virement_vers_demande(f: &Fichier, v: &VirementForm) -> Resultat<DemandeVirem
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_virement(
     etat: tauri::State<'_, Etat>,
     virement: VirementForm,
@@ -775,7 +775,7 @@ pub fn enregistrer_virement(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detail_virement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<VirementForm> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -794,7 +794,7 @@ pub fn detail_virement(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<Vireme
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_virement(etat: tauri::State<'_, Etat>, id: i64, confirme: bool) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -804,7 +804,7 @@ pub fn supprimer_virement(etat: tauri::State<'_, Etat>, id: i64, confirme: bool)
 }
 
 /// Génère les prélèvements de cartes à débit différé pour un mois ; retourne leur nombre.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn generer_prelevements_carte(
     etat: tauri::State<'_, Etat>,
     annee: i32,
@@ -826,7 +826,7 @@ pub struct EtatAnnuler {
     pub refaire: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn etat_annuler(etat: tauri::State<'_, Etat>) -> Resultat<EtatAnnuler> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -837,12 +837,12 @@ pub fn etat_annuler(etat: tauri::State<'_, Etat>) -> Resultat<EtatAnnuler> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler(etat: tauri::State<'_, Etat>) -> Resultat<bool> {
     etat.avec(|s| s.fichier_mut()?.annuler().map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn refaire(etat: tauri::State<'_, Etat>) -> Resultat<bool> {
     etat.avec(|s| s.fichier_mut()?.refaire().map_err(msg))
 }
@@ -859,7 +859,7 @@ pub struct PieceDto {
     pub miniature: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_pieces(etat: tauri::State<'_, Etat>, operation_id: i64) -> Resultat<Vec<PieceDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -879,7 +879,7 @@ pub fn liste_pieces(etat: tauri::State<'_, Etat>, operation_id: i64) -> Resultat
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ajouter_piece(
     etat: tauri::State<'_, Etat>,
     operation_id: i64,
@@ -900,7 +900,7 @@ pub fn ajouter_piece(
 
 /// Contenu brut d'une pièce jointe (octets), pour la visionneuse PDF de l'interface. Rien ne
 /// quitte l'ordinateur : le PDF est dessiné dans la fenêtre de Pointo.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn contenu_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<tauri::ipc::Response> {
     let (_, contenu) = etat.avec(|s| s.fichier()?.contenu_piece(id).map_err(msg))?;
     Ok(tauri::ipc::Response::new(contenu))
@@ -916,13 +916,13 @@ pub fn lire_pdf(chemin: &str) -> Resultat<Vec<u8>> {
     Ok(octets)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn contenu_pdf(chemin: String) -> Resultat<tauri::ipc::Response> {
     lire_pdf(&chemin).map(tauri::ipc::Response::new)
 }
 
 /// Enregistre une copie de la pièce jointe à l'endroit choisi (« Enregistrer sous… »).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_piece(etat: tauri::State<'_, Etat>, id: i64, chemin: String) -> Resultat<()> {
     let (_, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
     std::fs::write(&chemin, contenu).map_err(|e| format!("Enregistrement impossible : {e}"))
@@ -948,26 +948,45 @@ pub fn nom_de_fichier_sur(nom: &str) -> String {
 
 /// Copie d'une pièce jointe dans le dossier temporaire de Pointo (le fichier de comptes n'est
 /// pas touché) : pour l'ouvrir avec un autre programme ou la faire relire par l'IA.
+fn dossier_copies() -> std::path::PathBuf {
+    std::env::temp_dir().join("Pointo").join("pieces")
+}
+
+/// Efface les copies de justificatifs ouvertes ou réanalysées : elles sont en clair, même
+/// quand le fichier .pointo est chiffré. Appelé au démarrage et à la fermeture de Pointo.
+pub fn effacer_copies_temporaires() {
+    let _ = std::fs::remove_dir_all(dossier_copies());
+}
+
 fn copie_temporaire(etat: &Etat, id: i64) -> Resultat<std::path::PathBuf> {
     let (nom, contenu) = etat.avec(|s| s.fichier()?.fichier_piece(id).map_err(msg))?;
-    let dossier = std::env::temp_dir()
-        .join("Pointo")
-        .join("pieces")
-        .join(id.to_string());
+    // Dossier nommé d'après le contenu : les numéros de pièces se recoupent d'un fichier à
+    // l'autre, une copie ne doit pas en écraser une autre.
+    let dossier = dossier_copies().join(&pointo_store::pieces::empreinte(&contenu)[..16]);
     std::fs::create_dir_all(&dossier).map_err(|e| format!("Copie impossible : {e}"))?;
-    let chemin = dossier.join(nom_de_fichier_sur(&nom));
+    // Extension d'après le contenu, jamais celle du nom d'origine : une pièce « facture.hta »
+    // (fichier .pointo reçu d'un tiers) qui commence par %PDF serait sinon exécutée par
+    // Windows à l'ouverture.
+    let extension = if contenu.starts_with(b"%PDF") {
+        "pdf"
+    } else {
+        "jpg"
+    };
+    let base = nom_de_fichier_sur(&nom);
+    let base = base.rsplit_once('.').map_or(base.as_str(), |(b, _)| b);
+    let chemin = dossier.join(format!("{base}.{extension}"));
     std::fs::write(&chemin, contenu).map_err(|e| format!("Copie impossible : {e}"))?;
     Ok(chemin)
 }
 
 /// « Réanalyser » : chemin d'une copie de la pièce, à relire comme un ticket.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copie_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<String> {
     Ok(copie_temporaire(&etat, id)?.to_string_lossy().into_owned())
 }
 
 /// Tourne une photo jointe d'un quart de tour et l'enregistre dans ce sens.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tourner_piece(etat: tauri::State<'_, Etat>, id: i64, quarts: i32) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -979,7 +998,7 @@ pub fn tourner_piece(etat: tauri::State<'_, Etat>, id: i64, quarts: i32) -> Resu
 /// Ouvre la pièce jointe avec le programme habituel de Windows (lecteur PDF, visionneuse de
 /// photos) : une copie est écrite dans le dossier temporaire, le fichier de comptes n'est pas
 /// touché.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     let chemin = copie_temporaire(&etat, id)?;
     #[cfg(windows)]
@@ -988,14 +1007,23 @@ pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     let mut commande = std::process::Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut commande = std::process::Command::new("xdg-open");
-    commande
-        .arg(&chemin)
-        .spawn()
-        .map_err(|e| format!("Aucun programme n'a pu ouvrir le fichier : {e}"))?;
-    Ok(())
+    // Version navigateur (app/web) : pas d'autre programme à lancer.
+    #[cfg(not(any(windows, unix)))]
+    return Err(format!(
+        "Ouvrez « {} » depuis la visionneuse de Pointo.",
+        chemin.display()
+    ));
+    #[cfg(any(windows, unix))]
+    {
+        commande
+            .arg(&chemin)
+            .spawn()
+            .map_err(|e| format!("Aucun programme n'a pu ouvrir le fichier : {e}"))?;
+        Ok(())
+    }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_piece_jointe(id).map_err(msg))
 }

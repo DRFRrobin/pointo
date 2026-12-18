@@ -4,6 +4,7 @@ import { commencer, avancer } from "./chargement.svelte.js";
 import { premierePage, estPdf, extrairePdf, messagePdf } from "./pdf.js";
 
 const dansTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+import { versionWeb, appelerWeb, choisirFichierWeb, choisirNouveauWeb, choisirAutreWeb } from "./web.js";
 export const MESSAGE_MAJ = "Téléchargement de la mise à jour…";
 
 // Erreurs techniques fréquentes (Windows, SQLite, réseau) traduites en phrases utiles ; le détail
@@ -84,6 +85,13 @@ async function appeler(commande, args) {
 }
 
 async function executer(commande, args) {
+  if (versionWeb) {
+    try {
+      return await appelerWeb(commande, args);
+    } catch (e) {
+      throw new ErreurPointo(messageErreur(e?.message ?? e));
+    }
+  }
   if (dansTauri) {
     try {
       return await window.__TAURI__.core.invoke(commande, args);
@@ -904,6 +912,7 @@ export const enregistrerFichier = () => appeler("enregistrer_fichier");
 export const enregistrerCopie = (chemin) => appeler("enregistrer_copie", { chemin });
 /** Boîte « Enregistrer sous » pour la copie ; renvoie le chemin choisi ou null. */
 export async function choisirCopieFichier(nom) {
+  if (versionWeb) return choisirNouveauWeb(`${nom} (copie).pointo`);
   if (!dansTauri) return null;
   return window.__TAURI__.dialog.save({ title: "Enregistrer une copie du fichier de comptes", defaultPath: `${nom} (copie).pointo`, filters: FILTRE });
 }
@@ -939,12 +948,14 @@ const FILTRE = [{ name: "Fichier de comptes Pointo", extensions: ["pointo"] }];
 
 /** Boîte « Enregistrer sous » ; renvoie le chemin choisi ou null. */
 export async function choisirNouveauFichier() {
+  if (versionWeb) return choisirNouveauWeb();
   if (!dansTauri) return null;
   return window.__TAURI__.dialog.save({ title: "Nouveau fichier de comptes", defaultPath: "Mes comptes.pointo", filters: FILTRE });
 }
 
 /** Boîte « Ouvrir » ; renvoie le chemin choisi ou null. */
 export async function choisirFichierExistant() {
+  if (versionWeb) return choisirFichierWeb();
   if (!dansTauri) return null;
   return window.__TAURI__.dialog.open({ title: "Ouvrir un fichier de comptes", multiple: false, filters: FILTRE });
 }
@@ -1015,6 +1026,7 @@ export const reprendreMoney = (chemin, mot_de_passe, comptes) =>
 
 /** Boîte « Ouvrir » pour un relevé ou une pièce jointe ; renvoie le chemin ou null. */
 export async function choisirFichier(titre, extensions) {
+  if (versionWeb) return choisirAutreWeb(extensions);
   if (!dansTauri) return null;
   return window.__TAURI__.dialog.open({
     title: titre,

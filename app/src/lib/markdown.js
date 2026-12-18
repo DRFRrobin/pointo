@@ -10,7 +10,9 @@ const echapper = (t) =>
 /** Gras, italique, code et liens d'une ligne déjà découpée. */
 export function enLigne(texte) {
   const codes = [];
-  let t = texte.replace(/`([^`\n]+)`/g, (_, c) => {
+  // Le caractère nul sert de repère aux morceaux de code : un texte (réponse IA) qui en
+  // contiendrait ferait planter le rendu.
+  let t = String(texte).replace(/\u0000/g, "").replace(/`([^`\n]+)`/g, (_, c) => {
     codes.push(c);
     return `\u0000${codes.length - 1}\u0000`;
   });

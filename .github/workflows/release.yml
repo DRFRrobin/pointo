@@ -1,21 +1,24 @@
 # Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et la version portable (pointo.exe) et le joint à la release du tag.
 # Se lance sur un tag `v*` (ex. v0.1.4), à la main depuis l'onglet Actions (workflow_dispatch),
-# ou automatiquement quand le numéro de version de `Cargo.toml` change dans `main` : le tag `v<version>`
+# ou automatiquement après chaque CI réussie sur `main` : le tag `v<version>`
 # est alors déduit de `Cargo.toml`, et rien n'est fait si une release portant ce tag existe déjà.
-# La signature de code et la mise à jour automatique viennent plus tard (F-77 à F-83, tâche 1d.11).
+# La mise à jour automatique est active quand les secrets de signature existent (docs/MISE_A_JOUR.md).
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  # Automatique sur `main` seulement APRÈS une CI réussie : une release signée part chez tous
+  # les utilisateurs, elle ne doit jamais contenir un code dont les tests ou clippy échouent.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-    paths: ["Cargo.toml"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release (ex. v0.1.4). Il doit exister, ou sera créé sur la branche choisie."
+        description: "Tag de la release (ex. v0.2.19), égal à la version de Cargo.toml. Il doit exister, ou sera créé sur la branche choisie."
         required: true
-        default: "v0.1.4"
       publier:
         description: "Publier la release une fois tous les fichiers joints (sinon elle reste en brouillon)."
         type: boolean
@@ -27,32 +30,58 @@ permissions:
 jobs:
   preparer:
     name: Déterminer le tag
+    # Après la CI : seulement si elle a réussi, et pour un push sur `main` (pas une PR).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       construire: ${{ steps.tag.outputs.construire }}
+      commit: ${{ steps.tag.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Le commit que la CI a validé, pas un commit arrivé sur `main` depuis.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: Déterminer le tag et vérifier qu'il n'a pas déjà de release
         id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Passés par l'environnement, jamais recopiés dans le script : un nom de tag ou une
+          # saisie manuelle contenant « $(…) » ne doit pas s'exécuter.
+          EVENEMENT: ${{ github.event_name }}
+          TAG_SAISI: ${{ github.event.inputs.tag }}
+          NOM_REF: ${{ github.ref_name }}
+          DEPOT: ${{ github.repository }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "branch" ]; then
-            tag="v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
-          else
-            tag="${{ github.event.inputs.tag || github.ref_name }}"
+          version="v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          case "$EVENEMENT" in
+            workflow_run) tag="$version" ;;
+            workflow_dispatch) tag="$TAG_SAISI" ;;
+            *) tag="$NOM_REF" ;;
+          esac
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag « $tag » invalide (attendu : vX.Y.Z)."; exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Le tag $tag ne correspond pas à la version de Cargo.toml ($version)."; exit 1
+          fi
           construire=true
-          # Sur `main`, on ne reconstruit pas une version déjà publiée ou en brouillon.
-          if [ "${{ github.ref_type }}" = "branch" ] && [ "${{ github.event_name }}" = "push" ]; then
-            if gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[].tag_name' | grep -qx "$tag"; then
-              construire=false
-            fi
+          # Une version déjà publiée ou en brouillon n'est pas reconstruite (relance de la CI…).
+          if [ "$EVENEMENT" = "workflow_run" ] && gh release view "$tag" --repo "$DEPOT" >/dev/null 2>&1; then
+            construire=false
           fi
-          echo "construire=$construire" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "construire=$construire"
+            echo "commit=$COMMIT"
+          } >> "$GITHUB_OUTPUT"
           echo "Tag : $tag (construire : $construire)"
 
   installateur-windows:
@@ -64,6 +93,9 @@ jobs:
       TAG: ${{ needs.preparer.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.preparer.outputs.commit }}
+          persist-credentials: false
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -134,7 +166,10 @@ jobs:
         with:
           args: ${{ steps.maj.outputs.args }}
           projectPath: app
+          # CLI Tauri épinglée : elle s'exécute avec la clé de signature dans l'environnement.
+          tauriScript: npx --yes @tauri-apps/cli@2.13.1
           tagName: ${{ env.TAG }}
+          releaseCommitish: ${{ needs.preparer.outputs.commit }}
           releaseName: "Pointo ${{ env.TAG }}"
           releaseBody: ${{ env.NOTES }}
           # Brouillon le temps de joindre tous les fichiers ; l'étape finale la publie (sauf lancement manuel avec « publier » décoché).
@@ -159,7 +194,7 @@ jobs:
           # Mise à jour de la version portable (tâche 1d.12) : seulement si les clés existent. On signe l'exe
           # avec la clé de la mise à jour et on joint `latest-portable.json`, lu par la version portable.
           if ('${{ steps.maj.outputs.actif }}' -eq 'true') {
-            npx --yes @tauri-apps/cli@2 signer sign $nom
+            npx --yes @tauri-apps/cli@2.13.1 signer sign $nom
             $signature = (Get-Content -Raw -Encoding utf8 "$nom.sig").Trim()
             $json = @{
               version  = $version

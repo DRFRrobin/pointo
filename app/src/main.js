@@ -14,6 +14,12 @@ import { changerLangue } from "./lib/traduction.js";
 import { brancherBandeauModal, menuFenetreAuClic } from "./lib/bandeauModal.js";
 import BoutonsFenetre from "./BoutonsFenetre.svelte";
 import { demarragePret } from "./lib/api.js";
+import { versionWeb } from "./lib/web.js";
+
+// Pointo en ligne : tout est gardé dans le navigateur pour fonctionner sans connexion.
+if (versionWeb && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./hors-ligne.js").catch(() => {});
+}
 
 // Langue de l'interface : au premier lancement, celle de Windows si Pointo la parle, sinon le
 // français ; ensuite, celle choisie dans Paramètres › Apparence.

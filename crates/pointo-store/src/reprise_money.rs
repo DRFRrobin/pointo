@@ -124,20 +124,8 @@ impl Fichier {
         if self.chemin().is_some() {
             self.sauvegarder_partout()?;
         }
-        self.en_un_lot(|f| {
-            f.connexion.execute_batch("SAVEPOINT reprise_money")?;
-            match f.reprendre_tout(money, &choisis, aujourd_hui) {
-                Ok(bilan) => {
-                    f.connexion.execute_batch("RELEASE reprise_money")?;
-                    Ok(bilan)
-                }
-                Err(e) => {
-                    f.connexion
-                        .execute_batch("ROLLBACK TO reprise_money; RELEASE reprise_money")?;
-                    Err(e)
-                }
-            }
-        })
+        // Le lot est une transaction : une erreur ne laisse rien de la reprise.
+        self.en_un_lot(|f| f.reprendre_tout(money, &choisis, aujourd_hui))
     }
 
     fn reprendre_tout(

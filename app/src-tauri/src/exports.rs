@@ -85,7 +85,7 @@ pub fn exporter_compte(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn exporter_operations(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -109,7 +109,7 @@ pub fn exporter_operations(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn exporter_archive(etat: tauri::State<'_, Etat>, chemin: String) -> Resultat<()> {
     etat.avec(|s| ecrire(&chemin, &s.fichier()?.exporter_archive().map_err(msg)?))
 }
@@ -173,7 +173,7 @@ fn dto(x: pointo_store::sauvegarde::Sauvegarde, secours: bool) -> SauvegardeDto 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_sauvegardes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<SauvegardeDto>> {
     etat.avec(|s| sauvegardes_de(s))
 }
@@ -239,7 +239,7 @@ pub fn restaurer_dans(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restaurer_sauvegarde(
     etat: tauri::State<'_, Etat>,
     chemin: String,

@@ -118,8 +118,20 @@ pub fn qif(lignes: &[LigneExport], devise: Devise) -> Vec<u8> {
     s.into_bytes()
 }
 
+/// Plus long texte qu'Excel accepte dans une cellule.
+const CELLULE_MAX: usize = 32_767;
+
 fn xml(texte: &str) -> String {
-    texte
+    // Les caractères interdits en XML 1.0 (contrôles venus d'une lecture OCR ou de l'IA)
+    // rendaient le classeur « endommagé » pour Excel ; un texte trop long aussi.
+    let propre: String = texte
+        .chars()
+        .filter(|&c| {
+            matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{FFFE}' | '\u{FFFF}'))
+        })
+        .take(CELLULE_MAX)
+        .collect();
+    propre
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -279,6 +291,12 @@ xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">
 mod tests {
     use super::*;
     use pointo_import::{lire_releve, OptionsLecture};
+
+    #[test]
+    fn xml_sans_caracteres_interdits() {
+        assert_eq!(xml("a\u{1}b\u{B}c\td<"), "abc\td&lt;");
+        assert_eq!(xml(&"x".repeat(40_000)).len(), CELLULE_MAX);
+    }
 
     fn lignes() -> Vec<LigneExport> {
         let d = |j| date::nouvelle(2026, 11, j).unwrap();

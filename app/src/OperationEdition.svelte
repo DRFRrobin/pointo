@@ -1,4 +1,6 @@
 <script>
+  import { calculerMontant } from "./lib/saisie.js";
+  import { sansDoublon } from "./lib/garde.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
   import MontantSens from "./MontantSens.svelte";
@@ -66,10 +68,9 @@
     dialogue?.showModal();
   });
 
-  const parseCentimes = (t) => {
-    const n = Number(String(t).replace(/\s| /g, "").replace(",", "."));
-    return Number.isFinite(n) ? Math.round(n * 100) : 0;
-  };
+  // Même lecture que le formulaire du registre (« 1 234,56 € », « −12 », calculs) ; une ligne
+  // vide ou illisible compte pour 0 dans le reste à répartir.
+  const parseCentimes = (t) => calculerMontant(t) ?? 0;
   const reste = $derived(
     op && op.ventilation.length ? parseCentimes(op.montant) - op.ventilation.reduce((s, l) => s + parseCentimes(l.montant), 0) : 0,
   );
@@ -82,7 +83,8 @@
     op.categorie_id = null;
   }
   function ajouterLigne() {
-    op.ventilation.push({ categorie_id: categories[0]?.id, montant: reste ? formater(reste) : "", memo: "" });
+    // Pas de catégorie d'office : une ligne oubliée serait rangée dans la première de la liste.
+    op.ventilation.push({ categorie_id: null, montant: reste ? formater(reste) : "", memo: "" });
   }
 
   // Nouvelle opération : un tiers connu remplit la catégorie et le moyen de paiement vides.
@@ -92,7 +94,9 @@
     if (!op.moyen_paiement && t.moyen_paiement) op.moyen_paiement = t.moyen_paiement;
   }
 
-  async function enregistrer() {
+  const enregistrer = sansDoublon(enregistrerSansGarde);
+
+  async function enregistrerSansGarde() {
     erreur = "";
     if (bloqueParRapprochement()) return;
     try {
@@ -103,7 +107,9 @@
     }
   }
 
-  async function supprimer() {
+  const supprimer = sansDoublon(supprimerSansGarde);
+
+  async function supprimerSansGarde() {
     erreur = "";
     if (bloqueParRapprochement()) return;
     try {
@@ -114,7 +120,9 @@
     }
   }
 
-  async function joindre() {
+  const joindre = sansDoublon(joindreSansGarde);
+
+  async function joindreSansGarde() {
     const chemin = await choisirFichier("Photo ou PDF", ["jpg", "jpeg", "png", "pdf"]);
     if (!chemin) return;
     try {
@@ -213,7 +221,7 @@
       </label>
     {/if}
     <div class="grille">
-      <label>Date <input type="date" bind:value={op.date} disabled={!!op.virement_id} /></label>
+      <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={op.date} disabled={!!op.virement_id} /></label>
       <label>Tiers
         <ChoixTiers tiers={tiersCompte} bind:value={op.tiers} onchoix={choisirTiers} />
       </label>

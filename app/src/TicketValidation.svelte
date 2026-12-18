@@ -1,4 +1,5 @@
 <script>
+  import { calculerMontant } from "./lib/saisie.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
   import MontantSens from "./MontantSens.svelte";
@@ -66,10 +67,8 @@
   ];
 
   const enTexte = (centimes) => (centimes / 100).toFixed(2).replace(".", ",");
-  const enCentimes = (t) => {
-    const n = Number(String(t).replace(/\s| /g, "").replace(",", "."));
-    return Number.isFinite(n) ? Math.round(n * 100) : null;
-  };
+  // null pour un champ vide ou illisible (Number("") valait 0 : un total à 0 € partait en exemple).
+  const enCentimes = (t) => calculerMontant(t);
 
   function moyen(texte) {
     const t = normaliser(texte ?? "");
@@ -271,7 +270,7 @@
 
       <div class="grille">
         <label class:douteux={douteux("date")}>Date
-          <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
+          <input type="date" min="1900-01-01" max="2100-12-31" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
         </label>
         <div class="champ" class:douteux={douteux("total")}>Montant
           <MontantSens bind:value={op.montant} onchange={chercherCandidats} disabled={rattacher !== null} />
@@ -345,7 +344,7 @@
         <ChoixTiers tiers={tiersCompte} bind:value={op.tiers} onchoix={proposerCategorie} onchange={proposerCategorie} />
       </label>
       <label class:douteux={douteux("date")}>Date
-        <input type="date" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
+        <input type="date" min="1900-01-01" max="2100-12-31" bind:value={op.date} onchange={chercherCandidats} disabled={rattacher !== null} />
       </label>
       <div class="champ" class:douteux={douteux("total")}>Montant
         <MontantSens bind:value={op.montant} onchange={chercherCandidats} disabled={rattacher !== null} />

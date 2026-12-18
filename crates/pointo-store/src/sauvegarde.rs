@@ -143,8 +143,10 @@ pub fn elaguer(fichier: &Path, dossier: &Path, maintenant: DateTime) -> Resultat
         let garder = rang < NOMBRE_CONSERVEES
             || (premiere_du_jour && jour > jour_limite)
             || (premiere_du_mois && jour >= mois_limite);
+        // Une vieille sauvegarde tenue par OneDrive ou un antivirus sera retirée la prochaine
+        // fois : son échec ne doit pas bloquer l'import, la migration ni l'ouverture.
         if !garder {
-            std::fs::remove_file(&s.chemin)?;
+            let _ = std::fs::remove_file(&s.chemin);
         }
     }
     Ok(())
@@ -250,6 +252,10 @@ impl Drop for Fichier {
     /// endommagé : ses copies remplaceraient peu à peu les bonnes.
     fn drop(&mut self) {
         if self.modifie && !self.lecture_seule && !self.endommage {
+            // Le journal d'annulation est vidé à chaque ouverture : à la fermeture, il ne sert
+            // plus qu'à alourdir le fichier et ses sauvegardes (il recopie le contenu des
+            // justificatifs supprimés).
+            let _ = crate::journal::vider(&self.connexion);
             let _ = self.sauvegarder_partout();
         }
     }

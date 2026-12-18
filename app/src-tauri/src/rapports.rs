@@ -214,7 +214,7 @@ fn depenses_par_racine(
     parts
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapport_mensuel(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -311,7 +311,7 @@ pub fn tiers(f: &Fichier, p: &ParamRapport, aujourd_hui: Date) -> Resultat<Rappo
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapport_tiers(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -396,7 +396,7 @@ pub fn grosses_depenses(
         .collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn plus_grosses_depenses(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -405,7 +405,7 @@ pub fn plus_grosses_depenses(
     etat.avec(|s| grosses_depenses(s.fichier()?, &param, nombre, date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn operations_rapport(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -516,7 +516,7 @@ pub fn patrimoine(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapport_patrimoine(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -722,7 +722,7 @@ pub fn prevision(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapport_prevision(
     etat: tauri::State<'_, Etat>,
     param: ParamRapport,
@@ -735,7 +735,7 @@ pub fn rapport_prevision(
 const CLE_FAVORIS: &str = "rapports_favoris";
 
 /// Rapports enregistrés avec leurs réglages (gardés dans le fichier de comptes).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapports_favoris(etat: tauri::State<'_, Etat>) -> Resultat<serde_json::Value> {
     etat.avec(|s| {
         let brut = s.fichier()?.preference(CLE_FAVORIS).map_err(msg)?;
@@ -745,7 +745,7 @@ pub fn rapports_favoris(etat: tauri::State<'_, Etat>) -> Resultat<serde_json::Va
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_rapports_favoris(
     etat: tauri::State<'_, Etat>,
     favoris: serde_json::Value,

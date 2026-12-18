@@ -39,6 +39,15 @@ pub fn nouvelle(annee: i32, mois: u32, jour: u32) -> Option<Date> {
     .ok()
 }
 
+/// Années acceptées à la saisie. Un champ date du navigateur laisse taper « 0026 » : une
+/// échéance automatique datée de l'an 26 créerait des dizaines de milliers d'opérations.
+pub const ANNEES_PLAUSIBLES: std::ops::RangeInclusive<i32> = 1900..=2100;
+
+/// Vrai si la date tombe dans [`ANNEES_PLAUSIBLES`].
+pub fn plausible(date: Date) -> bool {
+    ANNEES_PLAUSIBLES.contains(&annee(date))
+}
+
 /// Date du jour, dans le fuseau horaire du PC.
 pub fn aujourd_hui() -> Date {
     jiff::ZonedDateTime::now().date()

@@ -68,7 +68,7 @@ fn en_dto(f: &Fichier, b: Brouillon) -> Resultat<BrouillonDto> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_brouillons(etat: tauri::State<'_, Etat>) -> Resultat<Vec<BrouillonDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -93,7 +93,7 @@ pub fn valider_dans(f: &mut Fichier, id: i64, operation: &OperationForm) -> Resu
     .map_err(msg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn valider_brouillon(
     etat: tauri::State<'_, Etat>,
     id: i64,
@@ -102,7 +102,7 @@ pub fn valider_brouillon(
     etat.avec(|s| valider_dans(s.fichier_mut()?, id, &operation))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rejeter_brouillon(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_brouillon(id).map_err(msg))
 }

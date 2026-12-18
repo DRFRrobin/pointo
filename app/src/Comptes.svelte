@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Gérer › Comptes : les comptes rangés par catégorie, comme dans la barre latérale. On crée,
   // renomme, supprime et réordonne les catégories, et on déplace les comptes (glisser-déposer
   // ou flèches, au clavier aussi). Tout est enregistré dans le fichier et s'annule par Ctrl+Z.
@@ -84,7 +85,9 @@
     };
   }
 
-  async function action(f) {
+  const action = sansDoublon(actionSansGarde);
+
+  async function actionSansGarde(f) {
     erreur = "";
     try {
       await f();
@@ -202,7 +205,9 @@
     suppression = { id: r.id, nom: r.nom, nombre: r.comptes.length, destination: autre?.id ?? null };
   }
 
-  async function confirmerSuppression() {
+  const confirmerSuppression = sansDoublon(confirmerSuppressionSansGarde);
+
+  async function confirmerSuppressionSansGarde() {
     const { id, destination } = suppression;
     if (await action(async () => (rangement = await supprimerRubrique(id, destination)))) suppression = null;
   }

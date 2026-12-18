@@ -35,6 +35,7 @@
   import Palette from "./Palette.svelte";
   import Icone from "./Icone.svelte";
   import BoutonsFenetre from "./BoutonsFenetre.svelte";
+  import { versionWeb } from "./lib/web.js";
   import { menuFenetreAuClic, suivreHauteurBandeau } from "./lib/bandeauModal.js";
   import { zoneDefilement, defilementClavier } from "./lib/defilement.js";
   import { ouvrirMenu, fermerMenu, menuContextuel, texteSelectionne, copierTexte } from "./lib/menuContextuel.svelte.js";
@@ -366,7 +367,7 @@
       { libelle: "Enregistrer sous…", icone: "copier", raccourci: "Ctrl+Maj+S", desactive: fichier.demo, aide: "Enregistrer une copie complète ailleurs (clé USB, autre dossier), avec la même protection. Pointo reste sur le fichier ouvert.", action: enregistrerSous },
       "-",
       { libelle: "Fermer le fichier", icone: "fermer", action: fermer },
-      { libelle: modifiable ? "Enregistrer et quitter" : "Quitter Pointo", icone: "quitter", aide: "Fermer le fichier, puis Pointo", action: enregistrerQuitter },
+      ...(versionWeb ? [] : [{ libelle: modifiable ? "Enregistrer et quitter" : "Quitter Pointo", icone: "quitter", aide: "Fermer le fichier, puis Pointo", action: enregistrerQuitter }]),
     ];
   }
   function ouvrirMenuFichier() {
@@ -461,6 +462,8 @@
             const autre = etat.chemin !== fichier?.chemin;
             fichier = etat;
             if (autre) {
+              // Les numéros de compte de l'ancien fichier ne veulent rien dire dans le nouveau.
+              compteActif.id = null;
               onglet = "accueil";
               params = null;
               historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
@@ -589,6 +592,12 @@
       fermerParametres();
       return;
     }
+    // Une fenêtre modale ouverte (détail d'une opération, mot de passe…) garde le clavier :
+    // changer d'écran la détruirait avec sa saisie, et Ctrl+Z défairait une action derrière
+    // elle, qu'« Enregistrer » réécrirait ensuite avec des données périmées.
+    const modaleOuverte = paletteOuverte || visiteOuverte
+      || document.querySelector("dialog[open]:modal, [aria-modal=true]");
+    if (modaleOuverte && (e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() !== "s") return;
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
@@ -768,7 +777,7 @@
          installée, recherche, nouveautés). Pointo cherche déjà une mise à jour à chaque lancement. -->
     <button class="version" onclick={() => aller("parametres", { page: "maj" })} title="Pointo v{numero} : rechercher une mise à jour, voir les nouveautés" aria-label="Version {numero}, mises à jour">v{numero}</button>
   </div>
-  <BoutonsFenetre />
+  {#if !versionWeb}<BoutonsFenetre />{/if}
 </header>
 
 <!-- Tout ce qui est sous la barre bleue défile ici : l'ascenseur commence sous la barre, et les
@@ -903,7 +912,7 @@
   {:else if enOuverture}
     <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
   {:else if !fichier.ouvert}
-    <Bienvenue onouvert={(e) => (fichier = e)} />
+    <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
     <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} />
   {:else if onglet === "registre"}

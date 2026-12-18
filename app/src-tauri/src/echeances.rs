@@ -190,7 +190,7 @@ pub fn traiter_dans(f: &mut Fichier, aujourd_hui: Date) -> Resultat<ResumeEchean
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn liste_echeances(etat: tauri::State<'_, Etat>) -> Resultat<Vec<EcheanceDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -202,12 +202,12 @@ pub fn liste_echeances(etat: tauri::State<'_, Etat>) -> Resultat<Vec<EcheanceDto
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_echeance(etat: tauri::State<'_, Etat>, echeance: EcheanceDto) -> Resultat<i64> {
     etat.avec(|s| enregistrer_dans(s.fichier_mut()?, &echeance))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_echeance(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| {
         s.fichier_mut()?
@@ -218,12 +218,12 @@ pub fn supprimer_echeance(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()>
 
 /// À appeler à l'ouverture d'un fichier : crée les opérations des échéances automatiques échues
 /// et renvoie les rappels à valider.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn traiter_echeances(etat: tauri::State<'_, Etat>) -> Resultat<ResumeEcheancesDto> {
     etat.avec(|s| traiter_dans(s.fichier_mut()?, pointo_core::date::aujourd_hui()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn valider_occurrence(
     etat: tauri::State<'_, Etat>,
     echeance_id: i64,
@@ -245,7 +245,7 @@ pub fn valider_occurrence(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ignorer_occurrence(
     etat: tauri::State<'_, Etat>,
     echeance_id: i64,
@@ -260,7 +260,7 @@ pub fn ignorer_occurrence(
 
 /// Échéances des `jours` prochains jours (30 par défaut, F-25 ; l'Échéancier et son calendrier
 /// regardent plus loin).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn echeances_a_venir(
     etat: tauri::State<'_, Etat>,
     jours: Option<i64>,

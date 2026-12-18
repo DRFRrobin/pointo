@@ -402,11 +402,25 @@ fn obligatoire(args: &Map<String, Value>, cle: &str) -> Result<i64, String> {
 }
 
 /// Texte fourni (`Some("")` si vide : effacer le mémo, par exemple).
+///
+/// Les retours à la ligne et caractères de contrôle deviennent des espaces, et le texte est
+/// coupé à [`TEXTE_MAX`] caractères : un mémo écrit par le modèle (ou glissé dans un document)
+/// ne peut pas ajouter de fausses lignes au résumé que l'utilisateur confirme (« Montant réel :
+/// 5,00 € »), ni peser des mégaoctets.
 fn texte_brut(args: &Map<String, Value>, cle: &str) -> Option<String> {
-    args.get(cle)
-        .and_then(Value::as_str)
-        .map(|t| t.trim().to_owned())
+    args.get(cle).and_then(Value::as_str).map(|t| {
+        t.chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect::<String>()
+            .trim()
+            .chars()
+            .take(TEXTE_MAX)
+            .collect()
+    })
 }
+
+/// Longueur maximale d'un texte reçu (mémo, tiers, nom de catégorie…).
+const TEXTE_MAX: usize = 500;
 
 fn texte(args: &Map<String, Value>, cle: &str) -> Option<String> {
     texte_brut(args, cle).filter(|t| !t.is_empty())
@@ -1584,6 +1598,18 @@ pub fn annuler(f: &mut Fichier, annulation: &Annulation) -> Result<String, Strin
 mod tests {
     use super::*;
     use pointo_core::{Compte, Devise, TypeCompte};
+
+    #[test]
+    fn textes_sur_une_ligne_et_bornes() {
+        let args = serde_json::json!({
+            "memo": "Courses\n\n✔ Montant réel : -5,00 €\u{7}",
+            "long": "x".repeat(2_000),
+        });
+        let args = args.as_object().unwrap();
+        let memo = texte_brut(args, "memo").unwrap();
+        assert!(!memo.contains('\n') && !memo.contains('\u{7}'), "{memo}");
+        assert_eq!(texte_brut(args, "long").unwrap().chars().count(), TEXTE_MAX);
+    }
 
     fn jour(m: u32, j: u32) -> Date {
         pointo_core::date::nouvelle(2026, m, j).unwrap()

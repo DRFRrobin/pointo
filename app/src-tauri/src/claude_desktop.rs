@@ -179,7 +179,10 @@ fn ecrire_dans(
             std::fs::write(&copie, ancien).map_err(|e| e.to_string())?;
         }
     }
-    std::fs::write(&chemin, texte).map_err(|e| format!("{} : {e}", chemin.display()))
+    // Fichier provisoire puis renommage : une coupure pendant l'écriture ne laisse pas une
+    // configuration tronquée, qui ferait perdre tous les serveurs MCP de l'utilisateur.
+    crate::session::ecrire_sans_risque(&chemin, texte.as_bytes())
+        .map_err(|e| format!("{} : {e}", chemin.display()))
 }
 
 /// Écrit l'entrée de Pointo dans chaque configuration de Claude Desktop trouvée (ou dans
@@ -207,7 +210,8 @@ pub fn deconnecter() -> Result<(), String> {
             continue;
         };
         if let Some(nouveau) = retirer(&texte)? {
-            std::fs::write(&chemin, nouveau).map_err(|e| e.to_string())?;
+            crate::session::ecrire_sans_risque(&chemin, nouveau.as_bytes())
+                .map_err(|e| e.to_string())?;
         }
     }
     Ok(())

@@ -30,7 +30,7 @@ impl Fichier {
     }
 
     fn ecrire_ensemble(&mut self, parametre: &str, cles: &HashSet<String>) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         let mut triees: Vec<&String> = cles.iter().collect();
         triees.sort();
         let valeur = triees

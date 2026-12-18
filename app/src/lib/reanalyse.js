@@ -1,6 +1,8 @@
 // « Réanalyser » une pièce jointe (photo de ticket ou facture PDF) depuis la fenêtre de
 // modification d'une opération : ce que l'IA a relu, comparé à l'opération, champ par champ.
 
+import { calculerMontant } from "./saisie.js";
+
 const MOYENS = [
   [/carte|\bcb\b|visa|mastercard|sans contact/i, "carte"],
   [/esp[eè]ce|cash/i, "especes"],
@@ -16,10 +18,8 @@ export function moyenLu(texte) {
 }
 
 const enTexte = (centimes) => (Math.abs(centimes) / 100).toFixed(2).replace(".", ",");
-const centimesDe = (t) => {
-  const n = Number(String(t ?? "").replace(/[\s  ]/g, "").replace(",", "."));
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
-};
+// Même lecture que le formulaire du registre : « 1 234,56 € », « −12 », vide → null.
+const centimesDe = (t) => calculerMontant(t);
 const dateFr = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso ?? "") ? iso.split("-").reverse().join("/") : iso);
 const LIBELLES_MOYENS = { carte: "Carte", especes: "Espèces", cheque: "Chèque", prelevement: "Prélèvement", virement: "Virement", tip: "TIP" };
 

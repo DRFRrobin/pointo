@@ -78,7 +78,10 @@ export function lireDePointo(m) {
     case "ok":
       return identifiant(m.id) ? { t: m.t, id: m.id } : null;
     case "refus":
-      return identifiant(m.id) ? { t: m.t, id: m.id, raison: String(m.raison ?? "Photo refusée.").slice(0, 200) } : null;
+      // `definitif` absent (ancien Pointo) : refus définitif, comme avant.
+      return identifiant(m.id)
+        ? { t: m.t, id: m.id, raison: String(m.raison ?? "Photo refusée.").slice(0, 200), definitif: m.definitif !== false }
+        : null;
     case "pong":
     case "fin":
       return { t: m.t };

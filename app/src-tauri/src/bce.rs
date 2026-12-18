@@ -73,7 +73,7 @@ pub struct EtatBce {
     pub devises: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn etat_taux_bce(etat: tauri::State<'_, Etat>) -> Resultat<EtatBce> {
     etat.avec(|s| {
         let f = s.fichier()?;
@@ -90,7 +90,7 @@ pub fn etat_taux_bce(etat: tauri::State<'_, Etat>) -> Resultat<EtatBce> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn activer_taux_bce(etat: tauri::State<'_, Etat>, actif: bool) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.activer_taux_bce(actif).map_err(msg))
 }

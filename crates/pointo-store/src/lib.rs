@@ -162,6 +162,10 @@ pub(crate) fn connexion_sur(
     if let Some(k) = cle {
         c.pragma_update(None, "key", k)?;
     }
+    // Navigateur : pas de mémoire partagée pour le journal WAL ; en accès exclusif, SQLite
+    // sait quand même lire un fichier resté en mode WAL et le repasser en journal classique.
+    #[cfg(target_family = "wasm")]
+    c.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
     match c.query_row("SELECT count(*) FROM sqlite_master", [], |r| {
         r.get::<_, i64>(0)
     }) {
@@ -202,6 +206,10 @@ fn reglages_lecture(c: &Connection) -> ResultatStockage<()> {
 /// même si Pointo plante ou si Windows s'éteint sans le fermer, et une copie (clé USB,
 /// OneDrive) n'emporte jamais un fichier à moitié à jour.
 fn reglages_ecriture(c: &Connection) -> ResultatStockage<()> {
+    // Navigateur : le fichier vit en mémoire et n'est écrit sur le disque qu'à l'enregistrement.
+    #[cfg(target_family = "wasm")]
+    c.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = MEMORY;")?;
+    #[cfg(not(target_family = "wasm"))]
     c.execute_batch(
         "PRAGMA foreign_keys = ON;
          PRAGMA journal_mode = WAL;
@@ -301,6 +309,19 @@ fn est_copie_de_conflit(base: &str, nom: &str) -> bool {
     false
 }
 
+/// Un fichier de 0 octet (copie synchronisée tronquée, fichier créé vide dans l'Explorateur)
+/// serait sinon ouvert comme un fichier neuf : l'utilisateur croirait ses comptes effacés.
+fn verifier_non_vide(chemin: &Path) -> ResultatStockage<()> {
+    if std::fs::metadata(chemin)?.len() == 0 {
+        return Err(ErreurStockage::DonneeInvalide(format!(
+            "{} est vide (0 octet) : ce n'est pas, ou plus, un fichier Pointo. \
+             Restaurez une sauvegarde.",
+            chemin.display()
+        )));
+    }
+    Ok(())
+}
+
 /// Contrôle rapide de la structure du fichier (`PRAGMA quick_check`), fait à chaque ouverture.
 fn integre(c: &Connection) -> ResultatStockage<bool> {
     match c.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)) {
@@ -364,6 +385,7 @@ impl Fichier {
         if !chemin.exists() {
             return Err(ErreurStockage::Introuvable(chemin.display().to_string()));
         }
+        verifier_non_vide(chemin)?;
         match Verrou::prendre(chemin)? {
             Prise::Obtenu(v) => {
                 let c = connexion_sur(chemin, None, cle)?;
@@ -406,6 +428,7 @@ impl Fichier {
         if !chemin.exists() {
             return Err(ErreurStockage::Introuvable(chemin.display().to_string()));
         }
+        verifier_non_vide(chemin)?;
         // Vérifie le mot de passe avant de reprendre le verrou d'un autre.
         drop(connexion_sur(
             chemin,
@@ -455,6 +478,15 @@ impl Fichier {
         })
     }
 
+    /// Ouvre (ou crée, s'il n'existe pas) la base `nom` du système de fichiers de SQLite, sans
+    /// verrou ni sauvegarde automatique : version navigateur, où le fichier a été chargé en
+    /// mémoire et où l'interface l'enregistre elle-même. Chiffré si `mot_de_passe` est donné.
+    pub fn ouvrir_base(nom: &str, mot_de_passe: Option<&str>) -> ResultatStockage<Self> {
+        let cle = mot_de_passe.filter(|m| !m.is_empty());
+        let c = connexion_sur(Path::new(nom), None, cle)?;
+        Self::preparer(c, None, None, None, cle)
+    }
+
     /// Fichier en mémoire, pour les tests et le fichier de démonstration.
     pub fn en_memoire() -> ResultatStockage<Self> {
         Self::preparer(Connection::open_in_memory()?, None, None, None, None)
@@ -486,13 +518,34 @@ impl Fichier {
         };
         let version = migrations::version(&fichier.connexion)?;
         let nouveau = version == 0;
+        if nouveau {
+            // Une base SQLite d'un autre logiciel (user_version 0 mais déjà des tables) ne
+            // doit pas recevoir les tables de Pointo.
+            let tables: i64 =
+                fichier
+                    .connexion
+                    .query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))?;
+            if tables > 0 {
+                // Rien n'a été écrit : le verrou part avec `fichier`, sans sauvegarde.
+                fichier.lecture_seule = true;
+                return Err(ErreurStockage::DonneeInvalide(
+                    "ce fichier n'est pas un fichier Pointo (base d'un autre logiciel)".into(),
+                ));
+            }
+        }
         if !nouveau && chemin.is_some() {
             fichier.endommage = !integre(&fichier.connexion)?;
         }
         if !nouveau && version < migrations::VERSION_COURANTE {
             // Sauvegarde avant migration d'un fichier existant (§ 9, F-82).
-            if fichier.chemin.is_some() {
-                fichier.sauvegarder_partout()?;
+            if let Some(c) = fichier.chemin.clone() {
+                if fichier.endommage {
+                    // `VACUUM INTO` échoue sur un fichier abîmé : copie brute à côté, pour
+                    // que le fichier reste ouvrable (et restaurable) quand même.
+                    std::fs::copy(&c, c.with_extension("avant-migration.pointo"))?;
+                } else {
+                    fichier.sauvegarder_partout()?;
+                }
             }
         }
         migrations::appliquer(&mut fichier.connexion)?;
@@ -731,34 +784,53 @@ impl Fichier {
         f: impl FnOnce(&mut Self) -> ResultatStockage<T>,
     ) -> ResultatStockage<T> {
         // Un lot dans un lot ne fait qu'un : le lot extérieur reste ouvert jusqu'à sa fin.
-        let deja_ouvert = self.lot_ouvert;
-        self.ecrire()?;
-        self.lot_ouvert = true;
-        let resultat = f(self);
-        self.lot_ouvert = deja_ouvert;
-        resultat
+        if self.lot_ouvert {
+            return f(self);
+        }
+        // Le lot est aussi une transaction : une erreur au milieu (disque plein à la 4ᵉ
+        // mensualité d'un prêt) n'en laisse aucun morceau, qui serait recréé en double ensuite.
+        self.en_transaction(|f2| {
+            f2.ecrire()?;
+            f2.lot_ouvert = true;
+            let resultat = f(f2);
+            f2.lot_ouvert = false;
+            resultat
+        })
     }
 
     /// Exécute `f` dans une seule transaction (un point de sauvegarde SQLite, qui s'emboîte
-    /// dans une transaction déjà ouverte) : tout est écrit d'un coup, ou rien si `f` échoue.
-    /// Une écriture groupée ne fait qu'une synchronisation disque au lieu d'une par ligne.
+    /// dans une transaction déjà ouverte) : tout est écrit d'un coup, ou rien si `f` échoue
+    /// ou panique. Une écriture groupée ne fait qu'une synchronisation disque au lieu d'une
+    /// par ligne.
     pub(crate) fn en_transaction<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> ResultatStockage<T>,
     ) -> ResultatStockage<T> {
         self.connexion.execute_batch("SAVEPOINT pointo_lot")?;
-        let resultat = f(self);
-        match resultat {
-            Ok(_) => self.connexion.execute_batch("RELEASE pointo_lot")?,
+        let lot_avant = self.lot_ouvert;
+        // Une panique laisserait sinon la transaction ouverte : toutes les saisies suivantes
+        // s'y ajouteraient sans jamais être écrites, et seraient perdues à la fermeture.
+        let resultat = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)));
+        let annuler = |c: &Connection| {
             // L'erreur d'origine compte plus qu'un échec de l'annulation (SQLite a pu déjà
             // tout annuler lui-même, après un disque plein par exemple).
-            Err(_) => {
-                let _ = self
-                    .connexion
-                    .execute_batch("ROLLBACK TO pointo_lot; RELEASE pointo_lot");
+            let _ = c.execute_batch("ROLLBACK TO pointo_lot; RELEASE pointo_lot");
+        };
+        match resultat {
+            Ok(Ok(v)) => {
+                self.connexion.execute_batch("RELEASE pointo_lot")?;
+                Ok(v)
+            }
+            Ok(Err(e)) => {
+                annuler(&self.connexion);
+                Err(e)
+            }
+            Err(panique) => {
+                annuler(&self.connexion);
+                self.lot_ouvert = lot_avant;
+                std::panic::resume_unwind(panique)
             }
         }
-        resultat
     }
 
     /// Rend au système la mémoire du cache de pages (jusqu'à [`CACHE_KIO`]) et des tris : à
@@ -896,6 +968,30 @@ impl Fichier {
     /// Met à jour tous les champs d'un compte (sauf son identifiant).
     pub fn modifier_compte(&mut self, compte: &Compte) -> ResultatStockage<()> {
         self.ecrire()?;
+        // Les montants sont stockés dans la plus petite unité de la devise : changer la devise
+        // d'un compte qui a des opérations les réinterpréterait (12,34 € → 1 234 ¥).
+        let (devise, operations): (String, bool) = self
+            .connexion
+            .query_row(
+                "SELECT devise, EXISTS (SELECT 1 FROM operation WHERE compte_id = ?1)
+                   FROM compte WHERE id = ?1",
+                [compte.id.0],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ErreurStockage::Introuvable(format!("compte {}", compte.id)))?;
+        if operations && devise != compte.devise.code() {
+            return Err(ErreurStockage::DonneeInvalide(
+                "la devise d'un compte qui a des opérations ne peut pas changer : ouvrez un \
+                 nouveau compte dans l'autre devise"
+                    .into(),
+            ));
+        }
+        if compte.compte_lie == Some(compte.id) {
+            return Err(ErreurStockage::DonneeInvalide(
+                "un compte ne peut pas être lié à lui-même".into(),
+            ));
+        }
         let modifies = self.connexion.execute(
             "UPDATE compte SET nom = ?2, type = ?3, banque = ?4, numero = ?5, devise = ?6,
                     solde_ouverture = ?7, date_ouverture = ?8, taux_interet_pb = ?9, plafond = ?10,
@@ -995,7 +1091,7 @@ impl Fichier {
     }
 
     fn inserer_categories_par_defaut(&mut self) -> ResultatStockage<()> {
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         for (parent, nature, enfants) in pointo_core::categorie::CATEGORIES_PAR_DEFAUT {
             let nature = vers_texte(nature)?;
             tx.execute(

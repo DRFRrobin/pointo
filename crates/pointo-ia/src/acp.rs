@@ -47,6 +47,12 @@ use crate::ErreurIa;
 
 /// Paquet npm de l'adaptateur.
 pub const PAQUET: &str = "@agentclientprotocol/claude-agent-acp";
+/// Version de l'adaptateur, épinglée : `npx -y` prendrait sinon la dernière publiée, et une
+/// version compromise s'exécuterait avec la clé d'API et la session Claude de l'utilisateur.
+/// À monter volontairement, après vérification.
+pub const VERSION_ADAPTATEUR: &str = "0.116.0";
+/// Paquet et version passés à `npx`.
+const PAQUET_EPINGLE: &str = "@agentclientprotocol/claude-agent-acp@0.116.0";
 /// Variable d'environnement qui porte la clé d'API jusqu'à l'adaptateur.
 pub const VARIABLE_CLE: &str = "ANTHROPIC_API_KEY";
 /// Valeur de [`RequeteHttp::methode`] pour une demande à l'agent ACP (rien ne part en HTTP).
@@ -68,9 +74,9 @@ const METHODE_REFUSEE: i64 = -32601;
 /// Programme et arguments qui lancent l'adaptateur. Fixes : rien n'y est ajouté.
 pub fn commande_adaptateur() -> (&'static str, &'static [&'static str]) {
     if cfg!(windows) {
-        ("cmd", &["/c", "npx", "-y", PAQUET])
+        ("cmd", &["/c", "npx", "-y", PAQUET_EPINGLE])
     } else {
-        ("npx", &["-y", PAQUET])
+        ("npx", &["-y", PAQUET_EPINGLE])
     }
 }
 
@@ -651,6 +657,10 @@ pub fn adaptateur_en_cache(caches: &[PathBuf]) -> Option<PathBuf> {
             let Ok(texte) = std::fs::read_to_string(&manifeste) else {
                 continue;
             };
+            // Seule la version épinglée est lancée directement ; une autre passe par `npx`.
+            if version_du_paquet(&texte).as_deref() != Some(VERSION_ADAPTATEUR) {
+                continue;
+            }
             let Some(script) = script_du_paquet(&texte).map(|s| paquet.join(s)) else {
                 continue;
             };
@@ -664,6 +674,12 @@ pub fn adaptateur_en_cache(caches: &[PathBuf]) -> Option<PathBuf> {
         }
     }
     trouves.into_iter().max_by_key(|(d, _)| *d).map(|(_, s)| s)
+}
+
+/// Champ `version` d'un `package.json`.
+fn version_du_paquet(package_json: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(package_json).ok()?;
+    v.get("version")?.as_str().map(str::to_owned)
 }
 
 /// Programme déclaré par le `package.json` de l'adaptateur (`bin`, texte ou table : celle du
@@ -1353,12 +1369,14 @@ mod tests {
         let (programme, arguments) = commande_adaptateur();
         if cfg!(windows) {
             assert_eq!(programme, "cmd");
-            assert_eq!(arguments, ["/c", "npx", "-y", PAQUET]);
+            assert_eq!(arguments, ["/c", "npx", "-y", PAQUET_EPINGLE]);
         } else {
             assert_eq!(programme, "npx");
-            assert_eq!(arguments, ["-y", PAQUET]);
+            assert_eq!(arguments, ["-y", PAQUET_EPINGLE]);
         }
-        let l = Lanceur::adaptateur_claude(PathBuf::from("/tmp/x"));
+        // Le lancement par `npx` (quand l'adaptateur est en cache, Node.js le lance
+        // directement et `npx` devient son secours : le test ne dépend pas du PC).
+        let l = Lanceur::npx(PathBuf::from("/tmp/x"));
         assert_eq!(l.programme, OsString::from(programme));
         assert_eq!(l.arguments.len(), arguments.len());
     }
