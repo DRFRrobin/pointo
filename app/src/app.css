@@ -292,6 +292,7 @@ dialog[open]::backdrop { animation: apparaitre var(--vitesse) ease-out; }
   margin: 1rem 0 0; padding: 0.6rem 0; background: var(--surface); border-top: 1px solid var(--bordure);
 }
 .pied-dialogue .fin { margin-left: auto; }
+.pied-dialogue > [role="alert"] { flex-basis: 100%; }
 /* Écran sans contenu : une phrase utile et l'action qui permet d'avancer. */
 .ecran-vide { display: grid; justify-items: center; gap: 0.6rem; padding: 2rem 1rem; text-align: center; color: var(--texte-doux); }
 .ecran-vide p { margin: 0; max-width: 34rem; }

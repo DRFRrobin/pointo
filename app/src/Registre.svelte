@@ -1230,12 +1230,13 @@
       <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
       {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
         {@const cle = `${l.echeance_id}:${l.date}`}
-        <tr class="prevue" class:retard={l.en_retard} oncontextmenu={(e) => menuPrevue(e, l)}>
-          <td class="col-pointage"><span class="horloge" title={l.en_retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{l.en_retard ? "!" : "◷"}</span></td>
+        {@const retard = l.en_retard && l.date < aujourd()}
+        <tr class="prevue" class:retard oncontextmenu={(e) => menuPrevue(e, l)}>
+          <td class="col-pointage"><span class="horloge" title={retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{retard ? "!" : "◷"}</span></td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
             <span><span translate="no">{l.libelle}</span>{#if l.virement}{" "}<small>(virement)</small>{/if}</span>
-            <small class="memo">{l.en_retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
+            <small class="memo">{retard ? "En retard" : l.rappel ? "Rappel à valider" : "Automatique"}</small>
           </td>
           <td translate="no">{l.categorie}</td>
           {#if !reglages.memo_seconde_ligne}<td></td>{/if}

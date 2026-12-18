@@ -103,7 +103,7 @@
   const partDepensee = $derived.by(() => {
     const realise = Math.abs(somme("realise_centimes"));
     const budget = realise + somme("reste_centimes");
-    return budget > 0 ? Math.round((realise / budget) * 100) : null;
+    return budget > 0 ? Math.floor((realise / budget) * 100) : null;
   });
 
   async function voirBilan(ligne) {

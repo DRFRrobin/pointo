@@ -36,6 +36,8 @@ Pointo plus facile à prendre en main : tout se crée et se retrouve depuis la b
 
 ### Corrigé
 
+- **Budgets** : un salaire était retiré du « Hors budget », qui pouvait devenir négatif ; seules les dépenses comptent.
+- **Registre** : une échéance du jour s'affichait « En retard » ; elle ne l'est qu'à partir du lendemain.
 - Une erreur pendant « Annuler » ou « Rétablir » ne s'affichait nulle part.
 - Fenêtre étroite : les tableaux de Budgets et de l'Échéancier étaient coupés à droite ; ils défilent.
 

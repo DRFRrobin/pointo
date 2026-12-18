@@ -203,6 +203,12 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
     let a_budget = |id: CategorieId| suivis.contains_key(&id);
     let parent_a_budget =
         |id: CategorieId| matches!(parents.get(&id), Some(Some(p)) if a_budget(*p));
+    // Un salaire n'est pas une dépense : sans ce tri, il rendait le « hors budget » négatif.
+    let est_depense = |id: CategorieId| {
+        categories
+            .iter()
+            .any(|c| c.id == id && c.nature == NatureCategorie::Depense)
+    };
     let du_mois = |id: CategorieId| realises.get(&id).copied().unwrap_or(Montant::ZERO);
     let (mut total_budget, mut total_realise, mut hors_budget) =
         (Montant::ZERO, Montant::ZERO, Montant::ZERO);
@@ -216,7 +222,7 @@ pub fn construire(f: &Fichier, p: &ParamBudgets, aujourd_hui: Date) -> Resultat<
     for (id, realise) in &realises {
         // `realises` cumule déjà chaque sous-catégorie dans sa parente : on ne prend que les
         // catégories de premier niveau sans budget, moins leurs sous-catégories à budget.
-        if parents.get(id).copied().flatten().is_some() || a_budget(*id) {
+        if parents.get(id).copied().flatten().is_some() || a_budget(*id) || !est_depense(*id) {
             continue;
         }
         let mut reste = *realise;
@@ -616,6 +622,17 @@ mod tests {
         assert_eq!(b.total_budget, "40,00");
         assert_eq!(b.total_realise, "30,00");
         assert_eq!(b.hors_budget, "120,00");
+    }
+
+    #[test]
+    fn un_salaire_ne_compte_pas_dans_le_hors_budget() {
+        let (mut f, c) = fichier();
+        depense(&mut f, c, jour(11, 3), -2_000, "Loisirs");
+        depense(&mut f, c, jour(11, 5), 245_000, "Salaire");
+        let alim = f.categorie_par_nom("Alimentation").unwrap().unwrap();
+        definir(&mut f, alim.0, "EUR", "100", "mensuel", false).unwrap();
+        let b = construire(&f, &param(), jour(11, 15)).unwrap();
+        assert_eq!(b.hors_budget, "20,00");
     }
 
     #[test]
