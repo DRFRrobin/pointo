@@ -6,9 +6,9 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
 - `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `deny.toml` (cargo-deny), `rustfmt.toml`.
 - `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
-- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
+- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
-- `site/` : site GitHub Pages (`index.html`, `style.css`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
+- `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
 ## crates/pointo-core/src (métier pur)
 - `lib.rs` réexports · `montant.rs` `Montant`, `Devise`, format FR · `date.rs` habillage `jiff` · `ids.rs` identifiants typés · `erreur.rs`.
@@ -25,6 +25,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `echeances.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
 - `brouillons.rs` boîte « À valider » · `discussions.rs` assistant · `exemples_ia.rs` · `cles_api.rs` clés IA et jeton MCP.
 - `sauvegarde.rs` sauvegardes horodatées · `verrou.rs` (F-03) · `recents.rs` · `export.rs` export complet · `demo.rs` fichier de démo · `reprise_money.rs` import .mny.
+- `../examples/grosse_demo.rs` : génère un gros fichier fictif (`<chemin.pointo> [années]`) pour les essais de charge.
 - `tests_*.rs` : tests par étape (1a…1d), perf/bancs, risques de corruption, optimisations.
 
 ## Autres crates
@@ -41,11 +42,15 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
 - Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour.
-- Registre et comptes : `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
+- Registre et comptes : `commandes.rs` Accueil et comptes (partagé avec la version web) · `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
 - Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
 - IA : `ia.rs` réglages, ordre/secours · `assistant.rs` onglet Questions · `ticket.rs` validation ticket · `ocr.rs` module local · `brouillons.rs` « À valider » · `partage.rs` PDF d'une discussion · `mcp.rs` serveur MCP · `claude_desktop.rs` · `telephone.rs`.
 
+## app/web (Pointo en ligne, crate pointo-web)
+- `build.rs` liste `MODULES` et aiguillage généré, `POINTO_VERSION` · `src/lib.rs` fonctions exposées au navigateur (`appeler`, `charger`, `nouveau`, `exporter`, `piece`…) · `src/session.rs` équivalent de `Etat`.
+- `tauri/` et `macros/` : remplaçants vides de `tauri::command` et `tauri::State` · `construire.mjs` (`npm run moteur:web`, sortie `app/web/pkg`, non versionnée).
+
 ## app (outillage)
-- `package.json` (scripts `dev`, `build`, `test`, `verifier`), `vite.config.js`, `index.html`.
+- `package.json` (scripts `dev`, `build`, `test`, `verifier`, `moteur:web`, `dev:web`, `build:web`), `vite.config.js` (mode `web` : service worker, manifeste), `index.html`.
 - `scripts/verifier-commandes.mjs` : contrôle noms/paramètres `api.js` ↔ commandes Rust. `scripts/extraire-textes.mjs` : textes non traduits.
 - `public/` : `demarrage.{html,css,js}`, logo.
