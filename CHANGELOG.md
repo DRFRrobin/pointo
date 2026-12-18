@@ -7,6 +7,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.20] - 2026-12-18
+
+Pointo s'utilise maintenant aussi dans un navigateur, sans rien installer, et l'Accueil comme les Rapports ont des graphiques de dépenses plus lisibles.
+
+### Ajouté
+
+- **Pointo en ligne** : l'application complète dans un onglet de navigateur, sans installation. Elle ouvre vos vrais fichiers `.pointo`, protégés par mot de passe compris, et rien ne quitte l'ordinateur : tout est calculé dans le navigateur. Dans Chrome et Edge, les modifications s'enregistrent directement dans le fichier ; ailleurs, le fichier se télécharge. Elle fonctionne aussi hors connexion et peut s'installer comme une application. L'assistant IA, la lecture des tickets, l'import de relevés, la reprise Money, l'envoi depuis le téléphone, les sauvegardes automatiques et les mises à jour restent réservés à la version Windows.
+- **Nouveau site** : une page d'accueil avec « Télécharger » et « Pointo en ligne », des captures de l'application en clair et en sombre, et une comparaison entre la version en ligne et la version Windows.
+- **Accueil, Plus grosses dépenses du mois** : les 5 plus grosses opérations du mois avec une barre proportionnelle ; un clic ouvre l'opération dans son registre.
+- **Accueil, Ce mois-ci et d'habitude** : pour les 5 plus grosses catégories, la dépense du mois comparée à la moyenne des 12 derniers mois, avec l'écart en %.
+
+### Modifié
+
+- **Accueil, Dépenses du mois** : un anneau (ou une barre, au choix) avec le total au centre. Les catégories qui pèsent 20 % ou plus sont nommées, le reste est regroupé en « Autres » (détail au survol) ; un clic ouvre « Où va mon argent ».
+- **Rapports, Évolution mois par mois** : colonnes empilées par catégorie, ligne de moyenne en pointillé et bulle de détail au survol. « Revenus et dépenses » et « Patrimoine et prévision » ont aussi des graduations plus claires.
+- **Couleurs des graphiques** : une palette commune, lisible par les daltoniens et adaptée au mode sombre. Les montants et pourcentages restent toujours écrits.
+
 ## [0.2.19] - 2026-12-18
 
 Une version de fiabilité : environ 70 corrections de bugs, de sécurité et de performances. Vos fichiers `.pointo` s'ouvrent tels quels, sans conversion.
