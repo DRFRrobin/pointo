@@ -1,11 +1,14 @@
 <script>
   // Liste des raccourcis clavier (touche « ? », Guide, Ctrl+K), par écran.
   import { onMount } from "svelte";
+  import { versionWeb } from "./lib/web.js";
 
   let { onfermer = () => {} } = $props();
   let dialogue = $state();
   onMount(() => dialogue?.showModal());
 
+  // En ligne : le navigateur garde Ctrl+N pour lui, et l'import n'existe pas.
+  const ABSENTS = versionWeb ? ["Nouvelle opération", "Importer un relevé"] : [];
   const GROUPES = [
     ["Partout", [
       [["Ctrl", "K"], "Rechercher et aller à"],
@@ -32,7 +35,7 @@
       [["Espace"], "Pointer ou dépointer"], [["Entrée"], "Corriger la ligne"], [["Suppr"], "Supprimer"],
       [["Maj", "↓"], "Sélectionner plusieurs lignes"], [["Ctrl", "A"], "Tout sélectionner"], [["T"], "Aller à aujourd'hui"],
     ]],
-  ];
+  ].map(([titre, lignes]) => [titre, lignes.filter(([, effet]) => !ABSENTS.includes(effet))]);
 </script>
 
 <dialog class="raccourcis" bind:this={dialogue} onclose={onfermer} aria-labelledby="titre-raccourcis" onclick={(e) => e.target === dialogue && dialogue.close()}>

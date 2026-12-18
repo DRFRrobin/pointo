@@ -3,6 +3,7 @@
   import { dateFr } from "./lib/format.js";
   import { annoncerAnnulable } from "./lib/annonces.svelte.js";
   import Aide from "./Aide.svelte";
+  import { versionWeb } from "./lib/web.js";
   import { listeTaux, definirTaux, supprimerTaux, aujourdHui, etatTauxBce, activerTauxBce, actualiserTauxBce } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -30,7 +31,8 @@
 
   async function charger() {
     try {
-      bce = await etatTauxBce();
+      // En ligne, pas de récupération des taux : seuls ceux saisis à la main.
+      if (!versionWeb) bce = await etatTauxBce();
       donnees = await listeTaux();
     } catch (e) {
       erreur = String(e);

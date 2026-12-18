@@ -15,6 +15,7 @@ Entrée : `main.js` (langue, thème, menu contextuel, garde du zoom, bandeau de 
 ## app/src/lib (fonctions ; `*.test.js` = tests `node --test`, listés dans `package.json`)
 - `api.js` : pont vers Rust (`appeler`), `messageErreur`, commandes lentes. **Tout appel Rust passe ici.**
 - `annonces.svelte.js` : `annoncer`, `annoncerAnnulable` (avec « Annuler »). `maconnerie.js` : cartes de l'Accueil sans trou. `recherche.js` : `classer`, `noter`, `retenir`.
+- `enLigne.js` : ce qui n'existe pas en ligne (écrans, pages, rubriques, méthodes de protection).
 - `web.js` : Pointo en ligne (`versionWeb`, `appelerWeb`, choix et enregistrement des fichiers).
 - État partagé (`*.svelte.js`) : `compteActif`, `discussion` (assistant), `chargement`, `reglages` (localStorage), `telephone` (WebRTC/PeerJS), `menuContextuel`.
 - Logique pure testée : `navigation`, `historique`, `saisie` (dates abrégées), `registre`, `filtresRegistre`, `choixCategorie`, `choixTiers`, `menuContextuel`, `parametres` (pages + index), `assistant`, `carteAction`, `reanalyse`, `chiffrement`, `journal` (CHANGELOG embarqué), `noel`, `pdf`, `pdfDiscussion`, `pincement`, `zoomPage`, `defilement`, `fenetre`, `ressources`, `telephone`, `traduction`, `graphiques` (regroupement, couleurs, graduations), `garde` (`sansDoublon` : pas de double enregistrement).

@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import SaisieSecret from "./SaisieSecret.svelte";
   import { iso } from "./lib/saisie.js";
+  import { versionWeb } from "./lib/web.js";
+  import { methodeDisponible } from "./lib/enLigne.js";
   import { METHODES, methode, verifierSaisie } from "./lib/chiffrement.js";
   import { choisirNouveauFichier, nouveauFichierGuide, typesDeCompte } from "./lib/api.js";
 
@@ -26,7 +28,7 @@
   let enCours = $state(false);
 
   const m = $derived(methode(code));
-  const methodes = $derived(METHODES.filter((x) => coffreDisponible || x.code !== "mot_de_passe_memorise"));
+  const methodes = $derived(METHODES.filter((x) => methodeDisponible(x.code, versionWeb)).filter((x) => coffreDisponible || x.code !== "mot_de_passe_memorise"));
   const nomFichier = $derived(chemin ? chemin.split(/[\\/]/).pop() : "");
 
   onMount(async () => {
@@ -111,9 +113,9 @@
       </div>
       {#if m.mdp || m.cle}
         <SaisieSecret bind:secret bind:confirmation avecMotDePasse={m.mdp} avecCle={m.cle} confirmer={m.mdp} creation />
-        <p class="avertissement">Aucun moyen de récupérer un mot de passe ou un fichier-clé perdu : notez-le, gardez-en une copie.</p>
+        <p class="avertissement">{versionWeb ? "Aucun moyen de récupérer un mot de passe perdu : notez-le." : "Aucun moyen de récupérer un mot de passe ou un fichier-clé perdu : notez-le, gardez-en une copie."}</p>
       {/if}
-      <p class="doux"><small>Vous pourrez changer d'avis plus tard : Gérer › Chiffrement.</small></p>
+      <p class="doux"><small>{versionWeb ? "Vous pourrez changer d'avis plus tard, dans l'application Windows." : "Vous pourrez changer d'avis plus tard : Gérer › Chiffrement."}</small></p>
     {:else if etape === 2}
       <h3>Vos premiers comptes</h3>
       <p class="doux">Le solde d'ouverture est celui du compte à la date indiquée (négatif pour un prêt). Vous pourrez en ajouter d'autres ensuite.</p>

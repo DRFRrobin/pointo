@@ -51,8 +51,10 @@ gestion des comptes, catégories, tiers et règles. Un fichier enregistré dans 
 dans l'application de bureau, et inversement.
 
 Pas dans le navigateur (fonctions propres au PC) : assistant IA, lecture des tickets (OCR),
-import de relevés, reprise Money, envoi depuis le téléphone, Claude Desktop (MCP), fichier-clé,
-sauvegardes automatiques, mises à jour. Ces écrans indiquent que la fonction n'est pas disponible.
+import de relevés, reprise Money, envoi depuis le téléphone, Claude Desktop (MCP), exports,
+sauvegardes automatiques, fichier-clé et changement de protection, taux BCE, mises à jour. Ces
+fonctions n'apparaissent pas : la liste est dans `app/src/lib/enLigne.js`, et Paramètres ›
+Application Windows la présente à l'utilisateur.
 
 Limites du prototype : un fichier très lourd (au-delà de quelques centaines de Mo) est limité par
 la mémoire de l'onglet ; la date du jour est celle d'UTC.

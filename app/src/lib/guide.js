@@ -1,6 +1,8 @@
 // Guide intégré (F1 ou bouton « ? ») : consultable hors ligne, filtré sans tenir compte des
 // accents ni des majuscules. Chaque rubrique indique les onglets où elle s'affiche en premier.
 
+import { paragraphesDisponibles, rubriqueDisponible } from "./enLigne.js";
+
 export const RUBRIQUES = [
   {
     id: "demarrer",
@@ -296,13 +298,16 @@ export const normaliser = (t) =>
   t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 /** Rubriques qui contiennent tous les mots cherchés ; sans recherche, celles de l'onglet d'abord. */
-export function chercher(recherche, onglet) {
+export function chercher(recherche, onglet, enLigne = false) {
+  const rubriques = RUBRIQUES.filter((r) => rubriqueDisponible(r.id, enLigne))
+    .map((r) => (enLigne ? { ...r, texte: paragraphesDisponibles(r.texte, true) } : r))
+    .filter((r) => r.texte.length);
   const mots = normaliser(recherche).split(/\s+/).filter(Boolean);
   if (!mots.length) {
-    const ici = RUBRIQUES.filter((r) => r.onglets.includes(onglet));
-    return [...ici, ...RUBRIQUES.filter((r) => !ici.includes(r))];
+    const ici = rubriques.filter((r) => r.onglets.includes(onglet));
+    return [...ici, ...rubriques.filter((r) => !ici.includes(r))];
   }
-  return RUBRIQUES.filter((r) => {
+  return rubriques.filter((r) => {
     const tout = normaliser([r.titre, ...r.texte].join(" "));
     return mots.every((m) => tout.includes(m));
   });

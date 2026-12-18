@@ -5,6 +5,7 @@
   import { fade } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
   import { zoneDefilement } from "./lib/defilement.js";
+  import { versionWeb } from "./lib/web.js";
 
   let { onfermer } = $props();
 
@@ -18,7 +19,7 @@
     {
       cibles: [".laterale", "button.menu"],
       titre: "La barre latérale",
-      texte: "Les écrans de tous les jours (Ctrl+1 à Ctrl+7), puis tous vos comptes avec leur solde : un clic ouvre le registre du compte. Comptes, catégories et tiers, règles, devises et exports sont rangés sous « Gérer ». Dans une fenêtre étroite, la barre s'ouvre avec le bouton menu.",
+      texte: versionWeb ? "Les écrans de tous les jours, puis tous vos comptes avec leur solde : un clic ouvre le registre du compte. Comptes, catégories et tiers, règles et devises sont rangés sous « Gérer ». Dans une fenêtre étroite, la barre s'ouvre avec le bouton menu." : "Les écrans de tous les jours (Ctrl+1 à Ctrl+7), puis tous vos comptes avec leur solde : un clic ouvre le registre du compte. Comptes, catégories et tiers, règles, devises et exports sont rangés sous « Gérer ». Dans une fenêtre étroite, la barre s'ouvre avec le bouton menu.",
     },
     {
       cibles: ["header .chercher"],
@@ -33,7 +34,7 @@
     {
       cibles: ['button[aria-label="Annuler"]'],
       titre: "Annuler, rétablir",
-      texte: "Chaque modification est enregistrée tout de suite. Une erreur ? Ctrl+Z l'annule, Ctrl+Y la rétablit. Le bouton « Fichier » propose Enregistrer (Ctrl+S), Enregistrer sous… pour une copie sur une clé, et Enregistrer et quitter.",
+      texte: versionWeb ? "Une erreur ? Ctrl+Z l'annule, Ctrl+Y la rétablit. Le bouton « Fichier » enregistre vos comptes (Ctrl+S) ou en fait une copie ailleurs." : "Chaque modification est enregistrée tout de suite. Une erreur ? Ctrl+Z l'annule, Ctrl+Y la rétablit. Le bouton « Fichier » propose Enregistrer (Ctrl+S), Enregistrer sous… pour une copie sur une clé, et Enregistrer et quitter.",
     },
     {
       cibles: ['button[aria-label="Paramètres"]'],

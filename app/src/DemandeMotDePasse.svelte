@@ -1,4 +1,5 @@
 <script>
+  import { versionWeb } from "./lib/web.js";
   // Ouverture d'un fichier protégé : mot de passe et/ou fichier-clé.
   import SaisieSecret from "./SaisieSecret.svelte";
   import { ouvrirFichier } from "./lib/api.js";
@@ -32,7 +33,11 @@
     <h3 id="titre-mdp">🔒 « {nom} » est protégé</h3>
     <p class="doux">Saisissez son mot de passe{avecCle ? " et choisissez son fichier-clé" : ""}.</p>
     <SaisieSecret bind:secret {avecCle} autofocus />
-    <label class="case"><input type="checkbox" bind:checked={avecCle} /> Ce fichier s'ouvre avec un fichier-clé</label>
+    {#if versionWeb}
+      <p class="doux"><small>Un fichier protégé par un fichier-clé ne s'ouvre que dans l'application Windows.</small></p>
+    {:else}
+      <label class="case"><input type="checkbox" bind:checked={avecCle} /> Ce fichier s'ouvre avec un fichier-clé</label>
+    {/if}
     {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
     <div class="actions">
       <button class="primaire" type="submit" disabled={enCours}>Ouvrir</button>

@@ -18,6 +18,7 @@
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
   import Icone from "./Icone.svelte";
+  import { versionWeb } from "./lib/web.js";
 
   let { id, compteId, categories, lectureSeule, onferme, onmodifie, onvirement } = $props();
 
@@ -222,9 +223,9 @@
   function menuPiece(e, p) {
     ouvrirMenu(e, [
       (p.miniature || estPdf(p)) && { libelle: estPdf(p) ? "Afficher le PDF" : "Voir en grand", icone: "oeil", action: () => (pieceVue = p) },
-      !lectureSeule && { libelle: "Réanalyser avec l'IA", icone: "etincelle", action: () => reanalyser(p) },
+      !lectureSeule && !versionWeb && { libelle: "Réanalyser avec l'IA", icone: "etincelle", action: () => reanalyser(p) },
       !lectureSeule && p.miniature && { libelle: "Tourner à droite", icone: "regenerer", action: () => tourner(p.id, 1) },
-      { libelle: "Ouvrir avec l'application par défaut", action: () => actionPiece(() => ouvrirPiece(p.id)) },
+      !versionWeb && { libelle: "Ouvrir avec l'application par défaut", action: () => actionPiece(() => ouvrirPiece(p.id)) },
       { libelle: "Enregistrer sous…", icone: "import", action: () => actionPiece(() => enregistrerPieceSous(p)) },
       "-",
       !lectureSeule && { libelle: "Retirer la pièce jointe", icone: "corbeille", danger: true, action: () => retirer(p.id) },
@@ -326,7 +327,7 @@
             <figcaption>{p.nom} ({Math.round(p.taille / 1000)} Ko)
               {#if !lectureSeule}
                 <span class="actions-piece">
-                  <button class="mini" onclick={() => reanalyser(p)} title="Faire relire cette pièce par l'IA et comparer avec l'opération"><Icone nom="etincelle" taille="0.95em" /> Réanalyser</button>
+                  {#if !versionWeb}<button class="mini" onclick={() => reanalyser(p)} title="Faire relire cette pièce par l'IA et comparer avec l'opération"><Icone nom="etincelle" taille="0.95em" /> Réanalyser</button>{/if}
                   {#if p.miniature}<button class="mini" onclick={() => tourner(p.id, 1)} title="Tourner la photo à droite (enregistrée dans ce sens)" aria-label="Tourner la photo à droite"><Icone nom="regenerer" taille="0.95em" /></button>{/if}
                   <button class="mini danger" onclick={() => retirer(p.id)}>Retirer</button>
                 </span>
@@ -389,7 +390,7 @@
     charger={() => contenuPiece(p.id)}
     titre={p.nom}
     onfermer={() => (pieceVue = null)}
-    onouvrir={() => actionPiece(() => ouvrirPiece(p.id))}
+    onouvrir={versionWeb ? null : () => actionPiece(() => ouvrirPiece(p.id))}
     onenregistrer={() => actionPiece(() => enregistrerPieceSous(p))}
     onretirer={lectureSeule ? null : () => { pieceVue = null; retirer(p.id); }}
   />

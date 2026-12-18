@@ -31,6 +31,7 @@
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
   import Segments from "./Segments.svelte";
+  import { versionWeb } from "./lib/web.js";
   import MontantAnime from "./MontantAnime.svelte";
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
@@ -131,6 +132,7 @@
     recuesTelephone = await etatEnvoiTelephone().then((v) => v.en_attente.length).catch(() => recuesTelephone);
   }
   $effect(() => {
+    if (versionWeb) return;
     untrack(compterRecues);
     return surChangement(compterRecues);
   });
@@ -652,7 +654,7 @@
         activer(i);
       }
     }
-    if (prendre("tickets") != null && !lectureSeule) photographie();
+    if (prendre("tickets") != null && !lectureSeule && !versionWeb) photographie();
     const s = prendre("saisie");
     if (s != null && !lectureSeule) {
       await tick();
@@ -1055,12 +1057,14 @@
     <div class="actions-compte">
       {#if !lectureSeule}
         <button class="primaire" onclick={rapprocher} title="Comparer le compte à votre relevé bancaire"><Icone nom="rapprochement" taille="1.05em" /> {infos?.rapprochement_en_cours ? "Reprendre le rapprochement" : "Rapprocher…"}</button>
+        {#if !versionWeb}
         <button onclick={photographie} title="Une ou plusieurs photos ou PDF (20 au plus) : créer les opérations, ou joindre chaque ticket à une opération existante"><Icone nom="ticket" taille="1.05em" /> Tickets…</button>
         <button onclick={() => (fenetreTelephone = true)} title="Envoyer des photos de tickets ou des PDF depuis le téléphone, même en 4G : QR code ou code à taper"><Icone nom="telephone" taille="1.05em" /> Depuis le téléphone…</button>
         {#if recuesTelephone}
           <button class="primaire" onclick={() => traiterRecues()} title="Photos et PDF envoyés depuis le téléphone, en attente de validation">Tickets reçus ({recuesTelephone})</button>
         {/if}
         <button onclick={() => onaller("import")} title="Importer un relevé OFX, QIF ou CSV"><Icone nom="import" taille="1.05em" /> Importer…</button>
+        {/if}
         {#if compte?.groupe === "credits"}
           <button onclick={() => onaller("pret", { compte_id: compteId })} title="Mensualité, coût du crédit, capital restant dû et échéancier du prêt">Tableau d'amortissement…</button>
         {/if}
@@ -1333,8 +1337,12 @@
             {:else}
               Aucune opération dans ce compte pour l'instant.
               {#if !lectureSeule}
-                Importez un relevé de votre banque, ou saisissez une première opération dans le formulaire ci-dessous.
-                <button onclick={() => onaller("import")}>Importer un relevé…</button>
+                {#if versionWeb}
+                  Saisissez une première opération dans le formulaire ci-dessous.
+                {:else}
+                  Importez un relevé de votre banque, ou saisissez une première opération dans le formulaire ci-dessous.
+                  <button onclick={() => onaller("import")}>Importer un relevé…</button>
+                {/if}
               {/if}
             {/if}
           </td>
@@ -1435,7 +1443,7 @@
     charger={() => contenuPiece(p.id)}
     titre={p.nom}
     onfermer={() => (pdfVu = null)}
-    onouvrir={() => ouvrirPiece(p.id).catch((e) => (info = String(e)))}
+    onouvrir={versionWeb ? null : () => ouvrirPiece(p.id).catch((e) => (info = String(e)))}
     onenregistrer={() => enregistrerPieceSous({ id: p.id, nom: /\.pdf$/i.test(p.nom) ? p.nom : `${p.nom}.pdf` }).catch((e) => (info = String(e)))}
   />
 {/if}

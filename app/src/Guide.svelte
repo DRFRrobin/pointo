@@ -2,6 +2,7 @@
   // Guide intégré (F1 ou bouton « ? ») : panneau latéral, recherche hors ligne sans accents.
   import { fly, fade } from "svelte/transition";
   import { tick } from "svelte";
+  import { versionWeb } from "./lib/web.js";
   import { chercher, RUBRIQUES } from "./lib/guide.js";
   import { duree } from "./lib/reglages.svelte.js";
   import Icone from "./Icone.svelte";
@@ -9,7 +10,7 @@
   let { onglet, rubrique = null, onfermer, onvisite, onaide, onraccourcis } = $props();
   let recherche = $state("");
   let champ = $state(null);
-  const resultats = $derived(chercher(recherche, onglet));
+  const resultats = $derived(chercher(recherche, onglet, versionWeb));
   const ici = $derived(new Set(RUBRIQUES.filter((r) => r.onglets.includes(onglet)).map((r) => r.id)));
   let ouverte = $state(null);
   // Rubrique demandée par la recherche universelle : dépliée et amenée à l'écran.
