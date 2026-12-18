@@ -2313,5 +2313,19 @@
  "Sélectionner plusieurs lignes": "Meerdere regels selecteren",
  "Tout sélectionner": "Alles selecteren",
  "« Nouveau », dans la barre bleue, crée tout depuis n'importe quel écran : dépense, recette, virement, échéance, compte, ticket ou relevé. Ctrl+N ouvre directement une nouvelle opération, et la touche « ? » affiche tous les raccourcis clavier.": "“Nieuw”, in de blauwe balk, maakt alles aan vanaf elk scherm: uitgave, ontvangst, overboeking, termijn, rekening, bon of afschrift. Ctrl+N opent direct een nieuwe transactie en de toets “?” toont alle sneltoetsen.",
- "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K vindt ook een instelling (“thema”, “back-up”), een rapport, een opdracht uit het menu Bestand of een onderdeel van deze gids. Zonder iets te typen stelt het voor wat u het laatst hebt geopend."
+ "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K vindt ook een instelling (“thema”, “back-up”), een rapport, een opdracht uit het menu Bestand of een onderdeel van deze gids. Zonder iets te typen stelt het voor wat u het laatst hebt geopend.",
+ "Forme du graphique": "Grafiekvorm",
+ "Dépenses du mois par catégorie": "Uitgaven van de maand per categorie",
+ "Plus grosses dépenses de {0}": "Grootste uitgaven in {0}",
+ "Ce mois-ci et d'habitude": "Deze maand en gewoonlijk",
+ "Mois par mois": "Maand per maand",
+ "Ce mois-ci : {0} {1} · moyenne sur 12 mois : {2} {3}": "Deze maand: {0} {1} · gemiddelde over 12 maanden: {2} {3}",
+ "moyenne d'un mois sur les 12 derniers · mois en cours au jour {0}": "maandgemiddelde over de laatste 12 · lopende maand, dag {0}",
+ "Anneau": "Ring",
+ "Barre": "Balk",
+ "(sans tiers)": "(geen begunstigde)",
+ "Autres ({0})": "Overige ({0})",
+ "Pas encore de dépenses.": "Nog geen uitgaven.",
+ "Répartition": "Verdeling",
+ "Plus grosses dépenses du mois": "Grootste uitgaven van de maand"
 }

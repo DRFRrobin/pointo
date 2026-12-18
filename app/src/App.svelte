@@ -1234,7 +1234,7 @@
   .hamburger.croix i:nth-child(3) { transform: translateY(-5px) rotate(-45deg); }
   .naviguer { display: flex; gap: 0.1rem; flex-shrink: 0; }
   .chercher {
-    display: flex; align-items: center; gap: 0.5rem; flex: 0 1 22rem; min-width: 2.4rem; margin-left: 0.5rem;
+    display: flex; align-items: center; gap: 0.5rem; flex: 0 1 17rem; min-width: 2.4rem; margin-left: 0.5rem;
     padding: 0.35rem 0.6rem; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
     background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; cursor: text;
     box-shadow: none; transform: none; text-align: left; opacity: 0.92;

@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-18 · 0.2.21 : ergonomie (bouton « Nouveau », Ctrl+K élargi, annonces, en-têtes harmonisés, animations, glisser un relevé) · `App.svelte`, `lib/{recherche,annonces.svelte,maconnerie}.js`, `app.css`, écrans `app/src/*.svelte`
 - 2026-12-18 · Carte mise à jour (Pointo en ligne, graphiques, audit) · `docs/map/*`
 - 2026-12-18 · 0.2.20 : publication de Pointo en ligne (PR 130, moteur WebAssembly, nouveau site) et des graphiques de dépenses (PR 129) · `app/web/`, `app/src-tauri/src/{commandes,rapports}.rs`, `lib/{web,graphiques}.js`, `Repartition.svelte`, `site/`
 - 2026-12-18 · 0.2.19 : publication de l'audit (PR 128) : commandes asynchrones, transactions, bornes, QIF multi-comptes refusé, CSV sans formules, ACP épinglé en 0.116.0 · `Cargo.toml`, `CHANGELOG.md`

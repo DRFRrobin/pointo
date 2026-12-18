@@ -662,9 +662,11 @@
     }
     if (prendre("rapprocher") != null && !lectureSeule) rapprocher();
   }
-  // Une demande arrive alors que le registre est déjà affiché.
+  // Une demande arrive alors que le registre est déjà affiché. Pendant le premier chargement, c'est
+  // charger() qui la prend, une fois les comptes et le formulaire en place (sinon le curseur ne
+  // pouvait pas s'y placer).
   $effect(() => {
-    if (demande.nom && ["operation", "saisie", "rapprocher", "tickets"].includes(demande.nom)) untrack(prendreDemandes);
+    if (demande.nom && !chargement && ["operation", "saisie", "rapprocher", "tickets"].includes(demande.nom)) untrack(prendreDemandes);
   });
 
   async function enregistre(message) {

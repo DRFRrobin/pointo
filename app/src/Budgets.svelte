@@ -183,6 +183,7 @@
     </p>
   {/if}
 
+  <div class="defile-x">
   <table>
     <thead>
       <tr>
@@ -258,6 +259,7 @@
       {/each}
     </tbody>
   </table>
+  </div>
 
   {#if bilan}
     <section id="bilan-budget" transition:slide={{ duration: duree(200) }}>

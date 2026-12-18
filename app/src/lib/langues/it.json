@@ -2313,5 +2313,19 @@
  "Sélectionner plusieurs lignes": "Seleziona più righe",
  "Tout sélectionner": "Seleziona tutto",
  "« Nouveau », dans la barre bleue, crée tout depuis n'importe quel écran : dépense, recette, virement, échéance, compte, ticket ou relevé. Ctrl+N ouvre directement une nouvelle opération, et la touche « ? » affiche tous les raccourcis clavier.": "«Nuovo», nella barra blu, crea tutto da qualsiasi schermata: spesa, entrata, trasferimento, scadenza, conto, scontrino o estratto conto. Ctrl+N apre subito una nuova operazione e il tasto «?» mostra tutte le scorciatoie.",
- "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K trova anche un'impostazione («tema», «backup»), un rapporto, un comando del menu File o una sezione di questa guida. Senza digitare nulla, propone ciò che avete aperto per ultimo."
+ "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K trova anche un'impostazione («tema», «backup»), un rapporto, un comando del menu File o una sezione di questa guida. Senza digitare nulla, propone ciò che avete aperto per ultimo.",
+ "Forme du graphique": "Forma del grafico",
+ "Dépenses du mois par catégorie": "Spese del mese per categoria",
+ "Plus grosses dépenses de {0}": "Spese maggiori di {0}",
+ "Ce mois-ci et d'habitude": "Questo mese e di solito",
+ "Mois par mois": "Mese per mese",
+ "Ce mois-ci : {0} {1} · moyenne sur 12 mois : {2} {3}": "Questo mese: {0} {1} · media su 12 mesi: {2} {3}",
+ "moyenne d'un mois sur les 12 derniers · mois en cours au jour {0}": "media mensile degli ultimi 12 · mese in corso, giorno {0}",
+ "Anneau": "Anello",
+ "Barre": "Barra",
+ "(sans tiers)": "(senza beneficiario)",
+ "Autres ({0})": "Altri ({0})",
+ "Pas encore de dépenses.": "Ancora nessuna spesa.",
+ "Répartition": "Ripartizione",
+ "Plus grosses dépenses du mois": "Spese maggiori del mese"
 }

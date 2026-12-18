@@ -409,6 +409,7 @@
   </form>
 {/snippet}
 
+<div class="defile-x">
 <table>
   <thead><tr><th>Échéance</th><th>Récurrence</th><th class="montant">Montant</th><th>Prochaine</th><th></th></tr></thead>
   <tbody>
@@ -438,6 +439,7 @@
     {/each}
   </tbody>
 </table>
+</div>
 
 {#if abonnements && (abonnements.abonnements.length || abonnements.nombre_ecartes)}
   <div class="tete-abonnements">
@@ -451,6 +453,7 @@
     « Créer l'échéance » l'ajoute en mode rappel à partir du prochain paiement attendu ; vous pourrez la modifier.
   </small></p>
   {#if abonnements.abonnements.length}
+    <div class="defile-x">
     <table>
       <thead><tr><th>Tiers</th><th>Rythme</th><th class="montant">Montant</th><th>Paiements</th><th>Prochain attendu</th><th class="montant">Sur un an</th><th></th></tr></thead>
       <tbody>
@@ -472,6 +475,7 @@
         {/each}
       </tbody>
     </table>
+    </div>
   {/if}
   {#if abonnements.nombre_ecartes && !lectureSeule}
     <p><button class="lien" onclick={() => agir(retablirAbonnements)}>

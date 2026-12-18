@@ -2313,5 +2313,19 @@
  "Sélectionner plusieurs lignes": "Seleccionar varias líneas",
  "Tout sélectionner": "Seleccionar todo",
  "« Nouveau », dans la barre bleue, crée tout depuis n'importe quel écran : dépense, recette, virement, échéance, compte, ticket ou relevé. Ctrl+N ouvre directement une nouvelle opération, et la touche « ? » affiche tous les raccourcis clavier.": "«Nuevo», en la barra azul, crea todo desde cualquier pantalla: gasto, ingreso, transferencia, vencimiento, cuenta, tique o extracto. Ctrl+N abre directamente una nueva operación y la tecla «?» muestra todos los atajos de teclado.",
- "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K también encuentra un ajuste («tema», «copia»), un informe, un comando del menú Archivo o un apartado de esta guía. Sin escribir nada, propone lo último que abrió."
+ "Ctrl+K trouve aussi un réglage (« thème », « sauvegarde »), un rapport, une commande du menu Fichier ou une rubrique de ce guide. Sans rien taper, il propose ce que vous avez ouvert en dernier.": "Ctrl+K también encuentra un ajuste («tema», «copia»), un informe, un comando del menú Archivo o un apartado de esta guía. Sin escribir nada, propone lo último que abrió.",
+ "Forme du graphique": "Forma del gráfico",
+ "Dépenses du mois par catégorie": "Gastos del mes por categoría",
+ "Plus grosses dépenses de {0}": "Mayores gastos de {0}",
+ "Ce mois-ci et d'habitude": "Este mes y lo habitual",
+ "Mois par mois": "Mes a mes",
+ "Ce mois-ci : {0} {1} · moyenne sur 12 mois : {2} {3}": "Este mes: {0} {1} · media de 12 meses: {2} {3}",
+ "moyenne d'un mois sur les 12 derniers · mois en cours au jour {0}": "media mensual de los últimos 12 · mes en curso, día {0}",
+ "Anneau": "Anillo",
+ "Barre": "Barra",
+ "(sans tiers)": "(sin beneficiario)",
+ "Autres ({0})": "Otros ({0})",
+ "Pas encore de dépenses.": "Todavía no hay gastos.",
+ "Répartition": "Distribución",
+ "Plus grosses dépenses du mois": "Mayores gastos del mes"
 }
