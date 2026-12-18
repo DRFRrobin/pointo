@@ -171,12 +171,12 @@ pub fn lister(f: &Fichier, aujourd_hui: Date) -> Resultat<AnomaliesDto> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ecarter_anomalie(etat: tauri::State<'_, Etat>, cle: String) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.ecarter_anomalie(&cle).map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retablir_anomalies(etat: tauri::State<'_, Etat>) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.retablir_anomalies_ecartees().map_err(msg))
 }

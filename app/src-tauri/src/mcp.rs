@@ -100,7 +100,9 @@ pub struct EtatMcp {
     /// Confirmations en attente : ce qu'on montre, et où envoyer la réponse.
     attentes: Mutex<HashMap<u64, (ConfirmationMcp, mpsc::Sender<bool>)>>,
     /// Modifications faites, de quoi les défaire.
-    annulables: Mutex<Vec<(u64, Annulation)>>,
+    // Avec le fichier où l'action a été faite : « Annuler » ne s'applique qu'à lui (sinon la
+    // catégorie n° 57 d'un autre fichier serait supprimée).
+    annulables: Mutex<Vec<(u64, Option<PathBuf>, Annulation)>>,
     /// Requêtes refusées faute de bon jeton depuis le lancement, et heure de la dernière.
     refus: Arc<RefusMcp>,
 }
@@ -212,19 +214,34 @@ impl Requete {
 
 /// Lit une requête HTTP/1.1 (en-têtes puis corps de `Content-Length` octets).
 pub fn lire_requete(flux: &mut impl Read) -> Result<Requete, String> {
+    const ENTETES_MAX: usize = 32 * 1024;
     let mut lecteur = std::io::BufReader::new(flux);
-    let mut ligne = String::new();
-    lecteur.read_line(&mut ligne).map_err(|e| e.to_string())?;
+    // Chaque ligne est lue dans la limite de ce qui reste des 32 Kio : sans cela, un programme
+    // qui envoie des Go sans retour à la ligne ferait grossir la ligne jusqu'à saturer la
+    // mémoire, avant le contrôle de taille.
+    let lire_ligne =
+        |lecteur: &mut std::io::BufReader<_>, reste: usize| -> Result<String, String> {
+            let mut l = String::new();
+            Read::by_ref(lecteur)
+                .take(reste as u64)
+                .read_line(&mut l)
+                .map_err(|e| e.to_string())?;
+            if !l.is_empty() && !l.ends_with('\n') {
+                return Err("en-têtes invalides".into());
+            }
+            Ok(l)
+        };
+    let ligne = lire_ligne(&mut lecteur, ENTETES_MAX)?;
     let mut morceaux = ligne.split_whitespace();
     let methode = morceaux.next().ok_or("requête vide")?.to_owned();
     let chemin = morceaux.next().ok_or("chemin manquant")?.to_owned();
     let mut entetes = Vec::new();
     let mut taille_entetes = ligne.len();
     loop {
-        let mut l = String::new();
-        let n = lecteur.read_line(&mut l).map_err(|e| e.to_string())?;
+        let l = lire_ligne(&mut lecteur, ENTETES_MAX.saturating_sub(taille_entetes))?;
+        let n = l.len();
         taille_entetes += n;
-        if n == 0 || taille_entetes > 32 * 1024 {
+        if n == 0 || taille_entetes > ENTETES_MAX {
             return Err("en-têtes invalides".into());
         }
         let l = l.trim_end();
@@ -263,6 +280,11 @@ fn origine_acceptee(origine: Option<&str>) -> bool {
         .strip_prefix("http://")
         .or_else(|| o.strip_prefix("https://"))
         .unwrap_or("");
+    hote_local(hote)
+}
+
+/// `localhost`, `127.0.0.1` ou `[::1]`, avec ou sans port.
+fn hote_local(hote: &str) -> bool {
     let hote = hote.rsplit_once(':').map_or(hote, |(h, port)| {
         if port.chars().all(|c| c.is_ascii_digit()) {
             h
@@ -286,6 +308,10 @@ pub fn repondre(
     let texte = |statut, t: &str| (statut, "text/plain; charset=utf-8", t.as_bytes().to_vec());
     if !origine_acceptee(requete.entete("origin")) {
         return texte(403, "origine refusée");
+    }
+    // Défense en profondeur contre le « DNS rebinding » : le nom demandé doit être local.
+    if !requete.entete("host").is_none_or(hote_local) {
+        return texte(403, "hôte refusé");
     }
     if requete.chemin.split('?').next() != Some("/mcp") {
         return texte(404, "Pointo : serveur MCP à l'adresse /mcp");
@@ -429,7 +455,12 @@ fn sauvegarder_avant(f: &pointo_store::Fichier, mcp: &EtatMcp) -> Result<(), Str
     let Some(chemin) = f.chemin().map(Path::to_path_buf) else {
         return Ok(()); // fichier de démonstration, en mémoire
     };
-    let mut faites = mcp.sauvegardes.lock().map_err(|e| e.to_string())?;
+    // Un verrou empoisonné (panique pendant une sauvegarde) ne doit pas bloquer toutes les
+    // actions jusqu'au redémarrage.
+    let mut faites = mcp
+        .sauvegardes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if faites.contains(&chemin) {
         return Ok(());
     }
@@ -470,7 +501,11 @@ fn executer_action(
     })?;
     let numero = mcp.suivant();
     if let Ok(mut a) = mcp.annulables.lock() {
-        a.push((numero, appliquee.annulation.clone()));
+        a.push((
+            numero,
+            chemin.map(Path::to_path_buf),
+            appliquee.annulation.clone(),
+        ));
         let trop = a.len().saturating_sub(ANNULABLES_MAX);
         a.drain(..trop);
     }
@@ -623,12 +658,12 @@ fn vue(etat: &EtatMcp, comptes: &Etat) -> VueMcp {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reglages_mcp(etat: tauri::State<'_, EtatMcp>, comptes: tauri::State<'_, Etat>) -> VueMcp {
     vue(&etat, &comptes)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_reglages_mcp(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
@@ -658,7 +693,7 @@ fn ecrire_reglages(etat: &EtatMcp, reglages: &ReglagesMcp) -> Resultat<()> {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let texte = serde_json::to_string_pretty(reglages).map_err(|e| e.to_string())?;
-    std::fs::write(chemin, texte).map_err(|e| e.to_string())
+    crate::session::ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn lire_port_en_marche(etat: &EtatMcp) -> Option<u16> {
@@ -670,7 +705,7 @@ fn lire_port_en_marche(etat: &EtatMcp) -> Option<u16> {
 
 /// Bouton « Connecter Claude Desktop » : active le serveur et écrit la configuration de
 /// Claude Desktop.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connecter_claude_desktop(
     app: AppHandle,
     etat: tauri::State<'_, EtatMcp>,
@@ -692,7 +727,7 @@ pub fn connecter_claude_desktop(
 /// Bouton « Régénérer » : un nouveau jeton remplace l'ancien dans le fichier ouvert, refusé dès
 /// maintenant. Si Claude Desktop était relié à ce fichier, sa configuration reçoit le nouveau
 /// (effectif à son prochain démarrage) ; LM Studio doit le recevoir à la main.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn regenerer_jeton_mcp(
     etat: tauri::State<'_, EtatMcp>,
     comptes: tauri::State<'_, Etat>,
@@ -713,7 +748,7 @@ pub fn regenerer_jeton_mcp(
 }
 
 /// Retire Pointo de la configuration de Claude Desktop.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn deconnecter_claude_desktop(
     etat: tauri::State<'_, EtatMcp>,
     comptes: tauri::State<'_, Etat>,
@@ -723,7 +758,7 @@ pub fn deconnecter_claude_desktop(
 }
 
 /// Confirmations en attente (fenêtre ouverte après l'annonce, par exemple).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn confirmations_mcp(etat: tauri::State<'_, EtatMcp>) -> Vec<ConfirmationMcp> {
     let mut v: Vec<_> = etat
         .attentes
@@ -735,7 +770,7 @@ pub fn confirmations_mcp(etat: tauri::State<'_, EtatMcp>) -> Vec<ConfirmationMcp
 }
 
 /// Réponse de l'utilisateur à une modification demandée par l'assistant.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn repondre_confirmation_mcp(
     etat: tauri::State<'_, EtatMcp>,
     numero: u64,
@@ -755,7 +790,7 @@ pub fn repondre_confirmation_mcp(
 }
 
 /// Défait une modification faite par l'assistant, si rien n'a changé depuis.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn annuler_action_mcp(
     comptes: tauri::State<'_, Etat>,
     etat: tauri::State<'_, EtatMcp>,
@@ -766,12 +801,23 @@ pub fn annuler_action_mcp(
         .lock()
         .map_err(|e| e.to_string())?
         .iter()
-        .find(|(n, _)| *n == numero)
-        .map(|(_, a)| a.clone())
+        .find(|(n, _, _)| *n == numero)
+        .map(|(_, c, a)| (c.clone(), a.clone()))
         .ok_or("cette modification n'est plus annulable ici (utilisez Ctrl+Z)")?;
-    let message = comptes.avec(|s| actions::annuler(s.fichier_mut()?, &annulation))?;
+    let (chemin, annulation) = annulation;
+    let message = comptes.avec(|s| {
+        let f = s.fichier_mut()?;
+        if f.chemin() != chemin.as_deref() {
+            return Err(
+                "cette modification a été faite dans un autre fichier : rien n'a été \
+                        annulé"
+                    .into(),
+            );
+        }
+        actions::annuler(f, &annulation)
+    })?;
     if let Ok(mut a) = etat.annulables.lock() {
-        a.retain(|(n, _)| *n != numero);
+        a.retain(|(n, _, _)| *n != numero);
     }
     Ok(message)
 }

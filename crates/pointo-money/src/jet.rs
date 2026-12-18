@@ -224,9 +224,12 @@ impl Base {
         let mut d = premiere.to_vec();
         let mut suivante = u32_a(premiere, 4)?;
         let mut maillons = 0;
+        // Une chaîne qui reboucle sur une page déjà lue est détectée tout de suite, au lieu
+        // d'accumuler des centaines de Mo avant d'atteindre la limite de maillons.
+        let mut vues = std::collections::HashSet::from([page]);
         while suivante != 0 {
             maillons += 1;
-            if maillons > MAX_MAILLONS {
+            if maillons > MAX_MAILLONS || !vues.insert(suivante) {
                 return Err(corrompu("définition de table bouclée"));
             }
             let p = self.page(suivante)?;
@@ -283,10 +286,12 @@ impl Base {
         } else {
             usize::from(u16_a(p, 14 + 2 * (rang - 1))? & MASQUE_POSITION)
         };
-        if debut > fin {
-            return Err(corrompu(format!("page {page} : ligne {rang} incohérente")));
-        }
-        Ok((&p[debut..fin], brut & !MASQUE_POSITION))
+        // Le masque laisse passer des positions jusqu'à 8191 : une page abîmée peut pointer
+        // au-delà de ses 4096 octets.
+        let ligne = p
+            .get(debut..fin)
+            .ok_or_else(|| corrompu(format!("page {page} : ligne {rang} incohérente")))?;
+        Ok((ligne, brut & !MASQUE_POSITION))
     }
 
     /// Pages de données qui appartiennent à la table, d'après sa carte d'occupation.
@@ -463,7 +468,8 @@ impl Base {
             let (octets, _) = self.ligne_brute(page, rang)?;
             return Ok(octets.get(..longueur).unwrap_or(octets).to_vec());
         }
-        let mut donnees = Vec::with_capacity(longueur);
+        // La longueur vient du fichier (jusqu'à 1 Gio) : réserver au plus ce qu'il contient.
+        let mut donnees = Vec::with_capacity(longueur.min(self.octets.len()));
         let mut maillons = 0;
         while donnees.len() < longueur && page != 0 {
             maillons += 1;

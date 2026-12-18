@@ -293,7 +293,7 @@ pub fn etat_ressources(etat: tauri::State<'_, EtatRessources>) -> VueRessources 
     etat.vue()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn regler_ressources(
     app: tauri::AppHandle,
     etat: tauri::State<'_, EtatRessources>,

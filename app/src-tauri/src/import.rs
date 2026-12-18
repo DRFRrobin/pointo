@@ -353,14 +353,9 @@ pub fn valider_dans(
         }
         lignes.push((ligne, decision));
     }
-    if let (true, Some(s)) = (options.appliquer_solde_initial, releve.solde_initial) {
-        let mut c = f.obtenir_compte(compte).map_err(msg)?;
-        if f.operations_du_compte(compte).map_err(msg)?.is_empty() {
-            c.solde_ouverture = s.montant;
-            c.date_ouverture = s.date;
-            f.modifier_compte(&c).map_err(msg)?;
-        }
-    }
+    let solde = releve
+        .solde_initial
+        .filter(|_| options.appliquer_solde_initial);
     let infos = InfosFichier {
         nom,
         empreinte: pointo_store::pieces::empreinte(&octets),
@@ -369,12 +364,13 @@ pub fn valider_dans(
     };
     let format = releve.format;
     let r = f
-        .valider_import(
+        .valider_import_avec_solde(
             compte,
             &infos,
             lignes,
             pointer,
             pointo_core::date::aujourd_hui(),
+            solde,
         )
         .map_err(msg)?;
     if format == Format::Ofx {
@@ -387,7 +383,7 @@ pub fn valider_dans(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn apercu_fichier(
     etat: tauri::State<'_, Etat>,
     chemin: String,
@@ -396,7 +392,7 @@ pub fn apercu_fichier(
     etat.avec(|s| apercu_dans(s.fichier()?, &chemin, separateur))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn analyser_import(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -429,7 +425,7 @@ fn memoriser_solde_ofx(f: &mut Fichier, compte: CompteId, octets: &[u8], compte_
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn valider_import(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -450,12 +446,12 @@ pub fn valider_import(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn enregistrer_profil_import(etat: tauri::State<'_, Etat>, profil: ProfilCsv) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.enregistrer_profil(&profil).map_err(msg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_profil_import(etat: tauri::State<'_, Etat>, nom: String) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_profil(&nom).map_err(msg))
 }

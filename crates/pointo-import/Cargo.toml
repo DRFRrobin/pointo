@@ -11,14 +11,12 @@ publish.workspace = true
 
 [dependencies]
 pointo-core.workspace = true
-jiff.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 strsim.workspace = true
 csv.workspace = true
 encoding_rs.workspace = true
 calamine.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

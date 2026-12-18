@@ -77,7 +77,7 @@
     <article class="carte">
       <header><strong>{b.compte}</strong> <small>· proposée par {b.source}, le {b.cree_le.slice(0, 10)}</small></header>
       <div class="grille">
-        <label>Date <input type="date" bind:value={b.date} disabled={lectureSeule} /></label>
+        <label>Date <input type="date" min="1900-01-01" max="2100-12-31" bind:value={b.date} disabled={lectureSeule} /></label>
         <label>Tiers <input bind:value={b.tiers} disabled={lectureSeule} /></label>
         <label>Montant <input class="montant" bind:value={b.montant} disabled={lectureSeule || b.ventilation.length > 0} /></label>
         {#if !b.ventilation.length}

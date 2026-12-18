@@ -3360,7 +3360,6 @@ name = "pointo-ia"
 version = "0.2.18"
 dependencies = [
  "image",
- "jiff 1.0.3",
  "pointo-core",
  "serde",
  "serde_json",
@@ -3374,10 +3373,8 @@ dependencies = [
  "calamine",
  "csv",
  "encoding_rs",
- "jiff 1.0.3",
  "pointo-core",
  "serde",
- "serde_json",
  "strsim",
  "thiserror 2.0.21",
 ]

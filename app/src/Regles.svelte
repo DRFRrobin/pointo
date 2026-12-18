@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   import { onMount } from "svelte";
   import { listeRegles, listeCategories, enregistrerRegle, supprimerRegle } from "./lib/api.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
@@ -27,7 +28,9 @@
   const nomCategorie = (id) => categories.find((c) => c.id === id)?.libelle ?? "";
   const OPERATEURS = { contient: "contient", commence_par: "commence par", egal_a: "est égal à" };
 
-  async function agir(f) {
+  const agir = sansDoublon(agirSansGarde);
+
+  async function agirSansGarde(f) {
     erreur = "";
     try {
       await f();

@@ -33,7 +33,7 @@ impl Fichier {
     }
 
     pub fn definir_devise_reference(&mut self, devise: Devise) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         self.connexion.execute(
             "INSERT INTO parametre (cle, valeur) VALUES ('devise_reference', ?1)
              ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",
@@ -171,7 +171,7 @@ impl Fichier {
     }
 
     pub fn activer_taux_bce(&mut self, actif: bool) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         self.ecrire_parametre("taux_bce", if actif { "oui" } else { "non" })
     }
 
@@ -216,9 +216,16 @@ impl Fichier {
         taux: &[(Devise, i64)],
         aujourd_hui: Date,
     ) -> ResultatStockage<usize> {
-        self.ecrire()?;
+        // Fait en arrière-plan, sans que l'utilisateur l'ait demandé : ne doit ni devenir son
+        // prochain Ctrl+Z, ni vider sa pile « rétablir ».
+        self.ecrire_hors_annulation()?;
         let utiles = self.devises_etrangeres()?;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
+        let dernier: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM annuler_journal",
+            [],
+            |r| r.get(0),
+        )?;
         let mut ajoutes = 0;
         for (devise, micro) in taux.iter().filter(|(d, m)| utiles.contains(d) && *m > 0) {
             ajoutes += tx.execute(
@@ -231,6 +238,7 @@ impl Fichier {
              ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur",
             [aujourd_hui.to_string()],
         )?;
+        tx.execute("DELETE FROM annuler_journal WHERE seq > ?1", [dernier])?;
         tx.commit()?;
         Ok(ajoutes)
     }

@@ -461,6 +461,8 @@
             const autre = etat.chemin !== fichier?.chemin;
             fichier = etat;
             if (autre) {
+              // Les numéros de compte de l'ancien fichier ne veulent rien dire dans le nouveau.
+              compteActif.id = null;
               onglet = "accueil";
               params = null;
               historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
@@ -589,6 +591,12 @@
       fermerParametres();
       return;
     }
+    // Une fenêtre modale ouverte (détail d'une opération, mot de passe…) garde le clavier :
+    // changer d'écran la détruirait avec sa saisie, et Ctrl+Z défairait une action derrière
+    // elle, qu'« Enregistrer » réécrirait ensuite avec des données périmées.
+    const modaleOuverte = paletteOuverte || visiteOuverte
+      || document.querySelector("dialog[open]:modal, [aria-modal=true]");
+    if (modaleOuverte && (e.ctrlKey || e.metaKey || e.altKey) && e.key.toLowerCase() !== "s") return;
     // Ctrl+1 à Ctrl+7 : écrans principaux, même depuis un champ de saisie.
     if (fichier?.ouvert && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[1-7]$/.test(e.key)) {
       e.preventDefault();
@@ -903,7 +911,7 @@
   {:else if enOuverture}
     <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
   {:else if !fichier.ouvert}
-    <Bienvenue onouvert={(e) => (fichier = e)} />
+    <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
     <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} />
   {:else if onglet === "registre"}

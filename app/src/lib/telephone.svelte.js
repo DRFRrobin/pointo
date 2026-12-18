@@ -12,7 +12,7 @@ import { Peer } from "peerjs";
 import {
   demarrerEnvoiTelephone, etatEnvoiTelephone, arreterEnvoiTelephone, recevoirPhotoTelephone,
 } from "./api.js";
-import { messageErreurPeer, LIAISONS_MAX } from "./telephone.js";
+import { messageErreurPeer, refusDefinitif, LIAISONS_MAX } from "./telephone.js";
 import { Receptions, lireDuTelephone, ACCUSE_TOUS_LES, SILENCE_MAX_MS } from "../../../site/envoi/protocole.js";
 
 export const telephone = $state({
@@ -133,7 +133,7 @@ function accueillir(liaison) {
         // Une photo renvoyée (déjà prise) n'est plus dans la file : le preneur l'ignore.
         if (preneur) await preneur(chemin).catch(() => {});
       } catch (e) {
-        envoyer(liaison, { t: "refus", id: m.id, raison: String(e) });
+        envoyer(liaison, { t: "refus", id: m.id, raison: String(e), definitif: refusDefinitif(String(e)) });
       }
       telephone.progression = null;
       await actualiser().catch(() => {});

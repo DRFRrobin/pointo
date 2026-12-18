@@ -152,6 +152,7 @@ export class Expedition {
     if (m.t === "ok") return "ok";
     if (m.t === "refus") {
       this.raison = m.raison;
+      this.definitif = m.definitif !== false;
       return "refus";
     }
     if (m.t === "pret") {
@@ -393,7 +394,7 @@ function demarrerPage() {
       e.afficher = () => ligne(p, `Envoi… ${Math.round(e.progression * 100)} %`);
       e.terminer = (issue) => {
         expedition = null;
-        ok(issue === "refus" ? { issue, raison: e.raison } : { issue });
+        ok(issue === "refus" ? { issue, raison: e.raison, definitif: e.definitif } : { issue });
       };
       e.coupure = () => {
         expedition = null;
@@ -435,6 +436,12 @@ function demarrerPage() {
         if (r.issue === "ok") {
           await fileEnvoi.retirer(p.id);
           ligne(p, p.pdf ? "✓ Reçu par Pointo" : "✓ Reçue par Pointo", "ok");
+        } else if (r.issue === "refus" && !r.definitif) {
+          // Refus passager (réception arrêtée dans Pointo, disque plein…) : la photo reste sur
+          // le téléphone, souvent sa seule copie, et repart plus tard.
+          const attente = ATTENTES_MS[Math.min(essai++, ATTENTES_MS.length - 1)];
+          ligne(p, `Pas encore reçue : ${r.raison} Nouvel essai dans ${Math.round(attente / 1000)} s.`);
+          await new Promise((fin) => setTimeout(fin, attente));
         } else if (r.issue === "refus") {
           await fileEnvoi.retirer(p.id);
           ligne(p, `✗ ${r.raison}`, "echec");

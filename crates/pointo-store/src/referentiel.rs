@@ -111,13 +111,36 @@ impl Fichier {
         source: CategorieId,
         cible: CategorieId,
     ) -> ResultatStockage<()> {
-        self.ecrire()?;
         if source == cible {
             return Err(ErreurStockage::DonneeInvalide(
                 "choisissez deux catégories différentes".into(),
             ));
         }
-        let tx = self.connexion.transaction()?;
+        // Un seul Ctrl+Z, et tout ou rien, sous-catégories homonymes comprises.
+        self.en_un_lot(|f| f.fusionner_categories_dans_lot(source, cible))
+    }
+
+    fn fusionner_categories_dans_lot(
+        &mut self,
+        source: CategorieId,
+        cible: CategorieId,
+    ) -> ResultatStockage<()> {
+        self.ecrire()?;
+        // Sous-catégories de même nom des deux côtés (« Supermarché » sous « Alimentation » et
+        // sous « Courses ») : fusionnées d'abord, sinon l'unicité (parent, nom) bloquerait.
+        let homonymes: Vec<(i64, i64)> = {
+            let mut req = self.connexion.prepare(
+                "SELECT s.id, c.id FROM categorie s JOIN categorie c
+                   ON c.parent_id = ?2 AND c.nom = s.nom
+                 WHERE s.parent_id = ?1",
+            )?;
+            let lignes = req.query_map([source.0, cible.0], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            lignes.collect::<Result<_, _>>()?
+        };
+        for (s, c) in homonymes {
+            self.fusionner_categories_dans_lot(CategorieId(s), CategorieId(c))?;
+        }
+        let tx = self.connexion.savepoint()?;
         let parent_cible: Option<i64> = tx
             .query_row(
                 "SELECT parent_id FROM categorie WHERE id = ?1",
@@ -147,6 +170,7 @@ impl Fichier {
             ("regle", "categorie"),
             ("tiers", "categorie_par_defaut"),
             ("echeance", "categorie_id"),
+            ("brouillon", "categorie_id"),
             ("categorie", "parent_id"),
         ] {
             tx.execute(
@@ -154,6 +178,18 @@ impl Fichier {
                 [source.0, cible.0],
             )?;
         }
+        // Parts de ventilation des brouillons « À valider » (JSON) : sinon elles désignent une
+        // catégorie disparue et le brouillon ne se valide plus.
+        tx.execute(
+            "UPDATE brouillon SET ventilation = (
+                 SELECT json_group_array(
+                     CASE WHEN json_extract(value, '$.categorie_id') = ?1
+                          THEN json_set(value, '$.categorie_id', ?2) ELSE json(value) END)
+                 FROM json_each(brouillon.ventilation))
+             WHERE EXISTS (SELECT 1 FROM json_each(brouillon.ventilation)
+                           WHERE json_extract(value, '$.categorie_id') = ?1)",
+            [source.0, cible.0],
+        )?;
         // Budgets (étape 3) : la cible garde le sien, sinon reprend celui de la source.
         tx.execute(
             "UPDATE OR IGNORE budget SET categorie_id = ?2 WHERE categorie_id = ?1",
@@ -169,15 +205,22 @@ impl Fichier {
     pub fn supprimer_categorie(&mut self, id: CategorieId) -> ResultatStockage<()> {
         self.ecrire()?;
         let utilisations: i64 = self.connexion.query_row(
+            // Toutes les références, pour un message clair au lieu d'une erreur SQLite brute.
             "SELECT (SELECT COUNT(*) FROM operation WHERE categorie_id = ?1)
                   + (SELECT COUNT(*) FROM ligne_ventilation WHERE categorie_id = ?1)
-                  + (SELECT COUNT(*) FROM categorie WHERE parent_id = ?1)",
+                  + (SELECT COUNT(*) FROM categorie WHERE parent_id = ?1)
+                  + (SELECT COUNT(*) FROM regle WHERE categorie = ?1)
+                  + (SELECT COUNT(*) FROM tiers WHERE categorie_par_defaut = ?1)
+                  + (SELECT COUNT(*) FROM echeance WHERE categorie_id = ?1)
+                  + (SELECT COUNT(*) FROM brouillon WHERE categorie_id = ?1)",
             [id.0],
             |r| r.get(0),
         )?;
         if utilisations > 0 {
             return Err(ErreurStockage::DonneeInvalide(
-                "cette catégorie est utilisée : fusionnez-la dans une autre".into(),
+                "cette catégorie est utilisée (opérations, règles, tiers, échéances ou \
+                 brouillons) : fusionnez-la dans une autre"
+                    .into(),
             ));
         }
         self.connexion
@@ -324,7 +367,7 @@ impl Fichier {
                 "choisissez deux tiers différents".into(),
             ));
         }
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         let categorie_source: Option<i64> = tx
             .query_row(
                 "SELECT categorie_par_defaut FROM tiers WHERE id = ?1",
@@ -380,7 +423,7 @@ impl Fichier {
                 "ce tiers est utilisé : fusionnez-le plutôt dans un autre".into(),
             ));
         }
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         tx.execute("UPDATE regle SET tiers = NULL WHERE tiers = ?1", [id.0])?;
         tx.execute("DELETE FROM tiers_libelle WHERE tiers_id = ?1", [id.0])?;
         tx.execute("DELETE FROM tiers WHERE id = ?1", [id.0])?;

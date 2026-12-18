@@ -31,13 +31,40 @@ const VERSION_ANTHROPIC: &str = "2026-10-21";
 pub(crate) const BETA_REPLI: &str = "server-side-fallback-2026-07-01";
 
 /// Une requête HTTP à envoyer telle quelle.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct RequeteHttp {
     pub methode: &'static str,
     pub url: String,
     pub entetes: Vec<(String, String)>,
     /// `None` pour une requête GET.
     pub corps: Option<Value>,
+}
+
+/// Affichage de débogage sans les secrets : une clé d'API ne doit apparaître ni dans un
+/// journal ni dans le message d'un test qui échoue.
+impl std::fmt::Debug for RequeteHttp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        const SECRETS: [&str; 4] = [
+            "authorization",
+            "x-api-key",
+            "x-goog-api-key",
+            "anthropic_api_key",
+        ];
+        let entetes: Vec<(&str, &str)> = self
+            .entetes
+            .iter()
+            .map(|(n, v)| {
+                let secret = SECRETS.contains(&n.to_ascii_lowercase().as_str());
+                (n.as_str(), if secret { "***" } else { v.as_str() })
+            })
+            .collect();
+        f.debug_struct("RequeteHttp")
+            .field("methode", &self.methode)
+            .field("url", &self.url)
+            .field("entetes", &entetes)
+            .field("corps", &self.corps)
+            .finish()
+    }
 }
 
 const CONSIGNE: &str = "Tu lis un ticket de caisse photographié pour un logiciel de comptes \
@@ -190,7 +217,12 @@ pub fn adresse_locale(adresse: &str) -> bool {
         hote.split(':').next().unwrap_or_default()
     };
     let hote = hote.to_ascii_lowercase();
-    hote == "localhost" || hote == "::1" || hote.starts_with("127.")
+    // Adresse IP analysée, pas un début de texte : « 127.0.0.1.nip.io » est un nom Internet
+    // (tout y part en ligne), alors que l'écran annoncerait « rien ne quitte le PC ».
+    hote == "localhost"
+        || hote
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Où et comment appeler un service compatible OpenAI (LM Studio compris).
@@ -1664,6 +1696,16 @@ mod tests {
         assert!(adresse_locale("http://[::1]:8080/v1"));
         assert!(!adresse_locale("https://openrouter.ai/api/v1"));
         assert!(!adresse_locale("http://localhost.exemple.com/v1"));
+        assert!(!adresse_locale("http://127.0.0.1.nip.io/v1"));
+        assert!(adresse_locale("http://127.0.0.2:1234"));
+        // La clé n'apparaît pas dans un affichage de débogage.
+        let r = RequeteHttp {
+            methode: "POST",
+            url: "https://x".into(),
+            entetes: vec![("x-api-key".into(), "sk-secret".into())],
+            corps: None,
+        };
+        assert!(!format!("{r:?}").contains("sk-secret"));
     }
 
     #[test]

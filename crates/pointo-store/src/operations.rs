@@ -119,6 +119,7 @@ pub(crate) fn lire_operation(c: &Connection, id: OperationId) -> ResultatStockag
 }
 
 pub(crate) fn inserer_operation(c: &Connection, op: &Operation) -> ResultatStockage<OperationId> {
+    verifier_bornes(op)?;
     pointo_core::ventilation::verifier(op.montant, &op.ventilation)?;
     c.execute(
         "INSERT INTO operation (compte_id, date, date_valeur, tiers_id, montant, devise_origine,
@@ -204,6 +205,18 @@ fn ecrire_ventilation(
                 let reprise = anciens.iter().position(|(c, _)| *c == compte);
                 Some(match reprise.map(|i| anciens.remove(i)) {
                     Some((_, miroir)) => {
+                        let avant = lire_operation(c, miroir)?;
+                        let change = avant.date != op.date || avant.montant != -l.montant;
+                        // Le miroir appartient au relevé de l'autre compte : rapproché, il
+                        // ne change pas en silence ; pointé, il doit être repointé.
+                        if change && avant.etat == EtatPointage::Rapproche {
+                            return Err(miroir_rapproche());
+                        }
+                        let etat = if change && avant.etat == EtatPointage::Pointe {
+                            EtatPointage::NonPointe
+                        } else {
+                            avant.etat
+                        };
                         c.execute(
                             "UPDATE operation SET date = ?2, montant = ?3, memo = ?4, tiers_id = ?5
                              WHERE id = ?1",
@@ -215,6 +228,11 @@ fn ecrire_ventilation(
                                 op.tiers_id.map(|t| t.0)
                             ],
                         )?;
+                        if etat != avant.etat {
+                            let mut m = lire_operation(c, miroir)?;
+                            m.etat = etat;
+                            mettre_a_jour_operation(c, &m)?;
+                        }
                         miroir
                     }
                     None => {
@@ -244,12 +262,24 @@ fn ecrire_ventilation(
         )?;
     }
     for (_, miroir) in anciens {
+        if lire_operation(c, miroir)?.etat == EtatPointage::Rapproche {
+            return Err(miroir_rapproche());
+        }
         c.execute("DELETE FROM operation WHERE id = ?1", [miroir.0])?;
     }
     Ok(())
 }
 
+fn miroir_rapproche() -> ErreurStockage {
+    ErreurStockage::DonneeInvalide(
+        "la part virée sur l'autre compte y est déjà rapprochée : annulez d'abord ce \
+         rapprochement pour modifier son montant, sa date ou la retirer"
+            .into(),
+    )
+}
+
 pub(crate) fn mettre_a_jour_operation(c: &Connection, op: &Operation) -> ResultatStockage<()> {
+    verifier_bornes(op)?;
     pointo_core::ventilation::verifier(op.montant, &op.ventilation)?;
     let n = c.execute(
         "UPDATE operation SET compte_id=?2, date=?3, date_valeur=?4, tiers_id=?5, montant=?6,
@@ -351,7 +381,13 @@ impl Filtre {
             .map(str::trim)
             .filter(|t| !t.is_empty())
         {
-            let motif = format!("%{}%", t.replace('%', "\\%").replace('_', "\\_"));
+            // La barre oblique inverse d'abord : c'est le caractère d'échappement de LIKE.
+            let motif = format!(
+                "%{}%",
+                t.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
+            );
             conditions.push(
                 "(t.nom LIKE ? ESCAPE '\\' OR o.memo LIKE ? ESCAPE '\\'
                   OR o.libelle_bancaire LIKE ? ESCAPE '\\' OR o.numero LIKE ? ESCAPE '\\'
@@ -550,7 +586,7 @@ impl Fichier {
     /// Ajoute une opération (et sa ventilation) dans une transaction.
     pub fn ajouter_operation(&mut self, op: &Operation) -> ResultatStockage<OperationId> {
         self.ecrire()?;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         let id = inserer_operation(&tx, op)?;
         tx.commit()?;
         Ok(id)
@@ -608,7 +644,7 @@ impl Fichier {
             op.rapprochement_id = None;
         }
         let op = &op;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         mettre_a_jour_operation(&tx, op)?;
         if avant.etat == EtatPointage::Rapproche {
             crate::audit::tracer(
@@ -626,6 +662,11 @@ impl Fichier {
     pub fn supprimer_operation(&mut self, id: OperationId, confirme: bool) -> ResultatStockage<()> {
         self.ecrire()?;
         let op = lire_operation(&self.connexion, id)?;
+        // L'autre jambe disparaît aussi : elle a droit au même contrôle (rapprochée →
+        // confirmation et trace), sinon un relevé déjà clos de l'autre compte devient faux.
+        if let Some(v) = op.virement_id {
+            return self.supprimer_virement(v, confirme);
+        }
         if op.etat == EtatPointage::Rapproche && !confirme {
             return Err(Erreur::OperationRapprochee.into());
         }
@@ -639,7 +680,7 @@ impl Fichier {
         if let Some(m) = crate::placements::mouvement_de(&self.connexion, id)? {
             self.verifier_retrait_mouvement(op.compte_id, m)?;
         }
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         if op.etat == EtatPointage::Rapproche {
             crate::audit::tracer(&tx, "suppression d'une opération rapprochée", &op, None)?;
         }
@@ -648,20 +689,26 @@ impl Fichier {
             "DELETE FROM mouvement_titre WHERE operation_id = ?1",
             [id.0],
         )?;
-        if let Some(v) = op.virement_id {
-            crate::virements::supprimer_virement_tx(&tx, v)?;
-        } else {
-            // Les lignes d'abord (elles désignent leurs miroirs), puis les miroirs.
-            let miroirs = miroirs_de(&tx, id)?;
-            tx.execute(
-                "DELETE FROM ligne_ventilation WHERE operation_id = ?1",
-                [id.0],
-            )?;
-            for (_, m) in miroirs {
-                tx.execute("DELETE FROM operation WHERE id = ?1", [m.0])?;
+        // Les lignes d'abord (elles désignent leurs miroirs), puis les miroirs. Un miroir
+        // rapproché sur l'autre compte demande la même confirmation que l'opération.
+        let miroirs = miroirs_de(&tx, id)?;
+        for (_, m) in &miroirs {
+            let miroir = lire_operation(&tx, *m)?;
+            if miroir.etat == EtatPointage::Rapproche {
+                if !confirme {
+                    return Err(Erreur::OperationRapprochee.into());
+                }
+                crate::audit::tracer(&tx, "suppression d'une opération rapprochée", &miroir, None)?;
             }
-            tx.execute("DELETE FROM operation WHERE id = ?1", [id.0])?;
         }
+        tx.execute(
+            "DELETE FROM ligne_ventilation WHERE operation_id = ?1",
+            [id.0],
+        )?;
+        for (_, m) in miroirs {
+            tx.execute("DELETE FROM operation WHERE id = ?1", [m.0])?;
+        }
+        tx.execute("DELETE FROM operation WHERE id = ?1", [id.0])?;
         tx.commit()?;
         Ok(())
     }
@@ -695,8 +742,10 @@ impl Fichier {
                 self.verifier_retrait_mouvement(op.compte_id, m)?;
             }
         }
-        let mut n = 0;
-        let resultat = self.en_un_lot(|f| {
+        // Le lot est une transaction : un refus en cours de route (titres d'un placement…)
+        // défait tout ce qui a déjà été supprimé — tout ou rien.
+        self.en_un_lot(|f| {
+            let mut n = 0;
             for &id in ids {
                 if lire_operation(&f.connexion, id).is_err() {
                     continue;
@@ -705,15 +754,7 @@ impl Fichier {
                 n += 1;
             }
             Ok(n)
-        });
-        // Refus en cours de route (titres d'un placement…) : on défait ce qui a déjà été
-        // supprimé, sans rien laisser à « rétablir » — tout ou rien.
-        if resultat.is_err() && n > 0 {
-            self.annuler()?;
-            self.connexion
-                .execute("DELETE FROM annuler_journal WHERE pile = 'refaire'", [])?;
-        }
-        resultat
+        })
     }
 
     /// Toutes les opérations d'un compte, ventilation comprise, triées par date puis saisie.
@@ -912,4 +953,35 @@ impl Fichier {
         }
         Ok(plus_grand.map(|(v, largeur)| format!("{:0largeur$}", v.saturating_add(1))))
     }
+}
+
+/// Plus grand montant accepté : 1 000 milliards (en centimes ou unité équivalente). Au-delà,
+/// les additions débordent sans bruit en version optimisée et `SUM()` de SQLite échoue, ce qui
+/// rendrait le registre et l'Accueil du compte inutilisables (montant venu de l'assistant).
+pub(crate) const MONTANT_MAX: i64 = 100_000_000_000_000;
+
+fn verifier_bornes(op: &Operation) -> ResultatStockage<()> {
+    let hors = |m: Montant| {
+        m.en_centimes()
+            .checked_abs()
+            .is_none_or(|v| v > MONTANT_MAX)
+    };
+    if hors(op.montant)
+        || op.ventilation.iter().any(|l| hors(l.montant))
+        || op.origine.as_ref().is_some_and(|o| hors(o.montant))
+    {
+        return Err(ErreurStockage::DonneeInvalide(
+            "montant trop grand (1 000 milliards au plus)".into(),
+        ));
+    }
+    if [Some(op.date), op.date_valeur]
+        .into_iter()
+        .flatten()
+        .any(|d| !pointo_core::date::plausible(d))
+    {
+        return Err(ErreurStockage::DonneeInvalide(
+            "date hors de 1900 à 2100 (année mal saisie ?)".into(),
+        ));
+    }
+    Ok(())
 }

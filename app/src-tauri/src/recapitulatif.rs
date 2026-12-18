@@ -282,12 +282,12 @@ pub fn pdf(f: &Fichier, p: &ParamRecap) -> Resultat<Vec<u8>> {
     Ok(rapport_pdf(&titre(&c), &sous, entetes, &lignes))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn recapitulatif(etat: tauri::State<'_, Etat>, param: ParamRecap) -> Resultat<RecapDto> {
     etat.avec(|s| construire(s.fichier()?, &param))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn operations_recap(
     etat: tauri::State<'_, Etat>,
     param: ParamRecap,
@@ -296,7 +296,7 @@ pub fn operations_recap(
     etat.avec(|s| detail(s.fichier()?, &param, categorie_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn exporter_recap_pdf(
     etat: tauri::State<'_, Etat>,
     param: ParamRecap,

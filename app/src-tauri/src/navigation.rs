@@ -140,7 +140,7 @@ pub fn construire_resume(f: &Fichier, aujourd_hui: Date) -> Resultat<ResumeCompt
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resume_comptes(etat: tauri::State<'_, Etat>) -> Resultat<ResumeComptes> {
     etat.avec(|s| construire_resume(s.fichier()?, date::aujourd_hui()))
 }
@@ -210,7 +210,7 @@ pub fn rechercher(f: &Fichier, texte: &str, limite: usize) -> Resultat<Vec<Opera
     Ok(trouvees)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rechercher_operations(
     etat: tauri::State<'_, Etat>,
     texte: String,

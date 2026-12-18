@@ -13,7 +13,7 @@ tickets de caisse photographiés et répondre à vos questions ; le logiciel res
   ⬇️ <a href="https://github.com/DRFRrobin/pointo/releases/latest">Télécharger la dernière version</a>
 </p>
 
-> **État : v0.1.57, étapes 1 à 3 du [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md) codées.**
+> **État : v0.2, étapes 1 à 3 du [plan de développement](docs/PLAN_DE_DEVELOPPEMENT.md) codées.**
 > Le registre, l'import des relevés, le pointage, le rapprochement, les échéances, les rapports,
 > les budgets, les prêts, les placements, la lecture des tickets et la reprise des fichiers
 > Microsoft Money sont en place et testés automatiquement (Linux et Windows en CI). Pointo est
@@ -165,9 +165,9 @@ pointo/
 cargo test                      # tests des bibliothèques (rapide)
 cargo clippy --workspace --all-targets
 cargo fmt --all
-cd app && npm ci                # une seule fois : dépendances de l'interface
-cd app && npm test              # tests de l'interface et vérification du CHANGELOG
-cd app && npm run build         # construit app/dist, requis avant de compiler pointo-app
+(cd app && npm ci)              # une seule fois : dépendances de l'interface
+(cd app && npm test)            # tests de l'interface et vérification du CHANGELOG
+(cd app && npm run build)       # construit app/dist, requis avant de compiler pointo-app
 cargo tauri dev                 # lance l'application avec rechargement (depuis app/src-tauri)
 cargo tauri build               # installateurs MSI et NSIS (depuis app/src-tauri)
 ```

@@ -11,17 +11,19 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::{Fichier, ResultatStockage};
 
 pub(crate) fn nouveau_lot(c: &Connection) -> ResultatStockage<()> {
-    c.execute(
-        "UPDATE parametre SET valeur = CAST(CAST(valeur AS INTEGER) + 1 AS TEXT) WHERE cle = '_lot'",
-        [],
-    )?;
-    c.execute(
-        "UPDATE parametre SET valeur = 'annuler' WHERE cle = '_pile'",
-        [],
-    )?;
-    // Toute nouvelle commande invalide la pile « rétablir ».
-    c.execute("DELETE FROM annuler_journal WHERE pile = 'refaire'", [])?;
-    Ok(())
+    // Une seule transaction (une synchronisation disque) au lieu de trois. Toute nouvelle
+    // commande invalide la pile « rétablir ».
+    c.execute_batch("SAVEPOINT nouveau_lot")?;
+    let resultat = c.execute_batch(
+        "UPDATE parametre SET valeur = CAST(CAST(valeur AS INTEGER) + 1 AS TEXT) WHERE cle = '_lot';
+         UPDATE parametre SET valeur = 'annuler' WHERE cle = '_pile';
+         DELETE FROM annuler_journal WHERE pile = 'refaire';",
+    );
+    if resultat.is_err() {
+        let _ = c.execute_batch("ROLLBACK TO nouveau_lot");
+    }
+    c.execute_batch("RELEASE nouveau_lot")?;
+    Ok(resultat?)
 }
 
 pub(crate) fn vider(c: &Connection) -> ResultatStockage<()> {
@@ -78,7 +80,7 @@ impl Fichier {
             return Err(crate::ErreurStockage::LectureSeule);
         }
         self.modifie = true;
-        let tx = self.connexion.transaction()?;
+        let tx = self.connexion.savepoint()?;
         let lot: Option<i64> = tx
             .query_row(
                 "SELECT lot FROM annuler_journal WHERE pile = ?1 ORDER BY seq DESC LIMIT 1",

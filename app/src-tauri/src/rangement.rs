@@ -117,7 +117,7 @@ pub fn construire_rangement(f: &Fichier) -> Resultat<RangementDto> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rangement_comptes(etat: tauri::State<'_, Etat>) -> Resultat<RangementDto> {
     etat.avec(|s| construire_rangement(s.fichier()?))
 }
@@ -130,7 +130,7 @@ pub struct PlanRubrique {
 }
 
 /// Enregistre l'ordre des catégories et des comptes (un seul Ctrl+Z).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ranger_comptes(
     etat: tauri::State<'_, Etat>,
     plan: Vec<PlanRubrique>,
@@ -146,7 +146,7 @@ pub fn ranger_comptes(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn creer_rubrique(etat: tauri::State<'_, Etat>, nom: String) -> Resultat<RangementDto> {
     etat.avec(|s| {
         let f = s.fichier_mut()?;
@@ -155,7 +155,7 @@ pub fn creer_rubrique(etat: tauri::State<'_, Etat>, nom: String) -> Resultat<Ran
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn renommer_rubrique(
     etat: tauri::State<'_, Etat>,
     id: i64,
@@ -168,7 +168,7 @@ pub fn renommer_rubrique(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supprimer_rubrique(
     etat: tauri::State<'_, Etat>,
     id: i64,
@@ -182,7 +182,7 @@ pub fn supprimer_rubrique(
 }
 
 /// Choisit le compte par défaut (`None` : aucun).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_compte_par_defaut(
     etat: tauri::State<'_, Etat>,
     id: Option<i64>,
@@ -194,7 +194,7 @@ pub fn definir_compte_par_defaut(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn definir_tri_comptes(etat: tauri::State<'_, Etat>, tri: TriComptes) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.definir_tri_comptes(tri).map_err(msg))
 }

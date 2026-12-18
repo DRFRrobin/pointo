@@ -25,7 +25,7 @@ const ECART_MONTANT_PROCHE: i64 = 100;
 const CANDIDATS_MAX: usize = 5;
 
 /// Aperçu de la photo (en couleurs, remise à l'endroit), en URL `data:`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn apercu_ticket(chemin: String) -> Resultat<String> {
     let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
     let jpeg = pointo_ia::photo::apercu(&octets).map_err(msg)?;
@@ -124,7 +124,7 @@ pub fn candidats_dans(
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn candidats_ticket(
     etat: tauri::State<'_, Etat>,
     compte_id: i64,
@@ -253,7 +253,7 @@ pub fn valider_dans(
     .map_err(msg)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn valider_ticket(
     etat: tauri::State<'_, Etat>,
     chemin: String,

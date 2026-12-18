@@ -128,12 +128,12 @@ pub fn reprise_dans(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lire_money(chemin: String, mot_de_passe: Option<String>) -> Resultat<LectureMoneyDto> {
     lecture(&chemin, mot_de_passe.as_deref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reprendre_money(
     etat: tauri::State<'_, Etat>,
     chemin: String,

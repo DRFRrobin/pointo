@@ -38,7 +38,7 @@ impl Fichier {
         compte: CompteId,
         releve: SoldeReleve,
     ) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         if let Some(connu) = self.dernier_solde_releve(compte)? {
             if connu.date > releve.date {
                 return Ok(());
@@ -73,7 +73,7 @@ impl Fichier {
 
     /// Enregistre une préférence propre au fichier (hors annuler / rétablir).
     pub fn definir_preference(&mut self, nom: &str, valeur: &str) -> ResultatStockage<()> {
-        self.ecrire()?;
+        self.ecrire_hors_annulation()?;
         self.ecrire_parametre(&format!("pref:{nom}"), valeur)
     }
 }

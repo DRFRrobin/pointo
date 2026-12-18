@@ -1,4 +1,5 @@
 <script>
+  import { sansDoublon } from "./lib/garde.js";
   // Formulaire de saisie ancré sous le registre, comme dans Money : des onglets Dépense,
   // Recette, Virement, Ventilée (Alt+D / Alt+R / Alt+V / Alt+E), une ligne de champs, Entrée pour
   // enregistrer. Une ligne choisie dans le registre s'y charge pour être corrigée ; Échap revient à
@@ -193,7 +194,9 @@
     return formaterCentimes(debit ? -Math.abs(c) : Math.abs(c));
   }
 
-  async function enregistrer() {
+  const enregistrer = sansDoublon(enregistrerSansGarde);
+
+  async function enregistrerSansGarde() {
     erreur = "";
     if (rapprochee && !confirme) {
       erreur = MESSAGE_RAPPROCHE;
