@@ -7,6 +7,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.24] - 2026-12-18
+
+Pointo en ligne garde toujours la dernière saisie. L'application Windows ne change pas.
+
+### Corrigé
+
+- **Pointo en ligne, copie de reprise** : une copie plus ancienne pouvait remplacer la plus récente quand le navigateur était lent.
+- **Pointo en ligne** : une modification faite pendant un enregistrement était considérée comme enregistrée sans l'être. Elle est maintenant enregistrée juste après.
+- **Pointo en ligne, téléphone** : une action qui se termine après le passage à une autre application est gardée tout de suite.
+
 ## [0.2.23] - 2026-12-18
 
 Pointo en ligne s'adapte au téléphone, à la tablette et à l'ordinateur, et s'installe comme une application. L'application Windows ne change pas.
