@@ -10,12 +10,13 @@ use std::collections::{HashMap, HashSet};
 
 use pointo_core::date::Date;
 use pointo_core::echeance::{Duree, Echeance, Frequence, JourEcheance, ModeEcheance, Periode};
+use pointo_core::placement::{Mouvement, NatureMouvement};
 use pointo_core::{
     CategorieId, Compte, CompteId, Devise, EcheanceId, EtatPointage, LigneVentilation, Montant,
-    NatureCategorie, Operation, OperationId, TiersId, TypeCompte,
+    MouvementId, NatureCategorie, Operation, OperationId, TiersId, TitreId, TypeCompte,
 };
 use pointo_money::{
-    CompteMoney, EtatMoney, FichierMoney, FrequenceMoney, OperationMoney, PartMoney,
+    CompteMoney, EtatMoney, FichierMoney, FrequenceMoney, MouvementMoney, OperationMoney, PartMoney,
 };
 use serde::Serialize;
 
@@ -39,10 +40,24 @@ pub struct BilanReprise {
     /// Ventilations reprises sans leur détail (part sans catégorie ou total différent) : le
     /// détail est recopié dans le mémo.
     pub ventilations_en_memo: u32,
+    /// Achats de titres repris avec leur quantité.
+    pub titres: u32,
+    /// Opérations sans date dans Money, reprises à la date de la saisie précédente.
+    pub dates_estimees: u32,
 }
 
-fn type_compte(type_money: i64) -> TypeCompte {
-    match type_money {
+/// Type Pointo d'un compte Money. Money ne distingue pas les livrets des comptes courants :
+/// leur nom le fait.
+pub fn type_compte(c: &CompteMoney) -> TypeCompte {
+    if let (0, Some(t)) = (c.type_money, type_d_apres_le_nom(&c.nom)) {
+        return t;
+    }
+    if let (5, Some(t @ (TypeCompte::Pea | TypeCompte::Per | TypeCompte::AssuranceVie))) =
+        (c.type_money, type_d_apres_le_nom(&c.nom))
+    {
+        return t;
+    }
+    match c.type_money {
         2 => TypeCompte::Especes,
         3 => TypeCompte::AutreActif,
         4 => TypeCompte::AutrePassif,
@@ -53,6 +68,42 @@ fn type_compte(type_money: i64) -> TypeCompte {
     }
 }
 
+fn type_d_apres_le_nom(nom: &str) -> Option<TypeCompte> {
+    let nom = nom.to_lowercase();
+    let mots: Vec<&str> = nom
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|m| !m.is_empty())
+        .collect();
+    let a = |cherches: &[&str]| mots.iter().any(|m| cherches.contains(m));
+    Some(if a(&["pea"]) {
+        TypeCompte::Pea
+    } else if a(&["per", "perp", "perco"]) {
+        TypeCompte::Per
+    } else if a(&["pel"]) {
+        TypeCompte::Pel
+    } else if a(&["cel"]) {
+        TypeCompte::Cel
+    } else if a(&["lep"]) {
+        TypeCompte::Lep
+    } else if a(&["ldd", "ldds", "codevi"]) {
+        TypeCompte::Ldds
+    } else if mots.windows(2).any(|m| m == ["assurance", "vie"]) {
+        TypeCompte::AssuranceVie
+    } else if !a(&["livret"]) {
+        return None;
+    } else if a(&["a", "bleu"]) {
+        TypeCompte::LivretA
+    } else if a(&["développement", "developpement", "durable"]) {
+        TypeCompte::Ldds
+    } else if a(&["populaire"]) {
+        TypeCompte::Lep
+    } else if a(&["jeune", "jeunes"]) {
+        TypeCompte::LivretJeune
+    } else {
+        TypeCompte::CompteSurLivret
+    })
+}
+
 fn etat(e: EtatMoney) -> EtatPointage {
     match e {
         EtatMoney::NonPointe => EtatPointage::NonPointe,
@@ -61,13 +112,14 @@ fn etat(e: EtatMoney) -> EtatPointage {
     }
 }
 
-fn frequence(f: FrequenceMoney) -> Option<(Frequence, Duree)> {
+fn frequence(f: FrequenceMoney, restantes: Option<u32>) -> Option<(Frequence, Duree)> {
+    let suite = restantes.map_or(Duree::SansFin, Duree::Occurrences);
     let (periode, intervalle, duree) = match f {
         FrequenceMoney::UneFois => (Periode::Mois, 1, Duree::Occurrences(1)),
-        FrequenceMoney::Jours(n) => (Periode::Jours, n, Duree::SansFin),
-        FrequenceMoney::Semaines(n) => (Periode::Semaines, n, Duree::SansFin),
-        FrequenceMoney::Mois(n) => (Periode::Mois, n, Duree::SansFin),
-        FrequenceMoney::Annees(n) => (Periode::Mois, n.checked_mul(12)?, Duree::SansFin),
+        FrequenceMoney::Jours(n) => (Periode::Jours, n, suite),
+        FrequenceMoney::Semaines(n) => (Periode::Semaines, n, suite),
+        FrequenceMoney::Mois(n) => (Periode::Mois, n, suite),
+        FrequenceMoney::Annees(n) => (Periode::Mois, n.checked_mul(12)?, suite),
         FrequenceMoney::Inconnue(_) => return None,
     };
     Some((
@@ -95,6 +147,7 @@ struct Reprise<'a> {
     comptes: HashMap<i64, CompteId>,
     categories: HashMap<i64, CategorieId>,
     tiers: HashMap<i64, TiersId>,
+    titres: HashMap<i64, TitreId>,
     categories_avant: usize,
     tiers_avant: usize,
     bilan: BilanReprise,
@@ -145,6 +198,7 @@ impl Fichier {
             comptes: HashMap::new(),
             categories: HashMap::new(),
             tiers: HashMap::new(),
+            titres: HashMap::new(),
             categories_avant: compter(self, "categorie")?,
             tiers_avant: compter(self, "tiers")?,
             bilan: BilanReprise::default(),
@@ -166,13 +220,15 @@ impl Fichier {
             let mut compte = Compte::nouveau(
                 CompteId(0),
                 c.nom.clone(),
-                type_compte(c.type_money),
+                type_compte(c),
                 devise,
                 c.solde_initial,
                 ouverture,
             );
             compte.notes = c.commentaire.clone().unwrap_or_default();
             compte.ferme = c.ferme;
+            compte.banque.clone_from(&c.banque);
+            compte.numero.clone_from(&c.numero);
             let id = self.creer_compte(&compte)?;
             r.comptes.insert(c.id, id);
             r.bilan.comptes += 1;
@@ -180,6 +236,14 @@ impl Fichier {
 
         let par_id: HashMap<i64, &OperationMoney> =
             money.operations.iter().map(|o| (o.id, o)).collect();
+        // shortcut: seuls les achats sont repris en titres ; un compte qui a aussi des ventes ou
+        // des dividendes reste en opérations simples, à étendre quand leurs codes `act` sont sûrs.
+        let avec_autre_activite: HashSet<i64> = money
+            .operations
+            .iter()
+            .filter(|o| o.mouvement.as_ref().is_some_and(|m| !est_apport(o, m)))
+            .map(|o| o.compte)
+            .collect();
         let mut faites: HashSet<i64> = HashSet::new();
         for o in &money.operations {
             let Some(&compte) = r.comptes.get(&o.compte) else {
@@ -188,11 +252,28 @@ impl Fichier {
             if faites.contains(&o.id) {
                 continue;
             }
+            r.bilan.dates_estimees += u32::from(o.date_estimee);
             // Virement entre deux comptes repris : les deux jambes ensemble.
             if let Some(autre) = self.jambe_en_face(&r, o, &par_id, &faites) {
                 self.creer_virement_money(&mut r, o, autre)?;
+                r.bilan.dates_estimees += u32::from(autre.date_estimee);
                 faites.insert(o.id);
                 faites.insert(autre.id);
+                for jambe in [o, autre] {
+                    if let (Some(&c), false) = (
+                        r.comptes.get(&jambe.compte),
+                        avec_autre_activite.contains(&jambe.compte),
+                    ) {
+                        // L'argent viré dans le compte est dépensé par l'achat.
+                        self.reprendre_achat(&mut r, c, jambe, true)?;
+                    }
+                }
+                continue;
+            }
+            if !avec_autre_activite.contains(&o.compte)
+                && self.reprendre_achat(&mut r, compte, o, false)?
+            {
+                faites.insert(o.id);
                 continue;
             }
             let op = self.operation_money(&mut r, compte, o)?;
@@ -205,7 +286,7 @@ impl Fichier {
             let Some(&compte) = r.comptes.get(&e.compte) else {
                 continue;
             };
-            let Some((frequence, duree)) = frequence(e.frequence) else {
+            let Some((frequence, duree)) = frequence(e.frequence, e.restantes) else {
                 r.bilan.echeances_ignorees += 1;
                 continue;
             };
@@ -235,11 +316,67 @@ impl Fichier {
             }
         }
 
+        for t in &money.titres {
+            let Some(&titre) = r.titres.get(&t.id) else {
+                continue;
+            };
+            for &(date, prix) in &t.cours {
+                self.definir_cours(titre, date, prix)?;
+            }
+        }
+
         let categories_apres = compter(self, "categorie")?;
         let tiers_apres = compter(self, "tiers")?;
         r.bilan.categories = u32::try_from(categories_apres - r.categories_avant).unwrap_or(0);
         r.bilan.tiers = u32::try_from(tiers_apres - r.tiers_avant).unwrap_or(0);
         Ok(r.bilan)
+    }
+
+    /// Reprend un achat de titres avec sa quantité ; faux si l'opération n'en est pas un.
+    /// `paye` : l'argent est passé par ce compte ; sinon les parts y entrent seules (épargne
+    /// salariale, portefeuille repris), sans opération, pour ne pas fausser le solde d'argent.
+    fn reprendre_achat(
+        &mut self,
+        r: &mut Reprise<'_>,
+        compte: CompteId,
+        o: &OperationMoney,
+        paye: bool,
+    ) -> ResultatStockage<bool> {
+        let Some(m) = &o.mouvement else {
+            return Ok(false);
+        };
+        let Some(t) = r.money.titres.iter().find(|t| t.id == m.titre) else {
+            return Ok(false);
+        };
+        // Ligne vide de Money (ni part ni montant) : rien à reprendre.
+        if m.quantite == 0 {
+            return Ok(true);
+        }
+        let titre = match r.titres.get(&t.id) {
+            Some(&titre) => titre,
+            None => {
+                let titre = self.titre_ou_creer(&t.nom, None)?;
+                r.titres.insert(t.id, titre);
+                titre
+            }
+        };
+        let mouvement = Mouvement {
+            id: MouvementId(0),
+            compte_id: compte,
+            titre_id: titre,
+            date: o.date,
+            nature: NatureMouvement::Achat,
+            quantite: m.quantite,
+            montant: o.montant.abs(),
+            operation_id: None,
+        };
+        if paye {
+            self.ajouter_mouvement(&mouvement)?;
+        } else {
+            self.ajouter_parts_sans_argent(&mouvement)?;
+        }
+        r.bilan.titres += 1;
+        Ok(true)
     }
 
     /// L'autre jambe d'un virement, si elle est dans un compte repris et pas encore traitée :
@@ -346,6 +483,9 @@ impl Fichier {
                 }
             }
         }
+        if o.date_estimee {
+            memo = joindre("Sans date dans Money : date à vérifier", &memo);
+        }
         op.memo = memo;
         Ok(op)
     }
@@ -444,6 +584,12 @@ impl Fichier {
     }
 }
 
+/// Achat repris tel quel : des parts et un coût, ou une ligne vide.
+fn est_apport(o: &OperationMoney, m: &MouvementMoney) -> bool {
+    m.achat
+        && ((m.quantite > 0 && o.montant.est_credit()) || (m.quantite == 0 && o.montant.est_nul()))
+}
+
 fn joindre(a: &str, b: &str) -> String {
     match (a.is_empty(), b.is_empty()) {
         (true, _) => b.to_string(),
@@ -470,14 +616,18 @@ mod tests {
     #[test]
     fn frequences_money() {
         assert_eq!(
-            frequence(FrequenceMoney::Annees(1)),
+            frequence(FrequenceMoney::Annees(1), None),
             Some((Frequence::ANNUELLE, Duree::SansFin))
         );
         assert_eq!(
-            frequence(FrequenceMoney::UneFois).map(|f| f.1),
+            frequence(FrequenceMoney::UneFois, None).map(|f| f.1),
             Some(Duree::Occurrences(1))
         );
-        assert_eq!(frequence(FrequenceMoney::Inconnue(9)), None);
+        assert_eq!(
+            frequence(FrequenceMoney::Mois(1), Some(17)).map(|f| f.1),
+            Some(Duree::Occurrences(17))
+        );
+        assert_eq!(frequence(FrequenceMoney::Inconnue(9), None), None);
     }
 
     fn exemple() -> FichierMoney {
@@ -513,6 +663,8 @@ mod tests {
                 echeances: 1,
                 echeances_ignorees: 0,
                 ventilations_en_memo: 0,
+                titres: 0,
+                dates_estimees: 0,
             }
         );
         // Les catégories qui existent déjà (même chemin) sont reprises telles quelles.
@@ -601,6 +753,109 @@ mod tests {
             depart.memo,
             "Virement vers « Livret d'épargne test » — Épargne"
         );
+    }
+
+    #[test]
+    fn types_d_apres_les_noms() {
+        let type_de = |type_money, nom: &str| {
+            let mut c = exemple().comptes[0].clone();
+            c.type_money = type_money;
+            c.nom = nom.into();
+            type_compte(&c)
+        };
+        for (nom, attendu) in [
+            ("Compte courant", TypeCompte::CompteCourant),
+            ("Alice - Livret bleu", TypeCompte::LivretA),
+            ("Livret A", TypeCompte::LivretA),
+            ("Livret de développement durable", TypeCompte::Ldds),
+            ("Livret populaire", TypeCompte::Lep),
+            ("Alice - CEL", TypeCompte::Cel),
+            ("Livret avenir", TypeCompte::CompteSurLivret),
+            ("Assurance vie", TypeCompte::AssuranceVie),
+            ("Assurance maison", TypeCompte::CompteCourant),
+        ] {
+            assert_eq!(type_de(0, nom), attendu, "{nom}");
+        }
+        assert_eq!(type_de(5, "PEE"), TypeCompte::CompteTitres);
+        assert_eq!(type_de(5, "Mon PEA"), TypeCompte::Pea);
+        assert_eq!(type_de(1, "Carte Livret A"), TypeCompte::CompteCourant);
+    }
+
+    /// Compte 2 changé en compte de placement : le virement reçu paie un achat, et des parts
+    /// entrent sans argent.
+    fn avec_titres(achat: bool) -> FichierMoney {
+        let mut money = exemple();
+        money.comptes[1].type_money = 5;
+        money.comptes[1].nom = "PEE".into();
+        let mouvement = |quantite, achat| {
+            Some(MouvementMoney {
+                titre: 7,
+                quantite,
+                achat,
+            })
+        };
+        let arrivee = money.operations.iter_mut().find(|o| o.id == 605).unwrap();
+        arrivee.mouvement = mouvement(100_000, true);
+        let mut apport = arrivee.clone();
+        apport.id = 900;
+        apport.montant = Montant::centimes(20_000);
+        (apport.compte_lie, apport.operation_liee) = (None, None);
+        apport.mouvement = mouvement(50_000, achat);
+        money.operations.push(apport);
+        money.titres.push(pointo_money::TitreMoney {
+            id: 7,
+            nom: "Fonds Exemple".into(),
+            cours: vec![(aujourd_hui(), Montant::centimes(6_000))],
+        });
+        money
+    }
+
+    #[test]
+    fn achats_de_titres_avec_leur_quantite() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let bilan = f
+            .reprendre_money(&avec_titres(true), &[1, 2], aujourd_hui())
+            .unwrap();
+        assert_eq!((bilan.titres, bilan.virements), (2, 1));
+        let compte = f
+            .lister_comptes()
+            .unwrap()
+            .iter()
+            .find(|c| c.nom == "PEE")
+            .unwrap()
+            .id;
+        let p = f.positions_du_compte(compte, aujourd_hui()).unwrap();
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].position.quantite, 150_000);
+        assert_eq!(p[0].position.prix_revient, Montant::centimes(70_000));
+        assert_eq!(p[0].position.valorisation, Some(Montant::centimes(90_000)));
+        // L'argent viré est entièrement dépensé, l'apport n'en crée pas.
+        let argent: i64 = f
+            .operations_du_compte(compte)
+            .unwrap()
+            .iter()
+            .map(|o| o.montant.en_centimes())
+            .sum();
+        assert_eq!(argent, 0);
+        assert!(f.annuler().unwrap());
+        assert!(f.lister_titres().unwrap().is_empty());
+    }
+
+    #[test]
+    fn compte_avec_une_autre_activite_garde_ses_operations() {
+        let mut f = Fichier::en_memoire().unwrap();
+        let bilan = f
+            .reprendre_money(&avec_titres(false), &[1, 2], aujourd_hui())
+            .unwrap();
+        assert_eq!((bilan.titres, bilan.virements), (0, 1));
+        let compte = f
+            .lister_comptes()
+            .unwrap()
+            .iter()
+            .find(|c| c.nom == "PEE")
+            .unwrap()
+            .id;
+        assert_eq!(f.operations_du_compte(compte).unwrap().len(), 2);
     }
 
     #[test]

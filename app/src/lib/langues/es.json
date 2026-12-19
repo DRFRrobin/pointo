@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Como el dispositivo",
  "Enregistrement annulé.": "Guardado cancelado.",
  "Cette copie n'est plus dans le navigateur.": "Esta copia ya no está en el navegador.",
- "Fichier : modifications à enregistrer": "Archivo: cambios por guardar"
+ "Fichier : modifications à enregistrer": "Archivo: cambios por guardar",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} con cantidades y cotizaciones: vea la pantalla Inversiones.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} en Money: fecha estimada, por comprobar (anotado en el memo).",
+ "(vide)": "(vacía)",
+ "achat de titres repris": "compra de valores importada",
+ "achats de titres repris": "compras de valores importadas",
+ "opération sans date": "operación sin fecha",
+ "opérations sans date": "operaciones sin fecha"
 }

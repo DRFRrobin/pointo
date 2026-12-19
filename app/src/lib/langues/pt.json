@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Como o dispositivo",
  "Enregistrement annulé.": "Gravação cancelada.",
  "Cette copie n'est plus dans le navigateur.": "Esta cópia já não está no navegador.",
- "Fichier : modifications à enregistrer": "Ficheiro: alterações por guardar"
+ "Fichier : modifications à enregistrer": "Ficheiro: alterações por guardar",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} com quantidades e cotações: veja o ecrã Investimentos.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} no Money: data estimada, a verificar (anotado no memorando).",
+ "(vide)": "(vazia)",
+ "achat de titres repris": "compra de títulos importada",
+ "achats de titres repris": "compras de títulos importadas",
+ "opération sans date": "operação sem data",
+ "opérations sans date": "operações sem data"
 }

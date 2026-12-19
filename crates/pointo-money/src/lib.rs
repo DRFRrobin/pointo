@@ -16,7 +16,7 @@ mod money;
 
 pub use money::{
     lire, CategorieMoney, CompteMoney, EcheanceMoney, EtatMoney, FichierMoney, FrequenceMoney,
-    OperationMoney, PartMoney, TiersMoney,
+    MouvementMoney, OperationMoney, PartMoney, TiersMoney, TitreMoney,
 };
 
 use std::fmt;

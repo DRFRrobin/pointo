@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Wie das Gerät",
  "Enregistrement annulé.": "Speichern abgebrochen.",
  "Cette copie n'est plus dans le navigateur.": "Diese Kopie ist nicht mehr im Browser.",
- "Fichier : modifications à enregistrer": "Datei: Änderungen zu speichern"
+ "Fichier : modifications à enregistrer": "Datei: Änderungen zu speichern",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} mit Stückzahlen und Kursen: siehe Bildschirm „Anlagen“.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} in Money: geschätztes Datum, bitte prüfen (im Memo vermerkt).",
+ "(vide)": "(leer)",
+ "achat de titres repris": "Wertpapierkauf übernommen",
+ "achats de titres repris": "Wertpapierkäufe übernommen",
+ "opération sans date": "Buchung ohne Datum",
+ "opérations sans date": "Buchungen ohne Datum"
 }

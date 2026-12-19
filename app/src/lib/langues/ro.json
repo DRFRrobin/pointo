@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Ca dispozitivul",
  "Enregistrement annulé.": "Salvare anulată.",
  "Cette copie n'est plus dans le navigateur.": "Această copie nu mai este în browser.",
- "Fichier : modifications à enregistrer": "Fișier: modificări de salvat"
+ "Fichier : modifications à enregistrer": "Fișier: modificări de salvat",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} cu cantități și cotații: vedeți ecranul Investiții.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} în Money: dată estimată, de verificat (notat în memo).",
+ "(vide)": "(gol)",
+ "achat de titres repris": "achiziție de titluri importată",
+ "achats de titres repris": "achiziții de titluri importate",
+ "opération sans date": "operațiune fără dată",
+ "opérations sans date": "operațiuni fără dată"
 }
