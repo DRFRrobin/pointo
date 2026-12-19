@@ -92,11 +92,11 @@ public class GenererMoney {
     trn.addRow(601, 1, null, LocalDateTime.of(2021, 9, 1, 0, 0), 0, euros(-10000), null, null, -1, "Ventilée", 0, 1, null, null, -1, null);
     trn.addRow(602, 1, null, LocalDateTime.of(2021, 9, 1, 0, 0), 0, euros(-7000), null, 151, -1, "part courses", 0, null, null, null, -1, null);
     trn.addRow(603, 1, null, LocalDateTime.of(2021, 9, 1, 0, 0), 0, euros(-3000), null, 152, -1, null, 0, null, null, null, -1, null);
-    // Virement du compte courant vers le livret (604 → 605).
-    trn.addRow(604, 1, 2, LocalDateTime.of(2021, 9, 2, 0, 0), 1, euros(-50000), null, null, -1, "Épargne", 0, null, null, null, -1, null);
-    trn.addRow(605, 2, 1, LocalDateTime.of(2021, 9, 2, 0, 0), 1, euros(50000), null, null, -1, "Épargne", 0, null, null, null, -1, null);
-    // Opération annulée (grftt bit 1) : à ignorer.
-    trn.addRow(606, 1, null, LocalDateTime.of(2021, 9, 3, 0, 0), 0, euros(-999), null, 151, -1, null, 2, 1, null, null, -1, null);
+    // Virement du compte courant vers le livret (604 → 605) : grftt 2 au départ, 2 + 4 à l'arrivée.
+    trn.addRow(604, 1, 2, LocalDateTime.of(2021, 9, 2, 0, 0), 1, euros(-50000), null, null, -1, "Épargne", 2, null, null, null, -1, null);
+    trn.addRow(605, 2, 1, LocalDateTime.of(2021, 9, 2, 0, 0), 1, euros(50000), null, null, -1, "Épargne", 6, null, null, null, -1, null);
+    // Opération annulée (grftt 0x100) : à ignorer.
+    trn.addRow(606, 1, null, LocalDateTime.of(2021, 9, 3, 0, 0), 0, euros(-999), null, 151, -1, null, 256, 1, null, null, -1, null);
     // Mémo long (stocké hors de la ligne).
     StringBuilder longMemo = new StringBuilder();
     for (int i = 0; i < 700; i++) longMemo.append("mémo long ").append(i).append(". ");

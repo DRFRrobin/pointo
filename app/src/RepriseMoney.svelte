@@ -36,7 +36,7 @@
       motDePasseFaux = r.statut === "mot_de_passe_incorrect";
       if (r.statut === "lu") {
         lu = r;
-        choisis = r.comptes.filter((c) => !c.ferme).map((c) => c.id);
+        choisis = r.comptes.filter((c) => !c.ferme && !c.vide).map((c) => c.id);
       }
     } catch (e) {
       erreur = String(e);
@@ -78,6 +78,8 @@
       (dont {pluriel(bilan.virements, "virement")} entre comptes et {pluriel(bilan.ventilees, "opération ventilée", "opérations ventilées")}),
       {pluriel(bilan.categories, "catégorie créée", "catégories créées")}, {pluriel(bilan.tiers, "tiers")},
       {pluriel(bilan.echeances, "échéance")}.</p>
+    {#if bilan.titres}<p><small>{pluriel(bilan.titres, "achat de titres repris", "achats de titres repris")} avec quantités et cours : voir l'écran Placements.</small></p>{/if}
+    {#if bilan.dates_estimees}<p><small>{pluriel(bilan.dates_estimees, "opération sans date", "opérations sans date")} dans Money : date estimée, à vérifier (c'est noté dans le mémo).</small></p>{/if}
     {#if bilan.echeances_ignorees}<p><small>{pluriel(bilan.echeances_ignorees, "échéance n'a pas pu être reprise", "échéances n'ont pas pu être reprises")} : recréez-les dans l'écran Échéances.</small></p>{/if}
     {#if bilan.ventilations_en_memo}<p><small>{pluriel(bilan.ventilations_en_memo, "ventilation reprise", "ventilations reprises")} dans le mémo (part sans catégorie ou total différent) : à revoir dans le registre.</small></p>{/if}
     <p><small>Une copie du fichier Pointo a été faite dans le dossier « Sauvegardes ». Toute la reprise s'annule d'un coup (Ctrl+Z). Les échéances sont en mode rappel : rien n'est saisi sans votre accord.</small></p>
@@ -109,7 +111,7 @@
         {#each lu.comptes as c}
           <tr>
             <td><input type="checkbox" value={c.id} bind:group={choisis} aria-label={`Reprendre ${c.nom}`} /></td>
-            <td>{c.nom}{#if c.ferme} <small>(fermé)</small>{/if}</td>
+            <td>{c.nom}{#if c.ferme} <small>(fermé)</small>{:else if c.vide} <small>(vide)</small>{/if}</td>
             <td>{c.type_compte}{#if c.devise !== "EUR"} · {c.devise}{/if}</td>
             <td>{c.nb_operations}</td>
             <td>{#if c.premiere}{c.premiere.split("-").reverse().join("/")} – {c.derniere.split("-").reverse().join("/")}{/if}</td>

@@ -274,6 +274,27 @@ impl Fichier {
         })
     }
 
+    /// Achat sans opération sur le compte : des parts reprises d'un autre logiciel, dont
+    /// l'argent n'est pas passé par ici.
+    pub(crate) fn ajouter_parts_sans_argent(&mut self, m: &Mouvement) -> ResultatStockage<()> {
+        m.valider()
+            .map_err(|e| ErreurStockage::DonneeInvalide(e.to_string()))?;
+        self.ecrire()?;
+        self.connexion.execute(
+            "INSERT INTO mouvement_titre (compte_id, titre_id, date, nature, quantite, montant)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                m.compte_id.0,
+                m.titre_id.0,
+                m.date.to_string(),
+                m.nature.code(),
+                m.quantite,
+                m.montant.en_centimes()
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Supprime un mouvement et son opération (une seule commande pour Ctrl+Z). Retirer un
     /// achat qui rendrait une vente impossible est refusé.
     pub fn supprimer_mouvement(&mut self, id: MouvementId) -> ResultatStockage<()> {

@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Same as device",
  "Enregistrement annulé.": "Saving cancelled.",
  "Cette copie n'est plus dans le navigateur.": "This copy is no longer in the browser.",
- "Fichier : modifications à enregistrer": "File: changes to save"
+ "Fichier : modifications à enregistrer": "File: changes to save",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} with quantities and prices: see the Investments screen.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} in Money: estimated date, to be checked (noted in the memo).",
+ "(vide)": "(empty)",
+ "achat de titres repris": "securities purchase imported",
+ "achats de titres repris": "securities purchases imported",
+ "opération sans date": "transaction without a date",
+ "opérations sans date": "transactions without a date"
 }

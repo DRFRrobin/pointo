@@ -2427,5 +2427,12 @@
  "Comme l'appareil": "Zoals het apparaat",
  "Enregistrement annulé.": "Opslaan geannuleerd.",
  "Cette copie n'est plus dans le navigateur.": "Deze kopie staat niet meer in de browser.",
- "Fichier : modifications à enregistrer": "Bestand: wijzigingen op te slaan"
+ "Fichier : modifications à enregistrer": "Bestand: wijzigingen op te slaan",
+ "{0} avec quantités et cours : voir l'écran Placements.": "{0} met aantallen en koersen: zie het scherm Beleggingen.",
+ "{0} dans Money : date estimée, à vérifier (c'est noté dans le mémo).": "{0} in Money: geschatte datum, te controleren (genoteerd in de memo).",
+ "(vide)": "(leeg)",
+ "achat de titres repris": "effectenaankoop overgenomen",
+ "achats de titres repris": "effectenaankopen overgenomen",
+ "opération sans date": "verrichting zonder datum",
+ "opérations sans date": "verrichtingen zonder datum"
 }

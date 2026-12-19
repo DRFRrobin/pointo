@@ -2,14 +2,17 @@
 //!
 //! | Table Money | Contenu | Colonnes lues |
 //! |---|---|---|
-//! | `ACCT` | comptes | `hacct`, `szFull`, `at`, `amtOpen`, `dtOpen`, `fClosed`, `hcrnc`, `mComment` |
+//! | `ACCT` | comptes | `hacct`, `szFull`, `at`, `amtOpen`, `dtOpen`, `fClosed`, `hcrnc`, `hfi`, `mNum`, `mComment` |
+//! | `FI` | banques | `hfi`, `szFull` |
 //! | `CRNC` | devises | `hcrnc`, `szIsoCode` |
 //! | `CAT` | catégories (niveau 0 : racines « revenus » et « dépenses ») | `hcat`, `hcatParent`, `nLevel`, `szFull` |
 //! | `PAY` | tiers | `hpay`, `szFull` |
-//! | `TRN` | opérations et modèles d'échéances (`frq` ≠ -1) | `htrn`, `hacct`, `hacctLink`, `dt`, `cs`, `amt`, `szId`, `hcat`, `frq`, `mMemo`, `grftt`, `lHpay` |
+//! | `TRN` | opérations et modèles d'échéances (`frq` ≠ -1) | `htrn`, `hacct`, `hacctLink`, `dt`, `cs`, `amt`, `szId`, `hcat`, `frq`, `mMemo`, `grftt`, `lHpay`, `hsec`, `act` |
+//! | `TRN_INV` | quantité d'une opération de titres | `htrn`, `qty` |
+//! | `SEC`, `SP` | titres et leurs cours | `hsec`, `szFull`, `dt`, `dPrice` |
 //! | `TRN_SPLIT` | parts d'une opération ventilée | `htrn`, `htrnParent`, `iSplit` |
 //! | `TRN_XFER` | les deux opérations d'un virement | `htrnFrom`, `htrnLink` |
-//! | `BILL` | échéances | `hbill`, `frq`, `cFrqInst`, `dt`, `lHtrn` |
+//! | `BILL` | échéances : une ligne par série (`hbill` = `hbillHead`), plus une par modification | `hbill`, `hbillHead`, `iinst`, `iinstNextUnpaid`, `cInstMax`, `frq`, `cFrqInst`, `dt`, `lHtrn` |
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -20,8 +23,11 @@ use serde::Serialize;
 use crate::jet::{Base, Ligne, Table};
 use crate::ErreurMoney;
 
-/// Opération annulée dans Money (« Annuler l'opération ») : gardée pour mémoire, sans effet.
-const OPERATION_ANNULEE: i64 = 0x02;
+/// Drapeau de `grftt` : opération annulée dans Money (« Annuler l'opération »), gardée pour
+/// mémoire, sans effet. À ne pas confondre avec 0x02 (virement) et 0x04 (son arrivée).
+const OPERATION_ANNULEE: i64 = 0x100;
+/// `act` d'un achat de titres (ou d'un apport de parts).
+const ACHAT_TITRES: i64 = 1;
 /// Valeur de `frq` d'une opération ordinaire (les autres sont des modèles d'échéance).
 const SANS_FREQUENCE: i64 = -1;
 
@@ -37,6 +43,25 @@ pub struct FichierMoney {
     pub echeances: Vec<EcheanceMoney>,
     /// Opérations annulées dans Money, non reprises.
     pub nb_annulees: usize,
+    /// Titres (actions, fonds…) et leurs cours.
+    pub titres: Vec<TitreMoney>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TitreMoney {
+    pub id: i64,
+    pub nom: String,
+    pub cours: Vec<(Date, Montant)>,
+}
+
+/// Partie « titres » d'une opération d'un compte de placement.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MouvementMoney {
+    pub titre: i64,
+    /// En dix-millièmes de part.
+    pub quantite: i64,
+    /// Achat ou apport de parts ; faux pour toute autre activité (vente, dividende…).
+    pub achat: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -52,6 +77,8 @@ pub struct CompteMoney {
     pub ouverture: Option<Date>,
     pub ferme: bool,
     pub commentaire: Option<String>,
+    pub banque: Option<String>,
+    pub numero: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -109,6 +136,9 @@ pub struct OperationMoney {
     /// Virement : l'opération d'en face, quand Money l'indique.
     pub operation_liee: Option<i64>,
     pub ventilation: Vec<PartMoney>,
+    pub mouvement: Option<MouvementMoney>,
+    /// Money n'a pas de date pour cette opération : `date` est celle de la saisie précédente.
+    pub date_estimee: bool,
 }
 
 /// Fréquence Money d'une échéance (`frq`, et `cFrqInst` : tous les N).
@@ -135,6 +165,8 @@ pub struct EcheanceMoney {
     pub categorie: Option<i64>,
     pub memo: Option<String>,
     pub compte_lie: Option<i64>,
+    /// Nombre d'échéances restantes, `None` sans fin.
+    pub restantes: Option<u32>,
 }
 
 /// Dix-millièmes (type monétaire Jet) vers centimes, arrondi au plus proche.
@@ -187,6 +219,11 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
         .filter_map(|l| Some((l.entier("hcrnc")?, texte_utile(l, "szIsoCode")?)))
         .collect();
 
+    let banques: HashMap<i64, String> = lignes_facultatives(base, "FI")?
+        .iter()
+        .filter_map(|l| Some((l.entier("hfi")?, nom_banque(&texte_utile(l, "szFull")?))))
+        .collect();
+
     let mut comptes: Vec<CompteMoney> = base
         .lignes(&table(base, "ACCT")?)?
         .iter()
@@ -200,6 +237,8 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
                 ouverture: l.date("dtOpen").and_then(date_jet),
                 ferme: l.booleen("fClosed"),
                 commentaire: texte_utile(l, "mComment"),
+                banque: l.entier("hfi").and_then(|h| banques.get(&h).cloned()),
+                numero: texte_utile(l, "mNum"),
             })
         })
         .collect();
@@ -249,9 +288,16 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
     let bills = lignes_facultatives(base, "BILL")?;
     let modeles: HashSet<i64> = bills.iter().filter_map(|b| b.entier("lHtrn")).collect();
 
+    let quantites: HashMap<i64, i64> = lignes_facultatives(base, "TRN_INV")?
+        .iter()
+        .filter_map(|l| Some((l.entier("htrn")?, dix_milliemes(l.reel("qty")?)?)))
+        .collect();
+
     let comptes_connus: HashSet<i64> = comptes.iter().map(|c| c.id).collect();
     let mut operations = Vec::new();
     let mut nb_annulees = 0;
+    let mut derniere_date = None;
+    // `trn` est trié par identifiant, donc dans l'ordre de saisie.
     for (&id, l) in &trn {
         if enfants.contains(&id) || modeles.contains(&id) {
             continue;
@@ -266,9 +312,13 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
             nb_annulees += 1;
             continue;
         }
-        let Some(date) = l.date("dt").and_then(date_jet) else {
+        let connue = l.date("dt").and_then(date_jet);
+        // Sans date dans Money, l'opération compte quand même dans le solde : elle prend la
+        // date de la saisie précédente au lieu de disparaître.
+        let Some(date) = connue.or(derniere_date) else {
             continue;
         };
+        derniere_date = Some(date);
         operations.push(OperationMoney {
             id,
             compte,
@@ -286,12 +336,19 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
             compte_lie: reference(l, "hacctLink").filter(|c| comptes_connus.contains(c)),
             operation_liee: liens.get(&id).copied(),
             ventilation: ventilation(&trn, parts.get(&id)),
+            mouvement: reference(l, "hsec").map(|titre| MouvementMoney {
+                titre,
+                quantite: quantites.get(&id).copied().unwrap_or(0),
+                achat: l.entier("act") == Some(ACHAT_TITRES),
+            }),
+            date_estimee: connue.is_none(),
         });
     }
     operations.sort_by_key(|o| (o.compte, o.date, o.id));
 
     let mut echeances = Vec::new();
-    for b in &bills {
+    for serie in series_actives(&bills) {
+        let b = serie.modele;
         let (Some(id), Some(modele)) = (b.entier("hbill"), b.entier("lHtrn")) else {
             continue;
         };
@@ -299,22 +356,27 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
         let Some(compte) = t.entier("hacct").filter(|c| comptes_connus.contains(c)) else {
             continue;
         };
-        let Some(prochaine) = b.date("dt").or_else(|| t.date("dt")).and_then(date_jet) else {
+        let Some(depart) = b.date("dt").or_else(|| t.date("dt")).and_then(date_jet) else {
+            continue;
+        };
+        let frequence = frequence(
+            b.entier("frq").or_else(|| t.entier("frq")).unwrap_or(0),
+            b.reel("cFrqInst").or_else(|| t.reel("cFrqInst")),
+        );
+        let Some(prochaine) = avancer(depart, frequence, serie.passees) else {
             continue;
         };
         echeances.push(EcheanceMoney {
             id,
             compte,
             prochaine,
-            frequence: frequence(
-                b.entier("frq").or_else(|| t.entier("frq")).unwrap_or(0),
-                b.reel("cFrqInst").or_else(|| t.reel("cFrqInst")),
-            ),
+            frequence,
             montant: centimes(t.monnaie("amt").unwrap_or(0)),
             tiers: reference(t, "lHpay"),
             categorie: reference(t, "hcat"),
             memo: texte_utile(t, "mMemo"),
             compte_lie: reference(t, "hacctLink").filter(|c| comptes_connus.contains(c)),
+            restantes: serie.restantes,
         });
     }
     echeances.sort_by_key(|e| e.id);
@@ -326,7 +388,114 @@ fn extraire(base: &Base) -> Result<FichierMoney, ErreurMoney> {
         operations,
         echeances,
         nb_annulees,
+        titres: titres(base)?,
     })
+}
+
+fn titres(base: &Base) -> Result<Vec<TitreMoney>, ErreurMoney> {
+    let mut cours: HashMap<i64, Vec<(Date, Montant)>> = HashMap::new();
+    for l in lignes_facultatives(base, "SP")? {
+        let prix = l
+            .reel("dPrice")
+            .filter(|p| *p > 0.0)
+            .and_then(dix_milliemes);
+        if let (Some(titre), Some(date), Some(prix)) =
+            (l.entier("hsec"), l.date("dt").and_then(date_jet), prix)
+        {
+            cours.entry(titre).or_default().push((date, centimes(prix)));
+        }
+    }
+    let mut titres: Vec<TitreMoney> = lignes_facultatives(base, "SEC")?
+        .iter()
+        .filter_map(|l| {
+            let id = l.entier("hsec")?;
+            Some(TitreMoney {
+                id,
+                nom: texte_utile(l, "szFull")?,
+                cours: cours.remove(&id).unwrap_or_default(),
+            })
+        })
+        .collect();
+    titres.sort_by_key(|t| t.id);
+    Ok(titres)
+}
+
+/// Série d'échéances encore en cours.
+struct Serie<'a> {
+    /// Dernière version de la série : montant, jour et fréquence à jour.
+    modele: &'a Ligne,
+    /// Échéances déjà passées depuis la date de ce modèle.
+    passees: u32,
+    restantes: Option<u32>,
+}
+
+/// `BILL` garde une ligne par série, plus une à chaque modification (nouveau montant, nouveau
+/// jour). Seule la ligne de tête sait où en est la série : rang de la prochaine échéance
+/// (`iinstNextUnpaid`) et nombre total (`cInstMax`, -1 sans fin).
+fn series_actives(bills: &[Ligne]) -> Vec<Serie<'_>> {
+    let mut series: BTreeMap<i64, Vec<&Ligne>> = BTreeMap::new();
+    for b in bills {
+        if let Some(id) = b.entier("hbill") {
+            series
+                .entry(reference(b, "hbillHead").unwrap_or(id))
+                .or_default()
+                .push(b);
+        }
+    }
+    let rang = |b: &Ligne| b.entier("iinst").unwrap_or(0);
+    series
+        .iter()
+        .filter_map(|(&tete, versions)| {
+            let modele = *versions
+                .iter()
+                .max_by_key(|b| (rang(b), b.entier("hbill")))?;
+            let tete = versions
+                .iter()
+                .find(|b| b.entier("hbill") == Some(tete))
+                .copied()
+                .unwrap_or(modele);
+            let prochain = tete
+                .entier("iinstNextUnpaid")
+                .unwrap_or_else(|| rang(modele));
+            let restantes = match tete.entier("cInstMax") {
+                Some(total) if total >= 0 => {
+                    Some(u32::try_from(total - prochain).ok().filter(|&n| n > 0)?)
+                }
+                _ => None,
+            };
+            Some(Serie {
+                modele,
+                passees: u32::try_from(prochain - rang(modele)).unwrap_or(0),
+                restantes,
+            })
+        })
+        .collect()
+}
+
+/// Date de la `n`-ième échéance après `depart`.
+fn avancer(depart: Date, f: FrequenceMoney, n: u32) -> Option<Date> {
+    match f {
+        FrequenceMoney::UneFois | FrequenceMoney::Inconnue(_) => Some(depart),
+        FrequenceMoney::Jours(k) => date::ajouter_jours(depart, i64::from(n) * i64::from(k)),
+        FrequenceMoney::Semaines(k) => date::ajouter_jours(depart, 7 * i64::from(n) * i64::from(k)),
+        FrequenceMoney::Mois(k) => date::ajouter_mois(depart, n.checked_mul(k)?),
+        FrequenceMoney::Annees(k) => date::ajouter_mois(depart, n.checked_mul(k)?.checked_mul(12)?),
+    }
+}
+
+/// Nombre réel (quantité, cours) en dix-millièmes.
+#[allow(clippy::float_arithmetic, clippy::cast_possible_truncation)] // quantité ou cours lu de Money, jamais un montant
+fn dix_milliemes(x: f64) -> Option<i64> {
+    let v = (x * 10_000.0).round();
+    (v.is_finite() && v.abs() < 1e15).then_some(v as i64)
+}
+
+/// Money numérote les homonymes (« Ma Banque #2 ») : seul le nom compte ici.
+fn nom_banque(nom: &str) -> String {
+    match nom.rsplit_once(" #") {
+        Some((debut, n)) if n.parse::<u32>().is_ok() => debut.trim_end().to_string(),
+        _ => nom.to_string(),
+    }
 }
 
 fn ventilation(trn: &BTreeMap<i64, Ligne>, parts: Option<&Vec<(i64, i64)>>) -> Vec<PartMoney> {
@@ -460,6 +629,67 @@ mod tests {
         assert_eq!(date_jet(0.0), date::nouvelle(1899, 12, 30));
         assert_eq!(date_jet(45_658.75), date::nouvelle(2025, 1, 1));
         assert_eq!(date_jet(f64::NAN), None);
+    }
+
+    fn version(hbill: i64, iinst: i64, prochain: i64, total: i64) -> Ligne {
+        Ligne::de(&[
+            ("hbill", hbill),
+            ("hbillHead", 1),
+            ("iinst", iinst),
+            ("iinstNextUnpaid", prochain),
+            ("cInstMax", total),
+        ])
+    }
+
+    #[test]
+    fn une_serie_modifiee_ne_donne_qu_une_echeance() {
+        // Sans fin : 24 échéances passées, dont 4 depuis la dernière modification. Les autres
+        // versions gardent un compteur périmé.
+        let bills = [
+            version(1, 0, 24, -1),
+            version(8, 20, 9, -1),
+            version(5, 9, 9, -1),
+        ];
+        let series = series_actives(&bills);
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].modele.entier("hbill"), Some(8));
+        assert_eq!((series[0].passees, series[0].restantes), (4, None));
+        // 48 au total, 31 passées : il en reste 17. Toutes passées : série terminée.
+        assert_eq!(
+            series_actives(&[version(1, 0, 31, 48)])[0].restantes,
+            Some(17)
+        );
+        assert!(series_actives(&[version(1, 0, 48, 48), version(2, 5, 5, -1)]).is_empty());
+    }
+
+    #[test]
+    fn prochaine_date_d_une_serie() {
+        let le = |a, m, j| date::nouvelle(a, m, j).unwrap();
+        let depart = le(2025, 1, 31);
+        assert_eq!(
+            avancer(depart, FrequenceMoney::Mois(1), 1),
+            Some(le(2025, 2, 28))
+        );
+        assert_eq!(
+            avancer(depart, FrequenceMoney::Mois(2), 3),
+            Some(le(2025, 7, 31))
+        );
+        assert_eq!(
+            avancer(depart, FrequenceMoney::Semaines(2), 1),
+            Some(le(2025, 2, 14))
+        );
+        assert_eq!(
+            avancer(depart, FrequenceMoney::Annees(1), 2),
+            Some(le(2027, 1, 31))
+        );
+    }
+
+    #[test]
+    fn noms_de_banque_et_quantites() {
+        assert_eq!(nom_banque("Ma Banque #12"), "Ma Banque");
+        assert_eq!(nom_banque("Banque #Un"), "Banque #Un");
+        assert_eq!(dix_milliemes(20.2569), Some(202_569));
+        assert_eq!(dix_milliemes(f64::INFINITY), None);
     }
 
     #[test]

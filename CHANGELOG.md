@@ -7,6 +7,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.26] - 2026-12-19
+
+Reprise d'un fichier Microsoft Money corrigée. Si vous avez déjà repris un fichier Money, les virements entre vos comptes manquent et les soldes sont faux : refaites la reprise dans un nouveau fichier Pointo.
+
+### Corrigé
+
+- **Virements** : ils étaient pris pour des opérations annulées et ignorés. Ils sont maintenant repris, reliés des deux côtés, et les soldes sont justes.
+- **Échéances** : chaque modification d'une échéance dans Money en créait une de plus, et les échéances terminées revenaient. Il n'y en a plus qu'une par série en cours, à la bonne prochaine date et avec le nombre de fois restant.
+- **Opérations sans date** : elles disparaissaient. Elles prennent la date de la saisie précédente, avec une note dans le mémo.
+
+### Ajouté
+
+- **Titres** : les achats d'un compte de placement sont repris avec leur quantité, leur prix et l'historique des cours. Un compte qui a aussi des ventes ou des dividendes garde de simples opérations.
+- **Comptes** : le type est reconnu d'après le nom (Livret A ou bleu, LDDS, LEP, CEL, PEL, PEA, assurance-vie…), la banque et le numéro sont repris. Les comptes vides sont décochés au départ.
+
 ## [0.2.25] - 2026-12-19
 
 ### Corrigé

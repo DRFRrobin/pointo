@@ -4,8 +4,8 @@
 //! Le mot de passe n'est jamais conservé : l'écran le renvoie à chaque appel.
 
 use pointo_core::date;
-use pointo_money::{ErreurMoney, FichierMoney};
-use pointo_store::reprise_money::BilanReprise;
+use pointo_money::{CompteMoney, ErreurMoney, FichierMoney};
+use pointo_store::reprise_money::{type_compte, BilanReprise};
 use pointo_store::Fichier;
 use serde::Serialize;
 
@@ -19,6 +19,8 @@ pub struct CompteMoneyDto {
     pub type_compte: &'static str,
     pub devise: String,
     pub ferme: bool,
+    /// Ni opération ni solde : décoché au départ.
+    pub vide: bool,
     pub nb_operations: usize,
     pub premiere: Option<String>,
     pub derniere: Option<String>,
@@ -44,16 +46,15 @@ pub enum LectureMoneyDto {
     },
 }
 
-fn libelle_type(at: i64) -> &'static str {
-    match at {
-        0 => "Compte bancaire",
+/// Type proposé : celui que la reprise créera, sauf quand Money est plus précis.
+fn libelle_type(c: &CompteMoney) -> &'static str {
+    match c.type_money {
         1 => "Carte de crédit",
         2 => "Espèces",
         3 => "Actif",
         4 => "Passif",
-        5 => "Placements",
         6 => "Prêt",
-        _ => "Autre",
+        _ => type_compte(c).libelle(),
     }
 }
 
@@ -84,9 +85,10 @@ pub fn lecture(chemin: &str, mot_de_passe: Option<&str>) -> Resultat<LectureMone
             CompteMoneyDto {
                 id: c.id,
                 nom: c.nom.clone(),
-                type_compte: libelle_type(c.type_money),
+                type_compte: libelle_type(c),
                 devise: devise.code().to_string(),
                 ferme: c.ferme,
+                vide: ops.is_empty() && c.solde_initial.est_nul(),
                 nb_operations: ops.len(),
                 premiere: ops.iter().map(|o| o.date).min().map(|d| d.to_string()),
                 derniere: ops.iter().map(|o| o.date).max().map(|d| d.to_string()),
@@ -175,7 +177,8 @@ mod tests {
             panic!("fichier non lu");
         };
         assert_eq!(comptes.len(), 4);
-        assert_eq!(comptes[0].type_compte, "Compte bancaire");
+        assert_eq!(comptes[0].type_compte, "Compte courant");
+        assert!(comptes.iter().all(|c| !c.vide));
         assert_eq!(comptes[3].devise, "USD");
         assert_eq!(nb_echeances, 1);
 

@@ -92,6 +92,16 @@ pub struct Table {
 pub struct Ligne(HashMap<String, Valeur>);
 
 impl Ligne {
+    #[cfg(test)]
+    pub(crate) fn de(entiers: &[(&str, i64)]) -> Ligne {
+        Ligne(
+            entiers
+                .iter()
+                .map(|&(c, n)| (c.to_string(), Valeur::Entier(n)))
+                .collect(),
+        )
+    }
+
     pub fn valeur(&self, colonne: &str) -> &Valeur {
         self.0.get(colonne).unwrap_or(&Valeur::Nul)
     }
