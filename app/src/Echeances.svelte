@@ -36,7 +36,7 @@
     if (pret && demande.nom === "nouvelle-echeance" && prendre("nouvelle-echeance") != null && !lectureSeule) nouvelle();
   }); // clé de l'occurrence dont on ajuste le montant
 
-  /** Occurrences à traiter : rappels en retard, puis celles des 400 prochains jours, sans doublon. */
+  /** Occurrences à traiter : rappels en retard (une ligne par échéance, avec leur nombre), puis celles des 400 prochains jours, sans doublon. */
   const occurrences = $derived.by(() => {
     const vues = new Set();
     const toutes = [];
@@ -66,7 +66,7 @@
     ["plus_tard", "Plus tard", (d) => d > finSemaine && d > finMois && d <= decalerJours(auj, 60)],
   ];
   const groupes = $derived(GROUPES.map(([code, titre, garde]) => ({ code, titre, lignes: occurrences.filter((o) => garde(o.date)) })).filter((g) => g.lignes.length));
-  const totalMois = $derived(occurrences.filter((o) => o.date <= finMois).reduce((s, o) => s + o.centimes, 0));
+  const totalMois = $derived(occurrences.filter((o) => o.date <= finMois).reduce((s, o) => s + o.centimes * o.nombre, 0));
 
   // Calendrier : semaines du lundi au dimanche couvrant le mois affiché.
   const semaines = $derived.by(() => {
@@ -246,7 +246,7 @@
     <p class="resume">D'ici la fin du mois : <strong class:negatif={totalMois < 0}>{montantDevise(totalMois, deviseCompte)}</strong> <small class="doux">(dépôts moins factures)</small></p>
     {#each groupes as g (g.code)}
       <section class="groupe {g.code}">
-        <h3>{g.titre} <small>({g.lignes.length})</small></h3>
+        <h3>{g.titre} <small>({g.lignes.reduce((s, o) => s + o.nombre, 0)})</small></h3>
         <ul>
           {#each g.lignes as o (cle(o))}
             {@render occurrence(o)}
@@ -313,6 +313,7 @@
     <span class="libelle">
       {o.libelle || "(sans libellé)"}
       <small>{o.compte}{o.compte_destination ? ` → ${o.compte_destination}` : ""} · {o.mode === "automatique" ? "automatique" : "rappel"}</small>
+      {#if o.nombre > 1}<small>{o.nombre} en attente depuis cette date</small>{/if}
     </span>
     {#if ajuste === cle(o)}
       <input class="montant" size="9" placeholder={o.montant} bind:value={montantsAjustes[cle(o)]} aria-label="Montant réel" onkeydown={(e) => { if (e.key === "Enter") payer(o); if (e.key === "Escape") ajuste = null; }} />

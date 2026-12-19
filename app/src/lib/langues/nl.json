@@ -2434,5 +2434,7 @@
  "achat de titres repris": "effectenaankoop overgenomen",
  "achats de titres repris": "effectenaankopen overgenomen",
  "opération sans date": "verrichting zonder datum",
- "opérations sans date": "verrichtingen zonder datum"
+ "opérations sans date": "verrichtingen zonder datum",
+ "{0} en attente depuis cette date": "{0} in afwachting sinds deze datum",
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} verwacht op {1}, {2} in afwachting sinds {3}"
 }

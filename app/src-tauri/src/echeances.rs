@@ -9,6 +9,8 @@ use pointo_core::{
 };
 use pointo_store::echeances::{EcheanceSuivie, Occurrence};
 use pointo_store::Fichier;
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::session::{Etat, Resultat};
@@ -63,12 +65,20 @@ pub struct OccurrenceDto {
     pub montant: String,
     pub centimes: i64,
     pub mode: ModeEcheance,
+    /// Occurrences que cette ligne représente : plus de 1 pour un rappel dont plusieurs dates
+    /// sont passées.
+    pub nombre: usize,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ResumeEcheancesDto {
     pub creees: u32,
+    /// Une ligne par échéance : sa plus ancienne occurrence en attente, la seule qui se traite.
+    /// Une par date ferait des dizaines de milliers de lignes pour des rappels vieux de 15 ans.
     pub a_valider: Vec<OccurrenceDto>,
+    /// Occurrences en attente en tout, et celles dont la date est passée.
+    pub nombre: usize,
+    pub en_retard: usize,
 }
 
 fn nom_compte(f: &Fichier, id: CompteId) -> Resultat<String> {
@@ -125,6 +135,7 @@ pub fn occurrence_en_dto(f: &Fichier, o: &Occurrence) -> Resultat<OccurrenceDto>
         montant: o.montant.formater_nombre(compte.devise),
         centimes: o.montant.en_centimes(),
         mode: o.mode,
+        nombre: 1,
     })
 }
 
@@ -180,13 +191,22 @@ pub fn enregistrer_dans(f: &mut Fichier, dto: &EcheanceDto) -> Resultat<i64> {
 
 pub fn traiter_dans(f: &mut Fichier, aujourd_hui: Date) -> Resultat<ResumeEcheancesDto> {
     let r = f.generer_echeances(aujourd_hui).map_err(msg)?;
-    let mut a_valider = Vec::new();
+    let mut a_valider: Vec<OccurrenceDto> = Vec::new();
+    let mut rangs = HashMap::new();
     for o in &r.a_valider {
-        a_valider.push(occurrence_en_dto(f, o)?);
+        if let Some(&i) = rangs.get(&o.echeance_id) {
+            let ligne: &mut OccurrenceDto = &mut a_valider[i];
+            ligne.nombre += 1;
+        } else {
+            rangs.insert(o.echeance_id, a_valider.len());
+            a_valider.push(occurrence_en_dto(f, o)?);
+        }
     }
     Ok(ResumeEcheancesDto {
         creees: r.creees,
         a_valider,
+        nombre: r.a_valider.len(),
+        en_retard: r.a_valider.iter().filter(|o| o.date < aujourd_hui).count(),
     })
 }
 
@@ -338,6 +358,22 @@ mod tests {
         let dto_venir = occurrence_en_dto(&f, &venir[0]).unwrap();
         assert_eq!(dto_venir.libelle, "Propriétaire");
         assert_eq!(dto_venir.date, "2026-11-05");
+
+        // Un rappel oublié depuis 15 ans : une ligne, pas 180.
+        let dto = EcheanceDto {
+            date_debut: "2011-10-10".into(),
+            jour: JourEcheance::Fixe(10),
+            mode: ModeEcheance::Rappel,
+            ..dto
+        };
+        enregistrer_dans(&mut f, &dto).unwrap();
+        let r = traiter_dans(&mut f, d(2026, 10, 10)).unwrap();
+        assert_eq!(r.a_valider.len(), 1);
+        assert_eq!(r.a_valider[0].date, "2011-10-10");
+        assert_eq!(
+            (r.a_valider[0].nombre, r.nombre, r.en_retard),
+            (181, 181, 180)
+        );
     }
 
     /// Le formulaire « Modifier l'échéance » envoie ce JSON (Echeances.svelte, `versDto`) :

@@ -2434,5 +2434,7 @@
  "achat de titres repris": "securities purchase imported",
  "achats de titres repris": "securities purchases imported",
  "opération sans date": "transaction without a date",
- "opérations sans date": "transactions without a date"
+ "opérations sans date": "transactions without a date",
+ "{0} en attente depuis cette date": "{0} pending since this date",
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} expected on {1}, {2} pending since {3}"
 }

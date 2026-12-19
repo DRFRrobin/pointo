@@ -352,7 +352,7 @@
         <tbody>
           {#each donnees.evenements as ev}
             <tr class:retard={ev.en_retard}>
-              <td>{dateFr(ev.date)}{#if ev.en_retard}{" "}<span class="etiquette">en retard</span>{/if}</td>
+              <td>{dateFr(ev.date)}{#if ev.en_retard}{" "}<span class="etiquette">en retard</span>{#if ev.nombre > 1}{" "}<small translate="no">× {ev.nombre}</small>{/if}{/if}</td>
               <td>{ev.libelle}</td>
               <td class="doux">{ev.compte}</td>
               <td class="montant" class:negatif={ev.centimes < 0}>{ev.montant}</td>

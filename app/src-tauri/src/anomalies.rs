@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use pointo_core::anomalie::{detecter, echeance_en_retard, Anomalie, TypeAnomalie};
 use pointo_core::date::Date;
 use pointo_core::{CategorieId, CompteId, Devise, ModeEcheance};
+use pointo_store::echeances::Occurrence;
 use pointo_store::Fichier;
 use serde::Serialize;
 
@@ -65,10 +66,19 @@ pub fn lister(f: &Fichier, aujourd_hui: Date) -> Resultat<AnomaliesDto> {
         &ecartees,
         aujourd_hui,
     );
+    // Une alerte par échéance, sur sa dernière date passée : écarter celle-ci suffit, et des
+    // rappels oubliés depuis des années ne remplissent pas l'Accueil.
+    let mut retards: HashMap<_, (Occurrence, Date, usize)> = HashMap::new();
     for o in f.echeances_dues(aujourd_hui).map_err(msg)? {
         if o.mode != ModeEcheance::Rappel || !echeance_en_retard(o.date, aujourd_hui) {
             continue;
         }
+        let (premiere, nombre) = retards
+            .get(&o.echeance_id)
+            .map_or((o.date, 0), |(_, p, n)| (*p, *n));
+        retards.insert(o.echeance_id, (o, premiere, nombre + 1));
+    }
+    for (o, _, _) in retards.values() {
         let a = Anomalie {
             genre: TypeAnomalie::EcheanceEnRetard {
                 echeance: o.echeance_id,
@@ -83,12 +93,6 @@ pub fn lister(f: &Fichier, aujourd_hui: Date) -> Resultat<AnomaliesDto> {
             anomalies.push(a);
         }
     }
-    let libelles_echeances: HashMap<_, _> = f
-        .echeances_dues(aujourd_hui)
-        .map_err(msg)?
-        .into_iter()
-        .map(|o| ((o.echeance_id, o.date), o.libelle))
-        .collect();
     let tiers: HashMap<i64, String> = f
         .lister_tiers()
         .map_err(msg)?
@@ -142,15 +146,22 @@ pub fn lister(f: &Fichier, aujourd_hui: Date) -> Resultat<AnomaliesDto> {
                     "echeance_en_retard",
                     format!(
                         "Échéance non validée : {}",
-                        libelles_echeances
-                            .get(&(*echeance, *date))
-                            .cloned()
+                        retards
+                            .get(echeance)
+                            .map(|(o, _, _)| o.libelle.clone())
                             .unwrap_or_default()
                     ),
-                    format!(
-                        "{montant} attendus le {}, toujours en attente",
-                        date.strftime("%d/%m/%Y")
-                    ),
+                    match retards.get(echeance) {
+                        Some((_, premiere, nombre)) if *nombre > 1 => format!(
+                            "{montant} attendus le {}, {nombre} en attente depuis le {}",
+                            date.strftime("%d/%m/%Y"),
+                            premiere.strftime("%d/%m/%Y")
+                        ),
+                        _ => format!(
+                            "{montant} attendus le {}, toujours en attente",
+                            date.strftime("%d/%m/%Y")
+                        ),
+                    },
                 ),
             };
             AnomalieDto {
@@ -263,5 +274,23 @@ mod tests {
         assert_eq!(l.nombre_ecartees, 1);
         f.retablir_anomalies_ecartees().unwrap();
         assert_eq!(lister(&f, d(11, 20)).unwrap().anomalies.len(), 3);
+
+        // Deux loyers oubliés : une seule alerte, qu'on écarte en une fois.
+        let retards = |f: &Fichier| -> Vec<AnomalieDto> {
+            let l = lister(f, d(12, 20)).unwrap().anomalies;
+            l.into_iter()
+                .filter(|a| a.genre == "echeance_en_retard")
+                .collect()
+        };
+        let l = retards(&f);
+        assert_eq!(l.len(), 1);
+        assert!(
+            l[0].detail
+                .ends_with("attendus le 05/12/2026, 2 en attente depuis le 05/11/2026"),
+            "{}",
+            l[0].detail
+        );
+        f.ecarter_anomalie(&l[0].cle).unwrap();
+        assert!(retards(&f).is_empty());
     }
 }

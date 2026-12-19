@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.27] - 2026-12-19
+
+### Corrigé
+
+- **Mémoire** : un fichier avec beaucoup de rappels jamais validés (échéances reprises de Microsoft Money, par exemple) pouvait occuper plusieurs gigaoctets, dès l'Accueil. Pointo affichait une ligne par date passée, soit des dizaines de milliers.
+
+### Modifié
+
+- **Échéances en retard** : une seule ligne par échéance, sur sa plus ancienne date en attente, avec le nombre de dates en attente. La suivante apparaît quand celle-ci est payée ou ignorée. Le calendrier ne montre donc que la plus ancienne.
+- **Accueil, « Points à vérifier »** : une seule alerte par échéance en retard, et les dix premiers points d'abord.
+- **Rapport de prévision** : les dates en retard d'une même échéance sont réunies, montants cumulés.
+
 ## [0.2.26] - 2026-12-19
 
 Reprise d'un fichier Microsoft Money corrigée. Si vous avez déjà repris un fichier Money, les virements entre vos comptes manquent et les soldes sont faux : refaites la reprise dans un nouveau fichier Pointo.

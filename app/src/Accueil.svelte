@@ -31,6 +31,7 @@
   let personnaliser = $state(false);
   let factures = $state([]);
   let enRetard = $state(0);
+  let toutVerifier = $state(false); // au-delà de 10 points à vérifier, la suite est à la demande
   let depenses = $state(null);
   let prevision = $state(null);
   let grosses = $state(null);
@@ -79,7 +80,7 @@
           premiere.add(o.echeance_id);
           return { ...o, actionnable };
         });
-      enRetard = t.a_valider.filter((o) => o.date < auj).length;
+      enRetard = t.en_retard;
     } catch {
       factures = [];
     }
@@ -381,7 +382,7 @@
                   <button class="lien quoi" onclick={() => onaller("echeances")}>{enRetard} échéance{enRetard > 1 ? "s" : ""} en retard à valider</button>
                 </li>
               {/if}
-              {#each donnees.anomalies?.anomalies ?? [] as a (a.cle)}
+              {#each (donnees.anomalies?.anomalies ?? []).slice(0, toutVerifier ? undefined : 10) as a (a.cle)}
                 <li class="anomalie {a.genre}">
                   <span class="date"><span class="icone-anomalie" aria-hidden="true">{ICONES[a.genre] ?? "!"}</span> {dateFr(a.date)}</span>
                   <button class="lien quoi" onclick={() => (a.genre === "echeance_en_retard" ? onaller("echeances") : onouvrir(a.compte_id))}
@@ -393,6 +394,7 @@
                 </li>
               {/each}
             </ul>
+            {#if !toutVerifier && donnees.anomalies?.anomalies?.length > 10}<p class="plus"><button class="lien" onclick={() => (toutVerifier = true)}>Et {donnees.anomalies.anomalies.length - 10} autre(s)…</button></p>{/if}
           {:else}
             <p class="doux">Rien à signaler.</p>
           {/if}
