@@ -2436,5 +2436,10 @@
  "opération sans date": "verrichting zonder datum",
  "opérations sans date": "verrichtingen zonder datum",
  "{0} en attente depuis cette date": "{0} in afwachting sinds deze datum",
- "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} verwacht op {1}, {2} in afwachting sinds {3}"
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} verwacht op {1}, {2} in afwachting sinds {3}",
+ "date passée laissée de côté": "verstreken datum weggelaten",
+ "dates passées laissées de côté": "verstreken datums weggelaten",
+ "Les échéances repartent d'aujourd'hui : {0}. Les échéances terminées depuis ne sont pas reprises.": "De vervaldagen beginnen opnieuw vanaf vandaag: {0}. Inmiddels beëindigde worden niet overgenomen.",
+ "bêta": "bèta",
+ "Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.": "Deze functie is nog in bèta: vergelijk de saldi na het overnemen met die in Money."
 }

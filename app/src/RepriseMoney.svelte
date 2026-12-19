@@ -69,7 +69,7 @@
 </script>
 
 <div class="carte reprise-money">
-  <h3>Reprendre un fichier Microsoft Money</h3>
+  <h3>Reprendre un fichier Microsoft Money <span class="beta">bêta</span></h3>
   {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
 
   {#if bilan}
@@ -80,6 +80,7 @@
       {pluriel(bilan.echeances, "échéance")}.</p>
     {#if bilan.titres}<p><small>{pluriel(bilan.titres, "achat de titres repris", "achats de titres repris")} avec quantités et cours : voir l'écran Placements.</small></p>{/if}
     {#if bilan.dates_estimees}<p><small>{pluriel(bilan.dates_estimees, "opération sans date", "opérations sans date")} dans Money : date estimée, à vérifier (c'est noté dans le mémo).</small></p>{/if}
+    {#if bilan.dates_passees}<p><small>Les échéances repartent d'aujourd'hui : {pluriel(bilan.dates_passees, "date passée laissée de côté", "dates passées laissées de côté")}. Les échéances terminées depuis ne sont pas reprises.</small></p>{/if}
     {#if bilan.echeances_ignorees}<p><small>{pluriel(bilan.echeances_ignorees, "échéance n'a pas pu être reprise", "échéances n'ont pas pu être reprises")} : recréez-les dans l'écran Échéances.</small></p>{/if}
     {#if bilan.ventilations_en_memo}<p><small>{pluriel(bilan.ventilations_en_memo, "ventilation reprise", "ventilations reprises")} dans le mémo (part sans catégorie ou total différent) : à revoir dans le registre.</small></p>{/if}
     <p><small>Une copie du fichier Pointo a été faite dans le dossier « Sauvegardes ». Toute la reprise s'annule d'un coup (Ctrl+Z). Les échéances sont en mode rappel : rien n'est saisi sans votre accord.</small></p>
@@ -89,6 +90,7 @@
     </div>
   {:else if !chemin}
     <p><small>Comptes, catégories, tiers et opérations (pointage, ventilations, virements), ainsi que les échéances, sont repris en une fois. Le fichier Money n'est pas modifié.</small></p>
+    <p><small>Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.</small></p>
     <div class="barre">
       <button class="primaire" onclick={choisir}>Choisir le fichier .mny…</button>
       <button onclick={onfermer}>Fermer</button>

@@ -2436,5 +2436,10 @@
  "opération sans date": "Buchung ohne Datum",
  "opérations sans date": "Buchungen ohne Datum",
  "{0} en attente depuis cette date": "{0} ausstehend seit diesem Datum",
- "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} erwartet am {1}, {2} ausstehend seit {3}"
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} erwartet am {1}, {2} ausstehend seit {3}",
+ "date passée laissée de côté": "vergangener Termin ausgelassen",
+ "dates passées laissées de côté": "vergangene Termine ausgelassen",
+ "Les échéances repartent d'aujourd'hui : {0}. Les échéances terminées depuis ne sont pas reprises.": "Die Fälligkeiten beginnen ab heute neu: {0}. Inzwischen beendete werden nicht übernommen.",
+ "bêta": "Beta",
+ "Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.": "Diese Funktion ist noch in der Beta-Phase: Vergleichen Sie die Salden nach der Übernahme mit denen in Money."
 }

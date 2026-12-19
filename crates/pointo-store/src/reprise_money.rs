@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use pointo_core::date::Date;
+use pointo_core::date::{self, Date};
 use pointo_core::echeance::{Duree, Echeance, Frequence, JourEcheance, ModeEcheance, Periode};
 use pointo_core::placement::{Mouvement, NatureMouvement};
 use pointo_core::{
@@ -44,6 +44,8 @@ pub struct BilanReprise {
     pub titres: u32,
     /// Opérations sans date dans Money, reprises à la date de la saisie précédente.
     pub dates_estimees: u32,
+    /// Dates d'échéances déjà passées, non reprises : les échéances repartent du jour de la reprise.
+    pub dates_passees: u32,
 }
 
 /// Type Pointo d'un compte Money. Money ne distingue pas les livrets des comptes courants :
@@ -282,6 +284,7 @@ impl Fichier {
             r.bilan.operations += 1;
         }
 
+        let hier = date::ajouter_jours(aujourd_hui, -1).unwrap_or(aujourd_hui);
         for e in &money.echeances {
             let Some(&compte) = r.comptes.get(&e.compte) else {
                 continue;
@@ -290,7 +293,7 @@ impl Fichier {
                 r.bilan.echeances_ignorees += 1;
                 continue;
             };
-            let echeance = Echeance {
+            let mut echeance = Echeance {
                 id: EcheanceId(0),
                 compte_id: compte,
                 compte_destination: e.compte_lie.and_then(|c| r.comptes.get(&c).copied()),
@@ -300,13 +303,33 @@ impl Fichier {
                 montant: e.montant,
                 memo: e.memo.clone().unwrap_or_default(),
                 frequence,
-                jour: JourEcheance::CommeLaDateDeDebut,
+                // Jour fixe : repartir d'un 28 février ne change pas une échéance du 31.
+                jour: match frequence.periode {
+                    Periode::Mois => u8::try_from(date::jour(e.prochaine))
+                        .map_or(JourEcheance::CommeLaDateDeDebut, JourEcheance::Fixe),
+                    _ => JourEcheance::CommeLaDateDeDebut,
+                },
                 date_debut: e.prochaine,
                 duree,
                 // En rappel : rien n'est saisi sans être validé.
                 mode: ModeEcheance::Rappel,
                 report_jour_ouvre: false,
             };
+            let (Ok(passees), Ok(suite)) = (
+                echeance.occurrences_entre(e.prochaine, hier),
+                echeance.premiere_occurrence_apres(hier),
+            ) else {
+                r.bilan.echeances_ignorees += 1;
+                continue;
+            };
+            let passees = u32::try_from(passees.len()).unwrap_or(u32::MAX);
+            r.bilan.dates_passees += passees;
+            // Terminée entre-temps : il n'en reste rien à venir.
+            let Some(suite) = suite else { continue };
+            echeance.date_debut = suite;
+            if let Duree::Occurrences(n) = &mut echeance.duree {
+                *n -= passees;
+            }
             match self.creer_echeance(&echeance) {
                 Ok(_) => r.bilan.echeances += 1,
                 Err(ErreurStockage::DonneeInvalide(_) | ErreurStockage::Metier(_)) => {
@@ -665,6 +688,7 @@ mod tests {
                 ventilations_en_memo: 0,
                 titres: 0,
                 dates_estimees: 0,
+                dates_passees: bilan.dates_passees,
             }
         );
         // Les catégories qui existent déjà (même chemin) sont reprises telles quelles.
@@ -734,6 +758,35 @@ mod tests {
         assert!(f.lister_comptes().unwrap().is_empty());
         assert_eq!(f.lister_categories().unwrap().len(), categories_avant);
         assert!(f.lister_echeances().unwrap().is_empty());
+    }
+
+    #[test]
+    fn echeances_reprises_a_partir_du_jour() {
+        let reprise = |restantes| {
+            let mut money = exemple();
+            let e = &mut money.echeances[0];
+            e.prochaine = date::nouvelle(2025, 1, 31).unwrap();
+            e.frequence = FrequenceMoney::Mois(1);
+            e.restantes = restantes;
+            let jour = date::nouvelle(2026, 2, 1).unwrap();
+            let mut f = Fichier::en_memoire().unwrap();
+            let bilan = f.reprendre_money(&money, &[1, 2, 3, 4], jour).unwrap();
+            assert!(f.echeances_dues(jour).unwrap().is_empty());
+            let e = f.lister_echeances().unwrap().pop();
+            (bilan.dates_passees, e.map(|e| e.echeance))
+        };
+        // Du 31 janvier 2025 au 31 janvier 2026 : 13 dates passées sur 15.
+        let (passees, e) = reprise(Some(15));
+        let e = e.unwrap();
+        assert_eq!((passees, e.duree), (13, Duree::Occurrences(2)));
+        let dates = e
+            .occurrences_entre(e.date_debut, date::nouvelle(2027, 1, 1).unwrap())
+            .unwrap();
+        let attendues = [(2, 28), (3, 31)].map(|(m, j)| date::nouvelle(2026, m, j).unwrap());
+        assert_eq!(dates, attendues);
+        assert_eq!(reprise(None).1.unwrap().duree, Duree::SansFin);
+        // Terminée entre-temps : rien à reprendre.
+        assert_eq!(reprise(Some(13)), (13, None));
     }
 
     #[test]

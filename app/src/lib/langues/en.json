@@ -2436,5 +2436,10 @@
  "opération sans date": "transaction without a date",
  "opérations sans date": "transactions without a date",
  "{0} en attente depuis cette date": "{0} pending since this date",
- "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} expected on {1}, {2} pending since {3}"
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} expected on {1}, {2} pending since {3}",
+ "date passée laissée de côté": "past date left out",
+ "dates passées laissées de côté": "past dates left out",
+ "Les échéances repartent d'aujourd'hui : {0}. Les échéances terminées depuis ne sont pas reprises.": "Scheduled items start again from today: {0}. Items that have ended since then are not imported.",
+ "bêta": "beta",
+ "Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.": "This feature is still in beta: compare the balances with those in Money after the import."
 }

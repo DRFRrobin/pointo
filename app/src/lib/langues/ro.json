@@ -2436,5 +2436,10 @@
  "opération sans date": "operațiune fără dată",
  "opérations sans date": "operațiuni fără dată",
  "{0} en attente depuis cette date": "{0} în așteptare de la această dată",
- "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} așteptați la {1}, {2} în așteptare din {3}"
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} așteptați la {1}, {2} în așteptare din {3}",
+ "date passée laissée de côté": "dată trecută omisă",
+ "dates passées laissées de côté": "date trecute omise",
+ "Les échéances repartent d'aujourd'hui : {0}. Les échéances terminées depuis ne sont pas reprises.": "Scadențele reîncep de astăzi: {0}. Cele încheiate între timp nu sunt preluate.",
+ "bêta": "beta",
+ "Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.": "Această funcție este încă în versiune beta: comparați soldurile cu cele din Money după preluare."
 }
