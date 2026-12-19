@@ -2434,5 +2434,7 @@
  "achat de titres repris": "Wertpapierkauf übernommen",
  "achats de titres repris": "Wertpapierkäufe übernommen",
  "opération sans date": "Buchung ohne Datum",
- "opérations sans date": "Buchungen ohne Datum"
+ "opérations sans date": "Buchungen ohne Datum",
+ "{0} en attente depuis cette date": "{0} ausstehend seit diesem Datum",
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} erwartet am {1}, {2} ausstehend seit {3}"
 }

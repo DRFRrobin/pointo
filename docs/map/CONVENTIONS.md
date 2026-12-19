@@ -36,6 +36,7 @@
 - Vérification visuelle : captures avant/après en clair, sombre, Noël et fenêtre étroite (dossier partagé `captures/<sujet>/` du projet).
 
 ## Pièges connus
+- `echeances_dues` rend une occurrence par date passée : des dizaines de milliers pour de vieux rappels. Ne jamais l'envoyer telle quelle à un écran : une ligne par échéance, avec `nombre` (`traiter_dans`).
 - Fichiers en CRLF sur le poste Windows : un remplacement multi-lignes par `sed`/`perl` échoue sans rien dire ; normaliser les fins de ligne.
 - Instance unique (`fr.pointo.app`) : lancer une autre version pendant que Pointo est ouvert lui transmet le fichier et se ferme. Les réglages du PC sont communs aux deux.
 - `app/web` est hors du workspace : `cargo test`, `clippy` et `ci.yml` ne le compilent pas ; seul `site.yml` le construit. `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.

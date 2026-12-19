@@ -534,6 +534,8 @@ pub struct EvenementDto {
     pub montant: String,
     pub centimes: i64,
     pub en_retard: bool,
+    /// Dates passées réunies dans cette ligne (montant cumulé) ; 1 pour une échéance à venir.
+    pub nombre: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -652,6 +654,7 @@ pub fn prevision(
     let mut mouvements: Vec<Mouvement> = Vec::new();
     let mut evenements = Vec::new();
     let mut vus = std::collections::HashSet::new();
+    let mut retards = HashMap::new(); // rang de la ligne « en retard » de chaque échéance
     for c in &comptes {
         let a = attendu(f, c.id, aujourd_hui, jours)?;
         depart += a.solde_actuel;
@@ -661,16 +664,35 @@ pub fn prevision(
             if !vus.insert((o.echeance_id.0, o.date)) {
                 continue;
             }
-            evenements.push(EvenementDto {
+            if retard {
+                if let Some(&i) = retards.get(&o.echeance_id) {
+                    let (ev, total): &mut (EvenementDto, Montant) = &mut evenements[i];
+                    *total += effet;
+                    ev.nombre += 1;
+                    continue;
+                }
+                retards.insert(o.echeance_id, evenements.len());
+            }
+            let ev = EvenementDto {
                 date: o.date.to_string(),
                 compte: c.nom.clone(),
                 libelle: o.libelle.clone(),
-                montant: effet.formater(devise),
-                centimes: effet.en_centimes(),
+                montant: String::new(), // posé plus bas, une fois le cumul connu
+                centimes: 0,
                 en_retard: retard,
-            });
+                nombre: 1,
+            };
+            evenements.push((ev, effet));
         }
     }
+    let mut evenements: Vec<EvenementDto> = evenements
+        .into_iter()
+        .map(|(ev, total)| EvenementDto {
+            montant: total.formater(devise),
+            centimes: total.en_centimes(),
+            ..ev
+        })
+        .collect();
     evenements.sort_by(|a, b| a.date.cmp(&b.date));
     let avec_budgets = p.budgets && devise == reference;
     let mut par_categorie: HashMap<pointo_core::CategorieId, Montant> = HashMap::new();

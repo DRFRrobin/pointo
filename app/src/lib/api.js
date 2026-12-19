@@ -467,13 +467,13 @@ const factice = {
     },
   ],
   traiter_echeances: { creees: 0, a_valider: [
-    { echeance_id: 2, date: "2026-11-28", compte: "Compte courant (factice)", compte_destination: null, libelle: "EDF", montant: "-68,00", centimes: -6800, mode: "rappel" },
-  ] },
+    { echeance_id: 2, date: "2026-11-28", compte: "Compte courant (factice)", compte_destination: null, libelle: "EDF", montant: "-68,00", centimes: -6800, mode: "rappel", nombre: 1 },
+  ], nombre: 1, en_retard: 1 },
   echeances_a_venir: [
-    { echeance_id: 1, date: "2026-12-05", compte: "Compte courant (factice)", compte_destination: null, libelle: "Propriétaire", montant: "-750,00", centimes: -75000, mode: "rappel" },
-    { echeance_id: 3, date: "2026-12-06", compte: "Compte courant (factice)", compte_destination: null, libelle: "Entreprise Exemple", montant: "2 450,00", centimes: 245000, mode: "automatique" },
-    { echeance_id: 4, date: "2026-12-10", compte: "Compte courant (factice)", compte_destination: null, libelle: "Netflix", montant: "-13,99", centimes: -1399, mode: "automatique" },
-    { echeance_id: 5, date: "2026-12-15", compte: "Compte courant (factice)", compte_destination: "Livret A (factice)", libelle: "Épargne mensuelle", montant: "200,00", centimes: 20000, mode: "automatique" },
+    { echeance_id: 1, date: "2026-12-05", compte: "Compte courant (factice)", compte_destination: null, libelle: "Propriétaire", montant: "-750,00", centimes: -75000, mode: "rappel", nombre: 1 },
+    { echeance_id: 3, date: "2026-12-06", compte: "Compte courant (factice)", compte_destination: null, libelle: "Entreprise Exemple", montant: "2 450,00", centimes: 245000, mode: "automatique", nombre: 1 },
+    { echeance_id: 4, date: "2026-12-10", compte: "Compte courant (factice)", compte_destination: null, libelle: "Netflix", montant: "-13,99", centimes: -1399, mode: "automatique", nombre: 1 },
+    { echeance_id: 5, date: "2026-12-15", compte: "Compte courant (factice)", compte_destination: "Livret A (factice)", libelle: "Épargne mensuelle", montant: "200,00", centimes: 20000, mode: "automatique", nombre: 1 },
   ],
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
@@ -743,8 +743,8 @@ const factice = {
       const c = 376250 - (i >= 5 ? 75000 : 0) + (i >= 6 ? 245000 : 0) - (i >= 15 ? 20000 : 0) - (i >= 35 ? 75000 : 0) + (i >= 36 ? 245000 : 0) - i * 900;
       return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, centimes: c };
     }), evenements: [
-      { date: "2026-12-05", compte: "Compte courant (factice)", libelle: "Propriétaire", montant: "-750,00 €", centimes: -75000, en_retard: false },
-      { date: "2026-12-06", compte: "Compte courant (factice)", libelle: "Entreprise Exemple", montant: "2 450,00 €", centimes: 245000, en_retard: false },
+      { date: "2026-12-05", compte: "Compte courant (factice)", libelle: "Propriétaire", montant: "-750,00 €", centimes: -75000, en_retard: false, nombre: 1 },
+      { date: "2026-12-06", compte: "Compte courant (factice)", libelle: "Entreprise Exemple", montant: "2 450,00 €", centimes: 245000, en_retard: false, nombre: 1 },
     ], avec_budgets: true, total_budgets: "540,00 €", budgets: [
       { categorie: "Alimentation", montant: "400,00 €", centimes: 40000 },
       { categorie: "Loisirs : Sorties", montant: "140,00 €", centimes: 14000 },

@@ -2434,5 +2434,7 @@
  "achat de titres repris": "compra de valores importada",
  "achats de titres repris": "compras de valores importadas",
  "opération sans date": "operación sin fecha",
- "opérations sans date": "operaciones sin fecha"
+ "opérations sans date": "operaciones sin fecha",
+ "{0} en attente depuis cette date": "{0} pendientes desde esta fecha",
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} previstos el {1}, {2} pendientes desde el {3}"
 }
