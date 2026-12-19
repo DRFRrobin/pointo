@@ -293,7 +293,7 @@
   <div class="depot carte">
     <span class="rond"><Icone nom="dossier" taille="1.7rem" /></span>
     <div>
-      <h3>Vous venez de Microsoft Money ?</h3>
+      <h3>Vous venez de Microsoft Money ? <span class="beta">bêta</span></h3>
       <p class="doux">Pointo reprend le fichier .mny en entier : comptes, catégories, opérations et échéances. Le fichier Money n'est pas modifié.</p>
       <button onclick={() => (repriseMoney = true)}>Reprendre un fichier Money (.mny)…</button>
     </div>

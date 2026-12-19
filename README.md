@@ -58,7 +58,7 @@ d'être lancées ; la version portable se remplace elle-même. Détails dans
 **Import, pointage, rapprochement**
 - Import des relevés **OFX, QIF, CSV et XLSX** (profil de banque deviné, encodages) sans doublon,
   catégorisation par règles ou par l'IA.
-- **Reprise directe d'un fichier Microsoft Money (.mny)**, mot de passe compris : comptes,
+- **Reprise directe d'un fichier Microsoft Money (.mny)** (bêta), mot de passe compris : comptes,
   opérations, ventilations, virements et échéances. Le fichier Money n'est jamais modifié.
 - Pointage (C) et rapprochement (R) depuis le registre, pré-rempli d'après le dernier relevé
   importé, avec aide à la recherche d'écart.

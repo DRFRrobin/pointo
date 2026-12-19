@@ -7,6 +7,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.28] - 2026-12-19
+
+### Modifié
+
+- **Reprise Microsoft Money** : elle porte la mention « bêta ». Comparez vos soldes avec ceux de Money après la reprise.
+- **Échéances reprises de Money** : elles repartent du jour de la reprise. Les dates déjà passées ne deviennent plus des rappels en retard, et les échéances terminées depuis ne sont pas reprises. Le bilan indique combien de dates ont été laissées de côté.
+
 ## [0.2.27] - 2026-12-19
 
 ### Corrigé

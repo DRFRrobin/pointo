@@ -166,6 +166,7 @@ body { margin: 0; background: var(--papier); color: var(--texte); transition: ba
 h2 { font-family: "Archivo Variable", "Archivo", sans-serif; font-weight: 700; font-size: 1.25rem; margin: var(--marge-titre); }
 h3 { font-size: 1.05rem; margin: var(--marge-sous-titre); }
 code { background: var(--brume); padding: 0 0.3em; border-radius: 4px; }
+.beta { margin-left: 0.35rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--avertissement); color: var(--papier); font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
 
 .montant { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .negatif { color: var(--crayon); }

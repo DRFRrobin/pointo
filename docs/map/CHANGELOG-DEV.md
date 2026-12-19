@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-19 · 0.2.28 : reprise Money : échéances à partir du jour de la reprise (`dates_passees`) · `reprise_money.rs`, `RepriseMoney.svelte`
 - 2026-12-19 · 0.2.27 : rappels en retard réunis par échéance (mémoire de la fenêtre) · `echeances.rs`, `anomalies.rs`, `rapports.rs`, `Echeances.svelte`, `Accueil.svelte`
 - 2026-12-19 · 0.2.26 : reprise Money : virements (`grftt` 2/4, annulée = 0x100), séries d'échéances, titres, types et banques · `pointo-money/src/money.rs`, `pointo-store/src/{reprise_money,placements}.rs`, `RepriseMoney.svelte`
 - 2026-12-19 · 0.2.25 : champs de l'étape Comptes sans chevauchement · `NouveauFichier.svelte`

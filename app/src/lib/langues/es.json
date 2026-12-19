@@ -2436,5 +2436,10 @@
  "opération sans date": "operación sin fecha",
  "opérations sans date": "operaciones sin fecha",
  "{0} en attente depuis cette date": "{0} pendientes desde esta fecha",
- "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} previstos el {1}, {2} pendientes desde el {3}"
+ "{0} attendus le {1}, {2} en attente depuis le {3}": "{0} previstos el {1}, {2} pendientes desde el {3}",
+ "date passée laissée de côté": "fecha pasada omitida",
+ "dates passées laissées de côté": "fechas pasadas omitidas",
+ "Les échéances repartent d'aujourd'hui : {0}. Les échéances terminées depuis ne sont pas reprises.": "Los vencimientos se reanudan desde hoy: {0}. Los que han terminado desde entonces no se importan.",
+ "bêta": "beta",
+ "Cette fonction est encore en bêta : comparez les soldes avec ceux de Money après la reprise.": "Esta función aún está en beta: compare los saldos con los de Money después de la importación."
 }
