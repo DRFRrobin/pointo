@@ -180,7 +180,11 @@
   .methode.choisie { border-color: var(--encre); background: var(--brume); }
   .methode input { margin-top: 0.2rem; }
   .avertissement { color: var(--crayon); font-size: 0.88rem; margin: 0; }
-  .compte { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; align-items: end; padding-bottom: 0.6rem; border-bottom: 1px solid var(--bordure); }
+  .compte { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 0.75rem; align-items: end; padding-bottom: 0.6rem; border-bottom: 1px solid var(--bordure); }
+  /* Dans une grille, un champ garde sa largeur naturelle : sans ceci il déborde sur le voisin. */
+  .compte :is(input, select) { width: 100%; height: 2.1rem; box-sizing: border-box; }
+  .compte button { justify-self: start; }
+  @media (max-width: 600px) { .compte { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .recap { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; }
   .recap dt { color: var(--texte-doux); }
   .recap dd { margin: 0; }

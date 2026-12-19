@@ -7,6 +7,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.25] - 2026-12-19
+
+### Corrigé
+
+- **Nouveau fichier, étape Comptes** : les champs se chevauchaient et dépassaient du cadre. Ils sont maintenant alignés sur trois colonnes, deux sur téléphone.
+
 ## [0.2.24] - 2026-12-18
 
 Pointo en ligne garde toujours la dernière saisie. L'application Windows ne change pas.

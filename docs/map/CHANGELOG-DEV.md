@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-19 · 0.2.25 : champs de l'étape Comptes sans chevauchement · `NouveauFichier.svelte`
 - 2026-12-18 · 0.2.24 : enregistrements en file dans Pointo en ligne, « dernière version » selon le numéro · `lib/web.js`, `release.yml`
 - 2026-12-18 · 0.2.23 : en ligne sur téléphone et tablette, installation, copies de reprise · `web.css`, `BarreBas.svelte`, `Installation.svelte`, `lib/{appareil.svelte,installer,reprise,fiches,web}.js`, `vite.config.js`, `app/web/images/`
 - 2026-12-18 · 0.2.22 : Pointo en ligne sans les fonctions propres au PC · `lib/enLigne.js`, `lib/{parametres,guide,web}.js`, `App.svelte`, `Parametres.svelte`
