@@ -2,6 +2,7 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2026-12-22 · 0.2.30 : audit de sécurité : déclencheurs du fichier remis d'origine et rejeu limité, chemins réseau des discussions oubliés, programmes par chemin complet, adresses IA, limites de taille, MCP, CSP, actions épinglées · `migrations.rs` (`assainir`), `journal.rs`, `lecture.rs`, `programmes.rs`, `client.rs`, `xlsx.rs`, `mcp.rs`, `vite.config.js`, `.github/`
 - 2026-12-22 · 0.2.29 : virements vers des bénéficiaires externes (une opération, tiers `beneficiaire`, moyen `virement` ; `externe` dans les DTO, `marquer_beneficiaire` à la saisie) · migration 0017, `referentiel.rs`, `registre.rs`, `fiches.rs`, `FormulaireSaisie.svelte`, `CategoriesTiers.svelte`
 - 2026-12-19 · 0.2.28 : reprise Money : échéances à partir du jour de la reprise (`dates_passees`) · `reprise_money.rs`, `RepriseMoney.svelte`
 - 2026-12-19 · 0.2.27 : rappels en retard réunis par échéance (mémoire de la fenêtre) · `echeances.rs`, `anomalies.rs`, `rapports.rs`, `Echeances.svelte`, `Accueil.svelte`

@@ -231,7 +231,33 @@ impl Conversation {
             messages: serde_json::from_str(&d.messages).map_err(msg)?,
         };
         c.nettoyer();
+        c.oublier_chemins_reseau();
         Ok((d.titre, c))
+    }
+
+    /// La discussion est rangée dans le fichier de comptes, qui peut venir de quelqu'un
+    /// d'autre : une pièce « rangée » sur une autre machine y est oubliée (elle garde son nom),
+    /// sinon l'afficher suffirait à s'y connecter. Voir [`crate::lecture::chemin_reseau`].
+    fn oublier_chemins_reseau(&mut self) {
+        use crate::lecture::chemin_reseau;
+        for m in &mut self.messages {
+            if let Some(t) = m.ticket.as_mut() {
+                if chemin_reseau(&t.chemin) {
+                    t.chemin.clear();
+                }
+                // L'écran se rabat sur le nom quand le chemin manque.
+                if chemin_reseau(&t.nom) {
+                    t.nom = "pièce jointe".into();
+                }
+            }
+            for a in &mut m.actions {
+                if let actions::Action::AjouterOperation { piece, .. } = &mut a.preparee.action {
+                    if piece.as_deref().is_some_and(chemin_reseau) {
+                        *piece = None;
+                    }
+                }
+            }
+        }
     }
 
     /// Discussions enregistrées par une version qui laissait passer des appels d'outils écrits
@@ -687,7 +713,7 @@ fn executer(f: &mut Fichier, action: &mut ActionIa) {
         actions::Action::AjouterOperation {
             piece: Some(chemin),
             ..
-        } => match std::fs::read(chemin) {
+        } => match crate::lecture::lire(chemin, crate::lecture::PIECE_MAX) {
             Ok(octets) => Some((nom_fichier(chemin), octets)),
             Err(e) => {
                 action.statut = Statut::Echec;
@@ -1470,8 +1496,8 @@ pub async fn poser_question(
             return Err("Ce PDF doit d'abord être lu par Pointo : joignez-le à nouveau.".into())
         }
         (Some(chemin), None) => {
-            let octets =
-                std::fs::read(&chemin).map_err(|e| format!("Photo du ticket illisible : {e}"))?;
+            let octets = crate::lecture::lire(&chemin, crate::lecture::PIECE_MAX)
+                .map_err(|e| format!("Photo du ticket illisible : {e}"))?;
             let (lecture, erreur) = match arret
                 .ou_arret(crate::ia::lire_ticket_octets(
                     &etat_ia,
@@ -1895,6 +1921,63 @@ mod tests {
             ouverture: Mutex::new(None),
             protege_en_attente: Mutex::new(None),
         }
+    }
+
+    /// Audit de sécurité (0.2.30) : une discussion d'un fichier reçu d'un tiers ne fait pas
+    /// ouvrir un partage réseau (Windows y enverrait l'empreinte du mot de passe de session).
+    #[test]
+    fn pieces_sur_une_autre_machine_oubliees_a_la_lecture() {
+        let mut f = Fichier::demonstration(jour()).unwrap();
+        let ticket = |chemin: &str, nom: &str| TicketJoint {
+            chemin: chemin.into(),
+            nom: nom.into(),
+            lecture: String::new(),
+            erreur: None,
+        };
+        let message = |t: TicketJoint| Message {
+            question: "q".into(),
+            ticket: Some(t),
+            reponse: "r".into(),
+            operations: Vec::new(),
+            outils: Vec::new(),
+            brouillon_ajoute: false,
+            actions: Vec::new(),
+            historique_avant: None,
+            choix: Vec::new(),
+        };
+        let mut piege = message(ticket(r"\\inconnu\x\a.jpg", r"\\inconnu\x\a.jpg"));
+        let compte = f.lister_comptes().unwrap()[0].id.0;
+        let preparee = actions::preparer(
+            &f,
+            "ajouter_operation",
+            &json!({"compte_id": compte, "date": "2026-11-30", "montant_centimes": -100,
+                    "tiers": "X", "joindre_ticket": true}),
+            Some(r"\\inconnu\x\a.jpg"),
+        )
+        .unwrap();
+        piege.actions.push(ActionIa {
+            numero: 1,
+            preparee,
+            statut: Statut::Proposee,
+            detail: String::new(),
+            appliquee: None,
+            operation: None,
+            signalee: true,
+        });
+        let c = Conversation {
+            historique: Vec::new(),
+            messages: vec![piege, message(ticket(r"C:\Photos\a.jpg", "a.jpg"))],
+        };
+        let id = f.creer_discussion("t").unwrap();
+        c.enregistrer(&mut f, id).unwrap();
+        let (_, lue) = Conversation::charger(&f, id).unwrap();
+        let t = lue.messages[0].ticket.as_ref().unwrap();
+        assert_eq!((t.chemin.as_str(), t.nom.as_str()), ("", "pièce jointe"));
+        assert!(!serde_json::to_string(&lue.messages[0])
+            .unwrap()
+            .contains("inconnu"));
+        let t = lue.messages[1].ticket.as_ref().unwrap();
+        assert_eq!(t.chemin, r"C:\Photos\a.jpg");
     }
 
     /// Pas d'IA pour lire les images dans ces tests.

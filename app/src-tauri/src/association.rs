@@ -180,7 +180,7 @@ mod systeme {
     /// relire (outil de Windows, sans fenêtre ; le code de Pointo n'appelle pas l'API en
     /// `unsafe`).
     fn prevenir_explorateur() {
-        let _ = std::process::Command::new("ie4uinit.exe")
+        let _ = std::process::Command::new(pointo_core::programmes::outil_windows("ie4uinit.exe"))
             .arg("-show")
             .creation_flags(SANS_FENETRE)
             .status();
@@ -287,7 +287,7 @@ mod systeme {
 
     /// Ouvre « Applications par défaut » sur Pointo portable (Windows 10 et 11).
     pub fn ouvrir_page_par_defaut() -> bool {
-        std::process::Command::new("explorer.exe")
+        std::process::Command::new(pointo_core::programmes::outil_windows("explorer.exe"))
             .arg(PAGE_PAR_DEFAUT)
             .spawn()
             .is_ok()

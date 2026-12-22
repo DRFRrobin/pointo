@@ -6,7 +6,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
 - `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `deny.toml` (cargo-deny), `rustfmt.toml`.
 - `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
-- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
+- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, une PR par mois). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
 - `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
@@ -16,7 +16,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `categorie.rs` 2 niveaux · `tiers.rs` + saisie semi-auto · `regle.rs` affectation sans IA.
 - `solde.rs` soldes et totaux · `rapprochement.rs` pointage, aide à l'écart · `recapitulatif.rs` · `analyse.rs` calculs des rapports.
 - `echeance.rs` échéancier (fréquences, fériés) · `prevision.rs` solde prévu jour par jour · `budget.rs` · `pret.rs` amortissement au centime · `placement.rs` PRU, plus-values.
-- `anomalie.rs` alertes Accueil · `abonnement.rs` détection · `change.rs` conversions · `bce.rs` taux BCE.
+- `anomalie.rs` alertes Accueil · `abonnement.rs` détection · `programmes.rs` chemin complet des programmes lancés · `change.rs` conversions · `bce.rs` taux BCE.
 
 ## crates/pointo-store/src (fichier .pointo)
 - `lib.rs` : `Fichier` (créer/ouvrir, mot de passe, verrou, `en_un_lot`, `enregistrer`, comptes, catégories…). `migrations.rs` + `../migrations/*.sql`. `conversion.rs` énumérations ↔ texte.
@@ -38,8 +38,9 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `pointo-telephone/src` : `lib.rs` code, HKDF · `chiffrement.rs` AES-GCM · `photo.rs` vérification JPEG/PNG · `file.rs` file `tickets-recus` · `qr.rs` QR SVG.
 
 ## app/src-tauri (crate pointo-app)
-- `tauri.conf.json` (id `fr.pointo.app`, associations de fichiers, bundles), `capabilities/default.json`, `build.rs`, `installateur/` (NSIS `hooks.nsh`, `French.nsh`, images BMP + générateur).
+- `tauri.conf.json` (id `fr.pointo.app`, associations de fichiers, bundles), `capabilities/` (`default.json` fenêtre principale, `demarrage.json` écran de démarrage), `build.rs`, `installateur/` (NSIS `hooks.nsh`, `French.nsh`, images BMP + générateur).
 - `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
+- `lecture.rs` : lecture d'un fichier choisi avec taille maximale, `chemin_reseau`.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
 - Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour.
 - Registre et comptes : `commandes.rs` Accueil et comptes (partagé avec la version web) · `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.

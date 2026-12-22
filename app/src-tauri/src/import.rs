@@ -28,7 +28,7 @@ fn etiquette(format: Format) -> &'static str {
 }
 
 fn lire(chemin: &str) -> Resultat<(String, Vec<u8>)> {
-    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = crate::lecture::lire(chemin, crate::lecture::RELEVE_MAX)?;
     if let Some(message) = message_money(&octets) {
         return Err(message);
     }

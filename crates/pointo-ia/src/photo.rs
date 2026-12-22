@@ -20,6 +20,9 @@ use crate::ErreurIa;
 pub const COTE_MAX: u32 = 2_000;
 /// Nombre maximal de pixels de l'image envoyée.
 pub const PIXELS_MAX: u64 = 2_400_000;
+/// Plus grande image acceptée en lecture (un téléphone récent en produit jusqu'à 200 millions
+/// en mode spécial, 50 millions d'ordinaire).
+const PIXELS_LUS_MAX: u64 = 210_000_000;
 const QUALITE_JPEG: u8 = 85;
 /// Part des pixels les plus sombres et les plus clairs ignorée pour étirer le contraste (‰).
 const ECRETAGE_POUR_MILLE: u64 = 10;
@@ -43,6 +46,13 @@ pub fn decoder_a_l_endroit(octets: &[u8]) -> Result<DynamicImage, ErreurIa> {
         .map_err(illisible)?
         .into_decoder()
         .map_err(illisible)?;
+    // Une image de quelques Ko peut annoncer des milliards de pixels : refusée avant décodage.
+    let (l, h) = decodeur.dimensions();
+    if u64::from(l) * u64::from(h) > PIXELS_LUS_MAX {
+        return Err(illisible(
+            "image trop grande (210 millions de pixels au plus)",
+        ));
+    }
     let orientation = decodeur.orientation().map_err(illisible)?;
     let mut image = DynamicImage::from_decoder(decodeur).map_err(illisible)?;
     image.apply_orientation(orientation);

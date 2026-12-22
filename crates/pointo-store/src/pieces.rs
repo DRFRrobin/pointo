@@ -19,6 +19,9 @@ use crate::{ErreurStockage, Fichier, ResultatStockage};
 /// Taille visée pour une photo, en octets.
 pub const TAILLE_CIBLE: usize = 300_000;
 
+/// Plus grande photo acceptée, en pixels (les téléphones vont jusqu'à 200 millions).
+const PIXELS_MAX: u64 = 210_000_000;
+
 /// Une pièce jointe, sans son contenu.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PieceJointe {
@@ -64,6 +67,13 @@ fn decoder(octets: &[u8]) -> ResultatStockage<image::DynamicImage> {
         .map_err(ErreurStockage::Io)?
         .into_decoder()
         .map_err(illisible)?;
+    // Une image de quelques Ko peut annoncer des milliards de pixels : refusée avant décodage.
+    let (l, h) = decodeur.dimensions();
+    if u64::from(l) * u64::from(h) > PIXELS_MAX {
+        return Err(ErreurStockage::DonneeInvalide(
+            "image illisible : plus de 210 millions de pixels".into(),
+        ));
+    }
     let orientation = decodeur.orientation().map_err(illisible)?;
     let mut image = image::DynamicImage::from_decoder(decodeur).map_err(illisible)?;
     image.apply_orientation(orientation);

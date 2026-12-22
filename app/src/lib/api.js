@@ -1025,8 +1025,11 @@ export const ouvrirPiece = (id) => appeler("ouvrir_piece", { id });
 export async function enregistrerPieceSous(piece) {
   if (versionWeb) return telechargerPieceWeb(piece.id, piece.nom);
   const pdf = /\.pdf$/i.test(piece.nom);
-  const extension = pdf ? "pdf" : (piece.nom.split(".").pop() || "jpg");
-  const chemin = await choisirEnregistrement("Enregistrer une copie", piece.nom, pdf ? "Document PDF" : "Image", extension);
+  // Une pièce est un PDF ou une photo JPEG. Le nom vient du fichier de comptes, qui peut venir de
+  // quelqu'un d'autre : « facture.hta » ne doit pas être proposé tel quel.
+  const extension = pdf ? "pdf" : "jpg";
+  const nom = /\.(pdf|jpe?g)$/i.test(piece.nom) ? piece.nom : `${piece.nom.replace(/\.[^.]*$/, "") || "piece"}.${extension}`;
+  const chemin = await choisirEnregistrement("Enregistrer une copie", nom, pdf ? "Document PDF" : "Image", extension);
   if (chemin) await enregistrerPiece(piece.id, chemin);
   return chemin;
 }

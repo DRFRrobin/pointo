@@ -54,7 +54,10 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `rubrique_compte` | Catégories de comptes de la barre latérale : `nom`, `position` (ordre d'affichage), `groupe` (groupe d'origine, `courants`, `epargne`…, où sont rangés les nouveaux comptes de ce groupe ; vide pour une catégorie créée par l'utilisateur). |
 | `compte_rangement` | Place de chaque compte : `compte_id`, `rubrique_id`, `position` dans la catégorie (ordre personnalisé). Le tri de la barre latérale est dans `parametre` (`tri_comptes` : `manuel`, `nom`, `solde`, `type`, `activite`) ; le compte par défaut (où l'assistant ajoute une opération sans compte nommé) aussi (`compte_par_defaut` : numéro du compte). |
 | `cle_api` | Clés d'API des fournisseurs d'IA : `nom` (`cle-api-claude`, `cle-api-gemini`, `cle-api-groq`, `cle-api-openrouter`, `cle-api-autre`), `valeur`. Chiffrées avec le fichier s'il est protégé, en clair sinon. Hors de « annuler / rétablir » et jamais dans l'export complet. |
-| `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. |
+| `annuler_journal` | Interne (annuler / rétablir de la session), vidé à chaque ouverture. Seuls des ajouts, modifications et suppressions de lignes y sont rejoués. |
+
+Les déclencheurs SQL du fichier sont ceux des migrations de Pointo : tout autre déclencheur, ou vue,
+est retiré à l'ouverture (un fichier peut venir d'un inconnu), et un déclencheur manquant est remis.
 
 Les index (dont ceux ajoutés par la migration 12 pour la rapidité : tiers, catégorie, import,
 virement, échéance, ventilation des opérations, chèques…) ne changent aucune donnée.

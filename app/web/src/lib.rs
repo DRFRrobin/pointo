@@ -42,6 +42,9 @@ mod echeances;
 #[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/fiches.rs"]
 mod fiches;
+#[allow(dead_code)]
+#[path = "../../src-tauri/src/lecture.rs"]
+mod lecture;
 #[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/navigation.rs"]
 mod navigation;

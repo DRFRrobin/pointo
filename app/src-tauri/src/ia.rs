@@ -475,6 +475,9 @@ pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, Strin
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(delai_s))
         .user_agent(concat!("Pointo/", env!("CARGO_PKG_VERSION")))
+        // Aucun service d'IA ne redirige ses appels. Une redirection suivie enverrait la clé
+        // (`x-api-key`, `x-goog-api-key`) et les données des comptes à une autre machine.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
     let mut r = match requete.methode {
@@ -499,7 +502,29 @@ pub async fn envoyer(requete: RequeteHttp, delai_s: u64) -> Resultat<(u16, Strin
         }
     })?;
     let statut = reponse.status().as_u16();
-    Ok((statut, reponse.text().await.map_err(|e| e.to_string())?))
+    if reponse.status().is_redirection() {
+        return Err(
+            "le service renvoie vers une autre adresse : vérifiez celle des Paramètres".into(),
+        );
+    }
+    let corps = lire_corps(reponse, REPONSE_IA_MAX).await?;
+    Ok((statut, String::from_utf8_lossy(&corps).into_owned()))
+}
+
+/// Plus grande réponse acceptée d'un service d'IA (une liste de modèles fait quelques Mio).
+const REPONSE_IA_MAX: usize = 32 * 1024 * 1024;
+
+/// Corps d'une réponse, arrêté à `max` octets : un serveur qui envoie sans fin ne sature pas
+/// la mémoire.
+pub async fn lire_corps(mut reponse: reqwest::Response, max: usize) -> Resultat<Vec<u8>> {
+    let mut corps = Vec::new();
+    while let Some(morceau) = reponse.chunk().await.map_err(|e| e.to_string())? {
+        if corps.len() + morceau.len() > max {
+            return Err("réponse trop longue du serveur".into());
+        }
+        corps.extend_from_slice(&morceau);
+    }
+    Ok(corps)
 }
 
 /// Envoie une requête de lecture (ticket, catégories) ; si le service refuse le schéma JSON
@@ -578,11 +603,11 @@ pub const PAGE_CLAUDE_CODE: &str = "https://code.claude.com/docs/en/setup";
 pub fn ouvrir_page_aide(page: String) -> Resultat<()> {
     let adresse = adresse_page_aide(&page).ok_or("Page inconnue.")?;
     let programme = if cfg!(windows) {
-        "explorer.exe"
+        pointo_core::programmes::outil_windows("explorer.exe")
     } else if cfg!(target_os = "macos") {
-        "open"
+        "open".into()
     } else {
-        "xdg-open"
+        "xdg-open".into()
     };
     std::process::Command::new(programme)
         .arg(adresse)
@@ -716,7 +741,7 @@ pub fn octets_du_ticket(chemin: &str, image: Option<&str>) -> Resultat<Vec<u8>> 
             .decode(brut.trim())
             .map_err(|e| format!("Page du PDF illisible : {e}"));
     }
-    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = crate::lecture::lire(chemin, crate::lecture::PIECE_MAX)?;
     if octets.starts_with(b"%PDF") {
         return Err("Ce PDF doit d'abord être affiché pour être lu.".into());
     }

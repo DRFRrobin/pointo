@@ -302,7 +302,7 @@ async fn derniere_version(cle: Option<&str>) -> Resultat<Option<Manifeste>> {
             if !r.status().is_success() {
                 return Err(format!("réponse {}", r.status().as_u16()));
             }
-            r.bytes().await.map_err(|e| e.to_string())
+            crate::ia::lire_corps(r, 1024 * 1024).await
         }
     };
     let _ = rustls::crypto::ring::default_provider().install_default();

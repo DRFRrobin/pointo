@@ -919,7 +919,7 @@ pub fn ajouter_piece(
     chemin: String,
 ) -> Resultat<i64> {
     etat.avec(|s| {
-        let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+        let octets = crate::lecture::lire(&chemin, crate::lecture::PIECE_MAX)?;
         let nom = std::path::Path::new(&chemin)
             .file_name()
             .and_then(|n| n.to_str())
@@ -942,7 +942,7 @@ pub fn contenu_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<tauri::i
 /// Lit un PDF choisi sur le disque (ticket ou facture à lire), pour l'afficher et le préparer à
 /// la lecture. Refuse tout autre fichier.
 pub fn lire_pdf(chemin: &str) -> Resultat<Vec<u8>> {
-    let octets = std::fs::read(chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = crate::lecture::lire(chemin, crate::lecture::PIECE_MAX)?;
     if !octets.starts_with(b"%PDF") {
         return Err("Ce fichier n'est pas un PDF.".into());
     }
@@ -968,10 +968,23 @@ pub fn nom_de_fichier_sur(nom: &str) -> String {
         .map(|c| match c {
             '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
             c if c.is_control() => '_',
+            // Sens d'écriture inversé : « facture\u{202E}fdp.exe » s'afficherait « factureexe.pdf ».
+            '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => '_',
             c => c,
         })
         .collect();
     let propre = propre.trim().trim_end_matches('.').trim();
+    // Noms de périphériques de Windows : « CON.pdf » ne désigne pas un fichier.
+    let base = propre.split('.').next().unwrap_or_default().trim_end();
+    let base = base.to_ascii_uppercase();
+    let numerote = |p: &str| {
+        base.strip_prefix(p)
+            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+    };
+    if matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numerote("COM") || numerote("LPT")
+    {
+        return format!("_{propre}");
+    }
     if propre.is_empty() {
         "piece.pdf".to_owned()
     } else {
@@ -1035,7 +1048,8 @@ pub fn tourner_piece(etat: tauri::State<'_, Etat>, id: i64, quarts: i32) -> Resu
 pub fn ouvrir_piece(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     let chemin = copie_temporaire(&etat, id)?;
     #[cfg(windows)]
-    let mut commande = std::process::Command::new("explorer.exe");
+    let mut commande =
+        std::process::Command::new(pointo_core::programmes::outil_windows("explorer.exe"));
     #[cfg(target_os = "macos")]
     let mut commande = std::process::Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -1256,6 +1270,10 @@ mod tests {
         assert_eq!(nom_de_fichier_sur("Facture EDF.pdf"), "Facture EDF.pdf");
         assert_eq!(nom_de_fichier_sur("a/b\\c:d?.pdf"), "a_b_c_d_.pdf");
         assert_eq!(nom_de_fichier_sur(" .. "), "piece.pdf");
+        assert_eq!(nom_de_fichier_sur("con.pdf"), "_con.pdf");
+        assert_eq!(nom_de_fichier_sur("LPT1"), "_LPT1");
+        assert_eq!(nom_de_fichier_sur("Compte.pdf"), "Compte.pdf");
+        assert_eq!(nom_de_fichier_sur("a\u{202E}fdp.exe"), "a_fdp.exe");
     }
 
     #[test]

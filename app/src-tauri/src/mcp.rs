@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pointo_mcp::actions::{self, Annulation};
 use pointo_mcp::{DemandeAction, ModeEcriture, Traitement};
@@ -369,7 +369,11 @@ fn ecrire_reponse(flux: &mut impl Write, (statut, type_contenu, corps): Reponse)
 /// Traite un message JSON-RPC reçu par le serveur : lecture sous le verrou de la session ;
 /// une modification est appliquée par [`executer_action`], hors du verrou pendant la
 /// confirmation de l'utilisateur.
-fn traiter_message(app: &AppHandle, message: &Value) -> Option<Value> {
+///
+/// `jeton` est celui que la requête a présenté : il est comparé à nouveau sous le verrou qui
+/// donne accès au fichier, pour qu'un changement de fichier entre-temps ne livre pas les
+/// comptes du second avec le jeton du premier.
+fn traiter_message(app: &AppHandle, jeton: &str, message: &Value) -> Option<Value> {
     let mcp = app.state::<EtatMcp>();
     if message.get("method").and_then(Value::as_str) == Some("initialize") {
         if let Ok(mut s) = mcp.sauvegardes.lock() {
@@ -380,7 +384,10 @@ fn traiter_message(app: &AppHandle, message: &Value) -> Option<Value> {
     let etat = app.state::<Etat>();
     let (traitement, chemin) = etat
         .avec(|s| {
-            let fichier = s.fichier_mut().ok();
+            let fichier = s.fichier_mut().ok().filter(|f| {
+                let attendu = f.cle_api(NOM_JETON).ok().flatten().unwrap_or_default();
+                jeton_valide(jeton, &attendu)
+            });
             let chemin = fichier
                 .as_ref()
                 .and_then(|f| f.chemin().map(Path::to_path_buf));
@@ -523,11 +530,43 @@ fn executer_action(
     }))
 }
 
+/// Délai laissé à un programme pour envoyer **toute** sa requête, puis pour lire la réponse.
+const DELAI_ECHANGE: Duration = Duration::from_secs(10);
+
+/// Lecture d'une connexion avec une heure limite commune à toutes les lectures. Un délai par
+/// lecture ne suffit pas : un programme qui envoie un octet toutes les 9 secondes occuperait
+/// le serveur sans fin.
+struct LectureLimitee<'a> {
+    flux: &'a TcpStream,
+    fin: Instant,
+}
+
+impl Read for LectureLimitee<'_> {
+    fn read(&mut self, tampon: &mut [u8]) -> std::io::Result<usize> {
+        let reste = self.fin.saturating_duration_since(Instant::now());
+        if reste.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.flux.set_read_timeout(Some(reste))?;
+        self.flux.read(tampon)
+    }
+}
+
 fn servir(app: &AppHandle, refus: &RefusMcp, mut flux: TcpStream) {
-    let _ = flux.set_read_timeout(Some(Duration::from_secs(10)));
-    let attendu = jeton_du_fichier(&app.state::<Etat>()).unwrap_or_default();
-    let reponse = match lire_requete(&mut flux) {
-        Ok(requete) => repondre(&requete, &attendu, |message| traiter_message(app, message)),
+    let _ = flux.set_write_timeout(Some(DELAI_ECHANGE));
+    let requete = lire_requete(&mut LectureLimitee {
+        flux: &flux,
+        fin: Instant::now() + DELAI_ECHANGE,
+    });
+    // Le jeton est lu une fois la requête reçue : c'est celui du fichier ouvert maintenant, pas
+    // celui du fichier ouvert au moment de la connexion.
+    let reponse = match requete {
+        Ok(requete) => {
+            let attendu = jeton_du_fichier(&app.state::<Etat>()).unwrap_or_default();
+            repondre(&requete, &attendu, |message| {
+                traiter_message(app, &attendu, message)
+            })
+        }
         Err(e) => (400, "text/plain; charset=utf-8", e.into_bytes()),
     };
     if reponse.0 == 401 {
@@ -1075,6 +1114,30 @@ mod tests {
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
         assert!(jeton_valide(&a, &a) && !jeton_valide(&a, &b) && !jeton_valide("", ""));
+    }
+
+    /// Audit de sécurité (0.2.30) : un programme du PC qui envoie sa requête au compte-gouttes
+    /// ne bloque plus le serveur au-delà du délai, même si chaque octet arrive « à temps ».
+    #[test]
+    fn requete_au_compte_gouttes_abandonnee() {
+        let ecoute = TcpListener::bind("127.0.0.1:0").unwrap();
+        let adresse = ecoute.local_addr().unwrap();
+        let client = std::thread::spawn(move || {
+            let mut f = TcpStream::connect(adresse).unwrap();
+            while f.write_all(b"P").is_ok() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let (flux, _) = ecoute.accept().unwrap();
+        let debut = Instant::now();
+        let r = lire_requete(&mut LectureLimitee {
+            flux: &flux,
+            fin: debut + Duration::from_millis(200),
+        });
+        assert!(r.is_err());
+        assert!(debut.elapsed() < Duration::from_secs(5));
+        drop(flux);
+        client.join().unwrap();
     }
 
     #[test]

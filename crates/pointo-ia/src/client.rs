@@ -208,21 +208,85 @@ pub(crate) fn racine_api(adresse: &str) -> String {
 
 /// L'adresse désigne ce PC (`localhost`, `127.x.x.x`, `::1`) : rien ne part sur Internet.
 pub fn adresse_locale(adresse: &str) -> bool {
-    let a = adresse.trim();
-    let a = a.split_once("://").map_or(a, |(_, r)| r);
-    let hote = a.split('/').next().unwrap_or_default();
-    let hote = if let Some(v6) = hote.strip_prefix('[') {
-        v6.split(']').next().unwrap_or_default()
-    } else {
-        hote.split(':').next().unwrap_or_default()
+    let Some(hote) = hote_de(adresse) else {
+        return false;
     };
-    let hote = hote.to_ascii_lowercase();
     // Adresse IP analysée, pas un début de texte : « 127.0.0.1.nip.io » est un nom Internet
     // (tout y part en ligne), alors que l'écran annoncerait « rien ne quitte le PC ».
     hote == "localhost"
         || hote
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Nom ou adresse IP de la machine d'une adresse, en minuscules. `None` si elle porte un
+/// identifiant (« http://localhost@exemple.com » joint exemple.com, pas ce PC) ou un caractère
+/// que les programmes ne lisent pas tous pareil.
+fn hote_de(adresse: &str) -> Option<String> {
+    let a = adresse.trim();
+    let a = a.split_once("://").map_or(a, |(_, r)| r);
+    let autorite = a.split(['/', '?', '#']).next().unwrap_or_default();
+    if autorite.contains(|c: char| c == '@' || c == '\\' || c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let hote = if let Some(v6) = autorite.strip_prefix('[') {
+        v6.split(']').next().unwrap_or_default()
+    } else {
+        autorite.split(':').next().unwrap_or_default()
+    };
+    (!hote.is_empty()).then(|| hote.to_ascii_lowercase())
+}
+
+/// Refuse une adresse qui enverrait la clé d'API et les données des comptes en clair sur
+/// Internet. `http://` reste permis vers ce PC et le réseau de la maison (Ollama sur un autre
+/// PC, NAS) : adresse IP privée, nom sans point ou nom en `.local`, `.lan`, `.home`…
+fn adresse_sure(adresse: &str) -> Result<(), ErreurIa> {
+    let invalide = || {
+        ErreurIa::Configuration(
+            "adresse du service invalide (exemple : https://api.exemple.com/v1)".into(),
+        )
+    };
+    let (schema, _) = adresse.trim().split_once("://").ok_or_else(invalide)?;
+    let hote = hote_de(adresse).ok_or_else(invalide)?;
+    match schema.to_ascii_lowercase().as_str() {
+        "https" => Ok(()),
+        "http" if reseau_prive(&hote) => Ok(()),
+        "http" => Err(ErreurIa::Configuration(
+            "cette adresse commence par http:// : votre clé d'API et vos données partiraient en \
+             clair sur Internet. Utilisez une adresse https://"
+                .into(),
+        )),
+        _ => Err(invalide()),
+    }
+}
+
+fn reseau_prive(hote: &str) -> bool {
+    match hote.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            let [a, b, ..] = ip.octets();
+            // 100.64.0.0/10 : réseaux privés comme Tailscale, déjà chiffrés.
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || (a == 100 && b & 0xC0 == 64)
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
+        }
+        Err(_) => {
+            !hote.contains('.')
+                || [
+                    ".local",
+                    ".lan",
+                    ".home",
+                    ".internal",
+                    ".home.arpa",
+                    ".localhost",
+                ]
+                .iter()
+                .any(|s| hote.ends_with(s))
+        }
+    }
 }
 
 /// Où et comment appeler un service compatible OpenAI (LM Studio compris).
@@ -239,11 +303,14 @@ pub(crate) fn cible_openai(
 ) -> Result<CibleOpenAi, ErreurIa> {
     let json = ("content-type".to_owned(), "application/json".to_owned());
     match reglages {
-        ReglagesIa::LmStudio { adresse, modele } => Ok(CibleOpenAi {
-            racine: format!("{}/v1", sans_barre_finale(adresse)),
-            modele: modele.clone(),
-            entetes: vec![json],
-        }),
+        ReglagesIa::LmStudio { adresse, modele } => {
+            adresse_sure(adresse)?;
+            Ok(CibleOpenAi {
+                racine: format!("{}/v1", sans_barre_finale(adresse)),
+                modele: modele.clone(),
+                entetes: vec![json],
+            })
+        }
         ReglagesIa::Compatible {
             service,
             adresse,
@@ -257,6 +324,7 @@ pub(crate) fn cible_openai(
                     "indiquez l'adresse du service (par exemple http://localhost:8080/v1)".into(),
                 ));
             }
+            adresse_sure(adresse)?;
             let modele = Some(modele.trim())
                 .filter(|m| !m.is_empty())
                 .unwrap_or(service.modele_par_defaut());
@@ -1698,6 +1766,37 @@ mod tests {
         assert!(!adresse_locale("http://localhost.exemple.com/v1"));
         assert!(!adresse_locale("http://127.0.0.1.nip.io/v1"));
         assert!(adresse_locale("http://127.0.0.2:1234"));
+        // Un identifiant devant l'arobase n'est pas la machine jointe.
+        assert!(!adresse_locale("http://localhost:80@exemple.com/v1"));
+        assert!(!adresse_locale("http://localhost\\@exemple.com/v1"));
+        assert!(!adresse_locale("http://exemple.com?@localhost/v1"));
+        assert!(!adresse_locale(""));
+    }
+
+    #[test]
+    fn cle_et_donnees_jamais_en_clair_sur_internet() {
+        for ok in [
+            "https://api.groq.com/openai/v1",
+            "http://localhost:1234",
+            "http://192.168.1.20:8080",
+            "http://10.0.0.4/v1",
+            "http://100.100.1.2:11434",
+            "http://[fd00::1]:11434",
+            "http://nas:11434/v1",
+            "http://pc-salon.local:11434",
+        ] {
+            assert!(adresse_sure(ok).is_ok(), "{ok}");
+        }
+        for refusee in [
+            "http://api.exemple.com/v1",
+            "HTTP://8.8.8.8/v1",
+            "http://192.168.1.20.nip.io/v1",
+            "http://192.168.1.20@exemple.com/v1",
+            "ftp://exemple.com",
+            "api.exemple.com/v1",
+        ] {
+            assert!(adresse_sure(refusee).is_err(), "{refusee}");
+        }
         // La clé n'apparaît pas dans un affichage de débogage.
         let r = RequeteHttp {
             methode: "POST",

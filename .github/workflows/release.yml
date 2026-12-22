@@ -42,7 +42,7 @@ jobs:
       construire: ${{ steps.tag.outputs.construire }}
       commit: ${{ steps.tag.outputs.commit }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # Le commit que la CI a validé, pas un commit arrivé sur `main` depuis.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -92,16 +92,17 @@ jobs:
     env:
       TAG: ${{ needs.preparer.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.preparer.outputs.commit }}
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - uses: Swatinem/rust-cache@v2
+      # Pas de cache de compilation ici : la release est construite et signée à partir des
+      # sources seules, jamais d'un objet compilé par un autre workflow.
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
@@ -158,7 +159,7 @@ jobs:
 
       - name: Construire l'installateur et l'ajouter à la release
         id: tauri
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

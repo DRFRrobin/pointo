@@ -68,10 +68,11 @@ mod systeme {
             // `unsafe`).
             use std::os::windows::process::CommandExt;
             const SANS_FENETRE: u32 = 0x0800_0000;
-            let _ = std::process::Command::new("ie4uinit.exe")
-                .arg("-show")
-                .creation_flags(SANS_FENETRE)
-                .status();
+            let _ =
+                std::process::Command::new(pointo_core::programmes::outil_windows("ie4uinit.exe"))
+                    .arg("-show")
+                    .creation_flags(SANS_FENETRE)
+                    .status();
         }
     }
 }

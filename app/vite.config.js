@@ -36,6 +36,21 @@ function ressourcesPdf() {
   };
 }
 
+// Version navigateur : pas de Tauri pour poser la politique de sécurité de la page. Seuls le code
+// de Pointo et son moteur s'exécutent, et la page ne peut joindre que son propre site et le relais
+// de la liaison avec le téléphone : un script glissé dans la page ne pourrait pas envoyer les comptes.
+const CSP_WEB = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://0.peerjs.com wss://0.peerjs.com",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
 // Tauri attend l'interface sur le port 1420 en développement et dans `dist` à la construction.
 // Version navigateur (`--mode web`) : le moteur WebAssembly d'app/web/pkg est servi et copié
 // sous moteur/ ; l'interface s'adresse à lui au lieu de Tauri.
@@ -52,8 +67,10 @@ function moteurWeb() {
       });
     },
     // Installable comme une application (Chrome, Edge) : manifeste et couleur de la barre.
-    transformIndexHtml(html) {
+    transformIndexHtml(html, { server }) {
       return html
+        // Pas en développement : Vite y injecte ses propres scripts dans la page.
+        .replace('<meta charset="utf-8" />', (m) => (server ? m : `${m}\n    <meta http-equiv="Content-Security-Policy" content="${CSP_WEB}" />`))
         .replace('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
         .replace("</head>", `    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icone-180.png" />

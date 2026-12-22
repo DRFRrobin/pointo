@@ -45,11 +45,77 @@ pub fn appliquer(connexion: &mut Connection) -> ResultatStockage<()> {
             gere: VERSION_COURANTE,
         });
     }
-    for (indice, sql) in MIGRATIONS.iter().enumerate().skip(actuelle as usize) {
+    // Négative : fichier fabriqué, aucune version de Pointo n'écrit ça.
+    let debut = usize::try_from(actuelle)
+        .map_err(|_| ErreurStockage::DonneeInvalide("version de format invalide".into()))?;
+    migrer(connexion, debut, MIGRATIONS.len())
+}
+
+/// Passe de la version `debut` à la version `fin`.
+fn migrer(connexion: &mut Connection, debut: usize, fin: usize) -> ResultatStockage<()> {
+    for (indice, sql) in MIGRATIONS.iter().enumerate().take(fin).skip(debut) {
         let tx = connexion.transaction()?;
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", indice as i64 + 1)?;
         tx.commit()?;
     }
+    Ok(())
+}
+
+/// Déclencheurs et vues d'une base : nom, type et texte SQL.
+type Programmes = std::collections::BTreeMap<String, (String, String)>;
+
+fn programmes(c: &Connection) -> ResultatStockage<Programmes> {
+    let mut req = c.prepare(
+        "SELECT name, type, coalesce(sql, '') FROM sqlite_master WHERE type IN ('trigger', 'view')",
+    )?;
+    let lignes = req.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+    Ok(lignes.collect::<Result<_, _>>()?)
+}
+
+/// Remet les déclencheurs du fichier tels que Pointo les a écrits, avant tout autre usage.
+///
+/// Un déclencheur est du SQL rangé **dans** le fichier et exécuté à chaque modification : un
+/// `.pointo` reçu d'un inconnu pourrait en porter un qui change des montants ou des RIB en
+/// silence, ou qui piège le journal d'annulation. Tout déclencheur ou vue que Pointo n'a pas
+/// créé (ou qui a été retouché) est retiré, et ceux qui manquent sont remis. Ne fait rien, pas
+/// même une écriture, sur un fichier normal.
+pub fn assainir(connexion: &mut Connection) -> ResultatStockage<()> {
+    let version = version(connexion)?;
+    let Ok(fin) = usize::try_from(version) else {
+        return Ok(()); // refusé par `appliquer`
+    };
+    if fin == 0 || fin > MIGRATIONS.len() {
+        return Ok(()); // fichier neuf, ou d'une version plus récente (refusé par `appliquer`)
+    }
+    let mut modele = Connection::open_in_memory()?;
+    migrer(&mut modele, 0, fin)?;
+    let attendus = programmes(&modele)?;
+    let presents = programmes(connexion)?;
+    if attendus == presents {
+        return Ok(());
+    }
+    let tx = connexion.transaction()?;
+    for (nom, programme) in &presents {
+        if attendus.get(nom) != Some(programme) {
+            let quoi = if programme.0 == "view" {
+                "VIEW"
+            } else {
+                "TRIGGER"
+            };
+            // Une vue retirée emporte ses déclencheurs, d'où `IF EXISTS`.
+            tx.execute_batch(&format!(
+                "DROP {quoi} IF EXISTS \"{}\"",
+                nom.replace('"', "\"\"")
+            ))?;
+        }
+    }
+    let restants = programmes(&tx)?;
+    for (nom, (_, sql)) in &attendus {
+        if !restants.contains_key(nom) {
+            tx.execute_batch(sql)?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }

@@ -28,7 +28,9 @@ async fn telecharger() -> Resultat<String> {
     if !reponse.status().is_success() {
         return Err(format!("BCE : réponse {}", reponse.status()));
     }
-    reponse.text().await.map_err(msg)
+    // Le fichier du jour fait quelques Kio.
+    let corps = crate::ia::lire_corps(reponse, 4 * 1024 * 1024).await?;
+    String::from_utf8(corps).map_err(msg)
 }
 
 /// Récupère les taux du jour si nécessaire (ou toujours avec `forcer`). Renvoie un message
