@@ -8,7 +8,7 @@ Détail des tables et de la clé SQLCipher : `docs/FORMAT_FICHIER.md` (à tenir 
 - Version du format : `PRAGMA user_version` = nombre de migrations appliquées.
 
 ## Migrations (`crates/pointo-store/migrations/`, jamais modifiées une fois publiées)
-0001 initial (compte, operation, ligne_ventilation, categorie, tiers, regle, echeance, rapprochement, journal, piece_jointe, import, taux_change…) · 0002 profils_import · 0003 annuler_journal · 0004 exemple_ia · 0005 brouillon · 0006-0007 budget (mensuel/annuel) · 0008 pret · 0009 ventilation vers virement · 0010 pret.compte_payeur · 0011 titre/cours_titre/mouvement_titre · 0012 index · 0013 discussion · 0014 rubrique_compte/compte_rangement · 0015 cle_api · 0016 moyen de paiement du brouillon.
+0001 initial (compte, operation, ligne_ventilation, categorie, tiers, regle, echeance, rapprochement, journal, piece_jointe, import, taux_change…) · 0002 profils_import · 0003 annuler_journal · 0004 exemple_ia · 0005 brouillon · 0006-0007 budget (mensuel/annuel) · 0008 pret · 0009 ventilation vers virement · 0010 pret.compte_payeur · 0011 titre/cours_titre/mouvement_titre · 0012 index · 0013 discussion · 0014 rubrique_compte/compte_rangement · 0015 cle_api · 0016 moyen de paiement du brouillon · 0017 `tiers.beneficiaire` (virements externes).
 Ajouter une migration : nouveau fichier `00NN_nom.sql` + l'enregistrer dans `migrations.rs` + mettre à jour `docs/FORMAT_FICHIER.md` et cette liste.
 
 ## Paramètres

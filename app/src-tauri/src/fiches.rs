@@ -28,6 +28,7 @@ pub struct TiersDto {
     pub categorie: String,
     pub usages: i64,
     pub libelles: Vec<String>,
+    pub beneficiaire: bool,
 }
 
 #[tauri::command(async)]
@@ -49,6 +50,7 @@ pub fn liste_tiers(etat: tauri::State<'_, Etat>) -> Resultat<Vec<TiersDto>> {
                 usages: usages.get(&t.id.0).copied().unwrap_or(0),
                 nom: t.nom,
                 libelles: t.libelles_bancaires,
+                beneficiaire: t.beneficiaire,
             })
             .collect())
     })
@@ -86,6 +88,30 @@ pub fn definir_categorie_tiers(
     etat.avec(|s| {
         s.fichier_mut()?
             .definir_categorie_du_tiers(TiersId(id), categorie_id.map(CategorieId))
+            .map_err(msg)
+    })
+}
+
+/// Ajoute un bénéficiaire de virements ; un tiers du même nom le devient.
+#[tauri::command(async)]
+pub fn creer_beneficiaire(etat: tauri::State<'_, Etat>, nom: String) -> Resultat<i64> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .creer_beneficiaire(&nom)
+            .map(|id| id.0)
+            .map_err(msg)
+    })
+}
+
+#[tauri::command(async)]
+pub fn definir_beneficiaire(
+    etat: tauri::State<'_, Etat>,
+    id: i64,
+    beneficiaire: bool,
+) -> Resultat<()> {
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .definir_beneficiaire(TiersId(id), beneficiaire)
             .map_err(msg)
     })
 }

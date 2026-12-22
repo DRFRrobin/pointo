@@ -81,6 +81,7 @@ export const RUBRIQUES = [
       "Le tiers est proposé au fur et à mesure de la frappe ; sa dernière catégorie et son dernier montant sont repris. Pour la catégorie, tapez quelques lettres (« cour » pour « Alimentation : Courses »), flèches puis Entrée ou Tab.",
       "Pour corriger une opération, cliquez sa ligne : elle se charge dans le formulaire (bordure bleue). Modifiez puis Entrée ; Échap revient à une nouvelle saisie. « Plus… » ouvre la fiche complète (devise étrangère, pièces jointes, suppression).",
       "Ventilée : un montant réparti sur plusieurs catégories, ligne par ligne ; Pointo affiche ce qui reste à répartir. Virement : choisissez l'autre compte, les deux opérations liées sont créées.",
+      "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.",
       "Une ligne de ventilation peut aussi aller vers un autre compte, comme dans Money : dans la liste des catégories, choisissez « → nom du compte » (en bas, ou tapez son nom). Pratique pour une mensualité de prêt : intérêts et assurance en catégories, capital « → Prêt immobilier ». Le compte de destination reçoit la ligne tout seul (« Ventilation de … »), elle suit les modifications de l'opération d'origine et ne compte ni en dépense ni en revenu.",
       "Sous les opérations, la prochaine occurrence non validée de chaque échéance (sur 60 jours) apparaît en gris hachuré avec le solde prévu, y compris avec « Ce mois-ci » ou « Non pointées » : « Saisir » crée l'opération maintenant (« ± » pour un autre montant), « Ignorer » saute l'occurrence.",
       "Colonnes Débit et Crédit, ou une seule colonne Montant, et mémo en seconde ligne : au choix dans Paramètres › Registre. Cliquez sur un en-tête de colonne pour trier.",
@@ -196,7 +197,7 @@ export const RUBRIQUES = [
     titre: "Catégories et tiers",
     onglets: ["categories"],
     texte: [
-      "Gérer › Catégories et tiers : la liste à gauche (onglets Catégories et Tiers, filtre), la fiche à droite : total du mois, depuis le 1er janvier, moyenne sur 12 mois, budget, douze mois en barres et dernières opérations (un clic les ouvre dans le registre).",
+      "Gérer › Catégories et tiers : la liste à gauche (onglets Catégories, Tiers et Bénéficiaires, filtre), la fiche à droite : total du mois, depuis le 1er janvier, moyenne sur 12 mois, budget, douze mois en barres et dernières opérations (un clic les ouvre dans le registre).",
       "Les catégories ont deux niveaux (par exemple Alimentation : Supermarché). Renommez-les, fusionnez-en deux, ou supprimez celles qui ne servent pas.",
       "Un tiers se renomme, se fusionne dans un autre (toutes ses opérations, échéances et règles suivent) et reçoit une catégorie par défaut, proposée à la saisie. Ctrl+Z annule une fusion.",
     ],

@@ -104,6 +104,7 @@ test("resumeSuppression : total et rapprochées des lignes à supprimer", () => 
 test("un virement montre son compte source et son compte destination", () => {
   assert.equal(texteTiers({ tiers: "", virement: true, virement_de: "Courant", virement_vers: "Livret A" }), "Courant → Livret A");
   assert.equal(texteTiers({ tiers: "Banque", virement: true, virement_de: "Courant", virement_vers: "Livret A" }), "Courant → Livret A · Banque");
+  assert.equal(texteTiers({ tiers: "Élise", externe: true, virement_de: "Courant", virement_vers: "Élise" }), "Courant → Élise");
   assert.equal(texteTiers({ tiers: "EDF" }), "EDF");
   assert.equal(texteTiers({}), "");
   // La largeur de la colonne tient compte du trajet du virement.

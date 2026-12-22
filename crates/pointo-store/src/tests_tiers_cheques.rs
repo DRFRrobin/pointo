@@ -4,7 +4,8 @@
 use pointo_core::date::{nouvelle, Date};
 use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
 use pointo_core::{
-    Compte, CompteId, Devise, Montant, MoyenPaiement, Operation, OperationId, RegleId, TypeCompte,
+    Compte, CompteId, Devise, Montant, MoyenPaiement, Operation, OperationId, RegleId, TiersId,
+    TypeCompte,
 };
 
 use crate::{ErreurStockage, Fichier};
@@ -157,4 +158,42 @@ fn tiers_du_compte_pointes_en_tete_et_variantes_regroupees() {
     assert_eq!(derniere.moyen, Some(MoyenPaiement::Carte));
     // Tiers d'un autre compte : proposé après, sans usage ici.
     assert_eq!((t[2].usages, t[2].pointees), (0, 0));
+}
+
+#[test]
+fn beneficiaire_cree_retire_fusionne_et_annule() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let est = |f: &Fichier, id| f.beneficiaires().unwrap().contains(&id);
+
+    // Création : le tiers et sa marque partent d'un seul Ctrl+Z.
+    let elise = f.creer_beneficiaire(" Élise Exemple ").unwrap();
+    assert!(est(&f, elise));
+    assert!(f.lister_tiers().unwrap()[0].beneficiaire);
+    assert!(f.annuler().unwrap());
+    assert!(f.lister_tiers().unwrap().is_empty());
+    assert!(f.refaire().unwrap());
+    assert!(est(&f, elise));
+
+    // Un tiers déjà connu devient bénéficiaire, sans doublon.
+    let edf = f.tiers_ou_creer("EDF").unwrap();
+    assert!(!est(&f, edf));
+    assert_eq!(f.creer_beneficiaire("edf").unwrap(), edf);
+    assert!(est(&f, edf));
+    f.definir_beneficiaire(edf, false).unwrap();
+    assert!(!est(&f, edf));
+    f.annuler().unwrap();
+    assert!(est(&f, edf));
+
+    // Supprimé puis rétabli par Ctrl+Z : il reste bénéficiaire.
+    f.supprimer_tiers(elise).unwrap();
+    f.annuler().unwrap();
+    assert!(est(&f, elise));
+
+    // Fusionné dans un tiers ordinaire : la marque suit.
+    let autre = f.tiers_ou_creer("Elise E.").unwrap();
+    f.fusionner_tiers(elise, autre).unwrap();
+    assert!(est(&f, autre));
+
+    assert!(f.creer_beneficiaire("  ").is_err());
+    assert!(f.definir_beneficiaire(TiersId(9999), true).is_err());
 }

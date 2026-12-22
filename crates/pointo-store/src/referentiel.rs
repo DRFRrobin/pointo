@@ -1,6 +1,6 @@
 //! Catégories (F-18), tiers (F-14) et règles d'affectation (F-20).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use pointo_core::regle::{premiere_regle, Regle};
 use pointo_core::tiers::{regrouper_tiers, EmploiTiers, TiersPropose};
@@ -269,23 +269,25 @@ impl Fichier {
             libelles.entry(t).or_default().push(l);
         }
         let mut req = self.connexion.prepare(
-            "SELECT id, nom, categorie_par_defaut FROM tiers ORDER BY nom COLLATE NOCASE",
+            "SELECT id, nom, categorie_par_defaut, beneficiaire FROM tiers ORDER BY nom COLLATE NOCASE",
         )?;
         let lignes = req.query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, Option<i64>>(2)?,
+                r.get::<_, bool>(3)?,
             ))
         })?;
         let mut tiers = Vec::new();
         for l in lignes {
-            let (id, nom, cat) = l?;
+            let (id, nom, cat, beneficiaire) = l?;
             tiers.push(Tiers {
                 id: TiersId(id),
                 nom,
                 categorie_par_defaut: cat.map(CategorieId),
                 libelles_bancaires: libelles.remove(&id).unwrap_or_default(),
+                beneficiaire,
             });
         }
         Ok(tiers)
@@ -357,9 +359,47 @@ impl Fichier {
         Ok(())
     }
 
+    /// Range (ou retire) un tiers parmi les bénéficiaires de virements externes.
+    pub fn definir_beneficiaire(&mut self, id: TiersId, oui: bool) -> ResultatStockage<()> {
+        self.ecrire()?;
+        let existe: bool = self.connexion.query_row(
+            "SELECT EXISTS (SELECT 1 FROM tiers WHERE id = ?1)",
+            [id.0],
+            |r| r.get(0),
+        )?;
+        if !existe {
+            return Err(ErreurStockage::Introuvable(format!("tiers {}", id.0)));
+        }
+        // Déjà dans cet état : aucune écriture, donc rien de plus à annuler.
+        self.connexion.execute(
+            "UPDATE tiers SET beneficiaire = ?2 WHERE id = ?1 AND beneficiaire <> ?2",
+            params![id.0, oui],
+        )?;
+        Ok(())
+    }
+
+    /// Crée un bénéficiaire ; un tiers qui porte déjà ce nom le devient.
+    pub fn creer_beneficiaire(&mut self, nom: &str) -> ResultatStockage<TiersId> {
+        self.en_un_lot(|f| {
+            let id = f.tiers_ou_creer(nom)?;
+            f.definir_beneficiaire(id, true)?;
+            Ok(id)
+        })
+    }
+
+    /// Tiers rangés parmi les bénéficiaires.
+    pub fn beneficiaires(&self) -> ResultatStockage<HashSet<TiersId>> {
+        let mut req = self
+            .connexion
+            .prepare("SELECT id FROM tiers WHERE beneficiaire = 1")?;
+        let lignes = req.query_map([], |r| r.get(0).map(TiersId))?;
+        Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
     /// Fusionne le tiers `source` dans `cible` (« CARREFOUR MKT 123 » dans « Carrefour ») :
     /// opérations, échéances, règles et libellés bancaires basculent, puis `source` disparaît.
     /// La catégorie par défaut de la cible est gardée, ou reprise de la source si elle n'en a pas.
+    /// La cible devient bénéficiaire si l'un des deux l'était.
     pub fn fusionner_tiers(&mut self, source: TiersId, cible: TiersId) -> ResultatStockage<()> {
         self.ecrire()?;
         if source == cible {
@@ -397,6 +437,11 @@ impl Fichier {
             [source.0, cible.0],
         )?;
         tx.execute("DELETE FROM tiers_libelle WHERE tiers_id = ?1", [source.0])?;
+        tx.execute(
+            "UPDATE tiers SET beneficiaire = 1 WHERE id = ?2 AND beneficiaire = 0
+               AND EXISTS (SELECT 1 FROM tiers WHERE id = ?1 AND beneficiaire = 1)",
+            [source.0, cible.0],
+        )?;
         if let Some(c) = categorie_source {
             tx.execute(
                 "UPDATE tiers SET categorie_par_defaut = ?2
@@ -602,6 +647,7 @@ impl Fichier {
                     nom,
                     categorie_par_defaut: defaut,
                     libelles_bancaires: Vec::new(),
+                    beneficiaire: false,
                 },
                 usages,
                 pointees,

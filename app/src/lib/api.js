@@ -540,6 +540,8 @@ const factice = {
     { id: 4, date: "2026-11-27", tiers: "Entreprise Exemple", categorie: "Salaire", memo: "", montant: "2 450,00", centimes: 245000, solde: "3 762,50", solde_centimes: 376250, etat: "rapproche", symbole: "R", moyen_paiement: "virement" },
     { id: 5, date: "2026-11-28", tiers: "", categorie: "", memo: "Épargne", montant: "-200,00", centimes: -20000, solde: "3 562,50", solde_centimes: 356250, etat: "non_pointe", symbole: "", moyen_paiement: "virement",
       virement: true, virement_de: "Compte courant (factice)", virement_vers: "Livret A (factice)" },
+    { id: 6, date: "2026-11-29", tiers: "Élise Exemple", categorie: "", memo: "Cadeau commun", montant: "-50,00", centimes: -5000, solde: "3 512,50", solde_centimes: 351250, etat: "non_pointe", symbole: "", moyen_paiement: "virement",
+      externe: true, virement_de: "Compte courant (factice)", virement_vers: "Élise Exemple" },
   ],
   // Aperçu navigateur : la suppression en lot retire les lignes du registre factice.
   supprimer_operations: ({ ids }) => {
@@ -752,11 +754,20 @@ const factice = {
   rapports_favoris: [],
   enregistrer_rapports_favoris: null,
   liste_tiers: [
-    { id: 1, nom: "Propriétaire", categorie_id: 5, categorie: "Logement : Loyer", usages: 12, libelles: ["VIR LOYER"] },
+    { id: 1, nom: "Propriétaire", categorie_id: 5, categorie: "Logement : Loyer", usages: 12, libelles: ["VIR LOYER"], beneficiaire: true },
     { id: 2, nom: "Carrefour Market", categorie_id: 2, categorie: "Alimentation : Courses", usages: 31, libelles: ["CB CARREFOUR MKT"] },
     { id: 3, nom: "EDF", categorie_id: 4, categorie: "Logement : Électricité", usages: 12, libelles: [] },
     { id: 4, nom: "SNCF", categorie_id: 11, categorie: "Transports : Train", usages: 4, libelles: [] },
+    { id: 5, nom: "Élise Exemple", categorie_id: null, categorie: "", usages: 1, libelles: [], beneficiaire: true },
   ],
+  creer_beneficiaire: ({ nom }) => {
+    factice.liste_tiers = [...factice.liste_tiers, { id: 99, nom, categorie_id: null, categorie: "", usages: 0, libelles: [], beneficiaire: true }];
+    return 99;
+  },
+  definir_beneficiaire: ({ id, beneficiaire }) => {
+    factice.liste_tiers = factice.liste_tiers.map((t) => (t.id === id ? { ...t, beneficiaire } : t));
+    return null;
+  },
   fiche_categorie: { titre: "Alimentation : Courses", devise: "EUR", total_mois: "-312,40 €", total_annee: "-3 610,20 €", moyenne_12_mois: "-298,10 €", budget: "350,00 € par mois", nombre_operations: 31,
     details: [], serie: ["déc. 2025", "janv. 2026", "févr. 2026", "mars 2026", "avr. 2026", "mai 2026", "juin 2026", "juil. 2026", "août 2026", "sept. 2026", "oct. 2026", "nov. 2026"].map((libelle, i) => ({ libelle, montant: "", centimes: -(25000 + ((i * 41) % 11) * 1200) })),
     dernieres: [{ id: 1, compte_id: 1, compte: "Compte courant (factice)", date: "2026-11-24", tiers: "Carrefour Market", categorie: "Alimentation : Courses", memo: "", montant: "-42,10 €", centimes: -4210 }] },
@@ -1339,6 +1350,8 @@ export const renommerTiers = (id, nom) => appeler("renommer_tiers", { id, nom })
 export const fusionnerTiers = (source, cible) => appeler("fusionner_tiers", { source, cible });
 export const supprimerTiers = (id) => appeler("supprimer_tiers", { id });
 export const definirCategorieTiers = (id, categorie_id) => appeler("definir_categorie_tiers", { id, categorieId: categorie_id });
+export const creerBeneficiaire = (nom) => appeler("creer_beneficiaire", { nom });
+export const definirBeneficiaire = (id, beneficiaire) => appeler("definir_beneficiaire", { id, beneficiaire });
 export const ficheCategorie = (id) => appeler("fiche_categorie", { id });
 export const ficheTiers = (id) => appeler("fiche_tiers", { id });
 
