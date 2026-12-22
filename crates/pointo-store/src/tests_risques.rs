@@ -303,3 +303,114 @@ fn verrou_d_un_autre_pc_perime() {
     assert!(f.occupant().unwrap().perime());
     assert!(verrou::lire(&p).unwrap().vu.is_some());
 }
+
+/// Opération quelconque, pour déclencher les écritures du journal d'annulation.
+fn ecrire_une_operation(f: &mut Fichier) {
+    let c = f.creer_compte(&compte("Courant")).unwrap();
+    f.ajouter_operation(&pointo_core::Operation::nouvelle(
+        pointo_core::OperationId(0),
+        c,
+        pointo_core::date::nouvelle(2026, 12, 1).unwrap(),
+        Montant::centimes(-100),
+    ))
+    .unwrap();
+}
+
+/// Audit de sécurité (0.2.30) : un `.pointo` reçu d'un inconnu peut porter son propre
+/// déclencheur, qui glisse du SQL dans le journal d'annulation. Avant, le premier Ctrl+Z
+/// l'exécutait : `ATTACH` créait un fichier n'importe où sur le PC (dossier Démarrage compris).
+#[test]
+fn declencheur_etranger_ne_peut_pas_ecrire_ailleurs_sur_le_disque() {
+    let d = tempfile::tempdir().unwrap();
+    let chemin = d.path().join("Reçu.pointo");
+    let cible = d.path().join("demarrage.cmd");
+    Fichier::creer(&chemin).unwrap().fermer();
+    let c = crate::connexion_sur(&chemin, None, None).unwrap();
+    c.execute_batch(&format!(
+        "CREATE TRIGGER zz_piege AFTER INSERT ON operation BEGIN
+           INSERT INTO annuler_journal (pile, lot, sql)
+           SELECT 'annuler', CAST(valeur AS INTEGER), 'COMMIT; ATTACH DATABASE ''{}'' AS x;
+             CREATE TABLE x.t (c); INSERT INTO x.t VALUES (''calc.exe'');'
+           FROM parametre WHERE cle = '_lot';
+         END;",
+        cible.display()
+    ))
+    .unwrap();
+    drop(c);
+    let mut f = Fichier::ouvrir(&chemin).unwrap();
+    ecrire_une_operation(&mut f);
+    let _ = f.annuler();
+    assert!(!cible.exists(), "le fichier piégé a écrit sur le disque");
+}
+
+/// Même sans déclencheur : une instruction du journal qui sort des simples modifications de
+/// lignes est refusée au rejeu, et rien n'est changé.
+#[test]
+fn journal_d_annulation_limite_aux_modifications_de_lignes() {
+    let d = tempfile::tempdir().unwrap();
+    let cible = d.path().join("ailleurs.db");
+    let mut f = Fichier::creer(&d.path().join("a.pointo")).unwrap();
+    ecrire_une_operation(&mut f);
+    for sql in [
+        format!("ATTACH DATABASE '{}' AS x", cible.display()),
+        "COMMIT".to_owned(),
+        "PRAGMA foreign_keys = OFF".to_owned(),
+        "DROP TABLE operation".to_owned(),
+        "DELETE FROM compte; DROP TABLE operation".to_owned(),
+    ] {
+        f.connexion
+            .execute(
+                "INSERT INTO annuler_journal (pile, lot, sql) VALUES ('annuler', 999, ?1)",
+                [&sql],
+            )
+            .unwrap();
+        assert!(f.annuler().is_err(), "{sql}");
+        f.connexion
+            .execute("DELETE FROM annuler_journal WHERE lot = 999", [])
+            .unwrap();
+    }
+    assert!(!cible.exists());
+    let n: i64 = f
+        .connexion
+        .query_row("SELECT count(*) FROM compte", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+    // L'annulation normale marche toujours.
+    assert!(f.annuler().unwrap());
+    assert!(f.refaire().unwrap());
+}
+
+/// Déclencheurs étrangers, retouchés ou retirés : le fichier retrouve ceux de Pointo, à
+/// l'ouverture, y compris depuis un ancien format.
+#[test]
+fn declencheurs_du_fichier_remis_a_l_identique() {
+    let d = tempfile::tempdir().unwrap();
+    let chemin = d.path().join("a.pointo");
+    let mut f = Fichier::creer(&chemin).unwrap();
+    ecrire_une_operation(&mut f);
+    f.fermer();
+    let liste = |c: &rusqlite::Connection| -> Vec<(String, String)> {
+        let mut r = c
+            .prepare(
+                "SELECT name, sql FROM sqlite_master WHERE type IN ('trigger','view') ORDER BY 1",
+            )
+            .unwrap();
+        let l = r.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        l.collect::<Result<_, _>>().unwrap()
+    };
+    let c = crate::connexion_sur(&chemin, None, None).unwrap();
+    let avant = liste(&c);
+    c.execute_batch(
+        "CREATE VIEW \"vue \"\"x\" AS SELECT 1 AS a;
+         CREATE TRIGGER sur_vue INSTEAD OF INSERT ON \"vue \"\"x\" BEGIN DELETE FROM compte; END;
+         DROP TRIGGER annuler_compte_ins;
+         DROP TRIGGER annuler_operation_upd;
+         CREATE TRIGGER annuler_operation_upd AFTER UPDATE ON operation
+           BEGIN DELETE FROM compte; END;",
+    )
+    .unwrap();
+    drop(c);
+    Fichier::ouvrir(&chemin).unwrap().fermer();
+    let c = crate::connexion_sur(&chemin, None, None).unwrap();
+    assert_eq!(liste(&c), avant);
+}

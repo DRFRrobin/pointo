@@ -29,13 +29,17 @@ permissions:
 env:
   TAG: module-ocr-v1
   ORT: "1.22.0"
+  # Empreinte du paquet NuGet de cette version : à changer avec ORT.
+  ORT_SHA256: "d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a"
 
 jobs:
   module:
     name: Construire, essayer et publier le module
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Release déjà publiée ?
         id: existe
@@ -48,12 +52,12 @@ jobs:
             echo "oui=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.11"
 
       - name: Outils de conversion
-        run: pip install "paddlepaddle==3.0.0" "paddle2onnx==2.0.1" pyyaml pillow
+        run: pip install "paddlepaddle==3.0.0" "paddle2onnx==2.0.1" "pyyaml==6.0.2" "pillow==11.3.0"
 
       - name: Construire les fichiers du module
         env:
@@ -72,7 +76,9 @@ jobs:
           python outils/module-ocr/extraire_dictionnaire.py travail/rec/inference.yml paquet/dictionnaire.txt
 
           # ONNX Runtime officiel (Microsoft), paquet NuGet : bibliothèques Windows et Linux.
-          curl -fsSL -o travail/ort.nupkg "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
+          curl -fsSL -o travail/ort.nupkg \
+            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$ORT/microsoft.ml.onnxruntime.$ORT.nupkg"
+          echo "$ORT_SHA256  travail/ort.nupkg" | sha256sum --check
           unzip -q travail/ort.nupkg -d travail/ort
           cp travail/ort/runtimes/win-x64/native/onnxruntime.dll paquet/
           {
@@ -86,8 +92,7 @@ jobs:
 
           ls -l paquet
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Essai réel sur un ticket de test
         run: |
@@ -114,7 +119,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Garder les fichiers construits
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: module-ocr
           path: |

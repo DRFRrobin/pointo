@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 
 use pointo_core::date::Date;
 use pointo_core::{Categorie, CategorieId, Compte, CompteId, Devise, Montant, NatureCategorie};
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use rusqlite::{config::DbConfig, params, Connection, OpenFlags, OptionalExtension};
 
 use crate::conversion::*;
 use crate::verrou::{Occupant, Prise, Verrou};
@@ -162,6 +162,9 @@ pub(crate) fn connexion_sur(
     if let Some(k) = cle {
         c.pragma_update(None, "key", k)?;
     }
+    // Le schéma vient du fichier, qui peut venir d'un inconnu : ses déclencheurs, vues et
+    // expressions n'ont droit qu'aux fonctions sans effet de bord.
+    c.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
     // Navigateur : pas de mémoire partagée pour le journal WAL ; en accès exclusif, SQLite
     // sait quand même lire un fichier resté en mode WAL et le repasser en journal classique.
     #[cfg(target_family = "wasm")]
@@ -242,6 +245,7 @@ fn copie_au_format_courant(
     drop(source);
     let mut c = connexion_sur(&copie.0, None, cle)?;
     c.execute_batch("PRAGMA foreign_keys = ON;")?;
+    migrations::assainir(&mut c)?;
     migrations::appliquer(&mut c)?;
     drop(c);
     Ok(Some(copie))
@@ -548,6 +552,7 @@ impl Fichier {
                 }
             }
         }
+        migrations::assainir(&mut fichier.connexion)?;
         migrations::appliquer(&mut fichier.connexion)?;
         if nouveau {
             fichier.inserer_categories_par_defaut()?;

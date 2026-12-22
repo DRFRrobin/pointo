@@ -26,6 +26,7 @@ mod fiches;
 mod ia;
 mod icone_fichiers;
 mod import;
+mod lecture;
 mod maj;
 mod mcp;
 mod memoire;

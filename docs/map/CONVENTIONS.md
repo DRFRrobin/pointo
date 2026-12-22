@@ -35,6 +35,13 @@
 - Aperçu navigateur (`npx vite`, hors Tauri) : `api.js` sert des données factices ; `window.__photosFactices = [chemin]` fait répondre « 📷 Tickets… » (un chemin contenant `cheque` donne le chèque factice). Réglages IA factices : `localStorage['pointo.apercu.ia']` (ex. `{"ocr_actif":true}`).
 - Vérification visuelle : captures avant/après en clair, sombre, Noël et fenêtre étroite (dossier partagé `captures/<sujet>/` du projet).
 
+## Sécurité
+- Un `.pointo` peut venir d'un inconnu : rien de ce qu'il contient n'est exécuté ni ouvert tel quel (déclencheurs remis par `migrations::assainir`, rejeu limité dans `journal.rs`, chemins réseau oubliés dans `assistant.rs`).
+- Fichier choisi par l'utilisateur : `crate::lecture::lire(chemin, MAX)`, pas `std::fs::read`.
+- Programme de Windows : `pointo_core::programmes::outil_windows`, jamais un nom seul (Windows cherche d'abord à côté de `pointo.exe`).
+- Réponse HTTP : `ia::lire_corps` (taille limitée) ; pas de redirection quand une clé part avec la requête.
+- Action GitHub : épinglée par SHA avec l'étiquette en commentaire ; `persist-credentials: false`.
+
 ## Pièges connus
 - `echeances_dues` rend une occurrence par date passée : des dizaines de milliers pour de vieux rappels. Ne jamais l'envoyer telle quelle à un écran : une ligne par échéance, avec `nombre` (`traiter_dans`).
 - Fichiers en CRLF sur le poste Windows : un remplacement multi-lignes par `sed`/`perl` échoue sans rien dire ; normaliser les fins de ligne.

@@ -121,8 +121,30 @@ pub fn path_pour_processus() -> Option<OsString> {
     )
 }
 
+/// Chemin complet du programme à lancer. Sous Windows, un nom seul (« node ») ferait d'abord
+/// chercher `node.exe` à côté de Pointo : voir [`pointo_core::programmes`]. Ailleurs, seul le
+/// PATH est consulté, le nom suffit. `None` : introuvable.
+pub fn programme_complet(programme: &OsStr) -> Option<OsString> {
+    if !cfg!(windows) || Path::new(programme).is_absolute() {
+        return Some(programme.to_owned());
+    }
+    let nom = programme.to_str()?;
+    if nom == "cmd" {
+        return Some(pointo_core::programmes::outil_windows("cmd.exe").into());
+    }
+    let path = path_pour_processus().or_else(|| std::env::var_os("PATH"))?;
+    let exe = std::env::current_exe().ok();
+    pointo_core::programmes::chercher(
+        &format!("{nom}.exe"),
+        &path,
+        exe.as_deref().and_then(Path::parent),
+    )
+    .map(Into::into)
+}
+
 /// Commande sans fenêtre de console, avec le PATH complété.
-fn commande(programme: &str, arguments: &[&str]) -> Command {
+fn commande(programme: &str, arguments: &[&str]) -> std::io::Result<Command> {
+    let programme = programme_complet(OsStr::new(programme)).ok_or(std::io::ErrorKind::NotFound)?;
     let mut c = Command::new(programme);
     c.args(arguments)
         .stdin(Stdio::null())
@@ -137,13 +159,13 @@ fn commande(programme: &str, arguments: &[&str]) -> Command {
         const SANS_FENETRE: u32 = 0x0800_0000;
         c.creation_flags(SANS_FENETRE);
     }
-    c
+    Ok(c)
 }
 
 /// Version de Node.js installée, ou `None`.
 pub fn version_installee() -> Option<String> {
     let (programme, arguments) = commande_version();
-    let sortie = commande(programme, arguments).output().ok()?;
+    let sortie = commande(programme, arguments).ok()?.output().ok()?;
     if !sortie.status.success() {
         return None;
     }
@@ -154,7 +176,7 @@ pub fn version_installee() -> Option<String> {
 pub fn winget_disponible() -> bool {
     cfg!(windows)
         && commande("winget", &["--version"])
-            .output()
+            .and_then(|mut c| c.output())
             .is_ok_and(|s| s.status.success())
 }
 
@@ -200,9 +222,11 @@ pub fn installer_par_winget() -> Result<String, String> {
         return Err("L'installation guidée n'existe que sous Windows.".into());
     }
     let (programme, arguments) = commande_winget();
-    let sortie = commande(programme, arguments).output().map_err(|e| {
-        format!("winget est introuvable ({e}). Installez Node.js depuis la page officielle.")
-    })?;
+    let sortie = commande(programme, arguments)
+        .and_then(|mut c| c.output())
+        .map_err(|e| {
+            format!("winget est introuvable ({e}). Installez Node.js depuis la page officielle.")
+        })?;
     let erreur = erreur_winget(sortie.status.code());
     match (version_installee(), erreur) {
         (Some(v), _) => Ok(v),

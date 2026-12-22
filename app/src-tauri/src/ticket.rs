@@ -27,7 +27,7 @@ const CANDIDATS_MAX: usize = 5;
 /// Aperçu de la photo (en couleurs, remise à l'endroit), en URL `data:`.
 #[tauri::command(async)]
 pub fn apercu_ticket(chemin: String) -> Resultat<String> {
-    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = crate::lecture::lire(&chemin, crate::lecture::PIECE_MAX)?;
     let jpeg = pointo_ia::photo::apercu(&octets).map_err(msg)?;
     Ok(url_jpeg(&jpeg))
 }
@@ -40,7 +40,7 @@ fn url_jpeg(jpeg: &[u8]) -> String {
 #[tauri::command]
 pub async fn image_ticket(chemin: String) -> Resultat<String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+        let octets = crate::lecture::lire(&chemin, crate::lecture::PIECE_MAX)?;
         pointo_ia::photo::image_grande(&octets)
             .map(|j| url_jpeg(&j))
             .map_err(msg)
@@ -261,7 +261,7 @@ pub fn valider_ticket(
     rattacher: Option<i64>,
     exemple: Option<ExempleForm>,
 ) -> Resultat<i64> {
-    let octets = std::fs::read(&chemin).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let octets = crate::lecture::lire(&chemin, crate::lecture::PIECE_MAX)?;
     etat.avec(|s| {
         valider_dans(
             s.fichier_mut()?,

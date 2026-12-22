@@ -59,8 +59,8 @@ fn libelle_type(c: &CompteMoney) -> &'static str {
 }
 
 fn lire_fichier(chemin: &str, mot_de_passe: Option<&str>) -> Result<FichierMoney, ErreurMoney> {
-    let octets = std::fs::read(chemin)
-        .map_err(|e| ErreurMoney::Corrompu(format!("lecture impossible : {e}")))?;
+    let octets =
+        crate::lecture::lire(chemin, crate::lecture::MONEY_MAX).map_err(ErreurMoney::Corrompu)?;
     pointo_money::lire(&octets, mot_de_passe)
 }
 

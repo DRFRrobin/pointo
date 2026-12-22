@@ -23,6 +23,8 @@ const MASQUE_POSITION: u16 = 0x1FFF;
 
 /// Garde-fou contre les chaînes de pages bouclées d'un fichier abîmé.
 const MAX_MAILLONS: usize = 100_000;
+/// Large : Jet n'accepte que 255 colonnes par table.
+const MAX_COLONNES: usize = 1_024;
 
 fn corrompu(message: impl Into<String>) -> ErreurMoney {
     ErreurMoney::Corrompu(message.into())
@@ -248,6 +250,11 @@ impl Base {
         }
         let nb_lignes = u32_a(&d, 16)?;
         let nb_colonnes = usize::from(u16_a(&d, 45)?);
+        // Jet s'arrête à 255 colonnes ; un fichier fabriqué en annonce 65 535 pour faire
+        // réserver des Gio, ligne après ligne.
+        if nb_colonnes > MAX_COLONNES {
+            return Err(corrompu(format!("la table {nom} a trop de colonnes")));
+        }
         let nb_index_reels = u32_a(&d, 51)? as usize;
         let carte = pointeur(u32_a(&d, 55)?);
         let mut position = 63 + nb_index_reels * 12;
@@ -316,7 +323,7 @@ impl Base {
                 for (i, octet) in carte.iter().skip(5).enumerate() {
                     for bit in 0..8 {
                         if octet & (1 << bit) != 0 {
-                            pages.push(depart + (i * 8 + bit) as u32);
+                            pages.push(depart.saturating_add((i * 8 + bit) as u32));
                         }
                     }
                 }

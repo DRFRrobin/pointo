@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.30] - 2026-12-22
+
+### Sécurité
+
+- **Fichier `.pointo` reçu de quelqu'un d'autre** : un fichier fabriqué exprès ne peut plus écrire ailleurs sur votre PC quand vous annulez une opération (Ctrl+Z), modifier vos comptes en cachette, ni faire contacter un serveur inconnu en affichant une discussion de l'assistant.
+- **Version portable** : Pointo ne lance plus par erreur un faux programme de Windows placé dans le même dossier que lui, par exemple dans Téléchargements.
+- **Services d'IA** : une adresse Internet qui commence par `http://` est refusée, car votre clé et vos données partiraient en clair. Les adresses de votre PC et de votre réseau local restent acceptées. La clé n'est plus jamais renvoyée vers une autre adresse que celle du service.
+- **Serveur MCP** : l'accès est vérifié sur le fichier ouvert au moment de la réponse, et un programme trop lent ne bloque plus le serveur.
+- **Fichiers piégés** : les images, relevés Excel et fichiers Money conçus pour saturer la mémoire sont refusés. Une pièce jointe fait 100 Mio au plus.
+- **Pointo en ligne** : le navigateur empêche la page d'envoyer quoi que ce soit ailleurs que sur le site de Pointo et le relais du téléphone.
+- **Enregistrer une pièce jointe** : elle est toujours proposée en PDF ou en image, quel que soit le nom inscrit dans le fichier.
+
 ## [0.2.29] - 2026-12-22
 
 ### Ajouté

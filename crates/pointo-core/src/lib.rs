@@ -25,6 +25,7 @@ pub mod operation;
 pub mod placement;
 pub mod pret;
 pub mod prevision;
+pub mod programmes;
 pub mod rapprochement;
 pub mod recapitulatif;
 pub mod regle;

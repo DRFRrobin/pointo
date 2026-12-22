@@ -21,7 +21,7 @@ pointo-export = { path = "../../crates/pointo-export" }
 tauri = { package = "pointo-web-tauri", path = "tauri" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "hooks"] }
 wasm-bindgen = "0.2"
 
 [target.'cfg(target_family = "wasm")'.dependencies]

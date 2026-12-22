@@ -91,7 +91,7 @@ pub fn abandonne(occupant: &Occupant) -> bool {
 fn processus_vivant(pid: u32) -> Option<bool> {
     use std::os::windows::process::CommandExt;
     const SANS_FENETRE: u32 = 0x0800_0000;
-    let sortie = std::process::Command::new("tasklist")
+    let sortie = std::process::Command::new(pointo_core::programmes::outil_windows("tasklist.exe"))
         .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
         .creation_flags(SANS_FENETRE)
         .output()

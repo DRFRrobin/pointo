@@ -99,7 +99,8 @@ pub fn ouvrir_pdf_discussion(chemin: String) -> Resultat<()> {
         return Err("PDF introuvable.".into());
     }
     #[cfg(windows)]
-    let mut commande = std::process::Command::new("explorer.exe");
+    let mut commande =
+        std::process::Command::new(pointo_core::programmes::outil_windows("explorer.exe"));
     #[cfg(target_os = "macos")]
     let mut commande = std::process::Command::new("open");
     #[cfg(all(unix, not(target_os = "macos")))]

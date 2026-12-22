@@ -6,6 +6,10 @@
 //! Le journal ne survit pas à la fermeture du fichier (« annuler sur la session »).
 //! Les modifications sont déjà enregistrées dans le fichier : l'annulation en est une de plus.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::{Fichier, ResultatStockage};
@@ -37,6 +41,23 @@ fn lot_courant(c: &Connection) -> ResultatStockage<i64> {
         [],
         |r| r.get(0),
     )?)
+}
+
+/// Ce qu'une instruction rejouée a le droit de faire : lire, ajouter, modifier ou retirer des
+/// lignes. Tout le reste est refusé (`ATTACH`, `PRAGMA`, fin de transaction, création ou
+/// suppression de tables) : le texte rejoué vient du fichier, et un fichier reçu d'un inconnu
+/// pourrait y glisser de quoi écrire ailleurs sur le disque.
+fn permis_au_rejeu(action: &AuthAction<'_>) -> bool {
+    matches!(
+        action,
+        AuthAction::Read { .. }
+            | AuthAction::Select
+            | AuthAction::Insert { .. }
+            | AuthAction::Update { .. }
+            | AuthAction::Delete { .. }
+            | AuthAction::Function { .. }
+            | AuthAction::Recursive
+    )
 }
 
 impl Fichier {
@@ -80,6 +101,31 @@ impl Fichier {
             return Err(crate::ErreurStockage::LectureSeule);
         }
         self.modifie = true;
+        // Contrôle posé pour toute la durée du rejeu, mais strict seulement pendant l'exécution
+        // des instructions lues dans le journal.
+        let strict = Arc::new(AtomicBool::new(false));
+        let etat = Arc::clone(&strict);
+        self.connexion
+            .authorizer(Some(move |ctx: AuthContext<'_>| {
+                if !etat.load(Ordering::Relaxed) || permis_au_rejeu(&ctx.action) {
+                    Authorization::Allow
+                } else {
+                    Authorization::Deny
+                }
+            }))?;
+        let resultat = self.rejouer_sous_controle(source, cible, &strict);
+        strict.store(false, Ordering::Relaxed);
+        self.connexion
+            .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)?;
+        resultat
+    }
+
+    fn rejouer_sous_controle(
+        &mut self,
+        source: &str,
+        cible: &str,
+        strict: &AtomicBool,
+    ) -> ResultatStockage<bool> {
         let tx = self.connexion.savepoint()?;
         let lot: Option<i64> = tx
             .query_row(
@@ -108,9 +154,12 @@ impl Fichier {
             "UPDATE parametre SET valeur = ?1 WHERE cle = '_lot'",
             [lot.to_string()],
         )?;
-        for (_, sql) in &instructions {
-            tx.execute_batch(sql)?;
-        }
+        strict.store(true, Ordering::Relaxed);
+        let rejeu = instructions
+            .iter()
+            .try_for_each(|(_, sql)| tx.execute_batch(sql));
+        strict.store(false, Ordering::Relaxed);
+        rejeu?;
         for (seq, _) in &instructions {
             tx.execute("DELETE FROM annuler_journal WHERE seq = ?1", [seq])?;
         }

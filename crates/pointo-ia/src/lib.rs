@@ -185,11 +185,18 @@ impl ReglagesIa {
     /// Les données restent sur le PC (modèle local).
     pub fn local(&self) -> bool {
         match self {
-            ReglagesIa::Desactivee | ReglagesIa::LmStudio { .. } => true,
+            ReglagesIa::Desactivee => true,
+            // LM Studio ou Ollama peuvent être réglés sur une autre machine.
+            ReglagesIa::LmStudio { adresse, .. } => client::adresse_locale(adresse),
             ReglagesIa::Claude { .. } | ReglagesIa::AgentAcp { .. } => false,
             ReglagesIa::Compatible {
                 service, adresse, ..
-            } => *service == Service::Ollama || client::adresse_locale(adresse),
+            } => {
+                let adresse = Some(adresse.trim())
+                    .filter(|a| !a.is_empty())
+                    .unwrap_or(service.adresse_par_defaut());
+                client::adresse_locale(adresse)
+            }
         }
     }
 }

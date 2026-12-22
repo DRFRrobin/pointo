@@ -752,8 +752,12 @@ impl Connexion {
                 "Dossier de travail de l'agent impossible à créer : {e}"
             ))
         })?;
-        let mut commande = Command::new(&lanceur.programme);
+        let programme =
+            crate::node::programme_complet(&lanceur.programme).ok_or(ErreurAcp::NodeAbsent)?;
+        let mut commande = Command::new(programme);
         commande
+            // `cmd` cherche sinon `npx` dans le dossier courant avant le PATH.
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
             .args(&lanceur.arguments)
             .current_dir(&lanceur.dossier)
             .stdin(Stdio::piped())
@@ -1089,7 +1093,7 @@ fn tuer_arbre(enfant: &mut Child) {
     {
         use std::os::windows::process::CommandExt;
         const SANS_FENETRE: u32 = 0x0800_0000;
-        let _ = Command::new("taskkill")
+        let _ = Command::new(pointo_core::programmes::outil_windows("taskkill.exe"))
             .args(["/PID", &enfant.id().to_string(), "/T", "/F"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

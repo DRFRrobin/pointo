@@ -1,0 +1,12 @@
+# Les actions GitHub sont épinglées par empreinte (une étiquette « v5 » peut être déplacée par
+# quelqu'un qui aurait piraté l'action). Dependabot propose, une fois par mois et en une seule PR,
+# de passer aux versions suivantes.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
