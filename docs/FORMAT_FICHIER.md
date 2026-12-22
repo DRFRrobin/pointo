@@ -37,7 +37,7 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `compte` | Comptes : type, devise, solde d'ouverture, carte à débit différé (`compte_lie`, `jour_prelevement`). |
 | `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement ; `ventilation_source` désigne, sur l'opération miroir d'une ligne de ventilation-virement, l'opération ventilée d'origine. |
 | `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). Chaque part a soit une catégorie (`categorie_id`), soit un compte de destination (`compte_virement`, virement façon Money) ; dans ce cas `operation_liee` est l'opération miroir créée sur ce compte (montant opposé, même date). |
-| `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. |
+| `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. `tiers.beneficiaire` (1 : bénéficiaire externe, proposé dans l'onglet Virement ; le virement est alors une seule opération, `moyen_paiement` = `virement`, sans `virement_id`). |
 | `echeance` | Échéances ; `jour` est un JSON (`{"fixe":5}`, `"dernier_du_mois"`…). |
 | `rapprochement` | Rapprochements ; `date_cloture` vide = en cours. |
 | `journal` | Journal d'audit des modifications d'opérations rapprochées (avant / après en JSON). |

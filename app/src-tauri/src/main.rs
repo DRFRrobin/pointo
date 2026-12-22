@@ -444,6 +444,8 @@ fn main() {
             fiches::fusionner_tiers,
             fiches::supprimer_tiers,
             fiches::definir_categorie_tiers,
+            fiches::creer_beneficiaire,
+            fiches::definir_beneficiaire,
             fiches::fiche_categorie,
             fiches::fiche_tiers,
             registre::liste_categories,

@@ -1212,7 +1212,7 @@
           </td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
-            <span>{#if l.virement_de && l.virement_vers}<span class="trajet" title="Virement du compte « {l.virement_de} » vers le compte « {l.virement_vers} »"><span translate="no">{l.virement_de}</span> → <span translate="no">{l.virement_vers}</span></span>{#if l.tiers}{" · "}<span translate="no">{l.tiers}</span>{/if}{:else}<span translate="no">{l.tiers}</span>{/if}{#if l.virement}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
+            <span>{#if l.virement_de && l.virement_vers}<span class="trajet" title={l.externe ? `Virement de « ${l.virement_de} » à « ${l.virement_vers} »` : `Virement du compte « ${l.virement_de} » vers le compte « ${l.virement_vers} »`}><span translate="no">{l.virement_de}</span> → <span translate="no">{l.virement_vers}</span></span>{#if l.tiers && !l.externe}{" · "}<span translate="no">{l.tiers}</span>{/if}{:else}<span translate="no">{l.tiers}</span>{/if}{#if l.virement || l.externe}{" "}<small>(virement)</small>{/if}{#if l.moyen_paiement === "cheque" && l.numero}{" "}<small>n° {l.numero}</small>{/if}{#if l.ventilee}{" "}<small title="Opération ventilée sur plusieurs catégories">(ventilée)</small>{/if}{#if l.pieces}{" "}<button
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}

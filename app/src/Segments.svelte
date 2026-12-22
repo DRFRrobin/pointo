@@ -23,7 +23,8 @@
     border: 1px solid var(--bordure); background: color-mix(in srgb, var(--brume) 70%, var(--surface));
   }
   .segments.large { display: flex; }
-  .large button { flex: 1; }
+  .large button { flex: 1 1 auto; padding-inline: 0.5rem; }
+  .large .libelle { display: block; overflow: hidden; text-overflow: ellipsis; }
   button {
     position: relative; isolation: isolate; border: 0; border-radius: 7px; background: transparent; box-shadow: none; transform: none;
     padding: var(--esp-bouton); font-size: 0.92rem; color: var(--texte); min-width: 0;

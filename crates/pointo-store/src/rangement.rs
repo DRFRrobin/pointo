@@ -430,6 +430,9 @@ pub(crate) mod tests {
         DROP TRIGGER annuler_brouillon_del;
         DROP TRIGGER annuler_brouillon_upd;
         ALTER TABLE brouillon DROP COLUMN moyen_paiement;
+        DROP TRIGGER annuler_tiers_del;
+        DROP TRIGGER annuler_tiers_upd;
+        ALTER TABLE tiers DROP COLUMN beneficiaire;
         DROP TABLE cle_api;
         DROP TABLE compte_rangement;
         DROP TABLE rubrique_compte;

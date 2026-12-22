@@ -3,18 +3,20 @@
   import { sansDoublon } from "./lib/garde.js";
   // Formulaire de saisie ancré sous le registre, comme dans Money : des onglets Dépense,
   // Recette, Virement, Ventilée (Alt+D / Alt+R / Alt+V / Alt+E), une ligne de champs, Entrée pour
-  // enregistrer. Une ligne choisie dans le registre s'y charge pour être corrigée ; Échap revient à
+  // enregistrer. Un virement va vers un autre compte (deux opérations liées) ou vers un bénéficiaire
+  // externe (une opération, tiers = bénéficiaire, moyen = virement). Une ligne choisie dans le registre s'y charge pour être corrigée ; Échap revient à
   // une nouvelle saisie. Raccourcis : + / − / T et Page préc. / suiv. dans la date, petits calculs
   // dans le montant (« 12,50+3,20 »). Après Entrée, le curseur revient sur la date.
   // Pas de champ N° (numéro de chèque) : le numéro d'une opération importée ou saisie avant la
   // v0.1.88 reste dans f.numero et est renvoyé tel quel à l'enregistrement.
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
   import ChoixCategorie from "./ChoixCategorie.svelte";
   import ChoixTiers from "./ChoixTiers.svelte";
+  import { tiersCorrespondant } from "./lib/choixTiers.js";
   import {
-    aujourdHui, detailOperation, detailVirement, enregistrerOperation, enregistrerVirement, tiersDuCompte,
+    aujourdHui, detailOperation, detailVirement, enregistrerOperation, enregistrerVirement, listeTiers, tiersDuCompte,
   } from "./lib/api.js";
   import { versFr, interpreterDate, raccourciDate, calculerMontant, estCalcul, formaterCentimes } from "./lib/saisie.js";
 
@@ -42,12 +44,15 @@
     etat: "non_pointe", ventilation: [], virement_id: null, origine_devise: "", origine_montant: "", origine_taux: "",
     // Virement
     compte_autre: null, sortant: true, montant_credite: "",
+    // Virement externe : le bénéficiaire est dans `tiers` ; `nouveau` : son nom se tape.
+    externe: false, nouveau: false,
   });
 
   let mode = $state("depense");
   let f = $state(nouvelle());
   let texteDate = $state(versFr(aujourdHui()));
   let erreur = $state("");
+  let beneficiaires = $state([]); // noms proposés dans l'onglet Virement
   let tiersCompte = $state([]); // tiers proposés dans « Payé à » / « Reçu de »
   let confirme = $state(false);
   let caseRapproche = $state();
@@ -59,7 +64,8 @@
   const compte = $derived(comptes.find((c) => c.id === compteId));
   const autres = $derived(comptes.filter((c) => c.id !== compteId && !c.ferme));
   const autreCompte = $derived(comptes.find((c) => c.id === f.compte_autre));
-  const devisesDifferentes = $derived(mode === "virement" && autreCompte && compte && autreCompte.devise !== compte.devise);
+  const versExterne = $derived(mode === "virement" && f.externe);
+  const devisesDifferentes = $derived(mode === "virement" && !f.externe && autreCompte && compte && autreCompte.devise !== compte.devise);
   const enEdition = $derived(f.id !== 0 || (f.virement_id ?? 0) !== 0);
   const rapprochee = $derived(f.etat === "rapproche");
 
@@ -83,8 +89,10 @@
   // Tiers du compte, rechargés avec le compte et après chaque enregistrement.
   async function chargerTiers() {
     const id = compteId;
-    const t = await tiersDuCompte(id).catch(() => []);
-    if (id === compteId) tiersCompte = t;
+    const [t, tous] = await Promise.all([tiersDuCompte(id).catch(() => []), listeTiers().catch(() => [])]);
+    if (id !== compteId) return;
+    tiersCompte = t;
+    beneficiaires = tous.filter((x) => x.beneficiaire).map((x) => x.nom).sort((a, b) => a.localeCompare(b, "fr"));
   }
   // Compte changé : nouvelle saisie.
   $effect(() => {
@@ -92,9 +100,45 @@
     untrack(chargerTiers);
     untrack(() => {
       if (f.virement_id || f.id) reinitialiser(f.date);
-      if (mode === "virement" && !f.compte_autre) f.compte_autre = autres[0]?.id ?? null;
+      // Le compte ouvert ne peut pas être aussi l'autre compte du virement.
+      if (mode === "virement" && !f.externe && (!f.compte_autre || f.compte_autre === compteId)) destinationParDefaut();
     });
   });
+
+  /** Virement : le premier autre compte ; sans autre compte, un bénéficiaire. */
+  function destinationParDefaut() {
+    f.compte_autre = autres[0]?.id ?? null;
+    f.externe = !f.compte_autre;
+    f.nouveau = f.externe && !beneficiaires.length;
+  }
+
+  // Valeurs de la liste « Autre compte ou bénéficiaire » : numéro du compte, « b:nom » ou « + ».
+  const destination = $derived(f.externe ? (f.nouveau ? "+" : `b:${f.tiers}`) : f.compte_autre);
+  let champBeneficiaire = $state();
+  async function choisirDestination(v) {
+    if (v === "+") {
+      Object.assign(f, { externe: true, nouveau: true, tiers: "" });
+      await tick();
+      champBeneficiaire?.querySelector("input")?.focus();
+    } else if (typeof v === "string") {
+      Object.assign(f, { externe: true, nouveau: false, tiers: v.slice(2) });
+      proposerCategorie(f.tiers);
+    } else {
+      Object.assign(f, { externe: false, nouveau: false, tiers: "", compte_autre: v });
+    }
+  }
+  /** Catégorie du dernier virement à ce bénéficiaire, sauf si une autre a été choisie. */
+  let categorieProposee = null;
+  function proposerCategorie(nom) {
+    if (enEdition || (f.categorie_id !== null && f.categorie_id !== categorieProposee)) return;
+    categorieProposee = tiersCorrespondant(tiersCompte, nom)?.categorie_id ?? null;
+    f.categorie_id = categorieProposee;
+  }
+  function revenirListe() {
+    f.nouveau = false;
+    f.tiers = "";
+    if (!enEdition && !beneficiaires.length && autres.length) destinationParDefaut();
+  }
 
   function reinitialiser(date = aujourdHui()) {
     f = nouvelle(date);
@@ -102,7 +146,8 @@
     chargee = null;
     erreur = "";
     confirme = false;
-    if (mode === "virement") f.compte_autre = autres[0]?.id ?? null;
+    categorieProposee = null;
+    if (mode === "virement") destinationParDefaut();
     if (mode === "ventilee") mode = "depense";
   }
 
@@ -114,7 +159,7 @@
       chargee = id;
       const montant = String(op.montant ?? "").trim();
       const debit = montant.startsWith("-");
-      const base = { ...nouvelle(op.date), ...op, montant: montant.replace(/^[-+]/, ""), compte_autre: null, sortant: debit, montant_credite: "" };
+      const base = { ...nouvelle(op.date), ...op, montant: montant.replace(/^[-+]/, ""), compte_autre: null, sortant: debit, montant_credite: "", externe: !!op.externe, nouveau: false };
       base.ventilation = (op.ventilation ?? []).map((l) => ({ ...l, montant: String(l.montant ?? "").replace(/^[-+]/, "") }));
       if (op.virement_id) {
         const v = await detailVirement(op.virement_id);
@@ -126,7 +171,10 @@
         base.virement_id = v.id;
         mode = "virement";
       } else if (base.ventilation.length) {
+        base.externe = false;
         mode = "ventilee";
+      } else if (op.externe) {
+        mode = "virement";
       } else {
         mode = debit ? "depense" : "recette";
       }
@@ -149,7 +197,13 @@
       f.categorie_id = f.ventilation[0]?.categorie_id ?? null;
       f.ventilation = [];
     }
-    if (m === "virement" && !f.compte_autre) f.compte_autre = autres[0]?.id ?? null;
+    if (m === "virement" && f.id) {
+      // Opération existante : elle devient un virement vers un bénéficiaire (jamais vers un compte,
+      // qui demanderait une seconde opération).
+      f.sortant = !(mode === "recette" || (mode === "ventilee" && f.sens_ventilee === "recette"));
+      f.externe = true;
+      f.nouveau = !beneficiaires.includes(f.tiers);
+    } else if (m === "virement" && !f.externe && !f.compte_autre) destinationParDefaut();
     mode = m;
   }
 
@@ -215,7 +269,7 @@
     const date = f.date;
     let resume = "";
     try {
-      if (mode === "virement") {
+      if (mode === "virement" && !f.externe) {
         if (!f.compte_autre) {
           erreur = "Choisissez l'autre compte du virement.";
           return;
@@ -232,7 +286,11 @@
         }, confirme);
         resume = `Virement ${f.sortant ? "vers" : "depuis"} ${autreCompte?.nom ?? ""}, ${debite}`;
       } else {
-        const debit = mode === "depense" || (mode === "ventilee" && f.sens_ventilee !== "recette");
+        if (versExterne && !f.tiers.trim()) {
+          erreur = "Choisissez le bénéficiaire du virement, ou tapez son nom.";
+          return;
+        }
+        const debit = mode === "depense" || (versExterne && f.sortant) || (mode === "ventilee" && f.sens_ventilee !== "recette");
         const ventilation = mode === "ventilee"
           ? f.ventilation.filter((l) => l.montant.trim()).map((l) => ({ categorie_id: l.compte_virement ? null : l.categorie_id, compte_virement: l.compte_virement ?? null, montant: signe(l.montant, debit), memo: l.memo ?? "" }))
           : [];
@@ -243,11 +301,14 @@
         const montant = signe(f.montant, debit);
         await enregistrerOperation({
           id: f.id, compte_id: compteId, date, tiers: f.tiers, montant,
-          moyen_paiement: f.moyen_paiement, numero: f.numero, memo: f.memo,
+          moyen_paiement: versExterne ? "virement" : f.moyen_paiement, numero: f.numero, memo: f.memo,
+          marquer_beneficiaire: versExterne,
           categorie_id: mode === "ventilee" ? null : f.categorie_id, ventilation,
           origine_devise: f.origine_devise ?? "", origine_montant: f.origine_montant ?? "", origine_taux: f.origine_taux ?? "",
         }, confirme);
-        resume = [f.tiers.trim(), montant].filter(Boolean).join(", ");
+        resume = versExterne
+          ? `Virement ${f.sortant ? "vers" : "depuis"} ${f.tiers.trim()}, ${formaterCentimes(Math.abs(centimes))}`
+          : [f.tiers.trim(), montant].filter(Boolean).join(", ");
       }
       const etaitEdition = enEdition;
       reinitialiser(date);
@@ -265,7 +326,7 @@
       const o = ONGLETS.find(([, , k]) => k === e.key.toUpperCase());
       if (o) {
         e.preventDefault();
-        changerMode(o[0]);
+        if (!ongletBloque(o[0])) changerMode(o[0]);
         return;
       }
     }
@@ -282,9 +343,14 @@
     }
   }
 
+  // En correction, un virement entre comptes le reste, et une ligne gérée ailleurs (titres,
+  // ventilation d'un autre compte) ne devient pas un virement.
+  const ongletBloque = (m) => enEdition && (m === "virement") !== (mode === "virement")
+    && !!(f.virement_id || f.placement || f.ventilation_source);
+
   /** Alt+D / R / V / E depuis le registre : change d'onglet et place le curseur. */
   export function choisirMode(m) {
-    if (enEdition && (m === "virement") !== (mode === "virement")) return;
+    if (ongletBloque(m)) return;
     changerMode(m);
     champDate?.focus();
   }
@@ -309,7 +375,7 @@
           role="tab"
           aria-selected={mode === m}
           class:actif={mode === m}
-          disabled={(enEdition && (m === "virement") !== (mode === "virement")) || (m === "virement" && !autres.length)}
+          disabled={ongletBloque(m)}
           title="{libelle} (Alt+{k})"
           onclick={() => changerMode(m)}
         >{libelle}</button>
@@ -348,16 +414,37 @@
       {/if}
     {:else}
       <label class="sens">Sens
-        <select bind:value={f.sortant} disabled={enEdition}>
+        <select bind:value={f.sortant} disabled={enEdition && !f.externe}>
           <option value={true}>Vers</option>
           <option value={false}>Depuis</option>
         </select>
       </label>
-      <label class="tiers">Autre compte
-        <select bind:value={f.compte_autre} disabled={enEdition}>
-          {#each autres as c}<option value={c.id}>{c.nom}{c.devise !== compte?.devise ? ` (${c.devise})` : ""}</option>{/each}
-        </select>
-      </label>
+      {#if f.nouveau}
+        <div class="tiers nouveau-beneficiaire" bind:this={champBeneficiaire}>
+          <label>Nouveau bénéficiaire
+            <ChoixTiers tiers={tiersCompte} bind:value={f.tiers} onchoix={(t) => proposerCategorie(t.nom)} placeholder="Nom de la personne" ariaLabel="Nouveau bénéficiaire" />
+          </label>
+          {#if autres.length || beneficiaires.length}
+            <button class="mini" onclick={revenirListe} aria-label="Revenir à la liste" title="Revenir à la liste">✕</button>
+          {/if}
+        </div>
+      {:else}
+        <label class="tiers">Compte ou bénéficiaire
+          <select bind:value={() => destination, choisirDestination} disabled={enEdition && !f.externe}>
+            {#if f.externe && !f.tiers}<option value="b:" disabled>Choisir…</option>{/if}
+            {#if autres.length && !f.id}
+              <optgroup label="Mes comptes">
+                {#each autres as c (c.id)}<option value={c.id} translate="no">{c.nom}{c.devise !== compte?.devise ? ` (${c.devise})` : ""}</option>{/each}
+              </optgroup>
+            {/if}
+            <optgroup label="Bénéficiaires externes">
+              {#if f.externe && f.tiers && !beneficiaires.includes(f.tiers)}<option value="b:{f.tiers}" translate="no">{f.tiers}</option>{/if}
+              {#each beneficiaires as nom (nom)}<option value="b:{nom}" translate="no">{nom}</option>{/each}
+              <option value="+">+ Nouveau bénéficiaire…</option>
+            </optgroup>
+          </select>
+        </label>
+      {/if}
     {/if}
     <label class="montant-champ"><span>Montant{#if compte}{" "}<small translate="no">{compte.devise}</small>{/if}</span>
       <input class="montant" inputmode={appareil.tactile ? "decimal" : undefined} bind:value={f.montant} onblur={finirMontant} placeholder="0,00" autocomplete="off" title="Calculs possibles : 12,50+3,20 · 3*4,99 · (100-12,5)/2" />
@@ -371,7 +458,12 @@
     <button class="primaire enregistrer" onclick={enregistrer} title={rapprochee && !confirme ? MESSAGE_RAPPROCHE : "Enregistrer l'opération (Entrée)"}>{enEdition ? "Enregistrer" : "Ajouter"} <span class="touche" aria-hidden="true">↵</span></button>
   </div>
 
-  <div class="champs second">
+  <div class="champs second" class:externe={versExterne}>
+    {#if versExterne}
+      <label class="categorie">Catégorie
+        <ChoixCategorie {categories} bind:value={f.categorie_id} />
+      </label>
+    {/if}
     {#if mode !== "virement"}
       <label class="moyen">Moyen
         <select bind:value={f.moyen_paiement}>
@@ -382,7 +474,7 @@
     {/if}
     <label class="memo">Mémo <input bind:value={f.memo} autocomplete="off" /></label>
     <span class="liens">
-      {#if mode !== "virement"}
+      {#if mode !== "virement" || f.externe}
         <button class="lien" onclick={() => onplus(f.id || 0)} title="Devise étrangère, pièces jointes, suppression…">Plus…</button>
       {/if}
     </span>
@@ -440,6 +532,8 @@
   .champs { display: grid; grid-template-columns: 7.5rem minmax(9rem, 1.3fr) minmax(10rem, 1.2fr) 8.5rem auto; gap: 0.5rem; align-items: end; }
   .champs.virement { grid-template-columns: 7.5rem 6rem minmax(10rem, 1.5fr) 8.5rem auto auto; }
   .champs.second { grid-template-columns: 9rem minmax(0, 1fr) auto; margin-top: 0.35rem; }
+  .champs.second.externe { grid-template-columns: minmax(12rem, 1fr) minmax(0, 1.6fr) auto; }
+  .nouveau-beneficiaire { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: end; min-width: 0; }
   label { display: grid; gap: 0.1rem; font-size: 0.78rem; color: var(--texte-doux); min-width: 0; position: relative; }
   label :global(input), label :global(select) { width: 100%; box-sizing: border-box; font-size: 0.95rem; }
   .montant { text-align: right; }
@@ -455,7 +549,7 @@
   .erreur { margin: 0.35rem 0 0; }
   @media (max-width: 900px) {
     .champs, .champs.virement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .champs.second { grid-template-columns: 1fr 1fr; }
+    .champs.second, .champs.second.externe { grid-template-columns: 1fr 1fr; }
     .enregistrer { grid-column: 1 / -1; }
   }
 </style>

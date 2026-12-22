@@ -12,6 +12,9 @@ pub struct Tiers {
     pub categorie_par_defaut: Option<CategorieId>,
     /// Libellés bancaires déjà rencontrés pour ce tiers (« CB CARREF MKT 2811 »).
     pub libelles_bancaires: Vec<String>,
+    /// Bénéficiaire externe, proposé comme destination d'un virement.
+    #[serde(default)]
+    pub beneficiaire: bool,
 }
 
 /// Saisie semi-automatique : tiers dont le nom commence par `saisie` (insensible à la casse),
@@ -171,6 +174,7 @@ mod tests {
             nom: nom.into(),
             categorie_par_defaut: None,
             libelles_bancaires: vec![],
+            beneficiaire: false,
         }
     }
 

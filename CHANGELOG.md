@@ -7,6 +7,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.29] - 2026-12-22
+
+### Ajouté
+
+- **Virement vers une personne externe** : dans l'onglet Virement, la liste propose vos comptes et vos **bénéficiaires**, c'est-à-dire les personnes dont le compte n'est pas dans Pointo. « + Nouveau bénéficiaire… » en ajoute un pendant la saisie. L'argent sort du compte et la ligne affiche « Compte courant → Nom de la personne ». Le virement compte comme une dépense, dans la catégorie de votre choix ; « Depuis » inscrit un virement reçu.
+- **Catégories et tiers, onglet Bénéficiaires** : la liste de vos bénéficiaires, pour en ajouter, en renommer ou en retirer. Un tiers existant peut le devenir : cochez « Bénéficiaire de virements » sur sa fiche.
+
+### Modifié
+
+- **Correction d'une opération** : une dépense ou une recette déjà saisie peut devenir un virement vers un bénéficiaire, par l'onglet Virement.
+- **Format du fichier** : un fichier ouvert avec cette version ne s'ouvre plus avec une version plus ancienne. Mettez Pointo à jour sur tous vos PC. Une sauvegarde est faite avant la conversion.
+
 ## [0.2.28] - 2026-12-19
 
 ### Modifié

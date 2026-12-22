@@ -247,7 +247,7 @@
   }
   const creations = (nomCompte = null) => [
     { cle: "action:saisie", libelle: nomCompte ? `Nouvelle opération dans ${nomCompte}` : "Nouvelle opération", icone: "plus", raccourci: versionWeb ? null : "Ctrl+N", mots: "saisir depense recette ajouter creer", faire: () => saisir() },
-    { cle: "action:virement", libelle: "Nouveau virement", icone: "virement", mots: "transfert entre comptes", faire: () => saisir("virement") },
+    { cle: "action:virement", libelle: "Nouveau virement", icone: "virement", mots: "transfert entre comptes beneficiaire externe personne", faire: () => saisir("virement") },
     ...(versionWeb ? [] : [
       { cle: "action:ticket", libelle: "Lire un ticket ou une facture…", icone: "ticket", mots: "photo pdf recu justificatif cheque scanner", faire: () => { demander("tickets"); aller("registre"); } },
       { cle: "action:import", libelle: "Importer un relevé", icone: "import", mots: "ofx qif csv banque", faire: () => aller("import") },

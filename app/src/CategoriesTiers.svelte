@@ -1,6 +1,7 @@
 <script>
   import { sansDoublon } from "./lib/garde.js";
-  // « Catégories et tiers » façon Money : la liste à gauche (deux onglets, recherche), la fiche
+  // « Catégories et tiers » façon Money : la liste à gauche (catégories, tiers, et parmi eux les
+  // bénéficiaires de virements ; recherche), la fiche
   // de l'élément choisi à droite : totaux du mois et de l'année, douze mois en barres, dernières
   // opérations (clic : ouvertes dans leur registre), budget. Les actions (renommer, fusionner,
   // catégorie par défaut d'un tiers, supprimer) se font depuis la fiche.
@@ -14,12 +15,12 @@
   import { dateFr } from "./lib/format.js";
   import {
     listeCategories, creerCategorie, renommerCategorie, fusionnerCategories, supprimerCategorie,
-    listeTiers, renommerTiers, fusionnerTiers, supprimerTiers, definirCategorieTiers, ficheCategorie, ficheTiers,
+    listeTiers, renommerTiers, fusionnerTiers, supprimerTiers, definirCategorieTiers, creerBeneficiaire, definirBeneficiaire, ficheCategorie, ficheTiers,
   } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onoperation = () => {}, onaller = () => {} } = $props();
 
-  let vue = $state("categories"); // ou "tiers"
+  let vue = $state("categories"); // ou "tiers", ou "beneficiaires" (les tiers proposés dans l'onglet Virement)
   let categories = $state([]);
   let tiers = $state([]);
   let filtre = $state("");
@@ -28,6 +29,7 @@
   let erreur = $state("");
   let nouveau = $state({ nom: "", parent: null, nature: "depense" });
   let ajout = $state(false);
+  let nouveauBeneficiaire = $state("");
   let renomme = $state(null); // texte en cours
   let fusion = $state(null); // id cible
 
@@ -35,7 +37,8 @@
   const enfants = (id) => categories.filter((c) => c.parent_id === id);
   const normal = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const garde = (texte) => !filtre.trim() || normal(texte).includes(normal(filtre.trim()));
-  const tiersFiltres = $derived(tiers.filter((t) => garde(`${t.nom} ${t.libelles.join(" ")} ${t.categorie}`)).sort((a, b) => a.nom.localeCompare(b.nom, "fr")));
+  const tiersFiltres = $derived(tiers.filter((t) => (vue !== "beneficiaires" || t.beneficiaire) && garde(`${t.nom} ${t.libelles.join(" ")} ${t.categorie}`)).sort((a, b) => a.nom.localeCompare(b.nom, "fr")));
+  const beneficiaires = $derived(tiers.filter((t) => t.beneficiaire));
   const element = $derived(vue === "categories" ? categories.find((c) => c.id === choix) : tiers.find((t) => t.id === choix));
 
   async function charger() {
@@ -76,6 +79,7 @@
     vue = v;
     choix = null;
     filtre = "";
+    ajout = false;
   }
 
   const agir = sansDoublon(agirSansGarde);
@@ -118,11 +122,26 @@
       choix = null;
     }, "Supprimé.");
   }
+  function ajouterBeneficiaire() {
+    const nom = nouveauBeneficiaire.trim();
+    if (!nom) return;
+    agir(async () => {
+      choix = await creerBeneficiaire(nom);
+      nouveauBeneficiaire = "";
+      ajout = false;
+    }, "Bénéficiaire ajouté : il est proposé dans l'onglet Virement.");
+  }
+  function marquerBeneficiaire(id, oui) {
+    agir(async () => {
+      await definirBeneficiaire(id, oui);
+      if (!oui && vue === "beneficiaires") choix = null;
+    }, oui ? "Bénéficiaire ajouté : il est proposé dans l'onglet Virement." : "Retiré des bénéficiaires. Ses opérations ne changent pas.");
+  }
   function categorieParDefaut(id) {
     agir(() => definirCategorieTiers(choix, id), "Catégorie par défaut enregistrée : elle sera proposée à la saisie.");
   }
 
-  const peutSupprimer = (x) => x.usages === 0 && (vue === "tiers" || !enfants(x.id).length);
+  const peutSupprimer = (x) => x.usages === 0 && (vue !== "categories" || !enfants(x.id).length);
   const supprimable = $derived(element && peutSupprimer(element));
 
   // Clic droit sur une catégorie ou un tiers : ses actions, sans passer par la fiche.
@@ -144,6 +163,7 @@
         libelle: "Nouvelle sous-catégorie…", icone: "plus",
         action: async () => { nouveau.parent = x.id; ajout = true; await tick(); champNouveau?.focus(); },
       },
+      !lectureSeule && !categorie && { libelle: x.beneficiaire ? "Retirer des bénéficiaires" : "Ajouter aux bénéficiaires", icone: "virement", action: () => marquerBeneficiaire(x.id, !x.beneficiaire) },
       "-",
       !lectureSeule && {
         libelle: "Supprimer", icone: "corbeille", danger: true, desactive: !peutSupprimer(x),
@@ -159,11 +179,11 @@
 
 <div class="volets">
   <section class="liste carte" aria-label="Liste">
-    <Segments large etiquette="Catégories ou tiers" options={[["categories", "Catégories", categories.length], ["tiers", "Tiers", tiers.length]]} valeur={vue} onchoisir={changerVue} />
+    <Segments large etiquette="Catégories, tiers ou bénéficiaires" options={[["categories", "Catégories", categories.length], ["tiers", "Tiers", tiers.length], ["beneficiaires", "Bénéficiaires", beneficiaires.length]]} valeur={vue} onchoisir={changerVue} />
     <div class="outils">
-      <input type="search" placeholder={vue === "categories" ? "Filtrer les catégories" : "Filtrer les tiers"} bind:value={filtre} aria-label="Filtrer" />
-      {#if vue === "categories" && !lectureSeule}
-        <button class="mini" onclick={() => (ajout = !ajout)} aria-expanded={ajout}>+ Nouvelle</button>
+      <input type="search" placeholder={vue === "categories" ? "Filtrer les catégories" : vue === "tiers" ? "Filtrer les tiers" : "Filtrer les bénéficiaires"} bind:value={filtre} aria-label="Filtrer" />
+      {#if vue !== "tiers" && !lectureSeule}
+        <button class="mini" onclick={async () => { ajout = !ajout; await tick(); if (ajout) champNouveau?.focus(); }} aria-expanded={ajout}>{vue === "categories" ? "+ Nouvelle" : "+ Nouveau"}</button>
       {/if}
     </div>
     {#if ajout && vue === "categories"}
@@ -177,6 +197,12 @@
           <select bind:value={nouveau.nature} aria-label="Nature"><option value="depense">Dépense</option><option value="revenu">Revenu</option></select>
         {/if}
         <button class="primaire" disabled={!nouveau.nom.trim()} onclick={() => agir(async () => { await creerCategorie(nouveau.parent, nouveau.nom, nouveau.nature); nouveau.nom = ""; ajout = false; }, "Catégorie créée.")}>Ajouter</button>
+      </div>
+    {/if}
+    {#if ajout && vue === "beneficiaires"}
+      <div class="ajout" transition:slide={{ duration: duree(160) }}>
+        <input placeholder="Nom de la personne" aria-label="Nom du bénéficiaire" bind:value={nouveauBeneficiaire} bind:this={champNouveau} onkeydown={(e) => e.key === "Enter" && ajouterBeneficiaire()} />
+        <button class="primaire" disabled={!nouveauBeneficiaire.trim()} onclick={ajouterBeneficiaire}>Ajouter</button>
       </div>
     {/if}
     <ul class="elements">
@@ -193,7 +219,7 @@
         {#each tiersFiltres as t}
           {@render ligne(t, false)}
         {:else}
-          <li class="doux">Aucun tiers.</li>
+          <li class="doux">{vue === "tiers" ? "Aucun tiers." : "Aucun bénéficiaire."}</li>
         {/each}
       {/if}
     </ul>
@@ -202,7 +228,8 @@
   <section class="fiche" aria-live="polite">
     {#if !element}
       <div class="carte vide">
-        <p>Choisissez {vue === "categories" ? "une catégorie" : "un tiers"} à gauche pour voir ses totaux, ses douze derniers mois et ses dernières opérations.</p>
+        {#if vue === "beneficiaires"}<p>Les bénéficiaires sont les personnes à qui vous faites des virements sans suivre leur compte dans Pointo. Dans le registre, onglet Virement, choisissez-les à la place d'un de vos comptes.</p>{/if}
+        <p>Choisissez {vue === "categories" ? "une catégorie" : vue === "tiers" ? "un tiers" : "un bénéficiaire"} à gauche pour voir ses totaux, ses douze derniers mois et ses dernières opérations.</p>
         {#if vue === "tiers"}<p><button class="lien" onclick={() => onaller("rapports", { rapport: "tiers" })}>Voir le rapport « Qui je paie » →</button></p>{/if}
       </div>
     {:else}
@@ -247,9 +274,10 @@
             </select>
             {#if fusion !== null}<button class="primaire mini" onclick={fusionner}>Fusionner</button>{/if}
           </span>
-          {#if vue === "tiers"}
+          {#if vue !== "categories"}
+            <label class="defaut"><input type="checkbox" checked={element.beneficiaire} onchange={(e) => marquerBeneficiaire(element.id, e.currentTarget.checked)} /> Bénéficiaire de virements</label>
             <label class="defaut">Catégorie par défaut
-              <select value={element.categorie_id} onchange={(e) => categorieParDefaut(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}>
+              <select value={element.categorie_id ?? ""} onchange={(e) => categorieParDefaut(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}>
                 <option value="">Aucune</option>
                 {#each categories as c}<option value={c.id}>{c.libelle}</option>{/each}
               </select>
@@ -288,7 +316,7 @@
 {#snippet ligne(x, sous)}
   <li>
     <button class="element" class:sous class:actif={choix === x.id} aria-current={choix === x.id ? "true" : undefined} onclick={() => (choix = x.id)} oncontextmenu={(e) => menuElement(e, x)}>
-      <span class="nom">{vue === "categories" ? x.nom : x.nom}{#if vue === "tiers" && x.categorie}<small>{x.categorie}</small>{/if}</span>
+      <span class="nom">{vue === "categories" ? x.nom : x.nom}{#if vue !== "categories" && x.categorie}<small>{x.categorie}</small>{/if}</span>
       <span class="usages" title="Nombre d'opérations">{x.usages}</span>
     </button>
   </li>

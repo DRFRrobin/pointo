@@ -4,6 +4,8 @@
 //! Les formulaires échangent des **textes** (« 12,50 », `2026-11-29`) : la validation et les
 //! messages en français sont ici, la logique métier reste dans `pointo-core` / `pointo-store`.
 
+use std::collections::HashSet;
+
 use pointo_core::date::Date;
 use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
 use pointo_core::{
@@ -60,6 +62,8 @@ pub struct LigneRegistreDto {
     /// Virement : compte d'où part l'argent et compte où il arrive.
     pub virement_de: Option<String>,
     pub virement_vers: Option<String>,
+    /// Virement avec un bénéficiaire externe : une seule opération, `virement` reste faux.
+    pub externe: bool,
     pub ventilee: bool,
     pub devise_origine: Option<String>,
     /// Nombre de pièces jointes (trombone dans le registre).
@@ -104,6 +108,13 @@ impl FiltreForm {
     }
 }
 
+/// Virement vers (ou depuis) un bénéficiaire : payé par virement, sans second compte Pointo.
+fn est_virement_externe(o: &Operation, beneficiaires: &HashSet<TiersId>) -> bool {
+    !o.est_virement()
+        && o.moyen_paiement == Some(MoyenPaiement::Virement)
+        && o.tiers_id.is_some_and(|t| beneficiaires.contains(&t))
+}
+
 pub fn construire_registre(
     f: &Fichier,
     compte: CompteId,
@@ -116,10 +127,20 @@ pub fn construire_registre(
     let filtre = filtre.vers_filtre(devise)?;
     let lignes = f.registre(compte, &filtre, tri, decroissant).map_err(msg)?;
     let pieces = f.resume_pieces().map_err(msg)?;
+    let beneficiaires = f.beneficiaires().map_err(msg)?;
     Ok(lignes
         .into_iter()
         .map(|l| {
             let o = &l.operation;
+            let externe = est_virement_externe(o, &beneficiaires);
+            let (virement_de, virement_vers) = match (&l.virement, &l.tiers) {
+                (Some((de, vers)), _) => (Some(de.clone()), Some(vers.clone())),
+                (None, Some(t)) if externe && o.montant.en_centimes() < 0 => {
+                    (Some(infos.nom.clone()), Some(t.clone()))
+                }
+                (None, Some(t)) if externe => (Some(t.clone()), Some(infos.nom.clone())),
+                _ => (None, None),
+            };
             LigneRegistreDto {
                 id: o.id.0,
                 date: o.date.to_string(),
@@ -140,8 +161,9 @@ pub fn construire_registre(
                 moyen_paiement: o.moyen_paiement,
                 numero: o.numero.clone().unwrap_or_default(),
                 virement: o.est_virement(),
-                virement_de: l.virement.as_ref().map(|v| v.0.clone()),
-                virement_vers: l.virement.as_ref().map(|v| v.1.clone()),
+                virement_de,
+                virement_vers,
+                externe,
                 ventilee: !o.ventilation.is_empty(),
                 devise_origine: o.origine.map(|x| x.devise.code().to_owned()),
                 pieces: pieces.get(&o.id).map_or(0, |p| p.nombre),
@@ -218,6 +240,12 @@ pub struct OperationForm {
     /// Achat, vente ou dividende de titres (lecture seule : se gère dans l'écran Placements).
     #[serde(default)]
     pub placement: bool,
+    /// Virement avec un bénéficiaire externe (lecture seule : déduit du tiers et du moyen).
+    #[serde(default)]
+    pub externe: bool,
+    /// Saisie depuis l'onglet « Virement » : le tiers est rangé parmi les bénéficiaires.
+    #[serde(default, skip_serializing)]
+    pub marquer_beneficiaire: bool,
 }
 
 fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
@@ -275,6 +303,8 @@ fn operation_en_form(f: &Fichier, o: &Operation) -> Resultat<OperationForm> {
             None => None,
         },
         placement: f.mouvement_de_operation(o.id).map_err(msg)?.is_some(),
+        externe: est_virement_externe(o, &f.beneficiaires().map_err(msg)?),
+        marquer_beneficiaire: false,
     })
 }
 
@@ -369,6 +399,9 @@ pub fn enregistrer_operation_dans(
         if let Some(nom) = &nom_tiers {
             let id = f.tiers_ou_creer(nom)?;
             op.tiers_id = Some(id);
+            if form.marquer_beneficiaire {
+                f.definir_beneficiaire(id, true)?;
+            }
             if op.categorie_id.is_none() && op.ventilation.is_empty() {
                 let regle = f.appliquer_regles(nom, &op.memo)?;
                 op.categorie_id = regle.and_then(|r| r.categorie);
@@ -1072,6 +1105,8 @@ mod tests {
             libelle_bancaire: None,
             ventilation_source: None,
             placement: false,
+            externe: false,
+            marquer_beneficiaire: false,
         }
     }
 
@@ -1122,6 +1157,45 @@ mod tests {
         saisie.ventilation[0].categorie_id = None;
         let e = enregistrer_operation_dans(&mut f, &saisie, false).unwrap_err();
         assert!(e.contains("catégorie ou un compte"), "{e}");
+    }
+
+    #[test]
+    fn virement_vers_un_beneficiaire_externe() {
+        let (mut f, c) = fichier();
+        let mut saisie = form(c, "-50,00");
+        saisie.tiers = "Élise Exemple".into();
+        saisie.moyen_paiement = Some(MoyenPaiement::Virement);
+        saisie.marquer_beneficiaire = true;
+        let id = enregistrer_operation_dans(&mut f, &saisie, false).unwrap();
+        let lire = |f: &Fichier| {
+            construire_registre(f, c, &FiltreForm::default(), ColonneTri::Date, false).unwrap()
+        };
+        let l = &lire(&f)[0];
+        assert!(l.externe && !l.virement);
+        assert_eq!(l.virement_de.as_deref(), Some("Courant"));
+        assert_eq!(l.virement_vers.as_deref(), Some("Élise Exemple"));
+        assert_eq!(l.solde_centimes, -5_000);
+
+        // Corrigée en argent reçu : le trajet s'inverse, le tiers reste bénéficiaire.
+        let mut relu =
+            operation_en_form(&f, &f.obtenir_operation(OperationId(id)).unwrap()).unwrap();
+        assert!(relu.externe && !relu.marquer_beneficiaire);
+        relu.montant = "50,00".into();
+        enregistrer_operation_dans(&mut f, &relu, false).unwrap();
+        assert_eq!(lire(&f)[0].virement_de.as_deref(), Some("Élise Exemple"));
+
+        // Payée par carte, ce n'est plus un virement.
+        relu.moyen_paiement = Some(MoyenPaiement::Carte);
+        enregistrer_operation_dans(&mut f, &relu, false).unwrap();
+        assert!(!lire(&f)[0].externe);
+        assert_eq!(lire(&f)[0].virement_de, None);
+
+        // Trois écritures, trois Ctrl+Z : opération et bénéficiaire disparaissent ensemble.
+        for _ in 0..3 {
+            assert!(f.annuler().unwrap());
+        }
+        assert!(f.lister_tiers().unwrap().is_empty());
+        assert!(f.operations_du_compte(c).unwrap().is_empty());
     }
 
     #[test]
