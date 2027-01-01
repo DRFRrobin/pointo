@@ -23,7 +23,7 @@ export const STATUTS = {
 export function quand(horodatage, maintenant = new Date()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(horodatage ?? "");
   if (!m) return "";
-  const [, a, mo, j, h, mi, ext] = m;
+  const [, a, mo, j, h, mi] = m;
   const d = new Date(+a, +mo - 1, +j, +h, +mi);
   const memeJour = d.toDateString() === maintenant.toDateString();
   if (memeJour) return `${h} h ${mi}`;

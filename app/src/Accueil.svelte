@@ -321,7 +321,7 @@
             <p class="doux">Calcul…</p>
           {:else if habitude.length}
             <ul class="habitude">
-              {#each habitude as l, i (l.libelle)}
+              {#each habitude as l (l.libelle)}
                 {@const e = ecart(l.centimes, l.moyenne)}
                 <li title="Ce mois-ci : {montantCourt(Math.abs(l.centimes))} {symbole(depenses.devise)} · moyenne sur 12 mois : {montantCourt(Math.abs(l.moyenne))} {symbole(depenses.devise)}">
                   <span class="nom-barre" translate="no">{l.libelle}</span>

@@ -180,6 +180,7 @@ class Composition {
   /** Remplace les caractères absents des polices (émojis…) : le PDF n'affiche jamais de carré vide. */
   propre(texte) {
     const font = this.p.regulier.embedder?.font;
+    // eslint-disable-next-line no-misleading-character-class -- caractères invisibles, retirés un à un
     let s = String(texte ?? "").replace(/\t/g, "    ").replace(/[​-‍️]/g, "");
     if (!font?.hasGlyphForCodePoint) return s;
     let sortie = "";

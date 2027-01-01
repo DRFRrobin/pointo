@@ -29,7 +29,7 @@ export function ressembleTexte(t) {
   if (s.length < 2) return false;
   const sansTrous = s.replace(/\{\d+\}/g, "");
   if (!/\p{L}{2}/u.test(sansTrous)) return false;
-  if (/^[a-z0-9_.\-\/:#]+$/.test(s)) return false; // identifiant, chemin, classe
+  if (/^[a-z0-9_.\-/:#]+$/.test(s)) return false; // identifiant, chemin, classe
   if (/^(https?:|mailto:|data:|var\(|#[0-9a-f]{3})/i.test(s)) return false;
   if (/[{};]\s*$/.test(s) && /:\s*[^ ]+;/.test(s)) return false; // CSS
   if (/^[A-Z0-9_]+$/.test(s)) return false; // CONSTANTE

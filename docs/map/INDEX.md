@@ -3,7 +3,7 @@
 **But** : logiciel libre Windows de comptes personnels façon Microsoft Money (registre, pointage, rapprochement), entièrement local ; IA optionnelle (tickets, assistant, MCP).
 **Stack** : Rust (workspace, 9 crates) + Tauri 2 ; interface Svelte 5 + Vite (`app/`) ; même moteur en WebAssembly pour Pointo en ligne (`app/web`) ; SQLite / SQLCipher (fichier `.pointo`). Version : `Cargo.toml` › `workspace.package.version` (= `app/package.json`).
 
-**Commandes** : `cargo test` (bibliothèques seules) · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo fmt --all` · `cd app && npm ci && npm test` (tests JS + CHANGELOG) · `npm run verifier` (paramètres des commandes Tauri) · `npm run build` (avant `-p pointo-app`) · `cargo tauri dev` / `cargo tauri build` (depuis `app/src-tauri`) · Pointo en ligne : `npm run moteur:web`, `npm run dev:web` (port 1421), `npm run build:web` (prérequis : `app/web/README.md`).
+**Commandes** : `cargo test` (bibliothèques seules) · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo fmt --all` · `cd app && npm ci && npm test` (tests JS + CHANGELOG) · `npm run verifier` (paramètres des commandes Tauri) · `npm run lint` (ESLint) · `npm run types` (svelte-check) · `npm run build` (avant `-p pointo-app`) · `cargo tauri dev` / `cargo tauri build` (depuis `app/src-tauri`) · Pointo en ligne : `npm run moteur:web`, `npm run dev:web` (port 1421), `npm run build:web` (prérequis : `app/web/README.md`).
 
 | Fichier | Contenu |
 |---|---|

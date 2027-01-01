@@ -12,14 +12,14 @@
 ## Chaque PR
 - Incrémenter la version de patch (sauf PR de documentation seule : un changement de version déclenche une release) dans `Cargo.toml` (workspace), `app/package.json`, `app/package-lock.json`, `app/src-tauri/tauri.conf.json` (et `Cargo.lock`, `app/web/Cargo.lock`).
 - Ajouter `## [x.y.z] - AAAA-MM-JJ` dans `CHANGELOG.md`, rédigé pour l'utilisateur (Ajouté / Modifié / Corrigé) ; `npm test` le vérifie.
-- Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier`.
+- Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier && npm run lint && npm run types` (`types` : svelte-check ; les familles d'erreurs déjà présentes sont tolérées, liste dans `scripts/verifier-types.mjs`).
 - Suivre `.github/pull_request_template.md`.
 
 ## Interface
 - Nouvelle commande Tauri (`#[tauri::command(async)]`) : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
 - Nouveau module d'écran à reprendre dans Pointo en ligne : l'ajouter à `MODULES` (`app/web/build.rs`) **et** à `app/web/src/lib.rs`. Une commande ajoutée à un module déjà repris y arrive seule ; elle ne doit donc pas dépendre de Windows ni du réseau.
 - Confirmer une action réussie avec `annoncerAnnulable` (ou `annoncer`), pas avec un texte dans la page qui la décale ; les erreurs d'un formulaire restent à côté de lui.
-- Nouvel écran : `.entete-page` (titre = libellé de la barre latérale, aide « ? », actions), formulaires en `.champs-ligne`, état vide en `.ecran-vide`, tableau large dans `.defile-x` (`app.css`).
+- Nouvel écran : l'ajouter à `CHARGEURS` (`lib/ecrans.js`), jamais en `import` direct dans `App.svelte` ; `.entete-page` (titre = libellé de la barre latérale, aide « ? », actions), formulaires en `.champs-ligne`, état vide en `.ecran-vide`, tableau large dans `.defile-x` (`app.css`).
 - Fenêtre (`<dialog>`) : `.tete-dialogue` (titre, croix) et `.pied-dialogue` (Supprimer à gauche, Fermer et Enregistrer à droite, toujours visibles). Elle renvoie son message par `onmodifie(message)` : une annonce ne se clique pas sous une fenêtre ouverte.
 - Devise affichée : `symbole(code)` ou `montantDevise` (`lib/format.js`), jamais le code brut.
 - Nouvelle fonction : la rendre trouvable dans Ctrl+K (`entreesPalette` d'`App.svelte`, avec `cle`, `icone`, `mots`), et dans « Nouveau » (`creations`) si elle crée quelque chose.
