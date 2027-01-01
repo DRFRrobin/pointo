@@ -1,8 +1,13 @@
-# Les actions GitHub sont épinglées par empreinte (une étiquette « v5 » peut être déplacée par
-# quelqu'un qui aurait piraté l'action). Dependabot propose, une fois par mois et en une seule PR,
-# de passer aux versions suivantes.
+# Dependabot propose les mises à jour une fois par mois. Les versions mineures et correctives
+# arrivent groupées (une PR par bloc ci-dessous) ; une version majeure a sa propre PR, car elle
+# demande souvent d'adapter le code.
+#
+# Les règles `ignore` ci-dessous ne visent que ces PR mensuelles : une mise à jour de sécurité
+# reste proposée (réglage à activer une fois, voir docs/REGLAGES_DEPOT.md).
 version: 2
 updates:
+  # Les actions GitHub sont épinglées par empreinte (une étiquette « v5 » peut être déplacée par
+  # quelqu'un qui aurait piraté l'action).
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -10,3 +15,48 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Bibliothèques et application de bureau (Cargo.lock de la racine).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      cargo:
+        update-types: [minor, patch]
+    ignore:
+      # Liée à la version d'ONNX Runtime du module OCR publié (module-ocr.yml) : à changer ensemble.
+      - dependency-name: ort
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+
+  # Pointo en ligne (Cargo.lock à part). La CI des PR ne le compile pas : le construire à la main
+  # avant de fusionner (app/web/README.md).
+  - package-ecosystem: cargo
+    directory: /app/web
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      cargo-web:
+        update-types: [minor, patch]
+    ignore:
+      # Doit rester égale à la version de wasm-bindgen-cli installée par site.yml : à changer ensemble.
+      - dependency-name: wasm-bindgen
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+
+  # Interface Svelte.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      npm:
+        update-types: [minor, patch]
