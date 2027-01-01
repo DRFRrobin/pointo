@@ -5,9 +5,10 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 ## Racine
 - `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
 - `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (signaler une faille), `deny.toml` (cargo-deny), `rustfmt.toml`.
-- `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
+- `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `SIGNATURE_WINDOWS.md` (certificat de code et secrets), `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
 - `.github/workflows/` : `ci.yml` (format, bibliothèques, application, Pointo en ligne, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, Cargo, Cargo de `app/web`, npm ; mensuel). `protection-main.json` (règles de `main` à importer dans GitHub, voir `docs/REGLAGES_DEPOT.md`). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
+- `outils/signature/` : scripts PowerShell de signature Windows, appelés par `release.yml` seulement si les secrets existent.
 - `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
 ## crates/pointo-core/src (métier pur)

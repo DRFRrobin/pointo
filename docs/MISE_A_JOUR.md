@@ -40,4 +40,6 @@ Sans la CLI `gh` : Réglages du dépôt → Secrets and variables → Actions �
 
 ## Pas encore fait
 
-Canaux Stable / Bêta (tâche 1d.11 du plan) et signature de code Windows (SmartScreen).
+Canaux Stable / Bêta (tâche 1d.11 du plan).
+
+La signature de code Windows (SmartScreen) est prête côté publication ; il manque le certificat : voir [SIGNATURE_WINDOWS.md](SIGNATURE_WINDOWS.md).
