@@ -475,6 +475,8 @@ const factice = {
     { echeance_id: 4, date: "2026-12-10", compte: "Compte courant (factice)", compte_destination: null, libelle: "Netflix", montant: "-13,99", centimes: -1399, mode: "automatique", nombre: 1 },
     { echeance_id: 5, date: "2026-12-15", compte: "Compte courant (factice)", compte_destination: "Livret A (factice)", libelle: "Épargne mensuelle", montant: "200,00", centimes: 20000, mode: "automatique", nombre: 1 },
   ],
+  canal_mise_a_jour: "stable",
+  regler_canal_mise_a_jour: ({ canal } = {}) => canal,
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
@@ -869,6 +871,9 @@ export async function ecouterRessources(rappel) {
 /** Interface prête : l'écran de démarrage peut céder la place à la fenêtre principale. */
 export const demarragePret = () => (dansTauri ? appeler("demarrage_pret") : Promise.resolve());
 export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
+/** Canal des mises à jour de ce PC : « stable » ou « beta ». */
+export const canalMiseAJour = () => appeler("canal_mise_a_jour");
+export const reglerCanalMiseAJour = (canal) => appeler("regler_canal_mise_a_jour", { canal });
 export async function installerMiseAJour() {
   // Avancement réel du téléchargement (événement « maj-progression » envoyé par maj.rs).
   const arret = dansTauri

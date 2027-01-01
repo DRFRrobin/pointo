@@ -5,10 +5,21 @@ Pointo vérifie au démarrage (et avec le bouton ⟳ de l'en-tête) s'il existe 
 ## Comment ça marche
 
 1. Le workflow **Release** construit les installateurs, les **signe** avec une clé privée (celle de la mise à jour, différente d'une signature de code Windows) et joint à la release les fichiers `.sig` et `latest.json`.
-2. L'application interroge `https://github.com/DRFRrobin/pointo/releases/latest/download/latest.json`, vérifie la signature avec la clé publique intégrée, puis télécharge et lance l'installateur.
+2. L'application (canal Stable) interroge `https://github.com/DRFRrobin/pointo/releases/latest/download/latest.json`, vérifie la signature avec la clé publique intégrée, puis télécharge et lance l'installateur.
 3. Tant que les deux secrets ci-dessous n'existent pas, le workflow fonctionne comme avant (sans fichiers de mise à jour) et l'application répond « mise à jour automatique non activée ». Rien ne casse.
 
-Quand la mise à jour est active, les releases sont publiées comme **versions normales** et non comme pré-versions (GitHub ignore les pré-versions pour `releases/latest`).
+## Canaux Stable et Bêta
+
+Chacun choisit son canal dans Paramètres › Mises à jour (Stable par défaut, mémorisé dans `maj.json` sur ce PC).
+
+- **Bêta** : chaque version fusionnée sur `main` est publiée en **pré-version** par le workflow Release. Ses `latest.json` et `latest-portable.json` sont copiés dans la pré-version fixe `canal-beta`, que lisent les PC en bêta (et le canal Stable si elle ne répond pas). Ne pas supprimer `canal-beta`.
+- **Stable** : GitHub ignore les pré-versions pour `releases/latest`, donc les autres PC ne voient rien tant qu'une bêta n'est pas **promue**.
+
+**Publier une version stable** : onglet Actions → **Promouvoir en stable** → Run workflow, avec le tag de la bêta (ex. `v0.2.35`). Rien n'est reconstruit : les fichiers essayés en bêta passent à tout le monde, et les notes regroupent celles de toutes les versions depuis la stable précédente. Une version plus ancienne que la stable actuelle est refusée. Un correctif urgent suit le même chemin : il suffit de le promouvoir dès sa publication.
+
+Une release laissée en brouillon (« publier » décoché) n'entre pas dans le canal Bêta. Une fois publiée à la main en pré-version, la promotion la met aussi dans ce canal.
+
+Revenir de Bêta à Stable ne réinstalle pas une version plus ancienne : Pointo attend la prochaine stable plus récente.
 
 ## Version portable
 
@@ -35,9 +46,9 @@ Sans la CLI `gh` : Réglages du dépôt → Secrets and variables → Actions �
 ## Après l'activation
 
 - La première version construite avec les clés (la prochaine release) doit être **installée à la main** : les versions déjà installées n'ont pas encore le code de mise à jour.
-- Ensuite, chaque nouvelle release (version qui change dans `Cargo.toml`) sera proposée automatiquement aux applications installées.
-- Pour essayer : installez la version N, publiez la N+1, relancez Pointo : le bandeau « Pointo N+1 est disponible » apparaît.
+- Ensuite, chaque nouvelle release (version qui change dans `Cargo.toml`) sera proposée automatiquement aux applications du canal Bêta, puis à toutes une fois promue.
+- Pour essayer : installez la version N, publiez la N+1, choisissez le canal Bêta, relancez Pointo : le bandeau « Pointo N+1 est disponible » apparaît.
 
 ## Pas encore fait
 
-Canaux Stable / Bêta (tâche 1d.11 du plan) et signature de code Windows (SmartScreen).
+Signature de code Windows (SmartScreen).

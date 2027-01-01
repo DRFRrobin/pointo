@@ -6,7 +6,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
 - `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `deny.toml` (cargo-deny), `rustfmt.toml`.
 - `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
-- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, une PR par mois). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
+- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto en bêta), `promouvoir.yml` (bêta → stable, à la main ; scripts dans `outils/versions/`), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, une PR par mois). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
 - `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
@@ -42,7 +42,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
 - `lecture.rs` : lecture d'un fichier choisi avec taille maximale, `chemin_reseau`.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
-- Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour.
+- Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour et canal (`maj.json`).
 - Registre et comptes : `commandes.rs` Accueil et comptes (partagé avec la version web) · `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
 - Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
 - IA : `ia.rs` réglages, ordre/secours · `assistant.rs` onglet Questions · `ticket.rs` validation ticket · `ocr.rs` module local · `brouillons.rs` « À valider » · `partage.rs` PDF d'une discussion · `mcp.rs` serveur MCP · `claude_desktop.rs` · `telephone.rs`.

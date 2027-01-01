@@ -1,0 +1,74 @@
+# Passe une version bêta déjà publiée sur le canal Stable, sans la reconstruire : les fichiers
+# installés par tous sont exactement ceux essayés en bêta. Ses notes regroupent celles de toutes
+# les bêtas depuis la version stable précédente. Se lance à la main (onglet Actions).
+name: Promouvoir en stable
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version bêta à proposer à tout le monde (ex. v0.2.35)."
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: promouvoir
+
+jobs:
+  promouvoir:
+    name: Bêta vers Stable
+    # Scripts et CHANGELOG viennent de `main`, jamais d'une autre branche.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      # Par l'environnement, jamais recopié dans un script (voir release.yml).
+      TAG: ${{ github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Vérifier la version
+        id: version
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag « $TAG » invalide (attendu : vX.Y.Z)."; exit 1
+          fi
+          etat="$(gh release view "$TAG" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"')"
+          if [ "$etat" != "false true" ]; then
+            echo "::error::$TAG n'est pas une bêta publiée (brouillon, ou déjà stable)."; exit 1
+          fi
+          stable="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          if [ "$(printf '%s\n' "$stable" "$TAG" | sort -V | tail -n1)" != "$TAG" ]; then
+            echo "::error::$TAG est plus ancienne que la version stable actuelle ($stable)."; exit 1
+          fi
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+
+      - name: Regrouper les notes depuis la version stable précédente
+        env:
+          STABLE: ${{ steps.version.outputs.stable }}
+        run: |
+          mkdir maj
+          gh release download "$TAG" --dir maj --pattern latest.json --pattern latest-portable.json
+          gh release view "$TAG" --json body --jq .body | tr -d '\r' > ancien.md
+          {
+            node outils/versions/notes.mjs "${TAG#v}" "${STABLE#v}"
+            # Le pied (installateur non signé, version portable) est repris tel quel.
+            printf '\n\n'
+            awk '/^---$/ { pied = 1 } pied' ancien.md
+          } > notes.md
+          # La signature porte sur les exécutables, pas sur ces fichiers : seules les notes changent.
+          for f in latest.json latest-portable.json; do
+            jq --rawfile notes notes.md '.notes = $notes' "maj/$f" > "$f"
+          done
+          gh release upload "$TAG" latest.json latest-portable.json --clobber
+
+      - name: Passer la version en stable
+        run: |
+          gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md
+          outils/versions/canal-beta.sh "$TAG"

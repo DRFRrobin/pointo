@@ -320,6 +320,9 @@ fn main() {
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
+            app.manage(maj::EtatCanal::nouveau(
+                donnees.as_ref().map(|d| d.join("maj.json")),
+            ));
             app.manage(mcp::EtatMcp::nouveau(
                 donnees.as_ref().map(|d| d.join("mcp.json")),
             ));
@@ -540,6 +543,8 @@ fn main() {
             echeances::echeances_a_venir,
             maj::verifier_mise_a_jour,
             maj::installer_mise_a_jour,
+            maj::canal_mise_a_jour,
+            maj::regler_canal_mise_a_jour,
             import::apercu_fichier,
             import::analyser_import,
             import::valider_import,
