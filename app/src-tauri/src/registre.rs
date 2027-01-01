@@ -12,7 +12,7 @@ use pointo_core::{
     CategorieId, CompteId, Devise, EtatPointage, LigneVentilation, Montant, MoyenPaiement,
     NatureCategorie, Operation, OperationId, RegleId, TiersId, VirementId,
 };
-use pointo_store::operations::{ColonneTri, Filtre};
+use pointo_store::operations::{Classement, ColonneTri, Filtre};
 use pointo_store::virements::DemandeVirement;
 use pointo_store::Fichier;
 use serde::{Deserialize, Serialize};
@@ -464,6 +464,23 @@ pub fn supprimer_operations(
     etat.avec(|s| {
         s.fichier_mut()?
             .supprimer_operations(&ids, confirme)
+            .map_err(msg)
+    })
+}
+
+/// Change la catégorie et / ou le tiers des opérations sélectionnées, en un seul Ctrl+Z.
+#[tauri::command(async)]
+pub fn classer_operations(
+    etat: tauri::State<'_, Etat>,
+    ids: Vec<i64>,
+    categorie_id: Option<i64>,
+    tiers: String,
+    confirme: bool,
+) -> Resultat<Classement> {
+    let ids: Vec<OperationId> = ids.into_iter().map(OperationId).collect();
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .classer_operations(&ids, categorie_id.map(CategorieId), Some(&tiers), confirme)
             .map_err(msg)
     })
 }

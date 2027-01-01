@@ -430,6 +430,7 @@ fn main() {
             registre::enregistrer_operation,
             registre::supprimer_operation,
             registre::supprimer_operations,
+            registre::classer_operations,
             registre::suggestions_tiers,
             registre::tiers_du_compte,
             navigation::resume_comptes,
