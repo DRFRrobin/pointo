@@ -8,7 +8,7 @@
   import { zoneDefilement } from "./lib/defilement.js";
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
-  import { reglages } from "./lib/reglages.svelte.js";
+  import { reglages, appliquer } from "./lib/reglages.svelte.js";
   import { onDestroy, tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
@@ -37,7 +37,7 @@
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
   import { annoncer, annoncerAnnulable } from "./lib/annonces.svelte.js";
-  import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
+  import { fenetreBasse, indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt, symbole } from "./lib/format.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
@@ -77,6 +77,7 @@
   }
   /** Retire filtres et recherche, et revient au tri par date (dans le sens choisi). */
   function montrerPrevues() {
+    deplierPrevues(true);
     vueRapide = "toutes";
     Object.assign(filtre, FILTRE_VIDE);
     if (tri !== "date") {
@@ -272,6 +273,23 @@
   const afficherPrevues = $derived(prevuesGardees.length > 0);
   // Plus récentes en haut : la plus lointaine en premier, la plus proche contre les opérations.
   const lignesPrevues = $derived(decroissant ? [...prevuesGardees].reverse() : prevuesGardees);
+  // Fenêtre basse (1280 × 800…) : courbe et échéances repliées d'origine, chacune se déplie d'un
+  // clic. Le choix est mémorisé à part de celui fait sur un grand écran.
+  let hauteurEcran = $state(0);
+  const basse = $derived(fenetreBasse(hauteurEcran, reglages.taille));
+  const courbeVisible = $derived(reglages.prevision_registre && (!basse || reglages.prevision_fenetre_basse));
+  const prevuesDepliees = $derived(basse ? reglages.prevues_fenetre_basse : reglages.prevues_registre);
+  const prevuesEnRetard = $derived(prevuesGardees.filter((l) => l.en_retard && l.date < aujourdHui()).length);
+  function basculerCourbe() {
+    const visible = !courbeVisible;
+    if (basse) reglages.prevision_fenetre_basse = visible;
+    if (visible || !basse) reglages.prevision_registre = visible;
+    appliquer();
+  }
+  function deplierPrevues(oui) {
+    reglages[basse ? "prevues_fenetre_basse" : "prevues_registre"] = oui;
+    appliquer();
+  }
   // Échéances attendues mais masquées par un filtre ou un tri : on le dit, sinon on les croit perdues.
   const prevuesMasquees = $derived(!rappro ? (prevision?.lignes.length ?? 0) - prevuesGardees.length : 0);
   let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
@@ -1033,7 +1051,7 @@
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
 </script>
 
-<svelte:window onkeydown={raccourcis} />
+<svelte:window onkeydown={raccourcis} bind:innerHeight={hauteurEcran} />
 
 {#if comptes.length === 0}
   <div class="vide-ecran">
@@ -1082,7 +1100,7 @@
           <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
         {/if}
       {/if}
-      <button class="bascule-prevision" class:actif={reglages.prevision_registre} aria-pressed={reglages.prevision_registre} onclick={() => (reglages.prevision_registre = !reglages.prevision_registre)} title="Afficher ou masquer la courbe de prévision sur 60 jours"><Icone nom="placements" taille="1.05em" /> Prévision</button>
+      <button class="bascule-prevision" class:actif={courbeVisible} aria-pressed={courbeVisible} onclick={basculerCourbe} title="Afficher ou masquer la courbe de prévision sur 60 jours"><Icone nom="placements" taille="1.05em" /> Prévision</button>
     </div>
   </div>
 
@@ -1173,7 +1191,7 @@
   {/if}
   </div>
 
-  {#if reglages.prevision_registre && prevision && !rappro}
+  {#if courbeVisible && prevision && !rappro}
     <div class="prevision carte" transition:slide={{ duration: duree(200) }}>
       <div class="prevision-tete">
         <span>Solde prévu sur 60 jours</span>
@@ -1238,8 +1256,8 @@
   <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
   {#snippet prevues()}
     <tbody class="prevues" aria-label="Échéances à venir">
-      <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
-      {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
+      <tr class="separateur"><td colspan={nbColonnes}><button class="lien replier" aria-expanded={prevuesDepliees} title={prevuesDepliees ? "Masquer" : "Afficher"} onclick={() => deplierPrevues(!prevuesDepliees)}><span class="fleche" class:ouvert={prevuesDepliees} aria-hidden="true"><Icone nom="chevron" taille="1.1em" /></span> <span>À venir dans les 60 jours</span> ({prevuesGardees.length})</button>{#if prevuesEnRetard}{" "}<strong class="retards">{prevuesEnRetard} <span>en retard</span></strong>{/if}{" "}<button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
+      {#each prevuesDepliees ? lignesPrevues : [] as l (`${l.echeance_id}:${l.date}`)}
         {@const cle = `${l.echeance_id}:${l.date}`}
         {@const retard = l.en_retard && l.date < aujourd()}
         <tr class="prevue" class:retard oncontextmenu={(e) => menuPrevue(e, l)}>
@@ -1587,6 +1605,8 @@
   tbody.prevues tr.retard td { color: var(--crayon); }
   .prevues-masquees { font-size: 0.85rem; margin: 0.4rem 0.6rem; }
   tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
+  .replier { text-transform: inherit; letter-spacing: inherit; font-size: inherit; color: inherit; }
+  .retards { color: var(--crayon); margin-inline: 0.5rem; }
   .horloge { display: inline-grid; place-items: center; width: 1.35rem; font-weight: 700; }
   .prevue-actions { white-space: nowrap; }
   tr.prevue td.col-action button { visibility: visible; }

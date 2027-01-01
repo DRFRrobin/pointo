@@ -352,6 +352,7 @@
               <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
               Courbe de prévision au-dessus du registre
             </label>
+            <small class="precision">Sur un petit écran, elle est repliée : le bouton « Prévision » du registre l'affiche.</small>
           </div>
         </section>
       {:else if page === "ia"}
@@ -484,6 +485,7 @@
   }
   .reglage:first-child { border-top: 0; padding-top: 0; }
   .reglage:last-child { padding-bottom: 0; }
+  .reglage > .precision { grid-column: -2 / -1; color: var(--texte-doux); }
   .reglage > .nom { font-weight: 600; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
   .parametres :global(.evidence) { outline: 2px solid var(--encre-texte); outline-offset: 4px; }
 
