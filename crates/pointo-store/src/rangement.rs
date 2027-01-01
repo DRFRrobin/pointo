@@ -434,6 +434,7 @@ pub(crate) mod tests {
         DROP TRIGGER annuler_tiers_upd;
         ALTER TABLE tiers DROP COLUMN beneficiaire;
         DROP TABLE cle_api;
+        DROP TABLE objectif_epargne;
         DROP TABLE compte_rangement;
         DROP TABLE rubrique_compte;
         DELETE FROM parametre WHERE cle = 'tri_comptes';

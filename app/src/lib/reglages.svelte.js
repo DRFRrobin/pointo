@@ -39,6 +39,7 @@ export const MODULES_ACCUEIL = [
   ["habitude", "Ce mois-ci et d'habitude"],
   ["prevision", "Prévision de solde"],
   ["budgets", "Budgets"],
+  ["objectifs", "Objectifs d'épargne"],
   ["verifier", "Points à vérifier"],
   ["comptes", "Mes comptes"],
 ];

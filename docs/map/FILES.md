@@ -15,14 +15,14 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `compte.rs` 19 types de comptes · `carte.rs` débit différé · `operation.rs` opérations, `EtatPointage` · `ventilation.rs` (lignes catégorie ou virement) · `virement.rs`.
 - `categorie.rs` 2 niveaux · `tiers.rs` + saisie semi-auto · `regle.rs` affectation sans IA.
 - `solde.rs` soldes et totaux · `rapprochement.rs` pointage, aide à l'écart · `recapitulatif.rs` · `analyse.rs` calculs des rapports.
-- `echeance.rs` échéancier (fréquences, fériés) · `prevision.rs` solde prévu jour par jour · `budget.rs` · `pret.rs` amortissement au centime · `placement.rs` PRU, plus-values.
+- `echeance.rs` échéancier (fréquences, fériés) · `prevision.rs` solde prévu jour par jour · `budget.rs` · `objectif.rs` progression d'un objectif d'épargne · `pret.rs` amortissement au centime · `placement.rs` PRU, plus-values.
 - `anomalie.rs` alertes Accueil · `abonnement.rs` détection · `programmes.rs` chemin complet des programmes lancés · `change.rs` conversions · `bce.rs` taux BCE.
 
 ## crates/pointo-store/src (fichier .pointo)
 - `lib.rs` : `Fichier` (créer/ouvrir, mot de passe, verrou, `en_un_lot`, `enregistrer`, comptes, catégories…). `migrations.rs` + `../migrations/*.sql`. `conversion.rs` énumérations ↔ texte.
 - `operations.rs` registre, filtres · `virements.rs` · `referentiel.rs` catégories/tiers/règles · `taux.rs` · `pieces.rs` pièces jointes (photo/PDF).
 - `importation.rs` profils CSV, analyse, lot · `releves.rs` dernier solde OFX · `rapprochements.rs` · `audit.rs` journal d'audit · `journal.rs` annuler/rétablir.
-- `echeances.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
+- `echeances.rs` · `budgets.rs` · `objectifs.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
 - `brouillons.rs` boîte « À valider » · `discussions.rs` assistant · `exemples_ia.rs` · `cles_api.rs` clés IA et jeton MCP.
 - `sauvegarde.rs` sauvegardes horodatées · `verrou.rs` (F-03) · `recents.rs` · `export.rs` export complet · `demo.rs` fichier de démo · `reprise_money.rs` import .mny.
 - `../examples/grosse_demo.rs` : génère un gros fichier fictif (`<chemin.pointo> [années]`) pour les essais de charge.
@@ -44,7 +44,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
 - Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour.
 - Registre et comptes : `commandes.rs` Accueil et comptes (partagé avec la version web) · `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
-- Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
+- Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `objectifs.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
 - IA : `ia.rs` réglages, ordre/secours · `assistant.rs` onglet Questions · `ticket.rs` validation ticket · `ocr.rs` module local · `brouillons.rs` « À valider » · `partage.rs` PDF d'une discussion · `mcp.rs` serveur MCP · `claude_desktop.rs` · `telephone.rs`.
 
 ## app/web (Pointo en ligne, crate pointo-web)

@@ -813,6 +813,12 @@ const factice = {
     { mois: "février", budget: "60,00", report: "10,00", report_centimes: 1000, realise: "52,00", reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint" },
   ] },
   definir_budget: null,
+  objectifs: [
+    { id: 1, nom: "Vacances d'été", compte_id: 2, compte: "Livret A (factice)", date_cible: "2027-07-01", montant: "5 000,00 €", montant_saisie: "5 000,00", solde: "3 200,00 €", reste: "1 800,00 €", par_mois: "300,00 €", pourcent: 64, etat: "en_cours" },
+    { id: 2, nom: "Ordinateur", compte_id: 99, compte: "Livret jeune (factice)", date_cible: "2026-12-01", montant: "900,00 €", montant_saisie: "900,00", solde: "900,00 €", reste: "0,00 €", par_mois: null, pourcent: 100, etat: "atteint" },
+  ],
+  enregistrer_objectif: 3,
+  supprimer_objectif: null,
   liste_sauvegardes: [
     { chemin: "C:\\Comptes\\Sauvegardes\\a.pointo", date: "18/12/2026 09:12", taille_ko: 412, secours: false },
     { chemin: "C:\\Comptes\\Sauvegardes\\b.pointo", date: "17/12/2026 21:40", taille_ko: 410, secours: true },
@@ -1095,6 +1101,12 @@ export const recapitulatif = (param) => appeler("recapitulatif", { param });
 export const operationsRecap = (param, categorie_id) =>
   appeler("operations_recap", { param, categorieId: categorie_id });
 export const exporterRecapPdf = (param, chemin) => appeler("exporter_recap_pdf", { param, chemin });
+
+// --- Objectifs d'épargne ---
+export const objectifs = () => appeler("objectifs");
+/** objectif : { id (0 : nouveau), nom, compte_id, montant, date_cible }. */
+export const enregistrerObjectif = (objectif) => appeler("enregistrer_objectif", { objectif });
+export const supprimerObjectif = (id) => appeler("supprimer_objectif", { id });
 
 // --- Budgets (étape 3) ---
 export const budgets = (param) => appeler("budgets", { param });

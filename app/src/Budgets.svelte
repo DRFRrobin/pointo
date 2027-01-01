@@ -5,6 +5,7 @@
   import { duree } from "./lib/reglages.svelte.js";
   import Aide from "./Aide.svelte";
   import Icone from "./Icone.svelte";
+  import Objectifs from "./Objectifs.svelte";
   import { listeComptes, budgets, operationsBudget, definirBudget, bilanBudget, aujourdHui } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -152,6 +153,7 @@
   {/if}
 </div>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+<Objectifs {lectureSeule} {rafraichir} {onmodifie} />
 
 {#if vue}
   {#if avecBudget.length}

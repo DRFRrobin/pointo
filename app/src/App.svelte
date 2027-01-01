@@ -202,7 +202,7 @@
     const comptes = resume?.groupes.flatMap((g) => g.comptes) ?? [];
     const MOTS_ECRANS = {
       echeances: "echeance facture abonnement loyer calendrier prelevement recurrent", rapports: "graphique statistique camembert analyse",
-      budgets: "limite plafond enveloppe", assistant: "ia intelligence artificielle chat question claude aide", placements: "titre action bourse pea plus-value dividende",
+      budgets: "limite plafond enveloppe objectif epargne", assistant: "ia intelligence artificielle chat question claude aide", placements: "titre action bourse pea plus-value dividende",
       import: "ofx qif csv xlsx banque releve money mny telecharger", rapprochement: "pointer releve banque equilibrer ecart", registre: "operations journal compte",
       comptes: "compte banque livret fermer supprimer ordre defaut", categories: "categorie tiers fusionner renommer commercant", regles: "regle automatique classer affectation",
       taux: "devise taux change dollar bce euro", exports: "exporter csv excel sauvegarde restaurer archive zip copie", chiffrement: "mot de passe proteger securite cle crypter",
@@ -253,6 +253,7 @@
       { cle: "action:import", libelle: "Importer un relevé", icone: "import", mots: "ofx qif csv banque", faire: () => aller("import") },
     ]),
     { cle: "action:echeance", libelle: "Nouvelle échéance", icone: "echeancier", mots: "facture abonnement loyer recurrent", faire: () => { demander("nouvelle-echeance"); aller("echeances"); } },
+    { cle: "action:objectif", libelle: "Nouvel objectif d'épargne", icone: "budgets", mots: "epargner economiser cible projet", faire: () => { demander("nouvel-objectif"); aller("budgets"); } },
     { cle: "action:compte", libelle: "Nouveau compte", icone: "comptes", mots: "creer livret", faire: () => { demander("nouveau-compte"); aller("comptes"); } },
   ];
   let boutonNouveau = $state(null);

@@ -33,6 +33,7 @@ mod memoire;
 mod money;
 mod navigation;
 mod nouveau_fichier;
+mod objectifs;
 mod ocr;
 mod partage;
 mod placements;
@@ -488,6 +489,9 @@ fn main() {
             budgets::operations_budget,
             budgets::definir_budget,
             budgets::bilan_budget,
+            objectifs::objectifs,
+            objectifs::enregistrer_objectif,
+            objectifs::supprimer_objectif,
             abonnements::abonnements_detectes,
             abonnements::creer_echeance_abonnement,
             abonnements::ecarter_abonnement,

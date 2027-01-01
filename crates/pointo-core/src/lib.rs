@@ -21,6 +21,7 @@ pub mod echeance;
 pub mod erreur;
 pub mod ids;
 pub mod montant;
+pub mod objectif;
 pub mod operation;
 pub mod placement;
 pub mod pret;

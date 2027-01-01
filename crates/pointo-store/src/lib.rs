@@ -21,6 +21,7 @@ pub mod export;
 pub mod importation;
 pub mod journal;
 pub mod migrations;
+pub mod objectifs;
 pub mod operations;
 pub mod pieces;
 pub mod placements;
