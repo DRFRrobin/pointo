@@ -42,12 +42,19 @@ mod echeances;
 #[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/fiches.rs"]
 mod fiches;
+#[cfg(feature = "parcours")]
+#[allow(dead_code, unused_imports)]
+#[path = "../../src-tauri/src/import.rs"]
+mod import;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/lecture.rs"]
 mod lecture;
 #[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/navigation.rs"]
 mod navigation;
+#[allow(dead_code, unused_imports)]
+#[path = "../../src-tauri/src/objectifs.rs"]
+mod objectifs;
 #[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/placements.rs"]
 mod placements;

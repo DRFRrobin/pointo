@@ -45,3 +45,11 @@ test("retenir : la dernière en tête, quatre au plus", () => {
   assert.deepEqual(retenir(["a", "b", "c", "d"], "c"), ["c", "a", "b", "d"]);
   assert.deepEqual(retenir(["a", "b", "c", "d"], "e"), ["e", "a", "b", "c"]);
 });
+
+test("mots-clés cherchés aussi dans la langue de l'interface", () => {
+  const entree = { libelle: "Échéancier", mots: "facture loyer", groupe: "Aller à" };
+  const traduire = (x) => ({ "facture loyer": "bill rent", Échéancier: "Schedule" })[x] ?? x;
+  assert.ok(noter(entree, "rent", traduire) > 0);
+  assert.ok(noter(entree, "loyer", traduire) > 0);
+  assert.equal(noter(entree, "rent"), 0);
+});

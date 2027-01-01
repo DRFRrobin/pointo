@@ -26,6 +26,7 @@ mod fiches;
 mod ia;
 mod icone_fichiers;
 mod import;
+mod journal_erreurs;
 mod lecture;
 mod maj;
 mod mcp;
@@ -33,12 +34,14 @@ mod memoire;
 mod money;
 mod navigation;
 mod nouveau_fichier;
+mod objectifs;
 mod ocr;
 mod partage;
 mod placements;
 mod prets;
 mod prevision;
 mod rangement;
+mod rappels;
 mod rapports;
 mod rapprochement;
 mod recapitulatif;
@@ -284,6 +287,10 @@ fn main() {
     // instance » pendant qu'elle se ferme ; sans attendre, ce lancement lui serait renvoyé et
     // se fermerait aussitôt (« la mise à jour ferme Pointo »).
     maj::attendre_fin_ancienne_version(&std::env::args().collect::<Vec<_>>());
+    let contexte: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    journal_erreurs::installer(journal_erreurs::dossier_windows(
+        &contexte.config().identifier,
+    ));
     tauri::Builder::default()
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
@@ -301,6 +308,7 @@ fn main() {
             // Copies de justificatifs laissées par une session arrêtée brutalement.
             registre::effacer_copies_temporaires();
             let donnees = app.path().app_data_dir().ok();
+            journal_erreurs::demarrer(donnees.as_deref());
             app.manage(Etat {
                 session: Mutex::new(Session::nouvelle(
                     donnees.as_ref().map(|d| d.join("fichiers_recents.json")),
@@ -320,6 +328,9 @@ fn main() {
             maj::nettoyer_ancien();
             let maj_active = maj::brancher(app);
             app.manage(maj::MiseAJourActive(maj_active));
+            app.manage(maj::EtatCanal::nouveau(
+                donnees.as_ref().map(|d| d.join("maj.json")),
+            ));
             app.manage(mcp::EtatMcp::nouveau(
                 donnees.as_ref().map(|d| d.join("mcp.json")),
             ));
@@ -344,6 +355,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             version,
             definir_langue,
+            journal_erreurs::noter_erreur_interface,
+            journal_erreurs::noter_erreur_commande,
+            journal_erreurs::diagnostic,
             ressources::etat_ressources,
             ressources::regler_ressources,
             demarrage::demarrage_pret,
@@ -420,6 +434,7 @@ fn main() {
             registre::enregistrer_operation,
             registre::supprimer_operation,
             registre::supprimer_operations,
+            registre::classer_operations,
             registre::suggestions_tiers,
             registre::tiers_du_compte,
             navigation::resume_comptes,
@@ -457,6 +472,8 @@ fn main() {
             registre::liste_regles,
             registre::enregistrer_regle,
             registre::supprimer_regle,
+            registre::apercu_regles,
+            registre::appliquer_regles_historique,
             registre::liste_taux,
             registre::definir_taux,
             registre::supprimer_taux,
@@ -482,12 +499,17 @@ fn main() {
             exports::exporter_operations,
             exports::exporter_archive,
             exports::liste_sauvegardes,
+            exports::place_sauvegardes,
+            exports::definir_limite_sauvegardes,
             exports::restaurer_sauvegarde,
             recapitulatif::recapitulatif,
             budgets::budgets,
             budgets::operations_budget,
             budgets::definir_budget,
             budgets::bilan_budget,
+            objectifs::objectifs,
+            objectifs::enregistrer_objectif,
+            objectifs::supprimer_objectif,
             abonnements::abonnements_detectes,
             abonnements::creer_echeance_abonnement,
             abonnements::ecarter_abonnement,
@@ -538,8 +560,13 @@ fn main() {
             echeances::valider_occurrence,
             echeances::ignorer_occurrence,
             echeances::echeances_a_venir,
+            rappels::planifier_rappels,
+            rappels::rappels_autorises,
+            rappels::essayer_rappel,
             maj::verifier_mise_a_jour,
             maj::installer_mise_a_jour,
+            maj::canal_mise_a_jour,
+            maj::regler_canal_mise_a_jour,
             import::apercu_fichier,
             import::analyser_import,
             import::valider_import,
@@ -548,7 +575,7 @@ fn main() {
             money::lire_money,
             money::reprendre_money,
         ])
-        .build(tauri::generate_context!())
+        .build(contexte)
         .expect("erreur au lancement de Pointo")
         .run(|app, evenement| {
             // À la sortie, fermer le fichier : sauvegarde s'il a été modifié, verrou libéré.
@@ -567,6 +594,7 @@ fn main() {
                     let _ = fin.send(());
                 });
                 let _ = attente.recv_timeout(std::time::Duration::from_secs(3));
+                journal_erreurs::arreter();
             }
         });
 }

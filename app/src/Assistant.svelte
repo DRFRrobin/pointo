@@ -19,7 +19,7 @@
   import { partagerEnPdf } from "./lib/partageDiscussion.js";
   import { dateFr } from "./lib/format.js";
   import { sens as sensCarte, genre as genreCarte, symbole as symboleCarte, montantAffiche as montantCarte, champs as champsCarte, sousTitre as sousTitreCarte, boutonAppliquer } from "./lib/carteAction.js";
-  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils } from "./lib/assistant.js";
+  import { MODES, STATUTS, EXTENSIONS_PIECES, filtrerDiscussions, grouperParDate, messageAttente, nomPiece, pieceAcceptee, iconePiece, sansBalisageOutils, texteUsage, detailUsage, usageTotal } from "./lib/assistant.js";
   import { markdown, texteBrut } from "./lib/markdown.js";
   import {
     chat, charger, changerFichier, nouvelle, ouvrir, envoyer, regenerer, reessayer, arreter, decider,
@@ -77,6 +77,7 @@
     if (ici && chat.envoi.modification != null) return m.slice(0, chat.envoi.modification);
     return ici && chat.envoi.regeneration ? m.slice(0, -1) : m;
   });
+  const total = $derived(usageTotal(messages));
   const vide = $derived(!messages.length && !ici);
   const modeCourant = $derived(MODES.find(([m]) => m === chat.mode) ?? MODES[0]);
   const secondes = $derived(chat.envoi ? Math.max(0, Math.floor((maintenant - chat.envoi.debut) / 1000)) : 0);
@@ -608,11 +609,17 @@
                       <Icone nom="outil" taille="0.95em" /> {[...new Set(m.outils)].map((o) => NOMS_OUTILS[o] ?? o).join(" · ")}
                     </span>
                   {/if}
+                  {#if m.usage}
+                    <span class="outils" title={detailUsage(m.usage)}>{texteUsage(m.usage)}</span>
+                  {/if}
                 </div>
               </div>
             </div>
           </div>
         {/each}
+        {#if total && !ici}
+          <p class="usage-total" title={detailUsage(total)}>Cette discussion : {texteUsage(total)}</p>
+        {/if}
 
         {#if ici}
           <div class="tour">
@@ -928,6 +935,7 @@
 
   .barre-message { display: flex; align-items: center; gap: 0.15rem; margin-top: 0.45rem; margin-left: -0.4rem; opacity: 0.7; transition: opacity var(--vitesse); }
   .reponse:hover .barre-message, .barre-message:focus-within { opacity: 1; }
+  .usage-total { margin: 0; text-align: right; font-size: 0.8em; color: var(--texte-doux); }
   .outils { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.4rem; font-size: 0.8em; color: var(--texte-doux); }
 
   .bascule-ia { margin: 0.2rem 0; font-size: 0.85rem; color: var(--texte-doux); border-left: 3px solid var(--encre); padding-left: 0.5rem; }

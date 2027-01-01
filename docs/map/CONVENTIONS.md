@@ -12,14 +12,15 @@
 ## Chaque PR
 - Incrémenter la version de patch (sauf PR de documentation seule : un changement de version déclenche une release) dans `Cargo.toml` (workspace), `app/package.json`, `app/package-lock.json`, `app/src-tauri/tauri.conf.json` (et `Cargo.lock`, `app/web/Cargo.lock`).
 - Ajouter `## [x.y.z] - AAAA-MM-JJ` dans `CHANGELOG.md`, rédigé pour l'utilisateur (Ajouté / Modifié / Corrigé) ; `npm test` le vérifie.
-- Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier`.
+- Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier && npm run lint && npm run types` (`types` : svelte-check ; les familles d'erreurs déjà présentes sont tolérées, liste dans `scripts/verifier-types.mjs`).
 - Suivre `.github/pull_request_template.md`.
+- Écran de saisie, d'import ou de rapprochement modifié : lancer les parcours Playwright (`app/parcours/README.md`).
 
 ## Interface
 - Nouvelle commande Tauri (`#[tauri::command(async)]`) : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
 - Nouveau module d'écran à reprendre dans Pointo en ligne : l'ajouter à `MODULES` (`app/web/build.rs`) **et** à `app/web/src/lib.rs`. Une commande ajoutée à un module déjà repris y arrive seule ; elle ne doit donc pas dépendre de Windows ni du réseau.
 - Confirmer une action réussie avec `annoncerAnnulable` (ou `annoncer`), pas avec un texte dans la page qui la décale ; les erreurs d'un formulaire restent à côté de lui.
-- Nouvel écran : `.entete-page` (titre = libellé de la barre latérale, aide « ? », actions), formulaires en `.champs-ligne`, état vide en `.ecran-vide`, tableau large dans `.defile-x` (`app.css`).
+- Nouvel écran : l'ajouter à `CHARGEURS` (`lib/ecrans.js`), jamais en `import` direct dans `App.svelte` ; `.entete-page` (titre = libellé de la barre latérale, aide « ? », actions), formulaires en `.champs-ligne`, état vide en `.ecran-vide`, tableau large dans `.defile-x` (`app.css`).
 - Fenêtre (`<dialog>`) : `.tete-dialogue` (titre, croix) et `.pied-dialogue` (Supprimer à gauche, Fermer et Enregistrer à droite, toujours visibles). Elle renvoie son message par `onmodifie(message)` : une annonce ne se clique pas sous une fenêtre ouverte.
 - Devise affichée : `symbole(code)` ou `montantDevise` (`lib/format.js`), jamais le code brut.
 - Nouvelle fonction : la rendre trouvable dans Ctrl+K (`entreesPalette` d'`App.svelte`, avec `cle`, `icone`, `mots`), et dans « Nouveau » (`creations`) si elle crée quelque chose.
@@ -28,7 +29,7 @@
 - Fonction impossible dans Pointo en ligne : l'ajouter à `lib/enLigne.js` (écran, page, rubrique) ou la masquer avec `versionWeb` ; jamais de bouton qui échoue.
 - Enregistrement d'un formulaire : l'envelopper dans `sansDoublon` (`lib/garde.js`).
 - Nouveau `src/lib/*.test.js` : l'ajouter à la liste du script `test` de `app/package.json` (pas de glob).
-- Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `node scripts/extraire-textes.mjs --manquants en` liste les manques. Données utilisateur : `translate="no"`.
+- Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `npm run verifier` (donc la CI) échoue si un texte n'est pas traduit dans les 7 langues, `node scripts/extraire-textes.mjs --manquants en` liste les manques. Pluriel : deux phrases entières (`n > 1 ? `${n} opérations…` : `${n} opération…``), jamais « (s) ». Mots-clés de Ctrl+K (`mots`) : à traduire aussi. Données utilisateur : `translate="no"`.
 - Libellés et boutons non sélectionnables ; données (tableaux, montants, champs) sélectionnables.
 - Le bandeau bleu du haut doit rester visible et utilisable même avec une modale (`bandeauModal.js`). Fenêtre minimale 640 px de large.
 - Menus contextuels maison (le menu du navigateur est remplacé) : actions identiques à celles des menus.
@@ -37,6 +38,7 @@
 
 ## Sécurité
 - Un `.pointo` peut venir d'un inconnu : rien de ce qu'il contient n'est exécuté ni ouvert tel quel (déclencheurs remis par `migrations::assainir`, rejeu limité dans `journal.rs`, chemins réseau oubliés dans `assistant.rs`).
+- Journal d'erreurs (`journal_erreurs.rs`) : jamais un message recopié, seulement une cause de la liste `CAUSES`, un nom de commande ou un fichier:ligne du code.
 - Fichier choisi par l'utilisateur : `crate::lecture::lire(chemin, MAX)`, pas `std::fs::read`.
 - Programme de Windows : `pointo_core::programmes::outil_windows`, jamais un nom seul (Windows cherche d'abord à côté de `pointo.exe`).
 - Réponse HTTP : `ia::lire_corps` (taille limitée) ; pas de redirection quand une clé part avec la requête.
@@ -46,7 +48,7 @@
 - `echeances_dues` rend une occurrence par date passée : des dizaines de milliers pour de vieux rappels. Ne jamais l'envoyer telle quelle à un écran : une ligne par échéance, avec `nombre` (`traiter_dans`).
 - Fichiers en CRLF sur le poste Windows : un remplacement multi-lignes par `sed`/`perl` échoue sans rien dire ; normaliser les fins de ligne.
 - Instance unique (`fr.pointo.app`) : lancer une autre version pendant que Pointo est ouvert lui transmet le fichier et se ferme. Les réglages du PC sont communs aux deux.
-- `app/web` est hors du workspace : `cargo test`, `clippy` et `ci.yml` ne le compilent pas ; seul `site.yml` le construit. `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.
+- `app/web` est hors du workspace : `cargo test` et `clippy` ne le compilent pas. Dans `ci.yml`, le job « Pointo en ligne » le construit en WebAssembly et le job `parcours` en natif (feature `parcours`) ; `site.yml` le publie. `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.
 - Pointo en ligne : la date du jour est en UTC ; la taille du fichier est limitée par la mémoire de l'onglet.
 - Aperçu navigateur (`npm run dev`, sans Tauri) : `api.js` répond avec des données factices (`factice`) ; toute nouvelle commande utile à l'écran doit y avoir sa réponse factice pour les captures. Visite guidée à passer (« Passer »), navigateur en `fr-FR`.
 - Windows/WebView2 réserve le glisser-déposer HTML5 aux fichiers : déplacer des éléments à la souris doit se faire avec des événements pointeur, pas `draggable`.

@@ -8,11 +8,11 @@
   import { zoneDefilement } from "./lib/defilement.js";
   import { dateFr } from "./lib/format.js";
   import { compteActif, choisirCompte, demande, prendre } from "./lib/compteActif.svelte.js";
-  import { reglages } from "./lib/reglages.svelte.js";
+  import { reglages, appliquer } from "./lib/reglages.svelte.js";
   import { onDestroy, tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
-    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, choisirPhotos, lireTicket, reglagesIa,
+    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, classerOperations, tiersDuCompte, choisirPhotos, lireTicket, reglagesIa,
     resumeComptes, previsionCompte, etatFichier, validerOccurrence, ignorerOccurrence,
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
@@ -28,6 +28,8 @@
   import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket, imagePiece, tournerPiece } from "./lib/api.js";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
+  import ChoixCategorie from "./ChoixCategorie.svelte";
+  import ChoixTiers from "./ChoixTiers.svelte";
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
   import Segments from "./Segments.svelte";
@@ -37,7 +39,7 @@
   import { slide } from "svelte/transition";
   import { duree } from "./lib/reglages.svelte.js";
   import { annoncer, annoncerAnnulable } from "./lib/annonces.svelte.js";
-  import { indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
+  import { fenetreBasse, indexPourDate, totalSelection, resumeSuppression, dansChamp, SEUIL_FENETRE, fenetrePour, lignesLarges, largeurParCaracteres, texteTiers } from "./lib/registre.js";
   import { interpreterDate } from "./lib/saisie.js";
   import { montantCourt, symbole } from "./lib/format.js";
   import { ouvrirMenu, copierTexte } from "./lib/menuContextuel.svelte.js";
@@ -77,6 +79,7 @@
   }
   /** Retire filtres et recherche, et revient au tri par date (dans le sens choisi). */
   function montrerPrevues() {
+    deplierPrevues(true);
     vueRapide = "toutes";
     Object.assign(filtre, FILTRE_VIDE);
     if (tri !== "date") {
@@ -272,6 +275,23 @@
   const afficherPrevues = $derived(prevuesGardees.length > 0);
   // Plus récentes en haut : la plus lointaine en premier, la plus proche contre les opérations.
   const lignesPrevues = $derived(decroissant ? [...prevuesGardees].reverse() : prevuesGardees);
+  // Fenêtre basse (1280 × 800…) : courbe et échéances repliées d'origine, chacune se déplie d'un
+  // clic. Le choix est mémorisé à part de celui fait sur un grand écran.
+  let hauteurEcran = $state(0);
+  const basse = $derived(fenetreBasse(hauteurEcran, reglages.taille));
+  const courbeVisible = $derived(reglages.prevision_registre && (!basse || reglages.prevision_fenetre_basse));
+  const prevuesDepliees = $derived(basse ? reglages.prevues_fenetre_basse : reglages.prevues_registre);
+  const prevuesEnRetard = $derived(prevuesGardees.filter((l) => l.en_retard && l.date < aujourdHui()).length);
+  function basculerCourbe() {
+    const visible = !courbeVisible;
+    if (basse) reglages.prevision_fenetre_basse = visible;
+    if (visible || !basse) reglages.prevision_registre = visible;
+    appliquer();
+  }
+  function deplierPrevues(oui) {
+    reglages[basse ? "prevues_fenetre_basse" : "prevues_registre"] = oui;
+    appliquer();
+  }
   // Échéances attendues mais masquées par un filtre ou un tri : on le dit, sinon on les croit perdues.
   const prevuesMasquees = $derived(!rappro ? (prevision?.lignes.length ?? 0) - prevuesGardees.length : 0);
   let saisieMontant = $state(null); // { cle, montant } : montant ajusté avant « Saisir »
@@ -368,7 +388,7 @@
       confirmeAjustement = false;
       await recharger();
       onmodifie();
-      annoncer(`Rapprochement terminé : ${n} opération(s) rapprochée(s).`);
+      annoncer(n > 1 ? `Rapprochement terminé : ${n} opérations rapprochées.` : `Rapprochement terminé : ${n} opération rapprochée.`);
     } catch (e) {
       erreur = String(e);
     }
@@ -720,6 +740,7 @@
       selection = new Set([lignes[i].id]);
     }
     curseur = i;
+    etatLu = "";
     ligneFormulaire = selection.size === 1 ? lignes[i].id : null;
     montrerLigne(i, centrer);
   }
@@ -737,7 +758,7 @@
   function allerLigne(i) {
     if (i < 0) return;
     activer(i, false, true);
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
   }
   function allerAujourdhui() {
     allerLigne(indexPourDate(lignes, aujourd(), tri, decroissant));
@@ -769,7 +790,7 @@
       curseur = ancre = i;
       ligneFormulaire = s.size === 1 ? [...s][0] : null;
     } else activer(i);
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
   }
 
   /** Lignes visées par une action : la sélection, sinon la ligne active. */
@@ -786,7 +807,9 @@
       await recharger();
       onmodifie();
       if (liste.length > 1) {
-        if (n) confirmer(`${n} opération${n > 1 ? "s" : ""} ${pointe ? "pointée" : "dépointée"}${n > 1 ? "s" : ""}.`);
+        if (n) confirmer(pointe
+          ? n > 1 ? `${n} opérations pointées.` : `${n} opération pointée.`
+          : n > 1 ? `${n} opérations dépointées.` : `${n} opération dépointée.`);
         else annoncer(`Rien à changer : ces opérations sont déjà ${pointe ? "pointées" : "dépointées"} ou rapprochées.`, { genre: "info" });
       }
     } catch (e) {
@@ -795,10 +818,18 @@
   }
 
   /** Espace : bascule la ligne active ; plusieurs lignes prennent l'état inverse de la première. */
-  function basculerVisees() {
-    const liste = visees().filter((l) => l.etat !== "rapproche");
-    if (!liste.length) return;
-    return appliquerPointage(liste, liste[0].etat !== "pointe");
+  async function basculerVisees() {
+    const choisies = visees();
+    const liste = choisies.filter((l) => l.etat !== "rapproche");
+    etatLu = "";
+    if (!liste.length) {
+      if (choisies.length) etatLu = "Rapprochée : verrouillée";
+      return;
+    }
+    const pointe = liste[0].etat !== "pointe";
+    await appliquerPointage(liste, pointe);
+    // Plusieurs lignes : l'annonce affichée par appliquerPointage est déjà lue.
+    if (liste.length === 1 && !erreur) etatLu = pointe ? "Pointée" : "Non pointée";
   }
 
   /** Clic sur une case (F-38) ; Maj+clic applique le même état à toutes les lignes entre les deux. */
@@ -858,7 +889,7 @@
     const s = suppression;
     if (!s) return;
     if (s.rapprochees && !s.confirme) {
-      s.erreur = `Cochez « Je confirme » pour supprimer ${s.rapprochees > 1 ? "les opérations rapprochées" : "l'opération rapprochée"}.`;
+      s.erreur = s.rapprochees > 1 ? "Cochez « Je confirme » pour supprimer les opérations rapprochées." : "Cochez « Je confirme » pour supprimer l'opération rapprochée.";
       caseSuppression?.focus();
       return;
     }
@@ -869,27 +900,75 @@
       selection = new Set();
       ligneFormulaire = null;
       erreur = "";
-      confirmer(`${n} opération${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}.`);
+      confirmer(n > 1 ? `${n} opérations supprimées.` : `${n} opération supprimée.`);
       await recharger();
       onmodifie();
-      corps?.focus({ preventScroll: true });
+      tableau?.focus({ preventScroll: true });
     } catch (e) {
       s.erreur = String(e);
     }
   }
+
+  // Changer la catégorie ou le tiers de plusieurs lignes (constat G1) : un champ laissé vide ne
+  // change rien. Un seul Ctrl+Z rétablit tout.
+  let classement = $state(null); // null | { ids, rapprochees, categorie_id, tiers, confirme, erreur }
+  let boiteClassement = $state();
+  let caseClassement = $state();
+  let tiersClassement = $state.raw([]);
+  async function demanderClassement() {
+    const liste = visees();
+    if (liste.length < 2) return;
+    // Un virement garde son tiers et sa catégorie : rapproché, il n'a rien à confirmer.
+    const { ids } = resumeSuppression(liste);
+    const { rapprochees } = resumeSuppression(liste.filter((l) => !l.virement));
+    classement = { ids, rapprochees, categorie_id: null, tiers: "", confirme: false, erreur: "" };
+    tiersClassement = [];
+    tiersDuCompte(compteId).then((t) => (tiersClassement = t)).catch(() => {});
+    await tick();
+    boiteClassement?.showModal();
+  }
+  const confirmerClassement = sansDoublon(async () => {
+    const c = classement;
+    if (!c) return;
+    if (c.categorie_id == null && !c.tiers.trim()) {
+      c.erreur = "Choisissez une catégorie ou un tiers.";
+      return;
+    }
+    if (c.rapprochees && !c.confirme) {
+      c.erreur = "Cochez « Je confirme » pour modifier des opérations rapprochées.";
+      caseClassement?.focus();
+      return;
+    }
+    try {
+      const { modifiees: n, ignorees } = await classerOperations(c.ids, c, c.confirme);
+      boiteClassement?.close();
+      classement = null;
+      erreur = "";
+      if (!n) annoncer("Rien à changer dans ces opérations.", { genre: "info" });
+      else if (ignorees) confirmer(`Opérations modifiées : ${n}. Laissées telles quelles (virement, ventilation ou titres) : ${ignorees}.`);
+      else confirmer(`Opérations modifiées : ${n}.`);
+      await recharger();
+      onmodifie();
+      tableau?.focus({ preventScroll: true });
+    } catch (e) {
+      if (classement) c.erreur = String(e);
+      else erreur = String(e);
+    }
+  });
 
   // --- Clic droit sur une ligne : les actions de la ligne (ou de la sélection) ----------------
   function menuLigne(e, l, i) {
     // Comme dans l'Explorateur : un clic droit hors de la sélection choisit cette ligne seule.
     if (!selection.has(l.id)) activer(i);
     else if (selection.size === 1) curseur = i;
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
     const liste = visees();
     if (liste.length > 1) {
       const pointables = liste.filter((x) => x.etat !== "rapproche");
       return ouvrirMenu(e, [
         !lectureSeule && { libelle: "Pointer", icone: "coche", raccourci: "Espace", desactive: !pointables.length, action: () => appliquerPointage(liste, true) },
         !lectureSeule && { libelle: "Dépointer", desactive: !pointables.length, action: () => appliquerPointage(liste, false) },
+        !lectureSeule && { libelle: "Changer la catégorie ou le tiers…", icone: "crayon", action: demanderClassement },
         "-",
         { libelle: `Copier le total (${montantCourt(totalChoisi.centimes)})`, icone: "copier", action: () => copierTexte(montantCourt(totalChoisi.centimes)) },
         { libelle: "Désélectionner", raccourci: "Échap", action: () => { selection = new Set(); ligneFormulaire = null; } },
@@ -932,7 +1011,7 @@
   }
 
   function toucheListe(e) {
-    if (e.target !== corps) return;
+    if (e.target !== tableau) return;
     const page = 10;
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); activer(curseur + 1, e.shiftKey); break;
@@ -971,12 +1050,12 @@
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
   function raccourcis(e) {
-    if (edition !== null || virement || lot || dialogueRappro || suppression || fenetreTelephone) return;
+    if (edition !== null || virement || lot || dialogueRappro || suppression || classement || fenetreTelephone) return;
     // Début / Fin sur le registre, hors d'un champ et hors de la liste (qui les gère elle-même) :
     // tout en haut ou tout en bas, comme les boutons de la barre « Aller à ».
     if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       const surRegistre = e.target === document.body || !!e.target?.closest?.(".zone-liste, .tete-registre");
-      if (surRegistre && !dansChamp(e.target) && e.target !== corps) {
+      if (surRegistre && !dansChamp(e.target) && e.target !== tableau) {
         e.preventDefault();
         defiler(e.key === "End");
       }
@@ -1018,7 +1097,7 @@
     const [a, m] = aujourdHui().split("-").map(Number);
     try {
       const n = await genererPrelevementsCarte(a, m);
-      info = n ? `${n} prélèvement(s) de carte généré(s).` : "Rien à prélever pour ce mois (ou déjà généré).";
+      info = n > 1 ? `${n} prélèvements de carte générés.` : n ? `${n} prélèvement de carte généré.` : "Rien à prélever pour ce mois (ou déjà généré).";
       await recharger();
       onmodifie();
     } catch (e) {
@@ -1030,10 +1109,22 @@
   const aujourd = () => aujourdHui();
   const debitCredit = $derived(reglages.colonnes === "debit_credit");
   const nbColonnes = $derived(7 + (debitCredit ? 1 : 0) + (reglages.memo_seconde_ligne ? 0 : 1));
+  // --- Lecteur d'écran : le focus reste sur le tableau (role="grid"), qui désigne sa ligne active ---
+  const idLigne = (id) => `operation-${id}`;
+  /** Ligne active, si elle est dans la page (gros registre : elle peut en être sortie au défilement). */
+  const ligneDesignee = $derived(
+    curseur >= 0 && lignes[curseur] && (!fenetre || (curseur >= fenetre[0] && curseur < fenetre[1])) ? idLigne(lignes[curseur].id) : undefined,
+  );
+  // Rang des lignes dans tout le tableau (1 = titres) : seules celles proches de l'écran sont dans la page.
+  const nbPrevues = $derived(afficherPrevues ? (prevuesDepliees ? lignesPrevues.length : 0) + 1 : 0); // avec leur ligne de titre
+  const rangOperations = $derived(2 + (decroissant ? nbPrevues : 0));
+  const rangPrevues = $derived(2 + (decroissant ? 0 : lignes.length));
+  const sensTri = (c) => (tri === c ? (decroissant ? "descending" : "ascending") : undefined);
+  let etatLu = $state(""); // état de la ligne après Espace, lu à voix haute
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
 </script>
 
-<svelte:window onkeydown={raccourcis} />
+<svelte:window onkeydown={raccourcis} bind:innerHeight={hauteurEcran} />
 
 {#if comptes.length === 0}
   <div class="vide-ecran">
@@ -1082,7 +1173,7 @@
           <button onclick={prelevement} title="Calcule le prélèvement du mois sur le compte rattaché">Générer le prélèvement</button>
         {/if}
       {/if}
-      <button class="bascule-prevision" class:actif={reglages.prevision_registre} aria-pressed={reglages.prevision_registre} onclick={() => (reglages.prevision_registre = !reglages.prevision_registre)} title="Afficher ou masquer la courbe de prévision sur 60 jours"><Icone nom="placements" taille="1.05em" /> Prévision</button>
+      <button class="bascule-prevision" class:actif={courbeVisible} aria-pressed={courbeVisible} onclick={basculerCourbe} title="Afficher ou masquer la courbe de prévision sur 60 jours"><Icone nom="placements" taille="1.05em" /> Prévision</button>
     </div>
   </div>
 
@@ -1167,13 +1258,14 @@
       <span class="total-choisi" title="Somme des montants des lignes sélectionnées">Total : <b class:negatif={totalChoisi.centimes < 0}>{montantCourt(totalChoisi.centimes)}</b></span>
       <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
       <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
+      <button onclick={demanderClassement} title="Changer la catégorie ou le tiers des lignes sélectionnées">Catégorie ou tiers…</button>
       <button class="danger" onclick={demanderSuppression} title="Supprimer les lignes sélectionnées (Suppr)">Supprimer…</button>
       <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
     </div>
   {/if}
   </div>
 
-  {#if reglages.prevision_registre && prevision && !rappro}
+  {#if courbeVisible && prevision && !rappro}
     <div class="prevision carte" transition:slide={{ duration: duree(200) }}>
       <div class="prevision-tete">
         <span>Solde prévu sur 60 jours</span>
@@ -1186,6 +1278,8 @@
 
   {#snippet ligne(l, i, mesure = false)}
         <tr
+          id={mesure ? undefined : idLigne(l.id)}
+          aria-rowindex={mesure ? undefined : rangOperations + i}
           class:active={!mesure && i === curseur}
           class:choisie={!mesure && selection.has(l.id)}
           class:futur={l.date > aujourd()}
@@ -1216,7 +1310,7 @@
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}
-                title={l.pdf ? "Afficher le PDF joint" : `Voir la pièce jointe${l.pieces > 1 ? ` (${l.pieces} en tout)` : ""}`}
+                title={l.pdf ? "Afficher le PDF joint" : l.pieces > 1 ? `Voir la pièce jointe (${l.pieces} en tout)` : "Voir la pièce jointe"}
                 aria-label={l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe"}
               ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
             {#if reglages.memo_seconde_ligne && l.memo}<small class="memo" translate="no">{l.memo}</small>{/if}
@@ -1224,8 +1318,8 @@
           <td translate="no">{l.categorie}</td>
           {#if !reglages.memo_seconde_ligne}<td translate="no">{l.memo}</td>{/if}
           {#if debitCredit}
-            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
-            <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant negatif">{#if l.centimes < 0}<span class="visuellement-cache">Débit</span>{" "}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}<span class="visuellement-cache">Crédit</span>{" "}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
           {:else}
             <td class="montant" class:negatif={l.centimes < 0}>
               {l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}
@@ -1238,11 +1332,11 @@
   <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
   {#snippet prevues()}
     <tbody class="prevues" aria-label="Échéances à venir">
-      <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
-      {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
+      <tr class="separateur" aria-rowindex={rangPrevues}><td colspan={nbColonnes}><button class="lien replier" aria-expanded={prevuesDepliees} title={prevuesDepliees ? "Masquer" : "Afficher"} onclick={() => deplierPrevues(!prevuesDepliees)}><span class="fleche" class:ouvert={prevuesDepliees} aria-hidden="true"><Icone nom="chevron" taille="1.1em" /></span> <span>À venir dans les 60 jours</span> ({prevuesGardees.length})</button>{#if prevuesEnRetard}{" "}<strong class="retards">{prevuesEnRetard} <span>en retard</span></strong>{/if}{" "}<button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
+      {#each prevuesDepliees ? lignesPrevues : [] as l, k (`${l.echeance_id}:${l.date}`)}
         {@const cle = `${l.echeance_id}:${l.date}`}
         {@const retard = l.en_retard && l.date < aujourd()}
-        <tr class="prevue" class:retard oncontextmenu={(e) => menuPrevue(e, l)}>
+        <tr class="prevue" class:retard aria-rowindex={rangPrevues + 1 + k} oncontextmenu={(e) => menuPrevue(e, l)}>
           <td class="col-pointage"><span class="horloge" title={retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{retard ? "!" : "◷"}</span></td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
@@ -1256,8 +1350,8 @@
               <input class="montant ajuste" bind:value={saisieMontant.montant} aria-label="Montant réel" size="9" onkeydown={(e) => { if (e.key === "Enter") saisirPrevue(l); if (e.key === "Escape") saisieMontant = null; }} />
             </td>
           {:else if debitCredit}
-            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{/if}</td>
-            <td class="montant">{#if l.centimes >= 0}{l.montant}{/if}</td>
+            <td class="montant negatif">{#if l.centimes < 0}<span class="visuellement-cache">Débit</span>{" "}{l.montant.replace(/^-/, "")}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}<span class="visuellement-cache">Crédit</span>{" "}{l.montant}{/if}</td>
           {:else}
             <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
           {/if}
@@ -1279,10 +1373,32 @@
       {/each}
     </tbody>
   {/snippet}
-  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
+  <p class="visuellement-cache" role="status">{etatLu}</p>
+  <table
+    class="registre"
+    class:en-rappro={!!rappro}
+    bind:this={tableau}
+    role="grid"
+    aria-multiselectable="true"
+    aria-readonly="true"
+    aria-rowcount={1 + nbPrevues + lignes.length}
+    aria-activedescendant={ligneDesignee}
+    tabindex="0"
+    aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
+    onkeydown={toucheListe}
+    onfocus={focusListe}
+    onpointerdown={pointeurListe}
+    oncontextmenu={(e) => {
+      // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
+      if (e.target !== tableau || curseur < 0 || !lignes[curseur]) return;
+      const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
+      const r = corps.rows[curseur + decalage]?.getBoundingClientRect();
+      menuLigne({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r ? r.left + 40 : 0, clientY: r ? r.bottom : 0, target: e.target }, lignes[curseur], curseur);
+    }}
+  >
     <thead>
-      <tr>
-        <th class="col-pointage">
+      <tr aria-rowindex="1">
+        <th class="col-pointage" aria-sort={sensTri("etat")}>
           <span class="tete-pointage">
             {#if !lectureSeule}
               <button
@@ -1298,15 +1414,15 @@
             <button class="lien" onclick={() => trier("etat")} title="Trier par état de pointage">Pointé{fleche("etat")}</button>
           </span>
         </th>
-        <th><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
-        <th><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button>{#if reglages.memo_seconde_ligne}{" "}<small class="doux">et mémo</small>{/if}</th>
-        <th><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
+        <th aria-sort={sensTri("date")}><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
+        <th aria-sort={sensTri("tiers")}><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button>{#if reglages.memo_seconde_ligne}{" "}<small class="doux">et mémo</small>{/if}</th>
+        <th aria-sort={sensTri("categorie")}><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
         {#if !reglages.memo_seconde_ligne}<th>Mémo</th>{/if}
         {#if debitCredit}
-          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Débit{fleche("montant")}</button></th>
+          <th class="montant" aria-sort={sensTri("montant")}><button class="lien" onclick={() => trier("montant")}>Débit{fleche("montant")}</button></th>
           <th class="montant">Crédit</th>
         {:else}
-          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
+          <th class="montant" aria-sort={sensTri("montant")}><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
         {/if}
         <th class="montant">Solde</th>
         <th><span class="visuellement-cache">Actions</span></th>
@@ -1315,21 +1431,7 @@
     <!-- Plus récentes en haut : les échéances à venir passent au-dessus, la plus proche juste
          au-dessus de la dernière opération. -->
     {#if afficherPrevues && decroissant}{@render prevues()}{/if}
-    <tbody
-      bind:this={corps}
-      tabindex="0"
-      aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
-      onkeydown={toucheListe}
-      onfocus={focusListe}
-      onpointerdown={pointeurListe}
-      oncontextmenu={(e) => {
-        // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
-        if (e.target !== corps || curseur < 0 || !lignes[curseur]) return;
-        const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
-        const r = corps.rows[curseur + decalage]?.getBoundingClientRect();
-        menuLigne({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r ? r.left + 40 : 0, clientY: r ? r.bottom : 0, target: e.target }, lignes[curseur], curseur);
-      }}
-    >
+    <tbody bind:this={corps}>
       {#if fenetre && fenetre[0] > 0}<tr class="espace" aria-hidden="true"><td colspan={nbColonnes} style:height="{fenetre[0] * hauteurLigne}px"></td></tr>{/if}
       {#each visibles as l, j (l.id)}
         {@render ligne(l, (fenetre?.[0] ?? 0) + j)}
@@ -1386,7 +1488,7 @@
         <form class="boite-date" onsubmit={(e) => { e.preventDefault(); validerAllerDate(); }}>
           <label>Aller au
             <input bind:this={champAllerDate} bind:value={boiteDate.texte} placeholder="jj/mm/aaaa" size="10" autocomplete="off"
-              onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); boiteDate = null; corps?.focus({ preventScroll: true }); } }}
+              onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); boiteDate = null; tableau?.focus({ preventScroll: true }); } }}
               onblur={(e) => { if (!e.relatedTarget?.closest?.(".boite-date")) boiteDate = null; }} />
           </label>
           <button class="mini primaire" type="submit">Aller</button>
@@ -1450,6 +1552,33 @@
     <div class="boutons">
       <button onclick={() => boiteSuppression?.close()}>Annuler</button>
       <button class="primaire danger-plein" onclick={confirmerSuppression}>Supprimer</button>
+    </div>
+  </dialog>
+{/if}
+
+{#if classement}
+  {@const c = classement}
+  <dialog class="boite-rappro" bind:this={boiteClassement} onclose={() => (classement = null)} aria-labelledby="titre-boite-classement">
+    <h3 id="titre-boite-classement">Modifier {c.ids.length} opérations</h3>
+    <p>Un champ laissé vide ne change rien. Les virements ne changent pas, et les opérations ventilées gardent leurs catégories.</p>
+    <div class="champs-ligne">
+      <label>Catégorie
+        <ChoixCategorie {categories} bind:value={c.categorie_id} vide="— inchangée —" placeholder="Inchangée" />
+      </label>
+      <label>Tiers
+        <ChoixTiers tiers={tiersClassement} bind:value={c.tiers} placeholder="Inchangé" ariaLabel="Tiers" />
+      </label>
+    </div>
+    {#if c.rapprochees}
+      <label class="confirme-rapproche" class:cochee={c.confirme}>
+        <input type="checkbox" bind:this={caseClassement} bind:checked={c.confirme} />
+        <span><strong>{c.rapprochees > 1 ? `${c.rapprochees} opérations rapprochées.` : "1 opération rapprochée."}</strong> Je confirme vouloir les modifier (montants et rapprochement ne changent pas).</span>
+      </label>
+    {/if}
+    {#if c.erreur}<p class="erreur" role="alert">{c.erreur}</p>{/if}
+    <div class="boutons">
+      <button onclick={() => boiteClassement?.close()}>Annuler</button>
+      <button class="primaire" onclick={confirmerClassement}>Modifier</button>
     </div>
   </dialog>
 {/if}
@@ -1584,9 +1713,11 @@
   }
   tbody.prevues tr.prevue:hover { background-color: color-mix(in srgb, var(--encre) 6%, var(--fond-prevue)); }
   tbody.prevues tr.prevue td { color: var(--texte-doux); }
-  tbody.prevues tr.retard td { color: var(--crayon); }
+  tbody.prevues tr.retard td { color: color-mix(in srgb, var(--crayon) 90%, var(--texte)); }
   .prevues-masquees { font-size: 0.85rem; margin: 0.4rem 0.6rem; }
   tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
+  .replier { text-transform: inherit; letter-spacing: inherit; font-size: inherit; color: inherit; }
+  .retards { color: var(--crayon); margin-inline: 0.5rem; }
   .horloge { display: inline-grid; place-items: center; width: 1.35rem; font-weight: 700; }
   .prevue-actions { white-space: nowrap; }
   tr.prevue td.col-action button { visibility: visible; }
@@ -1621,8 +1752,8 @@
   tr.espace td { padding: 0; border: 0; }
   tbody tr.espace:hover { background: none; }
   tr.mesure { visibility: collapse; }
-  tbody:focus { outline: none; }
-  tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
+  table.registre:focus { outline: none; }
+  table.registre:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
   tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
   tr.choisie { background: color-mix(in srgb, var(--encre-texte) 20%, transparent); }
   tbody tr, tbody td { cursor: default; user-select: none; }

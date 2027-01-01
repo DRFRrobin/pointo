@@ -8,7 +8,7 @@
   import { annoncer } from "./lib/annonces.svelte.js";
   import {
     listeComptes, choisirFichier, apercuFichier, analyserImport, validerImport,
-    enregistrerProfilImport, supprimerProfilImport, annuler,
+    enregistrerProfilImport, annuler,
     reglagesIa, categoriserImport, listeCategories, enregistrerRegle,
   } from "./lib/api.js";
 
@@ -266,7 +266,7 @@
       reglesProposees = [];
       onmodifie();
     } catch (e) {
-      reglesMessage = `${n ? `${pluriel(n, "règle")} ${n > 1 ? "créées" : "créée"}, puis ` : ""}erreur : ${e}`;
+      reglesMessage = n > 1 ? `${n} règles créées, puis erreur : ${e}` : n ? `${n} règle créée, puis erreur : ${e}` : `Erreur : ${e}`;
     }
   }
 
@@ -372,7 +372,7 @@
           <select bind:value={compteOfx}>
             {#each apercu.comptes_ofx as c}
               <option value={c.id}>
-                {c.id} · {c.nb_lignes} opération(s){c.solde ? ` · solde ${c.solde}` : ""}{c.date_solde ? ` au ${c.date_solde}` : ""}
+                {c.id} · {c.nb_lignes > 1 ? `${c.nb_lignes} opérations` : `${c.nb_lignes} opération`}{c.solde ? ` · solde ${c.solde}` : ""}{c.date_solde ? ` au ${c.date_solde}` : ""}
               </option>
             {/each}
           </select>
@@ -527,7 +527,6 @@
   .doux { color: var(--texte-doux); }
   .proposition-ia { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
   .proposition-ia input { width: 10rem; }
-  .proposition-ia select { max-width: 14rem; }
   tr.ignoree td { opacity: 0.55; }
   tr.fusion td:first-child { box-shadow: inset 3px 0 0 var(--bordure); }
   .douteuse .badge-ia { background: color-mix(in srgb, #f59e0b 22%, transparent); color: inherit; }

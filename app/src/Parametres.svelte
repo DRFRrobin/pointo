@@ -5,12 +5,13 @@
   // configuration ne changent pas (lib/reglages.svelte.js, ia.json, mcp.json…).
   import { onMount, tick, untrack } from "svelte";
   import { reglages, appliquer, reinitialiser, parDefaut, TAILLES, THEMES, PALETTE, DENSITES, COLONNES } from "./lib/reglages.svelte.js";
-  import { reglagesIa, reglagesMcp, etatModuleOcr, etatRessources, reglerRessources } from "./lib/api.js";
+  import { reglagesIa, reglagesMcp, etatModuleOcr, etatRessources, reglerRessources, canalMiseAJour, reglerCanalMiseAJour } from "./lib/api.js";
   import { CHOIX_RESSOURCES, NOMS_PROFILS, resumeMachine, profilEnVigueur, appliquerAffichageLeger } from "./lib/ressources.js";
   import { lireJournal, nouveautes } from "./lib/journal.js";
   import { chercherReglages, pagesVisibles, reglagesVisibles } from "./lib/parametres.js";
   import { SEULEMENT_WINDOWS, LIEN_WINDOWS } from "./lib/enLigne.js";
   import { versionWeb } from "./lib/web.js";
+  import ReglagesRappels from "./ReglagesRappels.svelte";
   import Installation from "./Installation.svelte";
   import brutJournal from "../../CHANGELOG.md?raw";
   import Icone from "./Icone.svelte";
@@ -21,12 +22,13 @@
   import ReglagesMcp from "./ReglagesMcp.svelte";
   import ReglagesFichiers from "./ReglagesFichiers.svelte";
   import Journal from "./Journal.svelte";
+  import Diagnostic from "./Diagnostic.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
   import { LANGUES, langueValide } from "./lib/langues/index.js";
   import { changerLangue, langueCourante, t } from "./lib/traduction.js";
 
   let {
-    onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true,
+    onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true, fichierProtege = false,
     version = "", onchercher = () => {}, onaller = () => {},
   } = $props();
 
@@ -44,6 +46,10 @@
     reglages.prevision_registre;
     reglages.barre;
     reglages.noel;
+    reglages.rappels;
+    reglages.rappels_jours;
+    reglages.rappels_heure;
+    reglages.rappels_details;
     appliquer();
   });
 
@@ -157,8 +163,30 @@
     }
   }
 
+  // Canal des mises à jour.
+  const CANAUX = [
+    ["stable", "Stable", "Des versions moins fréquentes, déjà essayées sur le canal Bêta. Recommandé."],
+    ["beta", "Bêta", "Chaque nouveauté dès sa publication, avec plus de risques de défauts. Si vous revenez à Stable, vous gardez votre version jusqu'à la prochaine version stable plus récente."],
+  ];
+  let canal = $state("stable");
+  let erreurCanal = $state("");
+  function voirCanal(v) {
+    canal = v;
+    etats.maj = { texte: v === "beta" ? "Bêta" : "", type: "" };
+  }
+  async function choisirCanal(choix) {
+    erreurCanal = "";
+    try {
+      voirCanal(await reglerCanalMiseAJour(choix));
+      onchercher(); // la version proposée dépend du canal
+    } catch (e) {
+      erreurCanal = String(e);
+    }
+  }
+
   function actualiserEtats() {
     if (versionWeb) return; // ces états sont ceux de fonctions absentes en ligne
+    canalMiseAJour().then(voirCanal).catch(() => {});
     etatRessources().then(voirRessources).catch(() => {});
     reglagesIa().then((v) => (etats.ia = etatIa(v))).catch(() => {});
     reglagesMcp().then((v) => (etats.assistants = etatMcp(v))).catch(() => {});
@@ -352,8 +380,11 @@
               <span class="piste" aria-hidden="true"><span class="bouton"></span></span>
               Courbe de prévision au-dessus du registre
             </label>
+            <small class="precision">Sur un petit écran, elle est repliée : le bouton « Prévision » du registre l'affiche.</small>
           </div>
         </section>
+      {:else if page === "rappels"}
+        <ReglagesRappels protege={fichierProtege} />
       {:else if page === "ia"}
         <ReglagesIa onetat={(e) => (etats.ia = e)} />
         <ReglagesAssistant />
@@ -369,6 +400,21 @@
               <strong>v{version}</strong>
               <button class="primaire" onclick={onchercher}>Rechercher une mise à jour</button>
               <button class="mini" onclick={() => ouvrir("journal")}>Voir les nouveautés</button>
+            </div>
+          </div>
+          <div class="reglage" id="reglage-canal">
+            <span class="nom">Canal de mise à jour</span>
+            <div>
+              <div class="choix-ligne" role="radiogroup" aria-label="Canal de mise à jour">
+                {#each CANAUX as [code, libelle, aide]}
+                  <label class:choisi={canal === code} title={aide}>
+                    <input type="radio" name="canal" value={code} checked={canal === code} onchange={() => choisirCanal(code)} />
+                    {libelle}
+                  </label>
+                {/each}
+              </div>
+              <p class="aide">{CANAUX.find(([c]) => c === canal)?.[2]}</p>
+              {#if erreurCanal}<p class="erreur">{erreurCanal}</p>{/if}
             </div>
           </div>
           <p class="aide">Pointo cherche une nouvelle version à chaque lancement, en arrière-plan ; si elle existe, une notification propose de l'installer.</p>
@@ -407,6 +453,8 @@
         </section>
       {:else if page === "journal"}
         <Journal {version} titre={false} />
+      {:else if page === "diagnostic"}
+        <Diagnostic />
       {:else if page === "donnees"}
         <section class="carte">
           <div class="reglage" id="reglage-exports">
@@ -464,7 +512,7 @@
     flex: none; font-size: 0.7rem; font-weight: 500; white-space: nowrap; padding: 0.05rem 0.45rem;
     border-radius: 999px; border: 1px solid var(--bordure); color: var(--texte-doux);
   }
-  .etat.ok { color: var(--succes); border-color: color-mix(in srgb, var(--succes) 45%, transparent); background: color-mix(in srgb, var(--succes) 10%, transparent); }
+  .etat.ok { color: color-mix(in srgb, var(--succes) 85%, var(--texte)); border-color: color-mix(in srgb, var(--succes) 45%, transparent); background: color-mix(in srgb, var(--succes) 10%, transparent); }
   .etat.alerte { color: var(--avertissement); border-color: color-mix(in srgb, var(--avertissement) 45%, transparent); background: color-mix(in srgb, var(--avertissement) 10%, transparent); }
   .etat.nouveau { color: var(--encre-texte); border-color: var(--encre-texte); }
 
@@ -484,6 +532,7 @@
   }
   .reglage:first-child { border-top: 0; padding-top: 0; }
   .reglage:last-child { padding-bottom: 0; }
+  .reglage > .precision { grid-column: -2 / -1; color: var(--texte-doux); }
   .reglage > .nom { font-weight: 600; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
   .parametres :global(.evidence) { outline: 2px solid var(--encre-texte); outline-offset: 4px; }
 

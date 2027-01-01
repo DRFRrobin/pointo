@@ -72,13 +72,66 @@ jobs:
           cache-dependency-path: app/package-lock.json
       # « npm run verifier » : chaque appel de l'interface passe les paramètres attendus par la
       # commande Tauri (noms en camelCase), sinon l'erreur n'apparaîtrait qu'au clic.
+      # « npm run lint » (ESLint) et « npm run types » (svelte-check) : noms inconnus, imports faux…
       # « npm test » : journal des modifications (Paramètres) et CHANGELOG, qui doit avoir une section
       # datée pour la version construite (elle sert aussi de description à la release).
-      - run: npm ci && npm run verifier && npm test && npm run build
+      - run: npm ci && npm run verifier && npm run lint && npm run types && npm test && npm run build
         working-directory: app
       - run: cargo clippy -p pointo-app --all-targets
       - run: cargo test -p pointo-app
       - run: cargo build -p pointo-app
+
+  en-ligne:
+    name: Pointo en ligne (WebAssembly)
+    runs-on: ubuntu-latest
+    # Mêmes étapes que la publication (site.yml) : `app/web` est hors du workspace, aucun autre
+    # job ne le compile.
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: app/web
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+        env:
+          RUSTFLAGS: ""
+      - run: npm ci && npm run moteur:web && npm run build:web
+        working-directory: app
+        env:
+          RUSTFLAGS: ""
+
+  # Saisie, import et rapprochement dans un vrai navigateur, avec le vrai moteur (app/parcours).
+  parcours:
+    name: Parcours principaux (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: app/web
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/parcours/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm ci && npx playwright install --with-deps chromium && npm run moteur && npm test
+        working-directory: app/parcours
 
   dependances:
     name: Licences et failles (cargo deny)

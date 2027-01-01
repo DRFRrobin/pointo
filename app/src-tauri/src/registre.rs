@@ -7,12 +7,12 @@
 use std::collections::HashSet;
 
 use pointo_core::date::Date;
-use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
+use pointo_core::regle::{ChampRegle, OperateurRegle, Regle, Sujet};
 use pointo_core::{
     CategorieId, CompteId, Devise, EtatPointage, LigneVentilation, Montant, MoyenPaiement,
     NatureCategorie, Operation, OperationId, RegleId, TiersId, VirementId,
 };
-use pointo_store::operations::{ColonneTri, Filtre};
+use pointo_store::operations::{Classement, ColonneTri, Filtre};
 use pointo_store::virements::DemandeVirement;
 use pointo_store::Fichier;
 use serde::{Deserialize, Serialize};
@@ -402,12 +402,19 @@ pub fn enregistrer_operation_dans(
             if form.marquer_beneficiaire {
                 f.definir_beneficiaire(id, true)?;
             }
-            if op.categorie_id.is_none() && op.ventilation.is_empty() {
-                let regle = f.appliquer_regles(nom, &op.memo)?;
-                op.categorie_id = regle.and_then(|r| r.categorie);
-            }
         } else {
             op.tiers_id = None;
+        }
+        // Sans tiers, une règle sur le mémo, le montant ou le compte peut encore s'appliquer.
+        if op.categorie_id.is_none() && op.ventilation.is_empty() && op.virement_id.is_none() {
+            let libelles: Vec<&str> = nom_tiers.iter().map(String::as_str).collect();
+            let regle = f.appliquer_regles(&Sujet {
+                libelles: &libelles,
+                memo: &op.memo,
+                montant: Some(op.montant),
+                compte: Some(op.compte_id),
+            })?;
+            op.categorie_id = regle.and_then(|r| r.categorie);
         }
         if form.id == 0 {
             Ok(f.ajouter_operation(&op)?.0)
@@ -457,6 +464,23 @@ pub fn supprimer_operations(
     etat.avec(|s| {
         s.fichier_mut()?
             .supprimer_operations(&ids, confirme)
+            .map_err(msg)
+    })
+}
+
+/// Change la catégorie et / ou le tiers des opérations sélectionnées, en un seul Ctrl+Z.
+#[tauri::command(async)]
+pub fn classer_operations(
+    etat: tauri::State<'_, Etat>,
+    ids: Vec<i64>,
+    categorie_id: Option<i64>,
+    tiers: String,
+    confirme: bool,
+) -> Resultat<Classement> {
+    let ids: Vec<OperationId> = ids.into_iter().map(OperationId).collect();
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .classer_operations(&ids, categorie_id.map(CategorieId), Some(&tiers), confirme)
             .map_err(msg)
     })
 }
@@ -626,6 +650,22 @@ pub struct RegleForm {
     #[serde(default)]
     pub tiers: String,
     pub priorite: i32,
+    /// Bornes du montant, sans signe ; vide : pas de condition.
+    #[serde(default)]
+    pub montant_min: String,
+    #[serde(default)]
+    pub montant_max: String,
+    /// `None` : tous les comptes.
+    #[serde(default)]
+    pub compte_id: Option<i64>,
+}
+
+/// Devise des bornes d'une règle : celle de son compte, sinon celle du fichier.
+fn devise_de_regle(f: &Fichier, compte: Option<CompteId>) -> Resultat<Devise> {
+    match compte {
+        Some(c) => Ok(f.obtenir_compte(c).map_err(msg)?.devise),
+        None => f.devise_reference().map_err(msg),
+    }
 }
 
 #[tauri::command(async)]
@@ -633,22 +673,30 @@ pub fn liste_regles(etat: tauri::State<'_, Etat>) -> Resultat<Vec<RegleForm>> {
     etat.avec(|s| {
         let f = s.fichier()?;
         let tiers = f.lister_tiers().map_err(msg)?;
-        Ok(f.lister_regles()
+        f.lister_regles()
             .map_err(msg)?
             .into_iter()
-            .map(|r| RegleForm {
-                id: r.id.0,
-                champ: r.champ,
-                operateur: r.operateur,
-                valeur: r.valeur,
-                categorie_id: r.categorie.map(|c| c.0),
-                tiers: r
-                    .tiers
-                    .and_then(|t| tiers.iter().find(|x| x.id == t).map(|x| x.nom.clone()))
-                    .unwrap_or_default(),
-                priorite: r.priorite,
+            .map(|r| {
+                let devise = devise_de_regle(f, r.compte)?;
+                let borne =
+                    |m: Option<Montant>| m.map(|m| m.formater_nombre(devise)).unwrap_or_default();
+                Ok(RegleForm {
+                    montant_min: borne(r.montant_min),
+                    montant_max: borne(r.montant_max),
+                    compte_id: r.compte.map(|c| c.0),
+                    id: r.id.0,
+                    champ: r.champ,
+                    operateur: r.operateur,
+                    valeur: r.valeur,
+                    categorie_id: r.categorie.map(|c| c.0),
+                    tiers: r
+                        .tiers
+                        .and_then(|t| tiers.iter().find(|x| x.id == t).map(|x| x.nom.clone()))
+                        .unwrap_or_default(),
+                    priorite: r.priorite,
+                })
             })
-            .collect())
+            .collect()
     })
 }
 
@@ -656,6 +704,15 @@ pub fn liste_regles(etat: tauri::State<'_, Etat>) -> Resultat<Vec<RegleForm>> {
 pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resultat<()> {
     etat.avec(|s| {
         let f = s.fichier_mut()?;
+        let compte = regle.compte_id.map(CompteId);
+        let devise = devise_de_regle(f, compte)?;
+        let borne = |texte: &str, quoi: &str| {
+            texte_vide(texte)
+                .map(|t| montant_de(&t, devise, quoi).map(Montant::abs))
+                .transpose()
+        };
+        let montant_min = borne(&regle.montant_min, "Montant minimum")?;
+        let montant_max = borne(&regle.montant_max, "Montant maximum")?;
         f.en_un_lot(|f| {
             let tiers: Option<TiersId> = match texte_vide(&regle.tiers) {
                 Some(nom) => Some(f.tiers_ou_creer(&nom)?),
@@ -669,6 +726,9 @@ pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resu
                 categorie: regle.categorie_id.map(CategorieId),
                 tiers,
                 priorite: regle.priorite,
+                montant_min,
+                montant_max,
+                compte,
             };
             if regle.id == 0 {
                 f.creer_regle(&r).map(|_| ())
@@ -683,6 +743,94 @@ pub fn enregistrer_regle(etat: tauri::State<'_, Etat>, regle: RegleForm) -> Resu
 #[tauri::command(async)]
 pub fn supprimer_regle(etat: tauri::State<'_, Etat>, id: i64) -> Resultat<()> {
     etat.avec(|s| s.fichier_mut()?.supprimer_regle(RegleId(id)).map_err(msg))
+}
+
+/// Une opération que les règles changeraient (« Appliquer à l'historique »).
+#[derive(Debug, Serialize)]
+pub struct ChangementRegleDto {
+    pub id: i64,
+    pub date: String,
+    pub compte: String,
+    pub libelle: String,
+    pub montant_centimes: i64,
+    pub devise: String,
+    pub categorie_avant: Option<i64>,
+    /// `None` : catégorie inchangée.
+    pub categorie_apres: Option<i64>,
+    pub tiers_avant: String,
+    /// Vide : tiers inchangé.
+    pub tiers_apres: String,
+    /// Une catégorie ou un tiers déjà choisi serait remplacé.
+    pub remplace: bool,
+    pub rapprochee: bool,
+}
+
+pub fn apercu_regles_dans(f: &Fichier, regle: Option<i64>) -> Resultat<Vec<ChangementRegleDto>> {
+    let changements = f
+        .apercu_regles_historique(regle.map(RegleId))
+        .map_err(msg)?;
+    let noms: std::collections::HashMap<i64, String> = f
+        .lister_tiers()
+        .map_err(msg)?
+        .into_iter()
+        .map(|t| (t.id.0, t.nom))
+        .collect();
+    let comptes: std::collections::HashMap<i64, (String, String)> = f
+        .lister_comptes()
+        .map_err(msg)?
+        .into_iter()
+        .map(|c| (c.id.0, (c.nom, c.devise.code().to_owned())))
+        .collect();
+    let nom = |t: Option<TiersId>| t.and_then(|t| noms.get(&t.0).cloned()).unwrap_or_default();
+    Ok(changements
+        .into_iter()
+        .map(|c| {
+            let (remplace, rapprochee) = (c.remplace(), c.rapprochee());
+            let o = c.operation;
+            let (compte, devise) = comptes.get(&o.compte_id.0).cloned().unwrap_or_default();
+            let tiers_avant = nom(o.tiers_id);
+            ChangementRegleDto {
+                id: o.id.0,
+                date: o.date.to_string(),
+                compte,
+                libelle: texte_vide(&tiers_avant)
+                    .or(o.libelle_bancaire)
+                    .unwrap_or(o.memo),
+                montant_centimes: o.montant.en_centimes(),
+                devise,
+                categorie_avant: o.categorie_id.map(|c| c.0),
+                categorie_apres: c.categorie.map(|c| c.0),
+                tiers_avant,
+                tiers_apres: nom(c.tiers),
+                remplace,
+                rapprochee,
+            }
+        })
+        .collect())
+}
+
+/// Aperçu : rien n'est modifié. `regle` vide : toutes les règles.
+#[tauri::command(async)]
+pub fn apercu_regles(
+    etat: tauri::State<'_, Etat>,
+    regle: Option<i64>,
+) -> Resultat<Vec<ChangementRegleDto>> {
+    etat.avec(|s| apercu_regles_dans(s.fichier()?, regle))
+}
+
+/// Applique les règles aux opérations choisies dans l'aperçu, en un seul Ctrl+Z.
+#[tauri::command(async)]
+pub fn appliquer_regles_historique(
+    etat: tauri::State<'_, Etat>,
+    regle: Option<i64>,
+    operations: Vec<i64>,
+) -> Resultat<usize> {
+    let choisies: Vec<OperationId> = operations.into_iter().map(OperationId).collect();
+    etat.avec(|s| {
+        s.fichier_mut()?
+            .appliquer_regles_historique(regle.map(RegleId), &choisies)
+            .map_err(msg)
+    })
 }
 
 // --- Taux de change -------------------------------------------------------------------------
@@ -1324,6 +1472,9 @@ mod tests {
             categorie: Some(loyer),
             tiers: None,
             priorite: 1,
+            montant_min: None,
+            montant_max: None,
+            compte: None,
         })
         .unwrap();
         let mut saisie = form(c, "-700");

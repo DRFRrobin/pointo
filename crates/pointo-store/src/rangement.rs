@@ -427,6 +427,11 @@ pub(crate) mod tests {
     /// Ramène un fichier au format 13 (avant le rangement des comptes et les clés d'API de la
     /// migration 15).
     pub(crate) const DEFAIRE_MIGRATION_14: &str = "
+        DROP TRIGGER annuler_regle_del;
+        DROP TRIGGER annuler_regle_upd;
+        ALTER TABLE regle DROP COLUMN montant_min;
+        ALTER TABLE regle DROP COLUMN montant_max;
+        ALTER TABLE regle DROP COLUMN compte;
         DROP TRIGGER annuler_brouillon_del;
         DROP TRIGGER annuler_brouillon_upd;
         ALTER TABLE brouillon DROP COLUMN moyen_paiement;
@@ -434,6 +439,7 @@ pub(crate) mod tests {
         DROP TRIGGER annuler_tiers_upd;
         ALTER TABLE tiers DROP COLUMN beneficiaire;
         DROP TABLE cle_api;
+        DROP TABLE objectif_epargne;
         DROP TABLE compte_rangement;
         DROP TABLE rubrique_compte;
         DELETE FROM parametre WHERE cle = 'tri_comptes';

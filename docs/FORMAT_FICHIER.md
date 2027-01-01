@@ -37,7 +37,7 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `compte` | Comptes : type, devise, solde d'ouverture, carte à débit différé (`compte_lie`, `jour_prelevement`). |
 | `operation` | Opérations du registre ; `virement_id` relie les deux jambes d'un virement ; `ventilation_source` désigne, sur l'opération miroir d'une ligne de ventilation-virement, l'opération ventilée d'origine. |
 | `ligne_ventilation` | Parts d'une opération ventilée (somme = montant de l'opération). Chaque part a soit une catégorie (`categorie_id`), soit un compte de destination (`compte_virement`, virement façon Money) ; dans ce cas `operation_liee` est l'opération miroir créée sur ce compte (montant opposé, même date). |
-| `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. `tiers.beneficiaire` (1 : bénéficiaire externe, proposé dans l'onglet Virement ; le virement est alors une seule opération, `moyen_paiement` = `virement`, sans `virement_id`). |
+| `categorie`, `tiers`, `tiers_libelle`, `regle` | Référentiels et règles de catégorisation. `regle.montant_min`, `montant_max` (centimes, sans signe) et `compte` : conditions facultatives. `tiers.beneficiaire` (1 : bénéficiaire externe, proposé dans l'onglet Virement ; le virement est alors une seule opération, `moyen_paiement` = `virement`, sans `virement_id`). |
 | `echeance` | Échéances ; `jour` est un JSON (`{"fixe":5}`, `"dernier_du_mois"`…). |
 | `rapprochement` | Rapprochements ; `date_cloture` vide = en cours. |
 | `journal` | Journal d'audit des modifications d'opérations rapprochées (avant / après en JSON). |
@@ -47,6 +47,7 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `brouillon` | Boîte « À valider » : opérations proposées par un assistant (serveur MCP), en attente ; `ventilation` en JSON. |
 | `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
 | `budget` | Budgets par catégorie de dépense et par devise : `montant` en centimes positifs, `periode` (`mensuel` ou `annuel`), `report` (1 : reste d'un mois reporté sur le suivant, depuis janvier). |
+| `objectif_epargne` | Objectifs d'épargne : `nom`, `compte_id` (un seul objectif par compte, supprimé avec lui), `montant` à atteindre en centimes, `date_cible`. La progression est le solde actuel du compte. |
 | `pret` | Tableau d'amortissement d'un compte de prêt (`compte_id`) : `capital` en centimes, `taux_pb` en points de base (3 % = 300), `duree_mois`, `assurance_mode` (`aucune`, `taux` en points de base par an sur le capital, `mensuelle` en centimes par mois) et `assurance_valeur`, `premiere_echeance`, `compte_payeur` (compte d'où partent les mensualités, ou NULL), `inscription_auto` (1 : Pointo inscrit chaque échéance à sa date, en une opération ventilée sur `compte_payeur` : intérêts, assurance, capital vers le compte de prêt), `generees` (échéances déjà inscrites ou déjà dans les comptes). |
 | `titre` | Titre de placement : `nom`, `isin` (facultatif, 12 caractères). |
 | `cours_titre` | Cours saisis à la main : `titre_id`, `date`, `prix` (centimes pour une part), un par jour. |
@@ -64,8 +65,16 @@ virement, échéance, ventilation des opérations, chèques…) ne changent aucu
 
 ## Fichiers à côté du fichier de comptes
 
-- `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo` (10 conservées),
-  faites à la fermeture d'un fichier modifié, avant un import et avant une migration du format.
+- `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo`, faites à la
+  fermeture d'un fichier modifié, avant un import, avant la première modification d'un assistant
+  et avant une migration du format. Chacune est une copie complète, pièces jointes comprises.
+  Sont gardées : les 10 plus récentes, la dernière de chaque jour sur 14 jours et la dernière de
+  chaque mois sur 6 mois. Les copies de fermeture et d'import vont aussi dans un
+  dossier de secours sur le PC (données de Pointo, `Sauvegardes/Nom-empreinte/`), avec la même
+  conservation.
+- Limite de place facultative (aucune au départ), réglée par PC et valable pour chaque dossier :
+  après une sauvegarde réussie, les plus anciennes en trop sont supprimées, jamais les 5 plus
+  récentes ni la plus récente d'un jour précédent.
 - `NomDuFichier.pointo.lock` : présent tant que le fichier est ouvert (un seul PC à la fois).
 
 ## Export complet

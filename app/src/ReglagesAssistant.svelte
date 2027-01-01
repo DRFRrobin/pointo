@@ -65,5 +65,4 @@
   .mode input { position: absolute; opacity: 0; pointer-events: none; }
   .mode:has(input:focus-visible) { outline: 2px solid var(--encre-texte); outline-offset: 2px; }
   .mode small { color: var(--texte-doux); }
-  .aide { color: var(--texte-doux); }
 </style>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { indexPourDate, totalSelection, dansChamp, resumeSuppression } from "./registre.js";
+import { fenetreBasse, indexPourDate, totalSelection, dansChamp, resumeSuppression } from "./registre.js";
 
 const L = [
   { id: 1, date: "2026-11-02", centimes: -1250 },
@@ -8,6 +8,14 @@ const L = [
   { id: 3, date: "2026-11-10", centimes: -4599 },
   { id: 4, date: "2026-11-25", centimes: -800 },
 ];
+
+test("fenêtre basse : 1280 × 800 oui, plein écran 1080 non, selon la taille du texte", () => {
+  assert.equal(fenetreBasse(800), true);
+  assert.equal(fenetreBasse(1030), false);
+  assert.equal(fenetreBasse(1030, 125), true);
+  assert.equal(fenetreBasse(800, 80), false);
+  assert.equal(fenetreBasse(0), false); // pas encore mesurée
+});
 
 test("aller à une date : première ligne du jour en ordre croissant", () => {
   assert.equal(indexPourDate(L, "2026-11-10"), 1);

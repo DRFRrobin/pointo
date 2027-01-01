@@ -71,7 +71,22 @@ pub struct Session {
     recents_chemin: Option<PathBuf>,
     /// Dossier des sauvegardes de secours, sur ce PC (une sous-dossier par fichier).
     secours: Option<PathBuf>,
+    /// Réglages des sauvegardes sur ce PC (`sauvegardes.json`).
+    reglages_sauvegardes: Option<PathBuf>,
+    /// Place maximale des sauvegardes dans chaque dossier, en Mio (`None` : sans limite).
+    limite_sauvegardes_mo: Option<u64>,
 }
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct ReglagesSauvegardes {
+    #[serde(default)]
+    limite_mo: Option<u64>,
+}
+
+/// Mio en octets.
+const MIO: u64 = 1024 * 1024;
+/// Plus petite limite acceptée, en Mio.
+const LIMITE_MINIMALE_MO: u64 = 100;
 
 impl Session {
     /// Session qui mémorise les fichiers récents dans `recents_chemin` (JSON).
@@ -86,13 +101,51 @@ impl Session {
             .as_ref()
             .and_then(|c| c.parent())
             .map(|d| d.join("Sauvegardes"));
+        let reglages_sauvegardes = recents_chemin
+            .as_ref()
+            .and_then(|c| c.parent())
+            .map(|d| d.join("sauvegardes.json"));
+        // Réglage absent, illisible ou trop petit : sans limite, rien n'est supprimé en plus.
+        let limite_sauvegardes_mo = reglages_sauvegardes
+            .as_ref()
+            .and_then(|c| std::fs::read_to_string(c).ok())
+            .and_then(|t| serde_json::from_str::<ReglagesSauvegardes>(&t).ok())
+            .and_then(|r| r.limite_mo)
+            .filter(|mo| *mo >= LIMITE_MINIMALE_MO);
         Session {
             fichier: None,
             demo: false,
             recents,
             recents_chemin,
             secours,
+            reglages_sauvegardes,
+            limite_sauvegardes_mo,
         }
+    }
+
+    /// Place maximale des sauvegardes dans chaque dossier, en Mio.
+    pub fn limite_sauvegardes_mo(&self) -> Option<u64> {
+        self.limite_sauvegardes_mo
+    }
+
+    /// Change la limite de place des sauvegardes (ce PC). Rien n'est supprimé tout de suite :
+    /// elle s'applique après la prochaine sauvegarde.
+    pub fn definir_limite_sauvegardes(&mut self, mo: Option<u64>) -> Resultat<()> {
+        if mo.is_some_and(|m| m < LIMITE_MINIMALE_MO) {
+            return Err(format!(
+                "La limite doit être d'au moins {LIMITE_MINIMALE_MO} Mo."
+            ));
+        }
+        if let Some(chemin) = &self.reglages_sauvegardes {
+            let texte = serde_json::to_string(&ReglagesSauvegardes { limite_mo: mo })
+                .map_err(|e| e.to_string())?;
+            ecrire_sans_risque(chemin, texte.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        self.limite_sauvegardes_mo = mo;
+        if let Some(f) = self.fichier.as_mut() {
+            f.definir_limite_sauvegardes(mo.map(|m| m.saturating_mul(MIO)));
+        }
+        Ok(())
     }
 
     pub fn fichier(&self) -> Resultat<&Fichier> {
@@ -345,6 +398,7 @@ impl Session {
         // Clés d'API des versions précédentes (gestionnaire d'identifiants) : dans le fichier.
         crate::ia::reprendre_cles_du_pc(&mut f);
         f.definir_dossier_secours(self.secours.as_deref().map(|r| dossier_secours(r, chemin)));
+        f.definir_limite_sauvegardes(self.limite_sauvegardes_mo.map(|m| m.saturating_mul(MIO)));
         self.fichier = Some(f);
         self.demo = false;
         self.recents.ajouter(&chemin.display().to_string());
@@ -746,6 +800,24 @@ mod tests {
         // La liste des récents a été écrite sans fichier provisoire resté derrière.
         assert!(donnees.join("fichiers_recents.json").exists());
         assert!(!donnees.join("fichiers_recents.json.provisoire").exists());
+    }
+
+    #[test]
+    fn limite_des_sauvegardes_memorisee_sur_ce_pc() {
+        let d = tempfile::tempdir().unwrap();
+        let recents = d.path().join("fichiers_recents.json");
+        let mut s = Session::nouvelle(Some(recents.clone()));
+        assert_eq!(s.limite_sauvegardes_mo(), None);
+        assert!(s.definir_limite_sauvegardes(Some(0)).is_err());
+        s.definir_limite_sauvegardes(Some(1024)).unwrap();
+        let relue = Session::nouvelle(Some(recents.clone()));
+        assert_eq!(relue.limite_sauvegardes_mo(), Some(1024));
+        // Réglage abîmé ou absurde : sans limite.
+        for texte in ["{", r#"{"limite_mo":0}"#] {
+            std::fs::write(d.path().join("sauvegardes.json"), texte).unwrap();
+            let s = Session::nouvelle(Some(recents.clone()));
+            assert_eq!(s.limite_sauvegardes_mo(), None);
+        }
     }
 
     #[test]

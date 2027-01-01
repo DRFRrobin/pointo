@@ -291,7 +291,7 @@
   .ia-point { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--encre-texte); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--encre) 18%, transparent); }
   @keyframes ia-tourner { to { transform: rotate(360deg); } }
   .laterale.reduite:not(:hover):not(:has(:focus-visible)) :is(.ia-travail, .ia-point) { position: absolute; margin-left: 0.9rem; margin-top: -0.9rem; }
-  .badge.retard { background: var(--crayon); color: #fff; }
+  .badge.retard { background: var(--crayon); color: var(--surface); }
   .comptes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.1rem; align-content: start; flex: 1; }
   .groupe {
     display: flex; align-items: center; justify-content: space-between;
@@ -338,6 +338,8 @@
   .solde { flex: none; font-variant-numeric: tabular-nums; color: var(--texte-doux); font-size: 0.88rem; }
   button.compte.actif .solde { color: var(--texte); }
   .negatif { color: var(--crayon) !important; }
+  /* Fond teinté du compte ouvert : rouge un peu renforcé pour rester lisible. */
+  button.compte.actif .negatif { color: color-mix(in srgb, var(--crayon) 85%, var(--texte)) !important; }
   .initiale {
     display: none; width: 1.6rem; height: 1.6rem; border-radius: 6px; flex: none;
     background: color-mix(in srgb, var(--encre) 14%, var(--surface)); color: var(--encre-texte);

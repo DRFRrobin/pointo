@@ -5,6 +5,7 @@
   import { duree } from "./lib/reglages.svelte.js";
   import Aide from "./Aide.svelte";
   import Icone from "./Icone.svelte";
+  import Objectifs from "./Objectifs.svelte";
   import { listeComptes, budgets, operationsBudget, definirBudget, bilanBudget, aujourdHui } from "./lib/api.js";
 
   let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
@@ -152,6 +153,7 @@
   {/if}
 </div>
 {#if erreur}<p class="erreur" role="alert">{erreur}</p>{/if}
+<Objectifs {lectureSeule} {rafraichir} {onmodifie} />
 
 {#if vue}
   {#if avecBudget.length}
@@ -330,7 +332,7 @@
   .jauge.depasse span { background: var(--crayon); }
   .jauge i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--texte-doux); }
   .etat { color: var(--texte-doux); }
-  .etat.bientot_atteint { color: color-mix(in srgb, #e08a00 75%, var(--texte)); }
+  .etat.bientot_atteint { color: color-mix(in srgb, #e08a00 65%, var(--texte)); }
   .etat.depasse { color: var(--crayon); }
   @media (max-width: 700px) { .progression { min-width: 6rem; } }
 </style>

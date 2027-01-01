@@ -694,11 +694,15 @@ pub fn categorie_dans(
     genre: Option<Genre>,
 ) -> Option<i64> {
     let regle = |texte: &str| {
-        f.appliquer_regles(texte, "")
-            .ok()
-            .flatten()
-            .and_then(|a| a.categorie)
-            .map(|c| c.0)
+        // Montant et compte pas encore choisis : seules les règles sur le texte s'appliquent.
+        f.appliquer_regles(&pointo_core::regle::Sujet {
+            libelles: &[texte],
+            ..Default::default()
+        })
+        .ok()
+        .flatten()
+        .and_then(|a| a.categorie)
+        .map(|c| c.0)
     };
     if let Some(c) = commercant.and_then(regle) {
         return Some(c);
@@ -867,6 +871,9 @@ mod tests {
             categorie: Some(CategorieId(courses)),
             tiers: None,
             priorite: 10,
+            montant_min: None,
+            montant_max: None,
+            compte: None,
         })
         .unwrap();
         // Règle sur le nom, ou sur une ligne du ticket (site web en pied).

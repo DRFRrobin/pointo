@@ -46,6 +46,9 @@ fn fusion_de_deux_tiers_puis_annulation() {
         categorie: None,
         tiers: Some(brut),
         priorite: 10,
+        montant_min: None,
+        montant_max: None,
+        compte: None,
     })
     .unwrap();
 

@@ -31,7 +31,8 @@ Chaque version est publiée sur la [page des releases](https://github.com/DRFRro
 | `Pointo_<version>_x64_fr-FR.msi` | Installateur MSI, pour un déploiement géré |
 | `Pointo_<version>_x64_portable.exe` | Version portable : un seul fichier, sans installation (clé USB) |
 
-Les fichiers ne sont **pas encore signés** par un certificat de code : Windows SmartScreen peut
+Les fichiers ne sont **pas encore signés** par un certificat de code (la publication est prête à
+le faire : [docs/SIGNATURE_WINDOWS.md](docs/SIGNATURE_WINDOWS.md)) : Windows SmartScreen peut
 afficher « Windows a protégé votre ordinateur » ; cliquez sur « Informations complémentaires »
 puis « Exécuter quand même ». WebView2 est requis (déjà présent sur Windows 10 à jour et
 Windows 11).
@@ -131,7 +132,7 @@ pointo/
 │   ├── src-tauri         Application de bureau Tauri 2 (binaire `pointo`)
 │   └── (racine)          Interface web Svelte 5 + Vite : src/, public/, package.json
 ├── site/                 Site GitHub Pages : présentation et page « Envoyer des tickets »
-├── outils/               Construction du module OCR
+├── outils/               Construction du module OCR, signature Windows
 └── docs/                 Plan de développement, format du fichier, mise à jour automatique
 ```
 
@@ -197,7 +198,8 @@ release. Le site est publié par le workflow **Site**.
 
 ## Contribuer
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md). Ne publiez jamais de relevé bancaire réel : les jeux
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour une faille de sécurité, suivez
+[SECURITY.md](SECURITY.md) plutôt que d'ouvrir un ticket public. Ne publiez jamais de relevé bancaire réel : les jeux
 de test sont anonymisés.
 
 ## Licence

@@ -84,6 +84,20 @@ async function appeler(commande, args) {
   }
 }
 
+// Journal d'erreurs local (app/src-tauri/src/journal_erreurs.rs) : le Rust ne garde que la cause
+// technique reconnue, jamais le message. Appel direct : un échec ici ne doit pas se noter lui-même.
+const messageBrut = (e) => String(e?.message ?? e ?? "").slice(0, 2000);
+function noterErreurCommande(commande, e) {
+  if (/annulée|arrêtée/i.test(messageBrut(e))) return; // arrêt voulu par l'utilisateur
+  window.__TAURI__.core.invoke("noter_erreur_commande", { commande, message: messageBrut(e) }).catch(() => {});
+}
+/** Note une erreur JavaScript non traitée (main.js) ; celles des commandes le sont déjà. */
+export function noterErreurInterface(e) {
+  if (!dansTauri || e instanceof ErreurPointo) return;
+  const erreur = { nature: String(e?.name ?? ""), message: messageBrut(e), pile: String(e?.stack ?? "").slice(0, 8000) };
+  window.__TAURI__.core.invoke("noter_erreur_interface", erreur).catch(() => {});
+}
+
 async function executer(commande, args) {
   if (versionWeb) {
     try {
@@ -96,6 +110,7 @@ async function executer(commande, args) {
     try {
       return await window.__TAURI__.core.invoke(commande, args);
     } catch (e) {
+      noterErreurCommande(commande, e);
       throw new ErreurPointo(messageErreur(e));
     }
   }
@@ -475,6 +490,8 @@ const factice = {
     { echeance_id: 4, date: "2026-12-10", compte: "Compte courant (factice)", compte_destination: null, libelle: "Netflix", montant: "-13,99", centimes: -1399, mode: "automatique", nombre: 1 },
     { echeance_id: 5, date: "2026-12-15", compte: "Compte courant (factice)", compte_destination: "Livret A (factice)", libelle: "Épargne mensuelle", montant: "200,00", centimes: 20000, mode: "automatique", nombre: 1 },
   ],
+  canal_mise_a_jour: "stable",
+  regler_canal_mise_a_jour: ({ canal } = {}) => canal,
   verifier_mise_a_jour: { statut: "inactive", version: null, notes: null },
   etat_fichier: { ouvert: true, nom: "Aperçu navigateur", chemin: null, lecture_seule: false, occupant: null, demo: true },
   fichiers_recents: [],
@@ -506,6 +523,7 @@ const factice = {
     return "22.12.0";
   },
   ouvrir_page_aide: null,
+  diagnostic: "Pointo 0.0.0 (aperçu)\nSystème : Windows 11 (x86_64)\nWebView : 143.0.3650.96\nMémoire : 16076 Mo, dont 7210 Mo libres\n\nJournal (heures UTC) :\n2026-12-22T18:04:11Z  démarrage 0.0.0\n2026-12-22T18:06:40Z  COMMANDE enregistrer_copie : erreur système 32\n2026-12-22T18:31:02Z  arrêt normal\n",
   tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" && !nodeFactice() ? fauteNodeFactice() : reglages?.fournisseur === "agent_acp" ? {
     message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et Claude accepte la connexion (clé d'API ou abonnement).",
     modeles: ["default", "opus", "sonnet", "haiku"].map((id) => ({ id, vision: null, charge: null })),
@@ -547,6 +565,14 @@ const factice = {
   supprimer_operations: ({ ids }) => {
     factice.registre = factice.registre.filter((l) => !ids.includes(l.id));
     return ids.length;
+  },
+  classer_operations: ({ ids, categorieId, tiers }) => {
+    const libelle = factice.liste_categories.find((c) => c.id === categorieId)?.libelle;
+    const choisies = factice.registre.filter((l) => ids.includes(l.id));
+    const fixes = choisies.filter((l) => l.virement).length;
+    factice.registre = factice.registre.map((l) =>
+      ids.includes(l.id) && !l.virement ? { ...l, categorie: libelle ?? l.categorie, tiers: tiers.trim() || l.tiers } : l);
+    return { modifiees: choisies.length - fixes, ignorees: fixes };
   },
   suggestions_tiers: [],
   // Variantes regroupées comme le fait Pointo : « SOCIETE GENERALE » et « Societe generale »
@@ -813,14 +839,34 @@ const factice = {
     { mois: "février", budget: "60,00", report: "10,00", report_centimes: 1000, realise: "52,00", reste: "8,00", reste_centimes: 800, pourcent: 86, etat: "bientot_atteint" },
   ] },
   definir_budget: null,
+  objectifs: [
+    { id: 1, nom: "Vacances d'été", compte_id: 2, compte: "Livret A (factice)", date_cible: "2027-07-01", montant: "5 000,00 €", montant_saisie: "5 000,00", solde: "3 200,00 €", reste: "1 800,00 €", par_mois: "300,00 €", pourcent: 64, etat: "en_cours" },
+    { id: 2, nom: "Ordinateur", compte_id: 99, compte: "Livret jeune (factice)", date_cible: "2026-12-01", montant: "900,00 €", montant_saisie: "900,00", solde: "900,00 €", reste: "0,00 €", par_mois: null, pourcent: 100, etat: "atteint" },
+  ],
+  enregistrer_objectif: 3,
+  supprimer_objectif: null,
   liste_sauvegardes: [
     { chemin: "C:\\Comptes\\Sauvegardes\\a.pointo", date: "18/12/2026 09:12", taille_ko: 412, secours: false },
     { chemin: "C:\\Comptes\\Sauvegardes\\b.pointo", date: "17/12/2026 21:40", taille_ko: 410, secours: true },
   ],
+  place_sauvegardes: {
+    limite_mo: null,
+    dossiers: [
+      { chemin: "C:\\Comptes\\Sauvegardes", secours: false, nombre: 18, taille_ko: 1_480_000, a_retirer: 7, a_retirer_ko: 560_000 },
+      { chemin: "C:\\Users\\Moi\\AppData\\Roaming\\Pointo\\Sauvegardes\\Comptes-1a2b3c4d", secours: true, nombre: 18, taille_ko: 1_480_000, a_retirer: 7, a_retirer_ko: 560_000 },
+    ],
+  },
+  definir_limite_sauvegardes: null,
   liste_regles: [
     { id: 1, champ: "libelle", operateur: "contient", valeur: "CARREFOUR", categorie_id: 1, tiers: "Carrefour Market", priorite: 100 },
-    { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100 },
+    { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100, montant_min: "20,00", montant_max: "150,00", compte_id: 1 },
   ],
+  apercu_regles: [
+    { id: 11, date: "2026-12-12", compte: "Compte courant", libelle: "CARREFOUR MKT LYON", montant_centimes: -4210, devise: "EUR", categorie_avant: null, categorie_apres: 2, tiers_avant: "", tiers_apres: "Carrefour Market", remplace: false, rapprochee: false },
+    { id: 12, date: "2026-11-28", compte: "Compte courant", libelle: "CARREFOUR CITY", montant_centimes: -1835, devise: "EUR", categorie_avant: null, categorie_apres: 2, tiers_avant: "", tiers_apres: "", remplace: false, rapprochee: true },
+    { id: 13, date: "2026-11-03", compte: "Compte joint", libelle: "Carrefour Market", montant_centimes: -6790, devise: "EUR", categorie_avant: 3, categorie_apres: 2, tiers_avant: "Carrefour Market", tiers_apres: "", remplace: true, rapprochee: true },
+  ],
+  appliquer_regles_historique: ({ operations }) => operations.length,
   liste_taux: { reference: "EUR", taux: [{ devise: "USD", date: "2026-12-01", taux: "0,92" }] },
   etat_taux_bce: { actif: true, dernier: null, devises: [] },
   actualiser_taux_bce: null,
@@ -856,6 +902,8 @@ const factice = {
 // traduction: reprendre
 
 export const version = () => appeler("version");
+/** Texte à joindre à un signalement de bug : versions et journal d'erreurs, sans donnée des comptes. */
+export const diagnostic = () => appeler("diagnostic");
 // Langue de l'interface, transmise à l'IA pour qu'elle réponde dans la même langue.
 export const definirLangue = (code) => (dansTauri ? appeler("definir_langue", { code }) : Promise.resolve());
 // Profil d'usage de la mémoire et du processeur (Paramètres › Mémoire et processeur).
@@ -869,6 +917,9 @@ export async function ecouterRessources(rappel) {
 /** Interface prête : l'écran de démarrage peut céder la place à la fenêtre principale. */
 export const demarragePret = () => (dansTauri ? appeler("demarrage_pret") : Promise.resolve());
 export const verifierMiseAJour = () => appeler("verifier_mise_a_jour");
+/** Canal des mises à jour de ce PC : « stable » ou « beta ». */
+export const canalMiseAJour = () => appeler("canal_mise_a_jour");
+export const reglerCanalMiseAJour = (canal) => appeler("regler_canal_mise_a_jour", { canal });
 export async function installerMiseAJour() {
   // Avancement réel du téléchargement (événement « maj-progression » envoyé par maj.rs).
   const arret = dansTauri
@@ -987,6 +1038,9 @@ export const enregistrerOperation = (operation, confirme = false) =>
   appeler("enregistrer_operation", { operation, confirme });
 export const supprimerOperation = (id, confirme = false) => appeler("supprimer_operation", { id, confirme });
 export const supprimerOperations = (ids, confirme = false) => appeler("supprimer_operations", { ids, confirme });
+/** Change la catégorie et / ou le tiers d'une sélection (null, "" : inchangé), en un seul Ctrl+Z. */
+export const classerOperations = (ids, { categorie_id = null, tiers = "" }, confirme = false) =>
+  appeler("classer_operations", { ids, categorieId: categorie_id, tiers, confirme });
 export const suggestionsTiers = (saisie, compte_id) => appeler("suggestions_tiers", { saisie, compteId: compte_id });
 export const tiersDuCompte = (compte_id) => appeler("tiers_du_compte", { compteId: compte_id });
 export const listeCategories = () => appeler("liste_categories");
@@ -996,6 +1050,9 @@ export const fusionnerCategories = (source, cible) => appeler("fusionner_categor
 export const supprimerCategorie = (id) => appeler("supprimer_categorie", { id });
 export const listeRegles = () => appeler("liste_regles");
 export const enregistrerRegle = (regle) => appeler("enregistrer_regle", { regle });
+/** Opérations que les règles changeraient (`regle` : une seule règle, sinon toutes). */
+export const apercuRegles = (regle = null) => appeler("apercu_regles", { regle });
+export const appliquerReglesHistorique = (regle, operations) => appeler("appliquer_regles_historique", { regle, operations });
 export const supprimerRegle = (id) => appeler("supprimer_regle", { id });
 export const listeTaux = () => appeler("liste_taux");
 export const definirTaux = (devise, date, taux) => appeler("definir_taux", { devise, date, taux });
@@ -1073,7 +1130,12 @@ export const traiterEcheances = () => appeler("traiter_echeances");
 export const validerOccurrence = (echeance_id, date, montant = null) =>
   appeler("valider_occurrence", { echeanceId: echeance_id, date, montant });
 export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeanceId: echeance_id, date });
-export const echeancesAVenir = (jours = null) => appeler("echeances_a_venir", { jours });
+export const echeancesAVenir = (jours = null, avecAujourdHui = false) => appeler("echeances_a_venir", { jours, avecAujourdHui });
+// Rappels dans Windows (application seulement) : voir lib/rappels.js.
+export const planifierRappels = ({ actif, chemin = null, jours = 1, heure = 9, rappels = [] }) =>
+  dansTauri ? appeler("planifier_rappels", { actif, chemin, jours, heure, rappels }) : Promise.resolve(0);
+export const rappelsAutorises = () => (dansTauri ? appeler("rappels_autorises") : Promise.resolve(true));
+export const essayerRappel = (titre, corps) => (dansTauri ? appeler("essayer_rappel", { titre, corps }) : Promise.resolve());
 
 // --- Pointage et rapprochement (étape 1c) ---
 export const basculerPointage = (id) => appeler("basculer_pointage", { id });
@@ -1095,6 +1157,12 @@ export const recapitulatif = (param) => appeler("recapitulatif", { param });
 export const operationsRecap = (param, categorie_id) =>
   appeler("operations_recap", { param, categorieId: categorie_id });
 export const exporterRecapPdf = (param, chemin) => appeler("exporter_recap_pdf", { param, chemin });
+
+// --- Objectifs d'épargne ---
+export const objectifs = () => appeler("objectifs");
+/** objectif : { id (0 : nouveau), nom, compte_id, montant, date_cible }. */
+export const enregistrerObjectif = (objectif) => appeler("enregistrer_objectif", { objectif });
+export const supprimerObjectif = (id) => appeler("supprimer_objectif", { id });
 
 // --- Budgets (étape 3) ---
 export const budgets = (param) => appeler("budgets", { param });
@@ -1131,6 +1199,9 @@ export const exporterOperations = (compte_id, format, chemin, du, au) =>
   appeler("exporter_operations", { compteId: compte_id, format, chemin, du, au });
 export const exporterArchive = (chemin) => appeler("exporter_archive", { chemin });
 export const listeSauvegardes = () => appeler("liste_sauvegardes");
+// Place occupée dans chaque dossier, et ce que supprimerait la limite `essaiMo` (rien n'est supprimé).
+export const placeSauvegardes = (essaiMo = null) => appeler("place_sauvegardes", { essaiMo });
+export const definirLimiteSauvegardes = (limiteMo) => appeler("definir_limite_sauvegardes", { limiteMo });
 // `secret` : celui de la sauvegarde, quand elle date d'avant un changement de mot de passe.
 export const restaurerSauvegarde = (chemin, secret = null) => appeler("restaurer_sauvegarde", { chemin, secret });
 
@@ -1159,7 +1230,7 @@ export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const etatNode = () => appeler("etat_node");
 /** Installe Node.js LTS par winget, après confirmation ; renvoie la version installée. */
 export const installerNode = () => appeler("installer_node");
-/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude" ou "claude_code" (installation, connexion). */
+/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude", "claude_code" (installation, connexion) ou "signaler_bug". */
 export const ouvrirPageAide = (page) => appeler("ouvrir_page_aide", { page });
 /**
  * Lit un ticket (photo ou PDF). Pour un PDF, la première page est dessinée ici (pdf.js, sur le

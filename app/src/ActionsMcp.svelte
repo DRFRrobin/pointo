@@ -80,7 +80,7 @@
         Pointo a vérifié la demande. Si vous l'appliquez, une sauvegarde du fichier est faite d'abord, la
         modification est notée dans le journal et vous pourrez l'annuler.
       </p>
-      {#if attentes.length > 1}<p class="doux">Encore {attentes.length - 1} demande(s) après celle-ci.</p>{/if}
+      {#if attentes.length > 1}<p class="doux">{attentes.length - 1 > 1 ? `Encore ${attentes.length - 1} demandes après celle-ci.` : `Encore ${attentes.length - 1} demande après celle-ci.`}</p>{/if}
       {#if erreur}<p class="negatif" role="alert">{erreur}</p>{/if}
       <div class="actions">
         <!-- svelte-ignore a11y_autofocus -->

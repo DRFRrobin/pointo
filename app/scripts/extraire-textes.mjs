@@ -3,6 +3,7 @@
 //
 //   node scripts/extraire-textes.mjs            → résumé par langue
 //   node scripts/extraire-textes.mjs --json     → liste JSON des textes relevés (clé → fichiers)
+//   node scripts/extraire-textes.mjs --controle → échoue si un texte n'est pas traduit (CI)
 //   node scripts/extraire-textes.mjs --manquants en → textes sans traduction anglaise
 //
 // Les clés suivent la règle de lib/traduction.js : espaces resserrés, chaque morceau variable
@@ -12,6 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "svelte/compiler";
+import { DEBUTS_REMPLACES } from "../src/lib/enLigne.js";
 
 const RACINE = fileURLToPath(new URL("..", import.meta.url));
 const SRC = join(RACINE, "src");
@@ -19,7 +21,25 @@ const SRC = join(RACINE, "src");
 const ATTRIBUTS = new Set(["title", "placeholder", "aria-label", "alt"]);
 // Attributs jamais affichés (classes, styles, liens, SVG…).
 const NON_AFFICHES = /^(class|style|id|href|src|type|name|for|role|autocomplete|inputmode|d|viewBox|fill|stroke.*|transform|lang|accept|pattern|step|min|max|rel|target|data-.*|xmlns|points|width|height|x|y|cx|cy|r|rx|ry|x1|x2|y1|y2|icone|nom|variante|taille|translate)$/;
-const IGNORER_FICHIERS = /\.test\.js$|langues[\\/]/;
+// fenetre.js porte ses propres traductions (mots de Windows), hors dictionnaires.
+const IGNORER_FICHIERS = /\.test\.js$|langues[\\/]|lib[\\/]fenetre\.js$/;
+
+/** Chaînes jamais traduites : tracés SVG, raccourcis, sélecteurs, noms propres et noms de fichiers.
+ *  Un vrai texte signalé à tort par « npm run verifier » s'ajoute ici, avec prudence. */
+const JAMAIS_TRADUITS = [
+  /^M[\d{]/, // tracé SVG
+  /^(Ctrl|Alt|Maj)(\+\S+)?$/, // touche
+  /^\((min-|max-|pointer|display-mode|prefers-)/, // requête média
+  /^(calc\(|span \{|\d+px |<|header \.|button\[|\[data-)/, // CSS, HTML, sélecteurs
+  /^(Pointo|Claude|Claude Desktop|Claude \(Anthropic\)|LM Studio|Ollama|(Google )?Gemini|Groq|OpenRouter|AIza…|Bearer \{0\}|Add|Subtract)$/,
+  /^(CSV \(Excel\)|QIF \(Money, Quicken\))$/,
+  /^Français, English, /, // noms des langues, chacun dans la sienne
+  /^(Pointo[ .–·-].*|Recapitulatif )?(\{0\})?( - Pointo)?\.(zip|pdf|cle|exe)$|^Pointo(-secours)?\.(cle|exe)$|^Pointo [–·] \{0\}$/,
+  /^--- Page /, // repère envoyé à l'IA
+  /^(lm studio ollama gemini |mcp claude desktop |ofx qif csv banque$)/, // synonymes identiques partout
+];
+/** « Nouvelle opération (Ctrl+N) » est traduit sans son raccourci (traduction-noyau.js). */
+const sansRaccourci = (k) => k.replace(/ \((?:Ctrl|Alt|Maj|Shift)\+[^()]+\)$/, "");
 
 export const normaliserCle = (t) => t.replace(/\s+/g, " ").trim();
 
@@ -29,7 +49,7 @@ export function ressembleTexte(t) {
   if (s.length < 2) return false;
   const sansTrous = s.replace(/\{\d+\}/g, "");
   if (!/\p{L}{2}/u.test(sansTrous)) return false;
-  if (/^[a-z0-9_.\-\/:#]+$/.test(s)) return false; // identifiant, chemin, classe
+  if (/^[a-z0-9_.\-/:#]+$/.test(s)) return false; // identifiant, chemin, classe
   if (/^(https?:|mailto:|data:|var\(|#[0-9a-f]{3})/i.test(s)) return false;
   if (/[{};]\s*$/.test(s) && /:\s*[^ ]+;/.test(s)) return false; // CSS
   if (/^[A-Z0-9_]+$/.test(s)) return false; // CONSTANTE
@@ -72,7 +92,7 @@ function textesSvelte(source) {
         morceaux = [];
       };
       for (const enfant of noeud.nodes) {
-        if (enfant.type === "Text" || enfant.type === "ExpressionTag") morceaux.push(enfant);
+        if (enfant.type === "Text" || enfant.type === "ExpressionTag") morceaux.push(enfant.expression?.type === "Literal" ? { type: "Text", data: String(enfant.expression.value) } : enfant);
         else {
           vider();
           visiter(enfant);
@@ -97,31 +117,56 @@ function textesSvelte(source) {
     }
   };
   visiter(ast.fragment);
-  // Attributs non visités par Fragment (éléments)
-  for (const m of source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) textes.push(...textesJs(m[1]));
-  // Chaînes dans les expressions du gabarit ({cond ? "Oui" : "Non"}).
-  const gabarit = source.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "").replace(/<style[^>]*>[\s\S]*?<\/style>/g, "");
-  for (const m of gabarit.matchAll(/\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g)) textes.push(...textesJs(m[1]));
+  // Chaînes des scripts et des expressions du gabarit ({cond ? "Oui" : "Non"}).
+  for (const partie of [ast.module, ast.instance, ast.fragment]) textes.push(...chaines(partie));
   return textes;
 }
 
-/** Chaînes littérales d'un code JS ("…", '…', `…${x}…`). */
-export function textesJs(code) {
+/** Chaînes d'un arbre syntaxique ("…", `…${x}…`), sauf celles qui ne s'affichent jamais :
+ *  comparaisons (e.key === "Enter"), noms de propriétés, imports, sélecteurs, journal technique. */
+const APPELS_TECHNIQUES = /^(querySelector|querySelectorAll|closest|matches|matchMedia|addEventListener|removeEventListener|setProperty|appeler|includes|split|join|startsWith|endsWith|normalize|log|warn|error)$/;
+function chaines(racine) {
   const textes = [];
-  const re = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
-  // On retire les commentaires pour ne pas relever leurs apostrophes.
-  const propre = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
-  for (const m of propre.matchAll(re)) {
-    let t = m[1] ?? m[2];
-    if (t === undefined) {
-      let n = 0;
-      t = m[3].replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, () => `{${n++}}`);
-    }
-    t = t.replace(/\\n/g, "\n").replace(/\\(["'`\\])/g, "$1");
+  const garder = (t) => {
     if (ressembleTexte(t) && (/\s/.test(t.trim()) || /^[A-ZÀ-Ý]/.test(t) || /[àâçéèêëîïôûùüœ]/.test(t))) textes.push(t);
-  }
+  };
+  const visiter = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(visiter);
+    if (n.type === "Literal") return typeof n.value === "string" ? garder(n.value) : undefined;
+    if (n.type === "TemplateLiteral") {
+      garder(n.quasis.map((q, i) => q.value.cooked + (i < n.quasis.length - 1 ? `{${i}}` : "")).join(""));
+      return visiter(n.expressions);
+    }
+    if (/^(Import|Export(All|Named))Declaration$/.test(n.type) && n.source) return;
+    if (n.type === "SwitchCase") return visiter(n.consequent);
+    if (n.type === "BinaryExpression" && /^[!=]==?$/.test(n.operator)) {
+      for (const c of [n.left, n.right]) if (c.type !== "Literal") visiter(c);
+      return;
+    }
+    if (n.type === "CallExpression") {
+      visiter(n.callee);
+      const nom = n.callee.property?.name ?? n.callee.name ?? "";
+      for (const a of n.arguments) if (!(APPELS_TECHNIQUES.test(nom) && a.type === "Literal")) visiter(a);
+      return;
+    }
+    if (n.type === "MemberExpression") {
+      visiter(n.object);
+      if (n.property.type !== "Literal") visiter(n.property);
+      return;
+    }
+    if (n.type === "Attribute" && NON_AFFICHES.test(n.name)) return;
+    for (const [k, v] of Object.entries(n)) {
+      if (k === "parent" || k === "metadata" || (k === "key" && n.type === "Property" && !n.computed)) continue;
+      if (v && typeof v === "object") visiter(v);
+    }
+  };
+  visiter(racine);
   return textes;
 }
+
+/** Chaînes d'un module JS (lu par l'analyseur de Svelte, sans autre dépendance). */
+export const textesJs = (code) => chaines(parse(`<script>\n${code}\n</script>`, { modern: true }).instance);
 
 /** Retire les passages entre « traduction: ignorer » et « traduction: reprendre » (données factices…). */
 const sansPassagesIgnores = (source) => source.replace(/\/\/ traduction: ignorer[\s\S]*?\/\/ traduction: reprendre/g, "");
@@ -146,7 +191,7 @@ export function relever() {
     const liste = f.endsWith(".svelte") ? textesSvelte(source) : textesJs(source);
     for (const t of liste) {
       const cle = normaliserCle(t);
-      if (!ressembleTexte(cle)) continue;
+      if (!ressembleTexte(cle) || JAMAIS_TRADUITS.some((re) => re.test(cle)) || DEBUTS_REMPLACES.includes(cle)) continue;
       if (!tout.has(cle)) tout.set(cle, new Set());
       tout.get(cle).add(relative(RACINE, f));
     }
@@ -170,9 +215,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (l.code === "fr" || (code && l.code !== code)) continue;
       const fichier = new URL(`../src/lib/langues/${l.code}.json`, import.meta.url);
       const textes = JSON.parse(readFileSync(fichier, "utf8"));
-      const manquants = [...tout.keys()].filter((k) => !(k in textes));
-      if (code) for (const k of manquants) console.log(JSON.stringify(k), "  ←", [...tout.get(k)].join(", "));
+      const manquants = [...tout.keys()].filter((k) => !(k in textes) && !(sansRaccourci(k) in textes));
+      if (code || args[0] === "--controle") for (const k of manquants) console.log(JSON.stringify(k), "  ←", [...tout.get(k)].join(", "));
       console.log(`${l.code} : ${tout.size - manquants.length}/${tout.size} textes relevés traduits`);
+      if (args[0] === "--controle" && manquants.length) process.exitCode = 1;
     }
   }
 }

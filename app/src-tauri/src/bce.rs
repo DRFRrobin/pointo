@@ -63,8 +63,10 @@ pub async fn actualiser_taux_bce(
     })?;
     Ok(Some(if n == 0 {
         format!("Taux BCE du {date} : déjà à jour.")
+    } else if n == 1 {
+        format!("Taux BCE du {date} : 1 taux ajouté.")
     } else {
-        format!("Taux BCE du {date} : {n} taux ajouté(s).")
+        format!("Taux BCE du {date} : {n} taux ajoutés.")
     }))
 }
 

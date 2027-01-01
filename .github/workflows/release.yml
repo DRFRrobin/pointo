@@ -1,15 +1,19 @@
-# Release : construit l'installateur Windows (MSI et NSIS, NON SIGNÉS) et la version portable (pointo.exe) et le joint à la release du tag.
+# Release : construit l'installateur Windows (MSI et NSIS) et la version portable (pointo.exe) et le joint à la release du tag.
 # Se lance sur un tag `v*` (ex. v0.1.4), à la main depuis l'onglet Actions (workflow_dispatch),
 # ou automatiquement après chaque CI réussie sur `main` : le tag `v<version>`
 # est alors déduit de `Cargo.toml`, et rien n'est fait si une release portant ce tag existe déjà.
+# Chaque version part sur le canal BÊTA (pré-version GitHub). Le workflow « Promouvoir en stable »
+# (promouvoir.yml), lancé à la main, la propose ensuite à tout le monde, sans la reconstruire.
 # La mise à jour automatique est active quand les secrets de signature existent (docs/MISE_A_JOUR.md).
+# Les programmes sont signés pour Windows quand les secrets d'un service de signature existent
+# (docs/SIGNATURE_WINDOWS.md) ; sinon ils sont publiés non signés.
 name: Release
 
 on:
   push:
     tags: ["v*"]
-  # Automatique sur `main` seulement APRÈS une CI réussie : une release signée part chez tous
-  # les utilisateurs, elle ne doit jamais contenir un code dont les tests ou clippy échouent.
+  # Automatique sur `main` seulement APRÈS une CI réussie : une release signée part chez
+  # les utilisateurs du canal Bêta, elle ne doit jamais contenir un code dont les tests ou clippy échouent.
   workflow_run:
     workflows: ["CI"]
     types: [completed]
@@ -85,10 +89,12 @@ jobs:
           echo "Tag : $tag (construire : $construire)"
 
   installateur-windows:
-    name: Installateur Windows (non signé)
+    name: Installateur Windows
     needs: preparer
     if: needs.preparer.outputs.construire == 'true'
     runs-on: windows-latest
+    outputs:
+      maj_active: ${{ steps.maj.outputs.actif }}
     env:
       TAG: ${{ needs.preparer.outputs.tag }}
     steps:
@@ -108,8 +114,61 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
+      # Signature de code Windows : active seulement si TOUS les secrets d'un service existent.
+      # Sans eux, rien ne change : les programmes sont publiés non signés.
+      - name: Choisir la signature Windows (si les secrets existent)
+        id: signature
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          AZURE_ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE: ${{ secrets.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
+          SSL_UTILISATEUR: ${{ secrets.SSL_UTILISATEUR }}
+          SSL_MOT_DE_PASSE: ${{ secrets.SSL_MOT_DE_PASSE }}
+          SSL_TOTP: ${{ secrets.SSL_TOTP }}
+          # Variable du dépôt (facultative) : « non » suspend la signature sans effacer les secrets.
+          SIGNATURE_WINDOWS: ${{ vars.SIGNATURE_WINDOWS }}
+        run: |
+          $services = [ordered]@{
+            ssl   = @("SSL_UTILISATEUR", "SSL_MOT_DE_PASSE", "SSL_TOTP")
+            azure = @("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_ARTIFACT_SIGNING_ENDPOINT", "AZURE_ARTIFACT_SIGNING_ACCOUNT", "AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE")
+          }
+          $mode = "aucun"
+          foreach ($service in $services.Keys) {
+            if ($env:SIGNATURE_WINDOWS -eq "non") { break }
+            $absents = @($services[$service] | Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+            if ($absents.Count -eq 0) { $mode = $service; break }
+            if ($absents.Count -lt $services[$service].Count) {
+              Write-Host "::warning::Signature Windows ($service) ignorée, secrets manquants : $($absents -join ', ')."
+            }
+          }
+          "mode=$mode" >> $env:GITHUB_OUTPUT
+          if ($mode -ne "aucun") {
+            $script = (Join-Path $env:GITHUB_WORKSPACE "outils/signature/signer.ps1") -replace '\\', '/'
+            $config = @{ bundle = @{ windows = @{ signCommand = @{
+              cmd  = "pwsh"
+              args = @("-NoProfile", "-File", $script, "%1")
+            } } } }
+            $fichier = (Join-Path $env:RUNNER_TEMP "signature.conf.json") -replace '\\', '/'
+            $config | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 $fichier
+            "config=$fichier" >> $env:GITHUB_OUTPUT
+          }
+          Write-Host "Signature Windows : $mode."
+
+      # Sans aucun secret dans l'environnement : cette étape compile du code tiers.
+      - name: Installer l'outil de signature Azure
+        if: steps.signature.outputs.mode == 'azure'
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
+
       - name: Préparer la description de la release (section du CHANGELOG)
         shell: pwsh
+        env:
+          SIGNATURE_MODE: ${{ steps.signature.outputs.mode }}
         run: |
           $version = $env:TAG.TrimStart('v')
           $notes = New-Object System.Collections.Generic.List[string]
@@ -123,7 +182,12 @@ jobs:
           }
           $texte = ($notes -join "`n").Trim()
           if (-not $texte) { $texte = "_Pas de notes de version dans CHANGELOG.md pour $version._" }
-          $texte += "`n`n---`n`n**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement. **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
+          if ($env:SIGNATURE_MODE -eq "aucun") {
+            $installateur = "**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement."
+          } else {
+            $installateur = "**Installateur Windows signé** (MSI ou NSIS) : SmartScreen peut encore avertir le temps que la signature soit connue de Windows."
+          }
+          $texte += "`n`n---`n`n$installateur **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Pointo est encore jeune : gardez une sauvegarde de vos données."
           "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # Mise à jour automatique : active seulement si les secrets TAURI_SIGNING_PRIVATE_KEY et
@@ -157,6 +221,16 @@ jobs:
             Write-Host "Mise à jour automatique : désactivée (secrets absents)."
           }
 
+      # Juste avant la construction : la session ouverte auprès de SSL.com est limitée dans le temps.
+      - name: Charger le certificat SSL.com
+        if: steps.signature.outputs.mode == 'ssl'
+        shell: pwsh
+        env:
+          SSL_UTILISATEUR: ${{ secrets.SSL_UTILISATEUR }}
+          SSL_MOT_DE_PASSE: ${{ secrets.SSL_MOT_DE_PASSE }}
+          SSL_TOTP: ${{ secrets.SSL_TOTP }}
+        run: ./outils/signature/preparer-ssl.ps1
+
       - name: Construire l'installateur et l'ajouter à la release
         id: tauri
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
@@ -164,8 +238,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          SIGNATURE_MODE: ${{ steps.signature.outputs.mode }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          AZURE_ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE: ${{ secrets.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
         with:
-          args: ${{ steps.maj.outputs.args }}
+          args: ${{ steps.signature.outputs.config && format('{0} --config {1}', steps.maj.outputs.args, steps.signature.outputs.config) || steps.maj.outputs.args }}
           projectPath: app
           # CLI Tauri épinglée : elle s'exécute avec la clé de signature dans l'environnement.
           tauriScript: npx --yes @tauri-apps/cli@2.13.1
@@ -175,8 +256,8 @@ jobs:
           releaseBody: ${{ env.NOTES }}
           # Brouillon le temps de joindre tous les fichiers ; l'étape finale la publie (sauf lancement manuel avec « publier » décoché).
           releaseDraft: true
-          # `/releases/latest/download/latest.json` ignore les pré-versions : avec la mise à jour automatique, la release est une version normale.
-          prerelease: ${{ steps.maj.outputs.actif != 'true' }}
+          # Bêta : `/releases/latest/download/latest.json` (canal Stable) ignore les pré-versions.
+          prerelease: true
 
       # tauri-action ne joint pas l'exécutable seul : on l'ajoute nous-mêmes à la release par son identifiant.
       - name: Joindre la version portable (pointo.exe)
@@ -186,10 +267,33 @@ jobs:
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          SIGNATURE_MODE: ${{ steps.signature.outputs.mode }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_ARTIFACT_SIGNING_ENDPOINT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          AZURE_ARTIFACT_SIGNING_ACCOUNT: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE: ${{ secrets.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
         run: |
           $version = $env:TAG.TrimStart('v')
           $nom = "Pointo_${version}_x64_portable.exe"
           Copy-Item target/release/pointo.exe $nom
+
+          # Signature Windows AVANT celle de la mise à jour, qui porte sur les octets publiés. Tauri remet
+          # l'exécutable d'origine, non signé, après chaque installateur : la portable est signée ici.
+          if ($env:SIGNATURE_MODE -ne "aucun") {
+            pwsh -NoProfile -File outils/signature/signer.ps1 $nom
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            # La release est encore un brouillon : un fichier mal signé arrête tout avant la publication.
+            $fichiers = @(Get-Item $nom) + @(Get-ChildItem target/release/bundle/nsis/*.exe, target/release/bundle/msi/*.msi)
+            if ($fichiers.Count -lt 3) { Write-Host "::error::Installateurs à vérifier introuvables."; exit 1 }
+            foreach ($f in $fichiers) {
+              $s = Get-AuthenticodeSignature $f.FullName
+              Write-Host "$($f.Name) : $($s.Status), $($s.SignerCertificate.Subject)"
+              if ($s.Status -ne "Valid") { Write-Host "::error::$($f.Name) n'est pas signé correctement."; exit 1 }
+            }
+          }
+
           gh api --method POST -H "Content-Type: application/octet-stream" --input $nom "https://uploads.github.com/repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?name=$nom"
 
           # Mise à jour de la version portable (tâche 1d.12) : seulement si les clés existent. On signe l'exe
@@ -219,4 +323,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
         run: |
-          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false -f make_latest=legacy
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false -F prerelease=true -f make_latest=false
+
+  canal-beta:
+    name: Proposer la version sur le canal Bêta
+    needs: [preparer, installateur-windows]
+    # Seulement si la release est publiée (pas en brouillon) et contient les fichiers de mise à jour.
+    if: needs.installateur-windows.outputs.maj_active == 'true' && github.event.inputs.publier != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.preparer.outputs.commit }}
+          persist-credentials: false
+
+      - name: Mettre à jour le canal Bêta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.preparer.outputs.tag }}
+        run: outils/versions/canal-beta.sh "$TAG"

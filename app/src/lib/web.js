@@ -2,7 +2,6 @@
 // tient le fichier .pointo en mémoire. Ce module choisit, lit et enregistre les fichiers sur
 // le disque (API d'accès aux fichiers de Chrome et Edge ; ailleurs, envoi et téléchargement).
 
-/* global __POINTO_WEB__ */
 import { estIos } from "./installer.js";
 import { garderCopie, listerCopies, oublierCopie } from "./reprise.js";
 

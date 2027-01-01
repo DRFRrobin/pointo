@@ -4,6 +4,7 @@
 
 import { noelActif } from "./noel.js";
 import { versionWeb } from "./web.js";
+import { DELAI_VERROUILLAGE } from "./verrouillage.js";
 
 const CLE = "pointo.reglages";
 
@@ -39,6 +40,7 @@ export const MODULES_ACCUEIL = [
   ["habitude", "Ce mois-ci et d'habitude"],
   ["prevision", "Prévision de solde"],
   ["budgets", "Budgets"],
+  ["objectifs", "Objectifs d'épargne"],
   ["verifier", "Points à vérifier"],
   ["comptes", "Mes comptes"],
 ];
@@ -52,16 +54,23 @@ const DEFAUT = {
   taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte",
   // Registre : colonnes Débit / Crédit, mémo en seconde ligne, courbe de prévision dépliée.
   colonnes: "debit_credit", memo_seconde_ligne: true, prevision_registre: true,
+  // Échéances à venir dépliées ; sur une fenêtre basse, la courbe et les échéances ont leur propre
+  // état, repliées d'origine pour laisser la place aux opérations.
+  prevues_registre: true, prevision_fenetre_basse: false, prevues_fenetre_basse: false,
   // Accueil : dépenses du mois en anneau ou en barre.
   forme_depenses: "anneau",
   // Barre latérale : « complete » (comptes et soldes) ou « icones » (réduite).
   barre: "complete",
   // Thème de Noël : « auto » (du 1er décembre au 6 janvier), « toujours » ou « jamais ».
   noel: "auto",
+  // Rappels d'échéances dans Windows : jours d'avance, heure, tiers et montants affichés.
+  rappels: true, rappels_jours: 1, rappels_heure: 9, rappels_details: true,
   accueil: MODULES_ACCUEIL.map(([id]) => ({ id, visible: true })),
   // Langue de l'interface (lib/langues) : null jusqu'au premier lancement, où l'on reprend celle
   // de Windows si Pointo la parle (sinon le français).
   langue: null,
+  // Fichier protégé : minutes sans activité avant de redemander le mot de passe (0 = jamais).
+  verrouillage: DELAI_VERROUILLAGE,
 };
 
 function lire() {

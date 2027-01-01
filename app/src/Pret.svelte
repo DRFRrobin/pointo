@@ -133,7 +133,7 @@
   <div class="champs-ligne reglages">
     <label>Capital emprunté <input bind:value={saisie.capital} oninput={modifie} inputmode="decimal" disabled={lectureSeule} /></label>
     <label>Taux annuel (%) <input bind:value={saisie.taux} oninput={modifie} inputmode="decimal" disabled={lectureSeule} /></label>
-    <label><span>Durée (mois)<small class="doux">{annees ? ` ${annees} an${annees > 1 ? "s" : ""}` : ""}{moisEnPlus ? ` ${moisEnPlus} mois` : ""}</small></span>
+    <label><span>Durée (mois)<small class="doux">{annees > 1 ? ` ${annees} ans` : annees ? ` ${annees} an` : ""}{moisEnPlus ? ` ${moisEnPlus} mois` : ""}</small></span>
       <input type="number" min="1" max="480" bind:value={saisie.duree_mois} oninput={modifie} disabled={lectureSeule} />
     </label>
     <label>Assurance

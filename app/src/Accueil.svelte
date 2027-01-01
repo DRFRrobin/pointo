@@ -20,6 +20,7 @@
   import { versionWeb } from "./lib/web.js";
   import { demander } from "./lib/compteActif.svelte.js";
   import Icone from "./Icone.svelte";
+  import Objectifs from "./Objectifs.svelte";
   import Segments from "./Segments.svelte";
   import MontantAnime from "./MontantAnime.svelte";
 
@@ -270,7 +271,7 @@
                 </li>
               {/each}
             </ul>
-            {#if factures.length > 7}<p class="plus"><button class="lien" onclick={() => onaller("echeances")}>Et {factures.length - 7} autre(s)…</button></p>{/if}
+            {#if factures.length > 7}<p class="plus"><button class="lien" onclick={() => onaller("echeances")}>{factures.length - 7 > 1 ? `Et ${factures.length - 7} autres…` : `Et ${factures.length - 7} autre…`}</button></p>{/if}
           {:else}
             <p class="doux">Rien à payer ni à recevoir dans les deux semaines.</p>
           {/if}
@@ -321,7 +322,7 @@
             <p class="doux">Calcul…</p>
           {:else if habitude.length}
             <ul class="habitude">
-              {#each habitude as l, i (l.libelle)}
+              {#each habitude as l (l.libelle)}
                 {@const e = ecart(l.centimes, l.moyenne)}
                 <li title="Ce mois-ci : {montantCourt(Math.abs(l.centimes))} {symbole(depenses.devise)} · moyenne sur 12 mois : {montantCourt(Math.abs(l.moyenne))} {symbole(depenses.devise)}">
                   <span class="nom-barre" translate="no">{l.libelle}</span>
@@ -372,6 +373,8 @@
           {:else}
             <p class="doux">Tous les budgets sont dans les clous ce mois-ci.</p>
           {/if}
+        {:else if m.id === "objectifs"}
+          <Objectifs apercu {lectureSeule} {rafraichir} {onaller} />
         {:else if m.id === "verifier"}
           <div class="tete"><h3 id="module-verifier">Points à vérifier</h3></div>
           {#if donnees.anomalies?.anomalies?.length || enRetard}
@@ -394,7 +397,7 @@
                 </li>
               {/each}
             </ul>
-            {#if !toutVerifier && donnees.anomalies?.anomalies?.length > 10}<p class="plus"><button class="lien" onclick={() => (toutVerifier = true)}>Et {donnees.anomalies.anomalies.length - 10} autre(s)…</button></p>{/if}
+            {#if !toutVerifier && donnees.anomalies?.anomalies?.length > 10}<p class="plus"><button class="lien" onclick={() => (toutVerifier = true)}>{donnees.anomalies.anomalies.length - 10 > 1 ? `Et ${donnees.anomalies.anomalies.length - 10} autres…` : `Et ${donnees.anomalies.anomalies.length - 10} autre…`}</button></p>{/if}
           {:else}
             <p class="doux">Rien à signaler.</p>
           {/if}
@@ -507,7 +510,7 @@
     border-top: 2px solid var(--encre);
   }
   small {
-    opacity: 0.6;
+    color: var(--texte-doux);
     margin-left: 0.5rem;
   }
   tr.compte { cursor: pointer; }

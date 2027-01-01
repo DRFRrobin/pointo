@@ -19,6 +19,7 @@ const MODULES: &[&str] = &[
     "echeances",
     "fiches",
     "navigation",
+    "objectifs",
     "placements",
     "prets",
     "prevision",
@@ -177,7 +178,9 @@ fn main() {
          \x20       Some(match commande {\n",
     );
     let mut vues = std::collections::BTreeSet::new();
-    for module in MODULES {
+    // Parcours automatiques (app/parcours) : l'import de relevés en plus.
+    let import = std::env::var_os("CARGO_FEATURE_PARCOURS").map(|_| "import");
+    for module in MODULES.iter().copied().chain(import) {
         let chemin = dossier.join(format!("{module}.rs"));
         println!("cargo:rerun-if-changed={}", chemin.display());
         let source = std::fs::read_to_string(&chemin).expect("module de l'application");

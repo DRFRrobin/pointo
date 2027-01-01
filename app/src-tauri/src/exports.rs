@@ -6,7 +6,9 @@ use pointo_core::CompteId;
 use pointo_export::operations::{self as formats, LigneExport};
 use pointo_export::ReglagesCsv;
 use pointo_store::operations::{ColonneTri, Filtre};
-use pointo_store::sauvegarde::{lister_sauvegardes, lister_sauvegardes_dans, restaurer};
+use pointo_store::sauvegarde::{
+    dossier_sauvegardes, hors_limite, lister_sauvegardes, lister_sauvegardes_dans, restaurer,
+};
 use pointo_store::Fichier;
 use serde::Serialize;
 
@@ -178,6 +180,78 @@ pub fn liste_sauvegardes(etat: tauri::State<'_, Etat>) -> Resultat<Vec<Sauvegard
     etat.avec(|s| sauvegardes_de(s))
 }
 
+/// Place prise par les sauvegardes dans un dossier.
+#[derive(Debug, Serialize)]
+pub struct PlaceDossierDto {
+    pub chemin: String,
+    /// Copies de secours de ce PC (pas le dossier `Sauvegardes` du fichier).
+    pub secours: bool,
+    pub nombre: usize,
+    pub taille_ko: u64,
+    /// Ce que la limite étudiée supprimerait.
+    pub a_retirer: usize,
+    pub a_retirer_ko: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PlaceSauvegardesDto {
+    pub dossiers: Vec<PlaceDossierDto>,
+    /// Limite enregistrée, en Mio par dossier.
+    pub limite_mo: Option<u64>,
+}
+
+/// Place prise par toutes les sauvegardes du fichier ouvert, dossier par dossier (les copies
+/// présentes dans les deux comptent deux fois : elles occupent bien deux fois la place), et
+/// ce que supprimerait la limite `essai_mo`. Ne supprime rien.
+pub fn place_de(s: &Session, essai_mo: Option<u64>) -> Resultat<PlaceSauvegardesDto> {
+    let mut dossiers = Vec::new();
+    if let Ok(chemin) = chemin_ouvert(s) {
+        let mut a_mesurer = vec![(dossier_sauvegardes(&chemin), false)];
+        if let Some(d) = s.fichier()?.dossier_secours() {
+            a_mesurer.push((d.to_path_buf(), true));
+        }
+        for (dossier, secours) in a_mesurer {
+            let liste = match lister_sauvegardes_dans(&chemin, &dossier) {
+                Ok(l) => l,
+                Err(_) if secours => Vec::new(),
+                Err(e) => return Err(msg(e)),
+            };
+            let octets = |t: u64| t.div_ceil(1024);
+            let retirees = essai_mo.map_or_else(Vec::new, |mo| {
+                hors_limite(&liste, mo.saturating_mul(1024 * 1024))
+            });
+            dossiers.push(PlaceDossierDto {
+                chemin: dossier.display().to_string(),
+                secours,
+                nombre: liste.len(),
+                taille_ko: octets(liste.iter().map(|x| x.taille).sum()),
+                a_retirer: retirees.len(),
+                a_retirer_ko: octets(retirees.iter().map(|x| x.taille).sum()),
+            });
+        }
+    }
+    Ok(PlaceSauvegardesDto {
+        dossiers,
+        limite_mo: s.limite_sauvegardes_mo(),
+    })
+}
+
+#[tauri::command(async)]
+pub fn place_sauvegardes(
+    etat: tauri::State<'_, Etat>,
+    essai_mo: Option<u64>,
+) -> Resultat<PlaceSauvegardesDto> {
+    etat.avec(|s| place_de(s, essai_mo))
+}
+
+#[tauri::command(async)]
+pub fn definir_limite_sauvegardes(
+    etat: tauri::State<'_, Etat>,
+    limite_mo: Option<u64>,
+) -> Resultat<()> {
+    etat.avec(|s| s.definir_limite_sauvegardes(limite_mo))
+}
+
 /// Restaure une sauvegarde : la met de côté (la sauvegarde de fermeture pourrait sinon
 /// l'élaguer), ferme le fichier, le remplace (l'état actuel est gardé en sauvegarde, journal
 /// compris), puis le rouvre.
@@ -287,6 +361,31 @@ mod tests {
                 .is_empty());
         }
         assert!(exporter_compte(&f, c, "pdf", None, None).is_err());
+    }
+
+    #[test]
+    fn place_des_deux_dossiers_et_limite_a_l_essai() {
+        let d = tempfile::tempdir().unwrap();
+        let chemin = d.path().join("Famille.pointo");
+        let mut s = Session::nouvelle(Some(d.path().join("donnees").join("recents.json")));
+        s.creer(chemin.to_str().unwrap()).unwrap();
+        s.fichier().unwrap().sauvegarder_partout().unwrap();
+        // De vieilles copies de 60 Mio (fichiers creux).
+        for j in 1..=7 {
+            let nom = format!("Famille_2026-01-0{j}_10-00-00.pointo");
+            let f = std::fs::File::create(dossier_sauvegardes(&chemin).join(nom)).unwrap();
+            f.set_len(60 * 1024 * 1024).unwrap();
+        }
+        let p = place_de(&s, Some(300)).unwrap();
+        assert_eq!(p.limite_mo, None);
+        assert_eq!((p.dossiers[0].nombre, p.dossiers[1].nombre), (8, 1));
+        assert!(p.dossiers[0].taille_ko > 420 * 1024);
+        // 7 × 60 Mio et la petite : trois à retirer pour passer sous 300 Mio.
+        assert_eq!(p.dossiers[0].a_retirer, 3);
+        assert_eq!(p.dossiers[0].a_retirer_ko, 180 * 1024);
+        assert!(p.dossiers[1].secours && p.dossiers[1].a_retirer == 0);
+        assert_eq!(place_de(&s, None).unwrap().dossiers[0].a_retirer, 0);
+        assert_eq!(lister_sauvegardes(&chemin).unwrap().len(), 8);
     }
 
     #[test]

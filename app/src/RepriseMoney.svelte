@@ -125,7 +125,7 @@
     <p><small>
       Dans le fichier : {pluriel(lu.nb_categories, "catégorie")}, {pluriel(lu.nb_tiers, "tiers")}, {pluriel(lu.nb_echeances, "échéance")}.
       Seuls les catégories et tiers utilisés par les comptes choisis sont créés ; ceux qui existent déjà sous le même nom sont réutilisés.
-      {#if lu.nb_annulees}{pluriel(lu.nb_annulees, "opération annulée", "opérations annulées")} dans Money ne {lu.nb_annulees > 1 ? "sont" : "est"} pas reprise{lu.nb_annulees > 1 ? "s" : ""}.{/if}
+      {#if lu.nb_annulees}{lu.nb_annulees > 1 ? `${lu.nb_annulees} opérations annulées dans Money ne sont pas reprises.` : `${lu.nb_annulees} opération annulée dans Money n'est pas reprise.`}{/if}
     </small></p>
     <div class="barre">
       <button class="primaire" onclick={reprendre} disabled={occupe || !choisis.length}>Reprendre {pluriel(choisis.length, "compte")}</button>

@@ -3,7 +3,8 @@
 
 use pointo_core::date::{nouvelle, Date};
 use pointo_core::{
-    Compte, CompteId, Devise, Erreur, EtatPointage, Montant, Operation, OperationId, TypeCompte,
+    Compte, CompteId, Devise, Erreur, EtatPointage, LigneVentilation, Montant, Operation,
+    OperationId, TypeCompte,
 };
 
 use crate::{ErreurStockage, Fichier};
@@ -295,4 +296,92 @@ fn suppression_en_lot_ignore_les_ids_deja_disparus() {
     assert!(f
         .supprimer_operations(&[OperationId(9_999)], false)
         .is_err());
+}
+
+#[test]
+fn classement_en_lot_un_seul_annuler() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let livret = compte(&mut f, TypeCompte::LivretA, 0);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let cats = f.lister_categories().unwrap();
+    let (cat, autre) = (cats[0].id, cats[1].id);
+    // Ventilée : elle prend le tiers et garde ses catégories.
+    let ventilee = op(&mut f, c, 7, -900);
+    let mut o = f.obtenir_operation(ventilee).unwrap();
+    o.ventilation = vec![
+        LigneVentilation::categorie(autre, Montant::centimes(-400), ""),
+        LigneVentilation::categorie(autre, Montant::centimes(-500), ""),
+    ];
+    f.modifier_operation(&o, false).unwrap();
+    f.creer_virement(&crate::virements::DemandeVirement {
+        compte_source: c,
+        compte_destination: livret,
+        date: d(2026, 11, 8),
+        montant_debite: Montant::centimes(700),
+        montant_credite: Montant::centimes(700),
+        memo: String::new(),
+    })
+    .unwrap();
+    let virement = f
+        .operations_du_compte(c)
+        .unwrap()
+        .into_iter()
+        .find(Operation::est_virement)
+        .unwrap();
+
+    let bilan = f
+        .classer_operations(
+            &[a, b, b, ventilee, virement.id],
+            Some(cat),
+            Some(" EDF "),
+            false,
+        )
+        .unwrap();
+    assert_eq!((bilan.modifiees, bilan.ignorees), (3, 1));
+    let tiers = f.tiers_ou_creer("EDF").unwrap();
+    for id in [a, b] {
+        let o = f.obtenir_operation(id).unwrap();
+        assert_eq!((o.categorie_id, o.tiers_id), (Some(cat), Some(tiers)));
+    }
+    let v = f.obtenir_operation(ventilee).unwrap();
+    assert_eq!((v.categorie_id, v.tiers_id), (None, Some(tiers)));
+    assert_eq!(v.ventilation, o.ventilation);
+    assert_eq!(f.obtenir_operation(virement.id).unwrap(), virement);
+    // Un champ non choisi reste tel quel.
+    f.classer_operations(&[a], Some(autre), None, false)
+        .unwrap();
+    assert_eq!(f.obtenir_operation(a).unwrap().tiers_id, Some(tiers));
+    assert!(f.annuler().unwrap());
+    // Un seul Ctrl+Z défait tout le lot.
+    assert!(f.annuler().unwrap());
+    for id in [a, b, ventilee] {
+        let o = f.obtenir_operation(id).unwrap();
+        assert_eq!((o.categorie_id, o.tiers_id), (None, None));
+    }
+}
+
+#[test]
+fn classement_en_lot_des_rapprochees_demande_confirmation() {
+    let mut f = Fichier::en_memoire().unwrap();
+    let c = compte(&mut f, TypeCompte::CompteCourant, 100_000);
+    let a = op(&mut f, c, 5, -2_500);
+    let b = op(&mut f, c, 6, -1_000);
+    let r = rapprocher(&mut f, c, 97_500);
+    f.basculer_pointage(a).unwrap();
+    f.terminer_rapprochement(r, false, d(2026, 12, 1)).unwrap();
+    // Refusé : rien ne change, pas même la non rapprochée, et le tiers n'est pas créé.
+    assert!(matches!(
+        f.classer_operations(&[b, a], None, Some("EDF"), false),
+        Err(ErreurStockage::Metier(Erreur::OperationRapprochee))
+    ));
+    assert_eq!(f.obtenir_operation(b).unwrap().tiers_id, None);
+    assert!(f.lister_tiers().unwrap().iter().all(|t| t.nom != "EDF"));
+    let bilan = f
+        .classer_operations(&[b, a], None, Some("EDF"), true)
+        .unwrap();
+    assert_eq!(bilan.modifiees, 2);
+    assert_eq!(etat(&f, a), EtatPointage::Rapproche);
+    assert_eq!(f.journal_audit(10).unwrap().len(), 1);
 }

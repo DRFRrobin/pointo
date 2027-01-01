@@ -13,7 +13,12 @@ export const PAGES_PARAMETRES = [
   {
     id: "registre", titre: "Registre", icone: "registre", stockage: "Enregistré sur ce PC",
     intro: "Présentation des opérations dans le registre de chaque compte.",
-    retablir: ["colonnes", "memo_seconde_ligne", "prevision_registre"],
+    retablir: ["colonnes", "memo_seconde_ligne", "prevision_registre", "prevues_registre", "prevision_fenetre_basse", "prevues_fenetre_basse"],
+  },
+  {
+    id: "rappels", titre: "Rappels d'échéances", court: "Rappels", icone: "echeancier", stockage: "Enregistré sur ce PC",
+    intro: "Une notification de Windows annonce vos échéances à venir, même quand Pointo est fermé.",
+    retablir: ["rappels", "rappels_jours", "rappels_heure", "rappels_details"],
   },
   {
     id: "ia", titre: "Intelligence artificielle", icone: "etincelle", separateur: true,
@@ -32,8 +37,12 @@ export const PAGES_PARAMETRES = [
     id: "ressources", titre: "Mémoire et processeur", court: "Mémoire", icone: "eclair", stockage: "Enregistré sur ce PC",
     intro: "Pointo adapte sa consommation à ce PC, et se fait plus discret quand un autre programme a besoin de mémoire.",
   },
-  { id: "maj", titre: "Mises à jour", icone: "regenerer", separateur: true },
+  { id: "maj", titre: "Mises à jour", icone: "regenerer", separateur: true, stockage: "Enregistré sur ce PC" },
   { id: "journal", titre: "Journal des modifications", court: "Journal", icone: "journal" },
+  {
+    id: "diagnostic", titre: "Diagnostic", icone: "outil", stockage: "Enregistré sur ce PC",
+    intro: "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.",
+  },
   {
     id: "donnees", titre: "Données et sauvegardes", icone: "donnees",
     intro: "Exports, sauvegardes, chiffrement du fichier et ouverture des fichiers .pointo.",
@@ -65,6 +74,9 @@ export const INDEX_REGLAGES = [
   { libelle: "Colonnes des montants", detail: "Débit et Crédit, ou Montant", page: "registre", ancre: "reglage-colonnes", mots: "debit credit montant colonne" },
   { libelle: "Mémo sur une seconde ligne", detail: "Sous le tiers", page: "registre", ancre: "reglage-memo", mots: "memo note commentaire ligne" },
   { libelle: "Courbe de prévision", detail: "Au-dessus du registre", page: "registre", ancre: "reglage-prevision", mots: "prevision solde graphique courbe" },
+  { libelle: "Rappels d'échéances", detail: "Notification de Windows avant chaque échéance", page: "rappels", ancre: "reglage-rappels", mots: "notification windows rappel alerte echeance facture loyer prevenir desactiver" },
+  { libelle: "Moment du rappel", detail: "Combien de jours avant, et à quelle heure", page: "rappels", ancre: "reglage-rappels-moment", mots: "notification veille jour heure avance echeance" },
+  { libelle: "Contenu du rappel", detail: "Afficher ou non le tiers et le montant", page: "rappels", ancre: "reglage-rappels-details", mots: "notification confidentialite discret montant tiers echeance" },
   { libelle: "Ordre d'utilisation des IA", detail: "IA par défaut, IA de secours et bascule automatique", page: "ia", mots: "priorite defaut secours bascule basculer fournisseur repli" },
   { libelle: "Fournisseur d'IA", detail: "LM Studio, Ollama, Gemini, Groq, OpenRouter, Claude…", page: "ia", mots: "lm studio ollama gemini groq openrouter claude anthropic modele serveur adresse agent acp" },
   { libelle: "Clé d'API", detail: "Enregistrer ou effacer la clé du service en ligne", page: "ia", mots: "cle api key" },
@@ -78,8 +90,10 @@ export const INDEX_REGLAGES = [
   { libelle: "Module de lecture locale", detail: "Télécharger, activer ou supprimer", page: "tickets", mots: "ocr tickets sans ia paddleocr telecharger module photo" },
   { libelle: "Mémoire et processeur", detail: "Automatique, économe, équilibré ou confortable", page: "ressources", ancre: "reglage-ressources", mots: "ram memoire processeur cpu performances lent rapide ressources economie consommation" },
   { libelle: "Rechercher une mise à jour", detail: "Version installée", page: "maj", ancre: "reglage-maj", mots: "version mise a jour nouvelle" },
+  { libelle: "Canal de mise à jour", detail: "Stable ou Bêta", page: "maj", ancre: "reglage-canal", mots: "beta stable canal version essai avance" },
   { libelle: "Journal des modifications", detail: "Ce qui a changé à chaque version", page: "journal", mots: "nouveautes changelog versions" },
-  { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde csv excel xlsx qif ofx archive" },
+  { libelle: "Copier le diagnostic", detail: "Journal d'erreurs à joindre à un signalement de bug", page: "diagnostic", ancre: "reglage-diagnostic", mots: "bug plantage erreur journal signaler probleme aide github" },
+  { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde place limite espace disque csv excel xlsx qif ofx archive" },
   { libelle: "Chiffrement du fichier", detail: "Mot de passe, fichier-clé", page: "donnees", ancre: "reglage-chiffrement", mots: "chiffrement mot de passe proteger fichier cle securite" },
   { libelle: "Ouvrir les fichiers .pointo", detail: "Association avec Windows (version portable)", page: "donnees", mots: "association double clic explorateur portable windows fichier" },
 ];
@@ -99,7 +113,7 @@ export function chercherReglages(texte, index = INDEX_REGLAGES, traduire = null)
     .map((r) => {
       const libelle = normaliser(r.libelle);
       // Dans une autre langue, on cherche aussi dans les libellés traduits.
-      const traduits = traduire ? ` ${normaliser(traduire(r.libelle))} ${normaliser(traduire(r.detail ?? ""))} ${normaliser(traduire(titres[r.page] ?? ""))}` : "";
+      const traduits = traduire ? ` ${normaliser(traduire(r.libelle))} ${normaliser(traduire(r.detail ?? ""))} ${normaliser(traduire(titres[r.page] ?? ""))} ${normaliser(traduire(r.mots ?? ""))}` : "";
       const tout = `${libelle} ${normaliser(r.detail)} ${normaliser(titres[r.page])} ${normaliser(r.mots)}${traduits}`;
       if (!mots.every((m) => tout.includes(m))) return null;
       // Les correspondances dans le libellé passent en premier, puis les mots entiers.

@@ -1,29 +1,17 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, echeancesAVenir, planifierRappels, etatFichier, etatChiffrement, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
   import { erreurProtege } from "./lib/chiffrement.js";
+  import { suiviInactivite } from "./lib/verrouillage.js";
+  import { chargement } from "./lib/chargement.svelte.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
-  import Comptes from "./Comptes.svelte";
   import Registre from "./Registre.svelte";
-  import CategoriesTiers from "./CategoriesTiers.svelte";
-  import Regles from "./Regles.svelte";
-  import Taux from "./Taux.svelte";
-  import Import from "./Import.svelte";
-  import Echeances from "./Echeances.svelte";
-  import Rapprochement from "./Rapprochement.svelte";
-  import Rapports from "./Rapports.svelte";
-  import Budgets from "./Budgets.svelte";
-  import Pret from "./Pret.svelte";
-  import Placements from "./Placements.svelte";
-  import Assistant from "./Assistant.svelte";
-  import Chiffrement from "./Chiffrement.svelte";
+  import { chargerEcran, prechargerEcrans } from "./lib/ecrans.js";
   import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
-  import Exports from "./Exports.svelte";
-  import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
   import Guide from "./Guide.svelte";
   import Visite from "./Visite.svelte";
@@ -50,6 +38,7 @@
   import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant, nouvelle as nouvelleDiscussion, chat } from "./lib/discussion.svelte.js";
   import { t } from "./lib/traduction.js";
+  import { HORIZON, composerRappels } from "./lib/rappels.js";
   import { reglages } from "./lib/reglages.svelte.js";
   import { appliquerAffichageLeger } from "./lib/ressources.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
@@ -202,7 +191,7 @@
     const comptes = resume?.groupes.flatMap((g) => g.comptes) ?? [];
     const MOTS_ECRANS = {
       echeances: "echeance facture abonnement loyer calendrier prelevement recurrent", rapports: "graphique statistique camembert analyse",
-      budgets: "limite plafond enveloppe", assistant: "ia intelligence artificielle chat question claude aide", placements: "titre action bourse pea plus-value dividende",
+      budgets: "limite plafond enveloppe objectif epargne", assistant: "ia intelligence artificielle chat question claude aide", placements: "titre action bourse pea plus-value dividende",
       import: "ofx qif csv xlsx banque releve money mny telecharger", rapprochement: "pointer releve banque equilibrer ecart", registre: "operations journal compte",
       comptes: "compte banque livret fermer supprimer ordre defaut", categories: "categorie tiers fusionner renommer commercant", regles: "regle automatique classer affectation",
       taux: "devise taux change dollar bce euro", exports: "exporter csv excel sauvegarde restaurer archive zip copie", chiffrement: "mot de passe proteger securite cle crypter",
@@ -253,6 +242,7 @@
       { cle: "action:import", libelle: "Importer un relevé", icone: "import", mots: "ofx qif csv banque", faire: () => aller("import") },
     ]),
     { cle: "action:echeance", libelle: "Nouvelle échéance", icone: "echeancier", mots: "facture abonnement loyer recurrent", faire: () => { demander("nouvelle-echeance"); aller("echeances"); } },
+    { cle: "action:objectif", libelle: "Nouvel objectif d'épargne", icone: "budgets", mots: "epargner economiser cible projet", faire: () => { demander("nouvel-objectif"); aller("budgets"); } },
     { cle: "action:compte", libelle: "Nouveau compte", icone: "comptes", mots: "creer livret", faire: () => { demander("nouveau-compte"); aller("comptes"); } },
   ];
   let boutonNouveau = $state(null);
@@ -511,6 +501,11 @@
   // Envoi depuis le téléphone : une session encore ouverte avant le redémarrage reprend (même code).
   onMount(() => {
     if (!versionWeb) setTimeout(() => reprendreEnvoiTelephone().catch(() => {}), 1500);
+  });
+
+  let essaiEcran = $state(0); // « Réessayer » après un écran qui n'a pas pu être chargé
+  onMount(() => {
+    if (versionWeb) setTimeout(prechargerEcrans, 3000);
   });
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
@@ -808,6 +803,27 @@
       .catch(() => {});
   });
 
+  // Rappels d'échéances confiés à Windows (rappels.rs) : refaits à l'ouverture du fichier, après
+  // chaque modification et quand leur réglage ou la langue change. Fichier fermé ou de
+  // démonstration : les rappels déjà confiés restent, sauf si l'on vient de les désactiver.
+  async function rappeler(f, { actif, jours, heure, details }) {
+    if (!actif) return planifierRappels({ actif: false });
+    if (!f?.ouvert || f.demo || !f.chemin) return;
+    const aVenir = await echeancesAVenir(HORIZON, true);
+    if (fichier?.chemin !== f.chemin) return; // un autre fichier s'est ouvert entre-temps
+    const rappels = composerRappels(aVenir, { jours, details: details && !f.chiffre, t });
+    await planifierRappels({ actif: true, chemin: f.chemin, jours, heure, rappels });
+  }
+  $effect(() => {
+    if (versionWeb) return;
+    const f = fichier;
+    rafraichir;
+    reglages.langue;
+    const choix = { actif: reglages.rappels, jours: reglages.rappels_jours, heure: reglages.rappels_heure, details: reglages.rappels_details };
+    const minuterie = setTimeout(() => rappeler(f, choix).catch(() => {}), 500);
+    return () => clearTimeout(minuterie);
+  });
+
   async function fermer() {
     fichier = await fermerFichier();
     compteActif.id = null;
@@ -815,6 +831,48 @@
     params = null;
     historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
   }
+
+  // Fichier protégé laissé ouvert : fermé après le délai choisi dans Gérer › Chiffrement, puis le
+  // mot de passe est redemandé. Pas en ligne (fermer le fichier demande d'abord de le télécharger),
+  // ni si le mot de passe est mémorisé sur ce PC : le fichier se rouvrirait sans rien demander.
+  let verrouille = $state(false);
+  let verrouillageEnCours = false;
+  const inactivite = suiviInactivite(() => reglages.verrouillage);
+
+  async function verrouiller() {
+    if (verrouillageEnCours || !fichier?.ouvert || fichier.demo || chargement.taches.length) return;
+    verrouillageEnCours = true;
+    try {
+      const e = await etatChiffrement();
+      if (!e.chiffre || e.memorise) return inactivite.repartir();
+      const chemin = fichier.chemin;
+      await fermer();
+      paletteOuverte = guideOuvert = visiteOuverte = raccourcisOuverts = false;
+      verrouille = true;
+      protegeExterne = chemin;
+      inactivite.repartir();
+    } catch {
+      // Fichier occupé un instant : nouvel essai à la vérification suivante.
+    } finally {
+      verrouillageEnCours = false;
+    }
+  }
+
+  onMount(() => {
+    if (versionWeb) return;
+    const gestes = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];
+    // En capture : un geste arrêté par un écran compte aussi. Un geste qui arrive trop tard (PC
+    // sorti de veille) verrouille au lieu de prolonger.
+    const geste = () => {
+      if (!inactivite.activite()) verrouiller();
+    };
+    for (const g of gestes) window.addEventListener(g, geste, { capture: true, passive: true });
+    const minuterie = setInterval(() => inactivite.ecoule() && verrouiller(), 5000);
+    return () => {
+      for (const g of gestes) window.removeEventListener(g, geste, { capture: true });
+      clearInterval(minuterie);
+    };
+  });
 
   async function reprendreVerrou() {
     erreur = "";
@@ -836,7 +894,7 @@
 </script>
 
 {#if protegeExterne}
-  <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} onouvert={(e) => { protegeExterne = null; protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; }} />
+  <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} {verrouille} onouvert={(e) => { protegeExterne = null; verrouille = false; inactivite.repartir(); protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; verrouille = false; }} />
 {/if}
 
 <svelte:window bind:innerWidth={largeur} onkeydown={clavier} onclick={preparerRetour} onpopstate={gesteRetour} onpointerdown={clicAilleurs} onmouseup={boutonSouris} oncontextmenu={menuGeneral} />
@@ -981,8 +1039,8 @@
 <div class="colonne">
 {#if echeancesInfo}
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
-    {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
-    {#if echeancesInfo.nombre}<span><strong>{echeancesInfo.nombre}</strong> échéance(s) à valider.</span>{/if}
+    {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> {echeancesInfo.creees > 1 ? "opérations créées par vos échéances." : "opération créée par vos échéances."}</span>{/if}
+    {#if echeancesInfo.nombre}<span><strong>{echeancesInfo.nombre}</strong> {echeancesInfo.nombre > 1 ? "échéances à valider." : "échéance à valider."}</span>{/if}
     <button onclick={() => { aller("echeances"); echeancesInfo = null; }}>Voir l'échéancier</button>
     <button onclick={() => (echeancesInfo = null)}>Fermer</button>
   </div>
@@ -1031,46 +1089,36 @@
   {#key onglet}
   <div class="page" in:fly={{ x: sens * 18, y: sens ? 0 : 10, duration: duree(220) }}>
 
-  {#if onglet === "parametres"}
-    <Parametres onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
-  {:else if !fichier}
+  {#if onglet !== "parametres" && !fichier}
     <p>Chargement…</p>
-  {:else if enOuverture}
+  {:else if onglet !== "parametres" && enOuverture}
     <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
-  {:else if !fichier.ouvert}
+  {:else if onglet !== "parametres" && !fichier.ouvert}
     <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
     <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} onsaisir={saisir} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "exports"}
-    <Exports lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "rapports"}
-    <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
-  {:else if onglet === "budgets"}
-    <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "chiffrement"}
-    <Chiffrement onmodifie={modifie} />
-  {:else if onglet === "assistant"}
-    <Assistant fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
-  {:else if onglet === "placements"}
-    <Placements {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "pret"}
-    <Pret {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "rapprochement"}
-    <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "echeances"}
-    <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "import"}
-    <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "categories"}
-    <CategoriesTiers lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onoperation={ouvrirOperation} onaller={aller} />
-  {:else if onglet === "regles"}
-    <Regles lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "taux"}
-    <Taux lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else}
-    <Comptes lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
+    <!-- Les autres écrans sont lus à leur première ouverture (lib/ecrans.js). -->
+    {#key essaiEcran}
+    {#await chargerEcran(onglet)}
+      <p class="attente-ouverture attente-ecran" role="status"><span class="roue" aria-hidden="true"></span>Chargement…</p>
+    {:then Ecran}
+      {#if onglet === "parametres"}
+        <Ecran onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} fichierProtege={!!fichier?.chiffre} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
+      {:else if onglet === "assistant"}
+        <Ecran fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
+      {:else}
+        <Ecran {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} onoperation={ouvrirOperation} />
+      {/if}
+    {:catch}
+      <div class="ecran-vide" role="alert">
+        <p>Cet écran n'a pas pu être chargé. Vérifiez la connexion, puis réessayez.</p>
+        <button onclick={() => essaiEcran++}>Réessayer</button>
+      </div>
+    {/await}
+    {/key}
   {/if}
   </div>
   {/key}
@@ -1120,6 +1168,9 @@
 <Chargement />
 
 <style>
+  /* Invisible un court instant : pas de clignotement quand l'écran est lu depuis le disque. */
+  .attente-ecran { animation: apparaitre 0.01s 0.25s backwards; }
+  @keyframes apparaitre { from { visibility: hidden; } }
   .attente-ouverture { display: flex; align-items: center; gap: 0.6rem; color: var(--texte-doux); }
   .roue {
     width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
@@ -1130,7 +1181,7 @@
   .boite { position: relative; }
   .boite .compte {
     position: absolute; top: -0.2rem; right: -0.3rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.2rem;
-    border-radius: 999px; background: var(--crayon); color: #fff; font-size: 0.68rem; font-weight: 700;
+    border-radius: 999px; background: var(--crayon); color: var(--surface); font-size: 0.68rem; font-weight: 700;
     line-height: 1.05rem; text-align: center; box-sizing: border-box;
   }
   header {
@@ -1257,7 +1308,7 @@
   .fichier-menu.ouvert { background: color-mix(in srgb, currentColor 18%, transparent); }
   .fichier-menu :global(svg:last-child) { opacity: 0.8; margin-left: -0.1rem; }
   .version {
-    opacity: 0.75;
+    opacity: 0.9;
     font: inherit;
     font-size: 0.8rem;
     margin-left: 0.15rem;
@@ -1285,7 +1336,7 @@
   }
   .chercher:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
   .texte-chercher { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chercher kbd { font: inherit; font-size: 0.75rem; opacity: 0.75; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
+  .chercher kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
   .colonne { min-width: 0; }
   .corps { display: block; }
   .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }

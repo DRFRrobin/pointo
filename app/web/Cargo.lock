@@ -389,6 +389,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb-platform",
  "js-sys",
  "log",
  "portable-atomic",
@@ -417,6 +418,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "888d6a9739e031c3a0e4ee8626f186744a8dde82dd0d4904fe8a7cf748ddf40f"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -577,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-core"
-version = "0.2.30"
+version = "0.2.32"
 dependencies = [
  "jiff",
  "serde",
@@ -586,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-export"
-version = "0.2.30"
+version = "0.2.32"
 dependencies = [
  "pointo-core",
  "serde_json",
@@ -594,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-import"
-version = "0.2.30"
+version = "0.2.32"
 dependencies = [
  "calamine",
  "csv",
@@ -608,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-money"
-version = "0.2.30"
+version = "0.2.32"
 dependencies = [
  "md-5",
  "pointo-core",
@@ -618,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "pointo-store"
-version = "0.2.30"
+version = "0.2.32"
 dependencies = [
  "base64",
  "image",
@@ -641,6 +657,8 @@ dependencies = [
  "jiff",
  "pointo-core",
  "pointo-export",
+ "pointo-import",
+ "pointo-money",
  "pointo-store",
  "pointo-web-tauri",
  "rusqlite",

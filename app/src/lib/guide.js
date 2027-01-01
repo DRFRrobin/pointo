@@ -159,6 +159,7 @@ export const RUBRIQUES = [
       "La jauge passe à l'orange à 80 % du budget et au rouge au-delà. Le trait vertical montre la part du mois déjà écoulée. Cliquez sur un montant dépensé pour voir les opérations du mois.",
       "« par an » : un budget annuel (vacances, impôts, cadeaux) se suit sur l'année civile, de janvier à la fin du mois affiché. « reporter » (budget mensuel) : ce qui reste d'un mois s'ajoute au suivant et un dépassement s'en retire ; le report repart de zéro en janvier. « Bilan » montre l'année mois par mois.",
       "L'Accueil rappelle les budgets du mois à surveiller : dépassés, bientôt atteints, ou dépensés plus vite que le mois ne s'écoule (15 points d'avance ou plus, par exemple 50 % du budget le 10 du mois).",
+      "Objectifs d'épargne : en haut de l'écran Budgets, « Nouvel objectif » fixe un montant à atteindre sur un compte, à une date. La progression suit le solde actuel du compte, et Pointo calcule combien mettre de côté chaque mois. L'Accueil la rappelle.",
     ],
   },
   {
@@ -208,6 +209,8 @@ export const RUBRIQUES = [
     onglets: ["regles", "import"],
     texte: [
       "Une règle reconnaît un libellé bancaire ou un mémo (contient, commence par, est égal à, sans tenir compte des majuscules) et lui attribue un tiers et une catégorie. Elles s'appliquent à chaque import.",
+      "Une règle peut aussi porter sur un montant (de, à, sans tenir compte du signe) et sur un seul compte. Toutes ses conditions doivent être remplies ; le texte devient alors facultatif.",
+      "« Appliquer à l'historique… » montre les opérations déjà enregistrées que vos règles changeraient. Cochez celles à modifier ; un seul Ctrl+Z annule le tout. Les virements et les opérations ventilées ne sont pas concernés.",
     ],
   },
   {
@@ -226,6 +229,7 @@ export const RUBRIQUES = [
     texte: [
       "Exportez les opérations d'un compte en CSV, QIF, OFX ou Excel (XLSX), ou tout le fichier dans une archive.",
       "Les sauvegardes automatiques sont listées avec leur date ; « Restaurer » remplace le fichier actuel par une sauvegarde (la sauvegarde est vérifiée et l'état actuel est lui-même sauvegardé avant, pour pouvoir revenir en arrière).",
+      "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.",
     ],
   },
   {
