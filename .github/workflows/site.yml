@@ -3,13 +3,12 @@
 name: Site
 
 on:
-  push:
+  # Seulement APRÈS une CI réussie sur `main` : Pointo en ligne écrit dans les vrais fichiers de
+  # comptes, il ne doit jamais être publié à partir d'un code dont les tests échouent.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "site/**"
-      - "app/**"
-      - "crates/**"
-      - ".github/workflows/site.yml"
   workflow_dispatch:
 
 permissions:
@@ -23,6 +22,10 @@ concurrency:
 
 jobs:
   publier:
+    # Après la CI : seulement si elle a réussi, et pour un push sur `main` (pas une PR).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -30,6 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          # Le commit que la CI a validé, pas un commit arrivé sur `main` depuis.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
