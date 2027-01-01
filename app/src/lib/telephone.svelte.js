@@ -8,7 +8,6 @@
 // reprend d'elle-même au lancement de Pointo si la session est encore ouverte (même code) ;
 // le service de mise en relation est rappelé tant qu'il le faut ; une liaison muette est
 // coupée pour que le téléphone en rouvre une. Une photo n'est acquittée qu'une fois rangée.
-import { Peer } from "peerjs";
 import {
   demarrerEnvoiTelephone, etatEnvoiTelephone, arreterEnvoiTelephone, recevoirPhotoTelephone,
 } from "./api.js";
@@ -28,6 +27,11 @@ export const telephone = $state({
 });
 
 let peer = null;
+/** Bibliothèque PeerJS, lue seulement quand une session s'ouvre ou reprend. */
+let Peer = null;
+async function chargerPeer() {
+  Peer ??= (await import("peerjs")).Peer;
+}
 const liaisons = new Map(); // liaison → instant du dernier message
 const receptions = new Receptions();
 let minuterie = null;
@@ -196,6 +200,7 @@ function surveiller() {
 
 /** Nouveau code : l'ancien ne sert plus (ni ses photos commencées, chiffrées avec l'ancienne clé). */
 export async function demarrer() {
+  await chargerPeer();
   fermer(true);
   receptions.enCours.clear();
   telephone.vue = await demarrerEnvoiTelephone();
@@ -210,7 +215,9 @@ export async function demarrer() {
 export async function reprendre() {
   if (peer) return;
   const v = await actualiser().catch(() => null);
-  if (!v?.en_marche || peer) return;
+  if (!v?.en_marche) return;
+  await chargerPeer();
+  if (peer) return;
   ecouter(v.pair);
   surveiller();
   prevenir();

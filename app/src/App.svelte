@@ -7,23 +7,9 @@
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
   import Accueil from "./Accueil.svelte";
-  import Comptes from "./Comptes.svelte";
   import Registre from "./Registre.svelte";
-  import CategoriesTiers from "./CategoriesTiers.svelte";
-  import Regles from "./Regles.svelte";
-  import Taux from "./Taux.svelte";
-  import Import from "./Import.svelte";
-  import Echeances from "./Echeances.svelte";
-  import Rapprochement from "./Rapprochement.svelte";
-  import Rapports from "./Rapports.svelte";
-  import Budgets from "./Budgets.svelte";
-  import Pret from "./Pret.svelte";
-  import Placements from "./Placements.svelte";
-  import Assistant from "./Assistant.svelte";
-  import Chiffrement from "./Chiffrement.svelte";
+  import { chargerEcran, prechargerEcrans } from "./lib/ecrans.js";
   import DemandeMotDePasse from "./DemandeMotDePasse.svelte";
-  import Exports from "./Exports.svelte";
-  import Parametres from "./Parametres.svelte";
   import { fly, slide } from "svelte/transition";
   import Guide from "./Guide.svelte";
   import Visite from "./Visite.svelte";
@@ -511,6 +497,11 @@
   // Envoi depuis le téléphone : une session encore ouverte avant le redémarrage reprend (même code).
   onMount(() => {
     if (!versionWeb) setTimeout(() => reprendreEnvoiTelephone().catch(() => {}), 1500);
+  });
+
+  let essaiEcran = $state(0); // « Réessayer » après un écran qui n'a pas pu être chargé
+  onMount(() => {
+    if (versionWeb) setTimeout(prechargerEcrans, 3000);
   });
 
   // Fichier .pointo ouvert depuis Windows (double-clic) : au lancement ou Pointo déjà ouvert.
@@ -1031,46 +1022,36 @@
   {#key onglet}
   <div class="page" in:fly={{ x: sens * 18, y: sens ? 0 : 10, duration: duree(220) }}>
 
-  {#if onglet === "parametres"}
-    <Parametres onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
-  {:else if !fichier}
+  {#if onglet !== "parametres" && !fichier}
     <p>Chargement…</p>
-  {:else if enOuverture}
+  {:else if onglet !== "parametres" && enOuverture}
     <p class="attente-ouverture" role="status"><span class="roue" aria-hidden="true"></span>Ouverture de « {enOuverture} »…</p>
-  {:else if !fichier.ouvert}
+  {:else if onglet !== "parametres" && !fichier.ouvert}
     <Bienvenue onouvert={(e) => { erreurOuverture = ""; fichier = e; }} />
   {:else if onglet === "accueil"}
     <Accueil lectureSeule={fichier.lecture_seule} {rafraichir} onouvrir={ouvrirCompte} onaller={aller} onmodifie={modifie} onoperation={ouvrirOperation} onsaisir={saisir} />
   {:else if onglet === "registre"}
     <Registre lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "exports"}
-    <Exports lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "rapports"}
-    <Rapports {params} {rafraichir} onaller={aller} onoperation={ouvrirOperation} />
-  {:else if onglet === "budgets"}
-    <Budgets lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "chiffrement"}
-    <Chiffrement onmodifie={modifie} />
-  {:else if onglet === "assistant"}
-    <Assistant fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
-  {:else if onglet === "placements"}
-    <Placements {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "pret"}
-    <Pret {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "rapprochement"}
-    <Rapprochement lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "echeances"}
-    <Echeances lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "import"}
-    <Import lectureSeule={fichier.lecture_seule} onmodifie={modifie} onaller={aller} />
-  {:else if onglet === "categories"}
-    <CategoriesTiers lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onoperation={ouvrirOperation} onaller={aller} />
-  {:else if onglet === "regles"}
-    <Regles lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
-  {:else if onglet === "taux"}
-    <Taux lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} />
   {:else}
-    <Comptes lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} />
+    <!-- Les autres écrans sont lus à leur première ouverture (lib/ecrans.js). -->
+    {#key essaiEcran}
+    {#await chargerEcran(onglet)}
+      <p class="attente-ouverture attente-ecran" role="status"><span class="roue" aria-hidden="true"></span>Chargement…</p>
+    {:then Ecran}
+      {#if onglet === "parametres"}
+        <Ecran onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
+      {:else if onglet === "assistant"}
+        <Ecran fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
+      {:else}
+        <Ecran {params} lectureSeule={fichier.lecture_seule} {rafraichir} onmodifie={modifie} onaller={aller} onoperation={ouvrirOperation} />
+      {/if}
+    {:catch}
+      <div class="ecran-vide" role="alert">
+        <p>Cet écran n'a pas pu être chargé. Vérifiez la connexion, puis réessayez.</p>
+        <button onclick={() => essaiEcran++}>Réessayer</button>
+      </div>
+    {/await}
+    {/key}
   {/if}
   </div>
   {/key}
@@ -1120,6 +1101,9 @@
 <Chargement />
 
 <style>
+  /* Invisible un court instant : pas de clignotement quand l'écran est lu depuis le disque. */
+  .attente-ecran { animation: apparaitre 0.01s 0.25s backwards; }
+  @keyframes apparaitre { from { visibility: hidden; } }
   .attente-ouverture { display: flex; align-items: center; gap: 0.6rem; color: var(--texte-doux); }
   .roue {
     width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;

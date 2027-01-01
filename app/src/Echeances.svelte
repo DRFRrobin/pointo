@@ -22,7 +22,7 @@
     abonnementsDetectes, creerEcheanceAbonnement, ecarterAbonnement, retablirAbonnements, echeancesAVenir,
   } from "./lib/api.js";
 
-  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {}, onaller = () => {} } = $props();
+  let { lectureSeule = false, rafraichir = 0, onmodifie = () => {} } = $props();
 
   const auj = aujourdHui();
   let aVenir = $state([]);

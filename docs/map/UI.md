@@ -12,6 +12,8 @@ Entrée : `main.js` (langue, thème, menu contextuel, garde du zoom, bandeau de 
 - Réglages : `Parametres.svelte` (pages, recherche) · `ReglagesIa`, `ReglagesAssistant`, `ReglagesMcp`, `ReglagesOcr`, `ReglagesFichiers`.svelte.
 - Aide : `Aide.svelte` · `Guide.svelte` (F1) · `Visite.svelte` visite guidée.
 
+Chargement : `App.svelte` n'importe que l'Accueil, le registre et `Bienvenue` ; les autres écrans sont lus à leur première ouverture (`lib/ecrans.js`, liste `CHARGEURS`).
+
 ## app/src/lib (fonctions ; `*.test.js` = tests `node --test`, listés dans `package.json`)
 - `api.js` : pont vers Rust (`appeler`), `messageErreur`, commandes lentes. **Tout appel Rust passe ici.**
 - `annonces.svelte.js` : `annoncer`, `annoncerAnnulable` (avec « Annuler »). `maconnerie.js` : cartes de l'Accueil sans trou. `recherche.js` : `classer`, `noter`, `retenir`.
