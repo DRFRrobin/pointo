@@ -8,6 +8,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `SIGNATURE_WINDOWS.md` (certificat de code et secrets), `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
 - `.github/workflows/` : `ci.yml` (format, bibliothèques, application, Pointo en ligne, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto en bêta), `promouvoir.yml` (bêta → stable, à la main ; scripts dans `outils/versions/`), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, Cargo, Cargo de `app/web`, npm ; mensuel). `protection-main.json` (règles de `main` à importer dans GitHub, voir `docs/REGLAGES_DEPOT.md`). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
+- `outils/versions/` : `canal-beta.sh` (fichiers du canal Bêta), `notes.mjs` (notes regroupées à la promotion).
 - `outils/signature/` : scripts PowerShell de signature Windows, appelés par `release.yml` seulement si les secrets existent.
 - `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
@@ -21,7 +22,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 
 ## crates/pointo-store/src (fichier .pointo)
 - `lib.rs` : `Fichier` (créer/ouvrir, mot de passe, verrou, `en_un_lot`, `enregistrer`, comptes, catégories…). `migrations.rs` + `../migrations/*.sql`. `conversion.rs` énumérations ↔ texte.
-- `operations.rs` registre, filtres · `virements.rs` · `referentiel.rs` catégories/tiers/règles · `taux.rs` · `pieces.rs` pièces jointes (photo/PDF).
+- `operations.rs` registre, filtres · `virements.rs` · `referentiel.rs` catégories/tiers/règles · `regles_historique.rs` règles appliquées aux opérations déjà enregistrées (`tests_regles.rs`) · `taux.rs` · `pieces.rs` pièces jointes (photo/PDF).
 - `importation.rs` profils CSV, analyse, lot · `releves.rs` dernier solde OFX · `rapprochements.rs` · `audit.rs` journal d'audit · `journal.rs` annuler/rétablir.
 - `echeances.rs` · `budgets.rs` · `objectifs.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
 - `brouillons.rs` boîte « À valider » · `discussions.rs` assistant · `exemples_ia.rs` · `cles_api.rs` clés IA et jeton MCP.
@@ -54,6 +55,6 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `src/bin/moteur_parcours.rs` (feature `parcours`) : moteur natif des parcours automatiques ; `app/parcours/` : parcours Playwright (`pointo.js`, `*.parcours.js`), voir son README.
 
 ## app (outillage)
-- `package.json` (scripts `dev`, `build`, `test`, `verifier`, `moteur:web`, `dev:web`, `build:web`), `vite.config.js` (mode `web` : service worker, manifeste), `index.html`.
+- `package.json` (scripts `dev`, `build`, `test`, `verifier`, `moteur:web`, `dev:web`, `build:web`), `eslint.config.js`, `jsconfig.json` et `types/` (svelte-check), `vite.config.js` (mode `web` : service worker, manifeste), `index.html`.
 - `scripts/verifier-commandes.mjs` : contrôle noms/paramètres `api.js` ↔ commandes Rust. `scripts/extraire-textes.mjs` : textes non traduits.
 - `public/` : `demarrage.{html,css,js}`, logo.

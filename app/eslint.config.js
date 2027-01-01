@@ -32,7 +32,7 @@ export default [
     rules: { "svelte/no-at-html-tags": "off" },
   },
   {
-    files: ["*.js", "scripts/**", "web/**", "**/*.test.js"],
+    files: ["*.js", "scripts/**", "web/**", "parcours/**", "**/*.test.js"],
     languageOptions: { globals: globals.node },
   },
 ];

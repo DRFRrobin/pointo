@@ -2,8 +2,8 @@
 
 Format : `AAAA-MM-JJ` · quoi · fichiers principaux. Notes utilisateur : `CHANGELOG.md`.
 
+- 2027-01-01 · 0.2.32 : améliorations de l'audit réunies : objectifs d'épargne (migration 0019), règles sur montant et compte, historique (0018), modification groupée, rappels Windows, verrouillage, canal Bêta, signature prête, diagnostic, limite des sauvegardes, usage de l'IA, grille ARIA du registre, écrans à la demande, ESLint et svelte-check, parcours Playwright, traductions contrôlées · `objectifs.rs`, `regles_historique.rs`, `rappels.rs`, `journal_erreurs.rs`, `maj.rs`, `lib/ecrans.js`, `lib/verrouillage.js`, `app/parcours/`, `outils/`
 - 2027-01-01 · 0.2.31 : notes de version sans « non utilisable au quotidien », `zbus`, `zvariant` et `field-offset` à jour · `release.yml`, `Cargo.lock`
-- 2027-01-01 · Journal d'erreurs local (plantages, interface, commandes) et page Diagnostic · `journal_erreurs.rs`, `Diagnostic.svelte`, `lib/api.js`, `main.js`
 - 2026-12-22 · 0.2.30 : audit de sécurité : déclencheurs du fichier remis d'origine et rejeu limité, chemins réseau des discussions oubliés, programmes par chemin complet, adresses IA, limites de taille, MCP, CSP, actions épinglées · `migrations.rs` (`assainir`), `journal.rs`, `lecture.rs`, `programmes.rs`, `client.rs`, `xlsx.rs`, `mcp.rs`, `vite.config.js`, `.github/`
 - 2026-12-22 · 0.2.29 : virements vers des bénéficiaires externes (une opération, tiers `beneficiaire`, moyen `virement` ; `externe` dans les DTO, `marquer_beneficiaire` à la saisie) · migration 0017, `referentiel.rs`, `registre.rs`, `fiches.rs`, `FormulaireSaisie.svelte`, `CategoriesTiers.svelte`
 - 2026-12-19 · 0.2.28 : reprise Money : échéances à partir du jour de la reprise (`dates_passees`) · `reprise_money.rs`, `RepriseMoney.svelte`

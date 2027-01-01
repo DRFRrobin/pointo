@@ -7,6 +7,30 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.32] - 2027-01-01
+
+### Ajouté
+
+- **Objectifs d'épargne** : dans Budgets, « Nouvel objectif » fixe un montant à atteindre sur un compte, à une date. Pointo suit la progression sur le solde du compte et calcule combien mettre de côté chaque mois. L'Accueil la rappelle.
+- **Règles sur le montant et le compte** : une règle peut porter sur un montant (de, à) et sur un seul compte, avec ou sans texte.
+- **Appliquer les règles à l'historique** : une règle, ou toutes, peut classer les opérations déjà enregistrées. Vous voyez et cochez d'abord ce qui change ; un seul Ctrl+Z annule le tout.
+- **Modifier plusieurs opérations à la fois** : sélectionnez des lignes du registre, puis « Catégorie ou tiers… », dans le bandeau ou au clic droit. Les virements ne changent pas et les opérations ventilées gardent leurs catégories.
+- **Rappels d'échéances dans Windows** : une notification vous prévient avant une échéance, même si Pointo est fermé. Paramètres › Rappels règle les jours d'avance, l'heure et ce qui est affiché. Le tiers et le montant ne sont jamais montrés pour un fichier protégé par mot de passe.
+- **Verrouillage automatique** : un fichier protégé par mot de passe se verrouille après un moment sans activité, 15 minutes au départ. Le délai se règle dans Gérer › Chiffrement. Sans effet si le mot de passe est mémorisé sur ce PC.
+- **Canal Bêta** : Paramètres › Mises à jour propose de recevoir les nouvelles versions en avance. Sans ce choix, vous recevez les versions stables, moins fréquentes et avec leurs notes regroupées.
+- **Diagnostic** : Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Paramètres › Diagnostic le montre et le copie pour le joindre à un signalement de bug. Il ne contient ni compte, ni montant, ni tiers, ni nom de fichier, et rien n'est envoyé.
+- **Place des sauvegardes** : Exports et sauvegardes affiche la place occupée dans le dossier « Sauvegardes » et dans les copies de ce PC. Vous pouvez fixer une limite par dossier (aucune au départ). Pointo annonce combien de sauvegardes seraient supprimées et demande confirmation ; les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées.
+- **Usage de l'IA** : chaque réponse de l'assistant affiche les jetons utilisés, et le coût estimé avec une clé Claude, avec le total de la discussion.
+
+### Modifié
+
+- **Registre sur petit écran** : quand la fenêtre est basse, la courbe de prévision et les échéances à venir sont repliées pour laisser la place aux opérations. Chacune se déplie d'un clic et Pointo s'en souvient.
+- **Accessibilité** : un lecteur d'écran annonce la ligne active du registre, le sens du tri, débit ou crédit, et l'état après un pointage. Les textes trop pâles sont plus lisibles et les thèmes de contraste élevé de Windows sont pris en charge.
+- **Démarrage** : les écrans sont chargés à leur première ouverture, et non plus tous au lancement.
+- **Assistant** : seuls les derniers échanges d'une longue discussion sont renvoyés en entier au service d'IA ; les plus anciens sont résumés. La discussion enregistrée reste complète. « Tester la connexion » liste les modèles Claude de votre clé, et le modèle proposé par défaut est à jour.
+- **Textes et langues** : pluriels accordés au lieu de « (s) », traductions complétées dans les sept langues et installateur en anglais.
+- **Format du fichier** : un fichier ouvert avec cette version ne s'ouvre plus avec une version plus ancienne. Mettez Pointo à jour sur tous vos PC. Une sauvegarde est faite avant la conversion.
+
 ## [0.2.31] - 2027-01-01
 
 ### Modifié

@@ -949,7 +949,7 @@
       else confirmer(`Opérations modifiées : ${n}.`);
       await recharger();
       onmodifie();
-      corps?.focus({ preventScroll: true });
+      tableau?.focus({ preventScroll: true });
     } catch (e) {
       if (classement) c.erreur = String(e);
       else erreur = String(e);
@@ -1116,7 +1116,7 @@
     curseur >= 0 && lignes[curseur] && (!fenetre || (curseur >= fenetre[0] && curseur < fenetre[1])) ? idLigne(lignes[curseur].id) : undefined,
   );
   // Rang des lignes dans tout le tableau (1 = titres) : seules celles proches de l'écran sont dans la page.
-  const nbPrevues = $derived(afficherPrevues ? lignesPrevues.length + 1 : 0); // avec leur ligne de titre
+  const nbPrevues = $derived(afficherPrevues ? (prevuesDepliees ? lignesPrevues.length : 0) + 1 : 0); // avec leur ligne de titre
   const rangOperations = $derived(2 + (decroissant ? nbPrevues : 0));
   const rangPrevues = $derived(2 + (decroissant ? 0 : lignes.length));
   const sensTri = (c) => (tri === c ? (decroissant ? "descending" : "ascending") : undefined);
