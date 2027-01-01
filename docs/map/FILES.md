@@ -43,7 +43,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
 - `lecture.rs` : lecture d'un fichier choisi avec taille maximale, `chemin_reseau`.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.
-- Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour · `journal_erreurs.rs` journal d'erreurs local et diagnostic.
+- Fenêtre : `fenetre.rs` taille/position · `demarrage.rs` écran de démarrage · `ressources.rs`, `memoire.rs` profil PC · `maj.rs` mise à jour · `journal_erreurs.rs` journal d'erreurs local et diagnostic · `rappels.rs` échéances annoncées par Windows (notifications programmées, un groupe par fichier).
 - Registre et comptes : `commandes.rs` Accueil et comptes (partagé avec la version web) · `registre.rs` opérations, référentiels · `comptes.rs` formulaire · `navigation.rs` barre latérale, recherche · `rangement.rs` · `fiches.rs` catégories et tiers · `prevision.rs`.
 - Écrans métier : `import.rs` · `rapprochement.rs` · `echeances.rs` · `recapitulatif.rs` · `rapports.rs` · `budgets.rs` · `objectifs.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` · `anomalies.rs` · `exports.rs` · `bce.rs` · `money.rs` reprise .mny.
 - IA : `ia.rs` réglages, ordre/secours · `assistant.rs` onglet Questions · `ticket.rs` validation ticket · `ocr.rs` module local · `brouillons.rs` « À valider » · `partage.rs` PDF d'une discussion · `mcp.rs` serveur MCP · `claude_desktop.rs` · `telephone.rs`.

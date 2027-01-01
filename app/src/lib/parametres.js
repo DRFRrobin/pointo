@@ -16,6 +16,11 @@ export const PAGES_PARAMETRES = [
     retablir: ["colonnes", "memo_seconde_ligne", "prevision_registre", "prevues_registre", "prevision_fenetre_basse", "prevues_fenetre_basse"],
   },
   {
+    id: "rappels", titre: "Rappels d'échéances", court: "Rappels", icone: "echeancier", stockage: "Enregistré sur ce PC",
+    intro: "Une notification de Windows annonce vos échéances à venir, même quand Pointo est fermé.",
+    retablir: ["rappels", "rappels_jours", "rappels_heure", "rappels_details"],
+  },
+  {
     id: "ia", titre: "Intelligence artificielle", icone: "etincelle", separateur: true,
     stockage: "Réglages sur ce PC · clés dans le fichier de comptes",
     intro: "Facultative : elle lit les tickets, propose des catégories à l'import et répond à vos questions. Elle propose, vous validez toujours.",
@@ -69,6 +74,9 @@ export const INDEX_REGLAGES = [
   { libelle: "Colonnes des montants", detail: "Débit et Crédit, ou Montant", page: "registre", ancre: "reglage-colonnes", mots: "debit credit montant colonne" },
   { libelle: "Mémo sur une seconde ligne", detail: "Sous le tiers", page: "registre", ancre: "reglage-memo", mots: "memo note commentaire ligne" },
   { libelle: "Courbe de prévision", detail: "Au-dessus du registre", page: "registre", ancre: "reglage-prevision", mots: "prevision solde graphique courbe" },
+  { libelle: "Rappels d'échéances", detail: "Notification de Windows avant chaque échéance", page: "rappels", ancre: "reglage-rappels", mots: "notification windows rappel alerte echeance facture loyer prevenir desactiver" },
+  { libelle: "Moment du rappel", detail: "Combien de jours avant, et à quelle heure", page: "rappels", ancre: "reglage-rappels-moment", mots: "notification veille jour heure avance echeance" },
+  { libelle: "Contenu du rappel", detail: "Afficher ou non le tiers et le montant", page: "rappels", ancre: "reglage-rappels-details", mots: "notification confidentialite discret montant tiers echeance" },
   { libelle: "Ordre d'utilisation des IA", detail: "IA par défaut, IA de secours et bascule automatique", page: "ia", mots: "priorite defaut secours bascule basculer fournisseur repli" },
   { libelle: "Fournisseur d'IA", detail: "LM Studio, Ollama, Gemini, Groq, OpenRouter, Claude…", page: "ia", mots: "lm studio ollama gemini groq openrouter claude anthropic modele serveur adresse agent acp" },
   { libelle: "Clé d'API", detail: "Enregistrer ou effacer la clé du service en ligne", page: "ia", mots: "cle api key" },

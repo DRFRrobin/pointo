@@ -64,6 +64,7 @@ pub struct OccurrenceDto {
     pub libelle: String,
     pub montant: String,
     pub centimes: i64,
+    pub devise: String,
     pub mode: ModeEcheance,
     /// Occurrences que cette ligne représente : plus de 1 pour un rappel dont plusieurs dates
     /// sont passées.
@@ -134,6 +135,7 @@ pub fn occurrence_en_dto(f: &Fichier, o: &Occurrence) -> Resultat<OccurrenceDto>
         libelle: o.libelle.clone(),
         montant: o.montant.formater_nombre(compte.devise),
         centimes: o.montant.en_centimes(),
+        devise: compte.devise.code().to_owned(),
         mode: o.mode,
         nombre: 1,
     })
@@ -279,20 +281,22 @@ pub fn ignorer_occurrence(
 }
 
 /// Échéances des `jours` prochains jours (30 par défaut, F-25 ; l'Échéancier et son calendrier
-/// regardent plus loin).
+/// regardent plus loin). `avec_aujourd_hui` : celles du jour aussi (rappels de Windows).
 #[tauri::command(async)]
 pub fn echeances_a_venir(
     etat: tauri::State<'_, Etat>,
     jours: Option<i64>,
+    avec_aujourd_hui: Option<bool>,
 ) -> Resultat<Vec<OccurrenceDto>> {
     etat.avec(|s| {
         let f = s.fichier()?;
+        // Le moteur part du lendemain du jour donné : donner la veille inclut aujourd'hui.
+        let recul = i64::from(avec_aujourd_hui.unwrap_or(false));
+        let aujourd_hui = pointo_core::date::aujourd_hui();
+        let depuis = pointo_core::date::ajouter_jours(aujourd_hui, -recul).unwrap_or(aujourd_hui);
         let mut res = Vec::new();
         for o in f
-            .echeances_a_venir(
-                pointo_core::date::aujourd_hui(),
-                jours.unwrap_or(30).clamp(1, 400),
-            )
+            .echeances_a_venir(depuis, jours.unwrap_or(30).clamp(1, 400) + recul)
             .map_err(msg)?
         {
             res.push(occurrence_en_dto(f, &o)?);

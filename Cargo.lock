@@ -3332,6 +3332,7 @@ dependencies = [
  "tauri-plugin-snap-layout",
  "tauri-plugin-updater",
  "tempfile",
+ "windows",
  "winreg",
 ]
 

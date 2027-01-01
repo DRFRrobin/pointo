@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, echeancesAVenir, planifierRappels, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
   import { erreurProtege } from "./lib/chiffrement.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
@@ -36,6 +36,7 @@
   import { champEditable } from "./lib/menuContextuel.js";
   import { brancherAssistant, nouvelle as nouvelleDiscussion, chat } from "./lib/discussion.svelte.js";
   import { t } from "./lib/traduction.js";
+  import { HORIZON, composerRappels } from "./lib/rappels.js";
   import { reglages } from "./lib/reglages.svelte.js";
   import { appliquerAffichageLeger } from "./lib/ressources.js";
   import { nouvelHistorique, visiter, remplacer, reculer, avancer, courante, peutReculer, peutAvancer } from "./lib/historique.js";
@@ -800,6 +801,27 @@
       .catch(() => {});
   });
 
+  // Rappels d'échéances confiés à Windows (rappels.rs) : refaits à l'ouverture du fichier, après
+  // chaque modification et quand leur réglage ou la langue change. Fichier fermé ou de
+  // démonstration : les rappels déjà confiés restent, sauf si l'on vient de les désactiver.
+  async function rappeler(f, { actif, jours, heure, details }) {
+    if (!actif) return planifierRappels({ actif: false });
+    if (!f?.ouvert || f.demo || !f.chemin) return;
+    const aVenir = await echeancesAVenir(HORIZON, true);
+    if (fichier?.chemin !== f.chemin) return; // un autre fichier s'est ouvert entre-temps
+    const rappels = composerRappels(aVenir, { jours, details: details && !f.chiffre, t });
+    await planifierRappels({ actif: true, chemin: f.chemin, jours, heure, rappels });
+  }
+  $effect(() => {
+    if (versionWeb) return;
+    const f = fichier;
+    rafraichir;
+    reglages.langue;
+    const choix = { actif: reglages.rappels, jours: reglages.rappels_jours, heure: reglages.rappels_heure, details: reglages.rappels_details };
+    const minuterie = setTimeout(() => rappeler(f, choix).catch(() => {}), 500);
+    return () => clearTimeout(minuterie);
+  });
+
   async function fermer() {
     fichier = await fermerFichier();
     compteActif.id = null;
@@ -1040,7 +1062,7 @@
       <p class="attente-ouverture attente-ecran" role="status"><span class="roue" aria-hidden="true"></span>Chargement…</p>
     {:then Ecran}
       {#if onglet === "parametres"}
-        <Ecran onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
+        <Ecran onfermer={fermerParametres} retour={retourParametres} demande={params} fichierOuvert={!!fichier?.ouvert} fichierProtege={!!fichier?.chiffre} version={numero} onchercher={() => chercherMiseAJour(true)} onaller={aller} />
       {:else if onglet === "assistant"}
         <Ecran fichier={fichier.chemin ?? fichier.nom} onaller={aller} onoperation={ouvrirOperation} />
       {:else}

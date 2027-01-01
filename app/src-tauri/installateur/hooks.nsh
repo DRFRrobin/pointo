@@ -37,3 +37,11 @@
   ; SHCNE_ASSOCCHANGED = 0x08000000, SHCNF_IDLIST = 0
   System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
 !macroend
+
+; Désinstallation (pas une mise à jour) : le nom déclaré pour les rappels d'échéances
+; (src/rappels.rs) est retiré.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\fr.pointo.app"
+  ${EndIf}
+!macroend

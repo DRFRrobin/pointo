@@ -62,6 +62,8 @@ const DEFAUT = {
   barre: "complete",
   // Thème de Noël : « auto » (du 1er décembre au 6 janvier), « toujours » ou « jamais ».
   noel: "auto",
+  // Rappels d'échéances dans Windows : jours d'avance, heure, tiers et montants affichés.
+  rappels: true, rappels_jours: 1, rappels_heure: 9, rappels_details: true,
   accueil: MODULES_ACCUEIL.map(([id]) => ({ id, visible: true })),
   // Langue de l'interface (lib/langues) : null jusqu'au premier lancement, où l'on reprend celle
   // de Windows si Pointo la parle (sinon le français).
