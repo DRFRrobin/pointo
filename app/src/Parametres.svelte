@@ -21,6 +21,7 @@
   import ReglagesMcp from "./ReglagesMcp.svelte";
   import ReglagesFichiers from "./ReglagesFichiers.svelte";
   import Journal from "./Journal.svelte";
+  import Diagnostic from "./Diagnostic.svelte";
   import { MODES_NOEL } from "./lib/noel.js";
   import { LANGUES, langueValide } from "./lib/langues/index.js";
   import { changerLangue, langueCourante, t } from "./lib/traduction.js";
@@ -407,6 +408,8 @@
         </section>
       {:else if page === "journal"}
         <Journal {version} titre={false} />
+      {:else if page === "diagnostic"}
+        <Diagnostic />
       {:else if page === "donnees"}
         <section class="carte">
           <div class="reglage" id="reglage-exports">

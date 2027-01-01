@@ -84,6 +84,20 @@ async function appeler(commande, args) {
   }
 }
 
+// Journal d'erreurs local (app/src-tauri/src/journal_erreurs.rs) : le Rust ne garde que la cause
+// technique reconnue, jamais le message. Appel direct : un échec ici ne doit pas se noter lui-même.
+const messageBrut = (e) => String(e?.message ?? e ?? "").slice(0, 2000);
+function noterErreurCommande(commande, e) {
+  if (/annulée|arrêtée/i.test(messageBrut(e))) return; // arrêt voulu par l'utilisateur
+  window.__TAURI__.core.invoke("noter_erreur_commande", { commande, message: messageBrut(e) }).catch(() => {});
+}
+/** Note une erreur JavaScript non traitée (main.js) ; celles des commandes le sont déjà. */
+export function noterErreurInterface(e) {
+  if (!dansTauri || e instanceof ErreurPointo) return;
+  const erreur = { nature: String(e?.name ?? ""), message: messageBrut(e), pile: String(e?.stack ?? "").slice(0, 8000) };
+  window.__TAURI__.core.invoke("noter_erreur_interface", erreur).catch(() => {});
+}
+
 async function executer(commande, args) {
   if (versionWeb) {
     try {
@@ -96,6 +110,7 @@ async function executer(commande, args) {
     try {
       return await window.__TAURI__.core.invoke(commande, args);
     } catch (e) {
+      noterErreurCommande(commande, e);
       throw new ErreurPointo(messageErreur(e));
     }
   }
@@ -506,6 +521,7 @@ const factice = {
     return "22.12.0";
   },
   ouvrir_page_aide: null,
+  diagnostic: "Pointo 0.0.0 (aperçu)\nSystème : Windows 11 (x86_64)\nWebView : 143.0.3650.96\nMémoire : 16076 Mo, dont 7210 Mo libres\n\nJournal (heures UTC) :\n2026-12-22T18:04:11Z  démarrage 0.0.0\n2026-12-22T18:06:40Z  COMMANDE enregistrer_copie : erreur système 32\n2026-12-22T18:31:02Z  arrêt normal\n",
   tester_ia: ({ reglages } = {}) => (reglages?.fournisseur === "agent_acp" && !nodeFactice() ? fauteNodeFactice() : reglages?.fournisseur === "agent_acp" ? {
     message: "L'agent ACP répond (@agentclientprotocol/claude-agent-acp 0.115.1) et Claude accepte la connexion (clé d'API ou abonnement).",
     modeles: ["default", "opus", "sonnet", "haiku"].map((id) => ({ id, vision: null, charge: null })),
@@ -856,6 +872,8 @@ const factice = {
 // traduction: reprendre
 
 export const version = () => appeler("version");
+/** Texte à joindre à un signalement de bug : versions et journal d'erreurs, sans donnée des comptes. */
+export const diagnostic = () => appeler("diagnostic");
 // Langue de l'interface, transmise à l'IA pour qu'elle réponde dans la même langue.
 export const definirLangue = (code) => (dansTauri ? appeler("definir_langue", { code }) : Promise.resolve());
 // Profil d'usage de la mémoire et du processeur (Paramètres › Mémoire et processeur).
@@ -1159,7 +1177,7 @@ export const testerIa = (reglages) => appeler("tester_ia", { reglages });
 export const etatNode = () => appeler("etat_node");
 /** Installe Node.js LTS par winget, après confirmation ; renvoie la version installée. */
 export const installerNode = () => appeler("installer_node");
-/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude" ou "claude_code" (installation, connexion). */
+/** Ouvre une page officielle dans le navigateur : "node" (téléchargement), "cles_claude", "claude_code" (installation, connexion) ou "signaler_bug". */
 export const ouvrirPageAide = (page) => appeler("ouvrir_page_aide", { page });
 /**
  * Lit un ticket (photo ou PDF). Pour un PDF, la première page est dessinée ici (pdf.js, sur le

@@ -587,6 +587,7 @@ pub fn adresse_page_aide(page: &str) -> Option<&'static str> {
         "node" => Some(pointo_ia::node::PAGE_TELECHARGEMENT),
         "cles_claude" => Some(PAGE_CLES_CLAUDE),
         "claude_code" => Some(PAGE_CLAUDE_CODE),
+        "signaler_bug" => Some(PAGE_SIGNALER_BUG),
         _ => None,
     }
 }
@@ -596,6 +597,10 @@ pub const PAGE_CLES_CLAUDE: &str = "https://platform.claude.com/keys/api-keys";
 
 /// Installation de Claude Code et connexion au compte Claude (Agent ACP sans clé d'API).
 pub const PAGE_CLAUDE_CODE: &str = "https://code.claude.com/docs/en/setup";
+
+/// Signalement d'un bug sur GitHub (modèle `signaler-un-bug.md`).
+pub const PAGE_SIGNALER_BUG: &str =
+    "https://github.com/DRFRrobin/pointo/issues/new?template=signaler-un-bug.md";
 
 /// Ouvre une page officielle (téléchargement de Node.js, clés d'API Claude, installation de
 /// Claude Code) dans le navigateur.
@@ -951,6 +956,7 @@ mod tests {
             adresse_page_aide("claude_code"),
             Some("https://code.claude.com/docs/en/setup")
         );
+        assert_eq!(adresse_page_aide("signaler_bug"), Some(PAGE_SIGNALER_BUG));
         assert_eq!(adresse_page_aide("https://exemple.com"), None);
         assert_eq!(adresse_page_aide(""), None);
     }

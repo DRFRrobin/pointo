@@ -7,6 +7,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+### Ajouté
+
+- **Diagnostic** : Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Paramètres › Diagnostic le montre et le copie pour le joindre à un signalement de bug. Il ne contient ni compte, ni montant, ni tiers, ni nom de fichier, et rien n'est envoyé.
+
 ## [0.2.30] - 2026-12-22
 
 ### Sécurité

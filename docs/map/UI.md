@@ -9,7 +9,7 @@ Entrée : `main.js` (langue, thème, menu contextuel, garde du zoom, bandeau de 
 - Domaines : `Import.svelte` · `Rapprochement.svelte` · `Echeances.svelte` · `Recapitulatif.svelte` · `Rapports.svelte` · `Budgets.svelte` · `Pret.svelte` · `Placements.svelte` · `Taux.svelte` · `Regles.svelte` · `CategoriesTiers.svelte` · `Exports.svelte` · `RepriseMoney.svelte` · `Journal.svelte`.
 - IA : `Assistant.svelte` onglet Questions · `PieceDiscussion.svelte` · `TicketValidation.svelte` · `AValider.svelte` · `ActionsMcp.svelte` · `EnvoiTelephone.svelte`.
 - Pièces : `Visionneuse.svelte` photo · `VisionneusePdf.svelte` · `MiniaturePdf.svelte`.
-- Réglages : `Parametres.svelte` (pages, recherche) · `ReglagesIa`, `ReglagesAssistant`, `ReglagesMcp`, `ReglagesOcr`, `ReglagesFichiers`.svelte.
+- Réglages : `Parametres.svelte` (pages, recherche) · `ReglagesIa`, `ReglagesAssistant`, `ReglagesMcp`, `ReglagesOcr`, `ReglagesFichiers`, `Diagnostic`.svelte.
 - Aide : `Aide.svelte` · `Guide.svelte` (F1) · `Visite.svelte` visite guidée.
 
 ## app/src/lib (fonctions ; `*.test.js` = tests `node --test`, listés dans `package.json`)

@@ -37,6 +37,7 @@
 
 ## Sécurité
 - Un `.pointo` peut venir d'un inconnu : rien de ce qu'il contient n'est exécuté ni ouvert tel quel (déclencheurs remis par `migrations::assainir`, rejeu limité dans `journal.rs`, chemins réseau oubliés dans `assistant.rs`).
+- Journal d'erreurs (`journal_erreurs.rs`) : jamais un message recopié, seulement une cause de la liste `CAUSES`, un nom de commande ou un fichier:ligne du code.
 - Fichier choisi par l'utilisateur : `crate::lecture::lire(chemin, MAX)`, pas `std::fs::read`.
 - Programme de Windows : `pointo_core::programmes::outil_windows`, jamais un nom seul (Windows cherche d'abord à côté de `pointo.exe`).
 - Réponse HTTP : `ia::lire_corps` (taille limitée) ; pas de redirection quand une clé part avec la requête.

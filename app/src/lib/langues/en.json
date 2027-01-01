@@ -2463,5 +2463,13 @@
  "Bénéficiaires externes": "External beneficiaries",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Choose the transfer's beneficiary, or type their name.",
  "Virement de « {0} » à « {1} »": "Transfer from “{0}” to “{1}”",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab.",
+ "Diagnostic": "Diagnostics",
+ "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.": "Pointo records its crashes and errors in a log kept on this PC. Nothing is sent.",
+ "Copier le diagnostic": "Copy diagnostics",
+ "Journal d'erreurs à joindre à un signalement de bug": "Error log to attach to a bug report",
+ "Copie impossible : sélectionnez le texte ci-dessous, puis Ctrl+C.": "Could not copy: select the text below, then press Ctrl+C.",
+ "Signaler un bug sur GitHub": "Report a bug on GitHub",
+ "Collez le diagnostic dans votre signalement. Il contient les versions de Pointo et de Windows, la mémoire du PC et les erreurs techniques, jamais vos comptes, vos montants, vos tiers ni vos noms de fichiers.": "Paste the diagnostics into your report. They contain the Pointo and Windows versions, the PC's memory and technical errors, never your accounts, amounts, payees or file names.",
+ "Contenu du diagnostic": "Diagnostics content"
 }

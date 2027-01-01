@@ -2463,5 +2463,13 @@
  "Bénéficiaires externes": "Destinatários externos",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Escolha o destinatário da transferência ou escreva o nome.",
  "Virement de « {0} » à « {1} »": "Transferência de «{0}» para «{1}»",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferência para uma pessoa cuja conta não está no Pointo: no separador Transferência, escolha-a em «Destinatários externos», ou «+ Novo destinatário…» na primeira vez. O dinheiro sai da conta, a linha mostra «a sua conta → a pessoa» e conta como despesa, na categoria que escolher. «De» regista uma transferência recebida. A lista gere-se em Categorias e beneficiários, separador Destinatários."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferência para uma pessoa cuja conta não está no Pointo: no separador Transferência, escolha-a em «Destinatários externos», ou «+ Novo destinatário…» na primeira vez. O dinheiro sai da conta, a linha mostra «a sua conta → a pessoa» e conta como despesa, na categoria que escolher. «De» regista uma transferência recebida. A lista gere-se em Categorias e beneficiários, separador Destinatários.",
+ "Diagnostic": "Diagnóstico",
+ "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.": "O Pointo anota as suas falhas e erros num registo guardado neste PC. Nada é enviado.",
+ "Copier le diagnostic": "Copiar o diagnóstico",
+ "Journal d'erreurs à joindre à un signalement de bug": "Registo de erros para anexar a um relatório de erro",
+ "Copie impossible : sélectionnez le texte ci-dessous, puis Ctrl+C.": "Não foi possível copiar: selecione o texto abaixo e prima Ctrl+C.",
+ "Signaler un bug sur GitHub": "Comunicar um erro no GitHub",
+ "Collez le diagnostic dans votre signalement. Il contient les versions de Pointo et de Windows, la mémoire du PC et les erreurs techniques, jamais vos comptes, vos montants, vos tiers ni vos noms de fichiers.": "Cole o diagnóstico no seu relatório. Contém as versões do Pointo e do Windows, a memória do PC e os erros técnicos, nunca as suas contas, montantes, terceiros ou nomes de ficheiros.",
+ "Contenu du diagnostic": "Conteúdo do diagnóstico"
 }
