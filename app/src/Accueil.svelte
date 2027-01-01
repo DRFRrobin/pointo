@@ -507,7 +507,7 @@
     border-top: 2px solid var(--encre);
   }
   small {
-    opacity: 0.6;
+    color: var(--texte-doux);
     margin-left: 0.5rem;
   }
   tr.compte { cursor: pointer; }

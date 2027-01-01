@@ -320,3 +320,37 @@ dialog[open]::backdrop { animation: apparaitre var(--vitesse) ease-out; }
     --serie-autres: #5e5e5e; --grille: #303030;
   }
 }
+
+/* Thèmes de contraste de Windows : le système remplace les fonds, les couleurs de texte et
+   supprime les ombres. On rend ici ce qui n'était signalé que par un fond ou une ombre.
+   :root:root passe devant les styles propres à chaque composant. */
+@media (forced-colors: active) {
+  /* Le bandeau n'a plus de fond bleu : un trait le sépare de la page. */
+  :root:root header:has(> .marque) { border-bottom: 1px solid CanvasText; }
+  /* Élément choisi, onglet ou écran ouvert. */
+  :root:root :is(.actif, .choisi, .choisie, [aria-current="page"], [aria-selected="true"], [aria-pressed="true"]):not(:focus-visible) {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  :root:root .jour.auj { border: 2px solid Highlight; }
+  /* Champ en cours de saisie : son halo est une ombre. */
+  :root:root :is(input, select, textarea):focus { outline: 2px solid Highlight; outline-offset: 1px; }
+  /* Jauges, barres et pastilles de légende : la couleur porte l'information, on la garde. */
+  :root:root :is(.jauge, .duo > span, .trait, .piste > .valeur, .barre[role="img"] > span, .pastille:not(button)),
+  :root:root .palette .pastille { forced-color-adjust: none; }
+  :root:root :is(.jauge, .duo > span, .pastille:not(button)) { outline: 1px solid CanvasText; }
+  :root:root .palette .pastille.choisie { outline: 3px solid Highlight; outline-offset: 2px; }
+  :root:root :is(.repere-moyenne, .echantillon, .hamburger i, .points i) { background: CanvasText; }
+  :root:root :is(.ia-point, .point) { forced-color-adjust: none; background: Highlight; }
+  :root:root .badge { border: 1px solid currentColor; }
+  /* Dessins SVG : Windows n'y change pas les couleurs, celles du thème s'y perdraient. */
+  :root:root svg text { fill: CanvasText; }
+  :root:root button:not(:disabled) svg { color: ButtonText; }
+  /* Aperçus des thèmes (Paramètres › Apparence). */
+  :root:root .theme :is(.vignette, .vignette-densite) { forced-color-adjust: none; }
+  /* Interrupteurs. */
+  :root:root .interrupteur .piste { forced-color-adjust: none; background: Canvas; box-shadow: 0 0 0 1px CanvasText; }
+  :root:root .interrupteur .piste .bouton { background: CanvasText; }
+  :root:root .interrupteur input:checked + .piste { background: Highlight; }
+  :root:root .interrupteur input:checked + .piste .bouton { background: HighlightText; }
+  :root:root .interrupteur:has(input:focus-visible) .piste { outline-color: Highlight; }
+}
