@@ -29,6 +29,7 @@ pub mod rangement;
 pub mod rapprochements;
 pub mod recents;
 pub mod referentiel;
+pub mod regles_historique;
 pub mod releves;
 pub mod reprise_money;
 pub mod sauvegarde;
@@ -1144,6 +1145,8 @@ mod tests_migration_verrou;
 mod tests_optimisations;
 #[cfg(test)]
 mod tests_perf;
+#[cfg(test)]
+mod tests_regles;
 #[cfg(test)]
 mod tests_risques;
 #[cfg(test)]

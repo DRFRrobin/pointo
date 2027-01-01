@@ -835,8 +835,14 @@ const factice = {
   ],
   liste_regles: [
     { id: 1, champ: "libelle", operateur: "contient", valeur: "CARREFOUR", categorie_id: 1, tiers: "Carrefour Market", priorite: 100 },
-    { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100 },
+    { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100, montant_min: "20,00", montant_max: "150,00", compte_id: 1 },
   ],
+  apercu_regles: [
+    { id: 11, date: "2026-12-12", compte: "Compte courant", libelle: "CARREFOUR MKT LYON", montant_centimes: -4210, devise: "EUR", categorie_avant: null, categorie_apres: 2, tiers_avant: "", tiers_apres: "Carrefour Market", remplace: false, rapprochee: false },
+    { id: 12, date: "2026-11-28", compte: "Compte courant", libelle: "CARREFOUR CITY", montant_centimes: -1835, devise: "EUR", categorie_avant: null, categorie_apres: 2, tiers_avant: "", tiers_apres: "", remplace: false, rapprochee: true },
+    { id: 13, date: "2026-11-03", compte: "Compte joint", libelle: "Carrefour Market", montant_centimes: -6790, devise: "EUR", categorie_avant: 3, categorie_apres: 2, tiers_avant: "Carrefour Market", tiers_apres: "", remplace: true, rapprochee: true },
+  ],
+  appliquer_regles_historique: ({ operations }) => operations.length,
   liste_taux: { reference: "EUR", taux: [{ devise: "USD", date: "2026-12-01", taux: "0,92" }] },
   etat_taux_bce: { actif: true, dernier: null, devises: [] },
   actualiser_taux_bce: null,
@@ -1014,6 +1020,9 @@ export const fusionnerCategories = (source, cible) => appeler("fusionner_categor
 export const supprimerCategorie = (id) => appeler("supprimer_categorie", { id });
 export const listeRegles = () => appeler("liste_regles");
 export const enregistrerRegle = (regle) => appeler("enregistrer_regle", { regle });
+/** Opérations que les règles changeraient (`regle` : une seule règle, sinon toutes). */
+export const apercuRegles = (regle = null) => appeler("apercu_regles", { regle });
+export const appliquerReglesHistorique = (regle, operations) => appeler("appliquer_regles_historique", { regle, operations });
 export const supprimerRegle = (id) => appeler("supprimer_regle", { id });
 export const listeTaux = () => appeler("liste_taux");
 export const definirTaux = (devise, date, taux) => appeler("definir_taux", { devise, date, taux });

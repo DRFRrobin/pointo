@@ -243,7 +243,7 @@ impl Fichier {
                 Decision::Ignoree => (Groupe::Ignoree, None, 100),
             };
             let (categorie, origine, tiers) = if groupe == Groupe::Nouvelle {
-                self.proposer_classement(&ligne, &contexte)?
+                self.proposer_classement(compte, &ligne, &contexte)?
             } else {
                 (None, None, None)
             };
@@ -353,11 +353,20 @@ impl Fichier {
     /// `contexte` garde les tiers et les règles lus une fois pour tout le relevé.
     fn proposer_classement(
         &self,
+        compte: CompteId,
         ligne: &LigneImportee,
         contexte: &ContexteClassement,
     ) -> ResultatStockage<(Option<CategorieId>, Option<&'static str>, Option<String>)> {
-        let regle = pointo_core::regle::premiere_regle(&contexte.regles, &ligne.libelle, "")
-            .map(|r| (r.categorie, r.tiers));
+        let regle = pointo_core::regle::premiere_regle(
+            &contexte.regles,
+            &pointo_core::regle::Sujet {
+                libelles: &[&ligne.libelle],
+                memo: "",
+                montant: Some(ligne.montant),
+                compte: Some(compte),
+            },
+        )
+        .map(|r| (r.categorie, r.tiers));
         let tiers_id: Option<TiersId> = self
             .tiers_du_libelle(&ligne.libelle)?
             .or(regle.and_then(|r| r.1))
@@ -698,7 +707,7 @@ impl Fichier {
         pointer: bool,
         contexte: &ContexteClassement,
     ) -> ResultatStockage<Operation> {
-        let (categorie, _, tiers) = self.proposer_classement(ligne, contexte)?;
+        let (categorie, _, tiers) = self.proposer_classement(compte, ligne, contexte)?;
         let nature = if ligne.montant.est_debit() {
             NatureCategorie::Depense
         } else {

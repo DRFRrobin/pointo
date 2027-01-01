@@ -1,7 +1,7 @@
 //! Tests de l'étape 1a : registre, filtres, référentiel, virements, taux, annuler, pièces jointes.
 
 use pointo_core::date::{nouvelle, Date};
-use pointo_core::regle::{ChampRegle, OperateurRegle, Regle};
+use pointo_core::regle::{ChampRegle, OperateurRegle, Regle, Sujet};
 use pointo_core::{
     Compte, CompteId, Devise, Erreur, EtatPointage, LigneVentilation, Montant, NatureCategorie,
     Operation, OperationId, RegleId, TypeCompte,
@@ -264,6 +264,12 @@ fn fusion_de_categories_bascule_tout() {
 
 #[test]
 fn regles_appliquees_par_priorite() {
+    fn sujet<'a>(libelles: &'a [&'a str]) -> Sujet<'a> {
+        Sujet {
+            libelles,
+            ..Sujet::default()
+        }
+    }
     let mut f = Fichier::en_memoire().unwrap();
     let carrefour = f.tiers_ou_creer("Carrefour").unwrap();
     let regle = |valeur: &str, categorie, priorite| Regle {
@@ -274,17 +280,20 @@ fn regles_appliquees_par_priorite() {
         categorie: Some(categorie),
         tiers: Some(carrefour),
         priorite,
+        montant_min: None,
+        montant_max: None,
+        compte: None,
     };
     f.creer_regle(&regle("carref", cat(&f, "Alimentation"), 20))
         .unwrap();
     f.creer_regle(&regle("carref mkt", cat(&f, "Supermarché"), 10))
         .unwrap();
     let r = f
-        .appliquer_regles("CB CARREF MKT LYON", "")
+        .appliquer_regles(&sujet(&["CB CARREF MKT LYON"]))
         .unwrap()
         .unwrap();
     assert_eq!(r.categorie, Some(cat(&f, "Supermarché")));
-    assert!(f.appliquer_regles("SNCF", "").unwrap().is_none());
+    assert!(f.appliquer_regles(&sujet(&["SNCF"])).unwrap().is_none());
     let vide = Regle {
         valeur: " ".into(),
         ..regle("x", cat(&f, "Loyer"), 1)
