@@ -35,6 +35,10 @@ export const PAGES_PARAMETRES = [
   { id: "maj", titre: "Mises à jour", icone: "regenerer", separateur: true },
   { id: "journal", titre: "Journal des modifications", court: "Journal", icone: "journal" },
   {
+    id: "diagnostic", titre: "Diagnostic", icone: "outil", stockage: "Enregistré sur ce PC",
+    intro: "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.",
+  },
+  {
     id: "donnees", titre: "Données et sauvegardes", icone: "donnees",
     intro: "Exports, sauvegardes, chiffrement du fichier et ouverture des fichiers .pointo.",
   },
@@ -79,6 +83,7 @@ export const INDEX_REGLAGES = [
   { libelle: "Mémoire et processeur", detail: "Automatique, économe, équilibré ou confortable", page: "ressources", ancre: "reglage-ressources", mots: "ram memoire processeur cpu performances lent rapide ressources economie consommation" },
   { libelle: "Rechercher une mise à jour", detail: "Version installée", page: "maj", ancre: "reglage-maj", mots: "version mise a jour nouvelle" },
   { libelle: "Journal des modifications", detail: "Ce qui a changé à chaque version", page: "journal", mots: "nouveautes changelog versions" },
+  { libelle: "Copier le diagnostic", detail: "Journal d'erreurs à joindre à un signalement de bug", page: "diagnostic", ancre: "reglage-diagnostic", mots: "bug plantage erreur journal signaler probleme aide github" },
   { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde csv excel xlsx qif ofx archive" },
   { libelle: "Chiffrement du fichier", detail: "Mot de passe, fichier-clé", page: "donnees", ancre: "reglage-chiffrement", mots: "chiffrement mot de passe proteger fichier cle securite" },
   { libelle: "Ouvrir les fichiers .pointo", detail: "Association avec Windows (version portable)", page: "donnees", mots: "association double clic explorateur portable windows fichier" },

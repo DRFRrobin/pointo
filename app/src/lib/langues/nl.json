@@ -2564,5 +2564,13 @@
  "jour": "dag",
  "jours": "dagen",
  "semaine": "week",
- "semaines": "weken"
+ "semaines": "weken",
+ "Diagnostic": "Diagnose",
+ "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.": "Pointo noteert crashes en fouten in een logboek op deze pc. Er wordt niets verzonden.",
+ "Copier le diagnostic": "Diagnose kopiëren",
+ "Journal d'erreurs à joindre à un signalement de bug": "Foutenlogboek om bij een bugmelding te voegen",
+ "Copie impossible : sélectionnez le texte ci-dessous, puis Ctrl+C.": "Kopiëren mislukt: selecteer de tekst hieronder en druk op Ctrl+C.",
+ "Signaler un bug sur GitHub": "Bug melden op GitHub",
+ "Collez le diagnostic dans votre signalement. Il contient les versions de Pointo et de Windows, la mémoire du PC et les erreurs techniques, jamais vos comptes, vos montants, vos tiers ni vos noms de fichiers.": "Plak de diagnose in uw melding. Ze bevat de versies van Pointo en Windows, het geheugen van de pc en technische fouten, nooit uw rekeningen, bedragen, tegenpartijen of bestandsnamen.",
+ "Contenu du diagnostic": "Inhoud van de diagnose"
 }

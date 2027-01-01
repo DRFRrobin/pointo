@@ -2564,5 +2564,13 @@
  "jour": "día",
  "jours": "días",
  "semaine": "semana",
- "semaines": "semanas"
+ "semaines": "semanas",
+ "Diagnostic": "Diagnóstico",
+ "Pointo note ses plantages et ses erreurs dans un journal gardé sur ce PC. Rien n'est envoyé.": "Pointo anota sus fallos y errores en un registro guardado en este PC. No se envía nada.",
+ "Copier le diagnostic": "Copiar el diagnóstico",
+ "Journal d'erreurs à joindre à un signalement de bug": "Registro de errores para adjuntar a un informe de error",
+ "Copie impossible : sélectionnez le texte ci-dessous, puis Ctrl+C.": "No se pudo copiar: seleccione el texto de abajo y pulse Ctrl+C.",
+ "Signaler un bug sur GitHub": "Informar de un error en GitHub",
+ "Collez le diagnostic dans votre signalement. Il contient les versions de Pointo et de Windows, la mémoire du PC et les erreurs techniques, jamais vos comptes, vos montants, vos tiers ni vos noms de fichiers.": "Pegue el diagnóstico en su informe. Contiene las versiones de Pointo y de Windows, la memoria del PC y los errores técnicos, nunca sus cuentas, importes, terceros ni nombres de archivo.",
+ "Contenu du diagnostic": "Contenido del diagnóstico"
 }

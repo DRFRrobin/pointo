@@ -26,6 +26,7 @@ mod fiches;
 mod ia;
 mod icone_fichiers;
 mod import;
+mod journal_erreurs;
 mod lecture;
 mod maj;
 mod mcp;
@@ -284,6 +285,10 @@ fn main() {
     // instance » pendant qu'elle se ferme ; sans attendre, ce lancement lui serait renvoyé et
     // se fermerait aussitôt (« la mise à jour ferme Pointo »).
     maj::attendre_fin_ancienne_version(&std::env::args().collect::<Vec<_>>());
+    let contexte: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    journal_erreurs::installer(journal_erreurs::dossier_windows(
+        &contexte.config().identifier,
+    ));
     tauri::Builder::default()
         // En premier : un deuxième lancement est renvoyé à la fenêtre déjà ouverte.
         .plugin(tauri_plugin_single_instance::init(lancement_secondaire))
@@ -301,6 +306,7 @@ fn main() {
             // Copies de justificatifs laissées par une session arrêtée brutalement.
             registre::effacer_copies_temporaires();
             let donnees = app.path().app_data_dir().ok();
+            journal_erreurs::demarrer(donnees.as_deref());
             app.manage(Etat {
                 session: Mutex::new(Session::nouvelle(
                     donnees.as_ref().map(|d| d.join("fichiers_recents.json")),
@@ -344,6 +350,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             version,
             definir_langue,
+            journal_erreurs::noter_erreur_interface,
+            journal_erreurs::noter_erreur_commande,
+            journal_erreurs::diagnostic,
             ressources::etat_ressources,
             ressources::regler_ressources,
             demarrage::demarrage_pret,
@@ -548,7 +557,7 @@ fn main() {
             money::lire_money,
             money::reprendre_money,
         ])
-        .build(tauri::generate_context!())
+        .build(contexte)
         .expect("erreur au lancement de Pointo")
         .run(|app, evenement| {
             // À la sortie, fermer le fichier : sauvegarde s'il a été modifié, verrou libéré.
@@ -567,6 +576,7 @@ fn main() {
                     let _ = fin.send(());
                 });
                 let _ = attente.recv_timeout(std::time::Duration::from_secs(3));
+                journal_erreurs::arreter();
             }
         });
 }
