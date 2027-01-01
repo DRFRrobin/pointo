@@ -197,7 +197,8 @@ release. Le site est publié par le workflow **Site**.
 
 ## Contribuer
 
-Voir [CONTRIBUTING.md](CONTRIBUTING.md). Ne publiez jamais de relevé bancaire réel : les jeux
+Voir [CONTRIBUTING.md](CONTRIBUTING.md). Pour une faille de sécurité, suivez
+[SECURITY.md](SECURITY.md) plutôt que d'ouvrir un ticket public. Ne publiez jamais de relevé bancaire réel : les jeux
 de test sont anonymisés.
 
 ## Licence

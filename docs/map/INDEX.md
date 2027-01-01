@@ -14,4 +14,4 @@
 | [CONVENTIONS.md](CONVENTIONS.md) | Règles de code, version + CHANGELOG à chaque PR, pièges connus |
 | [CHANGELOG-DEV.md](CHANGELOG-DEV.md) | 30 dernières modifications notables (dev) |
 
-Docs existantes : `README.md`, `CONTRIBUTING.md`, `docs/FORMAT_FICHIER.md` (schéma détaillé), `app/web/README.md` (version navigateur), `docs/MISE_A_JOUR.md`, `docs/PLAN_DE_DEVELOPPEMENT.md` (exigences F-xx).
+Docs existantes : `README.md`, `CONTRIBUTING.md`, `docs/FORMAT_FICHIER.md` (schéma détaillé), `app/web/README.md` (version navigateur), `docs/MISE_A_JOUR.md`, `docs/REGLAGES_DEPOT.md` (réglages GitHub : protection de `main`, sécurité, description), `docs/PLAN_DE_DEVELOPPEMENT.md` (exigences F-xx).

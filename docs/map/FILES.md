@@ -4,9 +4,9 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 
 ## Racine
 - `Cargo.toml` : workspace, version unique, dépendances partagées, lints (`unsafe` interdit, flottants signalés).
-- `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `deny.toml` (cargo-deny), `rustfmt.toml`.
+- `CHANGELOG.md` : notes utilisateur par version (release + Paramètres › Journal). `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (signaler une faille), `deny.toml` (cargo-deny), `rustfmt.toml`.
 - `docs/` : `FORMAT_FICHIER.md`, `MISE_A_JOUR.md`, `PLAN_DE_DEVELOPPEMENT.md` (étapes, exigences F-xx), `map/` (cette carte).
-- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, une PR par mois). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
+- `.github/workflows/` : `ci.yml` (format, bibliothèques, application, dépendances), `build.yml` (installateur Windows), `release.yml` (publication auto), `module-ocr.yml` (construit le module OCR), `site.yml` (GitHub Pages : site + Pointo en ligne sous `app/`). `dependabot.yml` (actions, Cargo, Cargo de `app/web`, npm ; mensuel). `protection-main.json` (règles de `main` à importer dans GitHub, voir `docs/REGLAGES_DEPOT.md`). `pull_request_template.md`, `ISSUE_TEMPLATE/`.
 - `outils/module-ocr/` : scripts Python de construction du module OCR (dictionnaire, ticket d'essai).
 - `site/` : site GitHub Pages (`index.html`, `style.css`, `images/` captures claires et sombres, `polices/`) ; `site/envoi/` page téléphone (`envoi.js`, `protocole.js` + tests, `peerjs.min.js`).
 
