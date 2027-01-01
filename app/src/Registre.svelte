@@ -720,6 +720,7 @@
       selection = new Set([lignes[i].id]);
     }
     curseur = i;
+    etatLu = "";
     ligneFormulaire = selection.size === 1 ? lignes[i].id : null;
     montrerLigne(i, centrer);
   }
@@ -737,7 +738,7 @@
   function allerLigne(i) {
     if (i < 0) return;
     activer(i, false, true);
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
   }
   function allerAujourdhui() {
     allerLigne(indexPourDate(lignes, aujourd(), tri, decroissant));
@@ -769,7 +770,7 @@
       curseur = ancre = i;
       ligneFormulaire = s.size === 1 ? [...s][0] : null;
     } else activer(i);
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
   }
 
   /** Lignes visées par une action : la sélection, sinon la ligne active. */
@@ -797,10 +798,18 @@
   }
 
   /** Espace : bascule la ligne active ; plusieurs lignes prennent l'état inverse de la première. */
-  function basculerVisees() {
-    const liste = visees().filter((l) => l.etat !== "rapproche");
-    if (!liste.length) return;
-    return appliquerPointage(liste, liste[0].etat !== "pointe");
+  async function basculerVisees() {
+    const choisies = visees();
+    const liste = choisies.filter((l) => l.etat !== "rapproche");
+    etatLu = "";
+    if (!liste.length) {
+      if (choisies.length) etatLu = "Rapprochée : verrouillée";
+      return;
+    }
+    const pointe = liste[0].etat !== "pointe";
+    await appliquerPointage(liste, pointe);
+    // Plusieurs lignes : l'annonce affichée par appliquerPointage est déjà lue.
+    if (liste.length === 1 && !erreur) etatLu = pointe ? "Pointée" : "Non pointée";
   }
 
   /** Clic sur une case (F-38) ; Maj+clic applique le même état à toutes les lignes entre les deux. */
@@ -874,7 +883,7 @@
       confirmer(n > 1 ? `${n} opérations supprimées.` : `${n} opération supprimée.`);
       await recharger();
       onmodifie();
-      corps?.focus({ preventScroll: true });
+      tableau?.focus({ preventScroll: true });
     } catch (e) {
       s.erreur = String(e);
     }
@@ -885,7 +894,7 @@
     // Comme dans l'Explorateur : un clic droit hors de la sélection choisit cette ligne seule.
     if (!selection.has(l.id)) activer(i);
     else if (selection.size === 1) curseur = i;
-    corps?.focus({ preventScroll: true });
+    tableau?.focus({ preventScroll: true });
     const liste = visees();
     if (liste.length > 1) {
       const pointables = liste.filter((x) => x.etat !== "rapproche");
@@ -934,7 +943,7 @@
   }
 
   function toucheListe(e) {
-    if (e.target !== corps) return;
+    if (e.target !== tableau) return;
     const page = 10;
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); activer(curseur + 1, e.shiftKey); break;
@@ -978,7 +987,7 @@
     // tout en haut ou tout en bas, comme les boutons de la barre « Aller à ».
     if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       const surRegistre = e.target === document.body || !!e.target?.closest?.(".zone-liste, .tete-registre");
-      if (surRegistre && !dansChamp(e.target) && e.target !== corps) {
+      if (surRegistre && !dansChamp(e.target) && e.target !== tableau) {
         e.preventDefault();
         defiler(e.key === "End");
       }
@@ -1032,6 +1041,18 @@
   const aujourd = () => aujourdHui();
   const debitCredit = $derived(reglages.colonnes === "debit_credit");
   const nbColonnes = $derived(7 + (debitCredit ? 1 : 0) + (reglages.memo_seconde_ligne ? 0 : 1));
+  // --- Lecteur d'écran : le focus reste sur le tableau (role="grid"), qui désigne sa ligne active ---
+  const idLigne = (id) => `operation-${id}`;
+  /** Ligne active, si elle est dans la page (gros registre : elle peut en être sortie au défilement). */
+  const ligneDesignee = $derived(
+    curseur >= 0 && lignes[curseur] && (!fenetre || (curseur >= fenetre[0] && curseur < fenetre[1])) ? idLigne(lignes[curseur].id) : undefined,
+  );
+  // Rang des lignes dans tout le tableau (1 = titres) : seules celles proches de l'écran sont dans la page.
+  const nbPrevues = $derived(afficherPrevues ? lignesPrevues.length + 1 : 0); // avec leur ligne de titre
+  const rangOperations = $derived(2 + (decroissant ? nbPrevues : 0));
+  const rangPrevues = $derived(2 + (decroissant ? 0 : lignes.length));
+  const sensTri = (c) => (tri === c ? (decroissant ? "descending" : "ascending") : undefined);
+  let etatLu = $state(""); // état de la ligne après Espace, lu à voix haute
   const fleche = (c) => (tri === c ? (decroissant ? " ▼" : " ▲") : "");
 </script>
 
@@ -1188,6 +1209,8 @@
 
   {#snippet ligne(l, i, mesure = false)}
         <tr
+          id={mesure ? undefined : idLigne(l.id)}
+          aria-rowindex={mesure ? undefined : rangOperations + i}
           class:active={!mesure && i === curseur}
           class:choisie={!mesure && selection.has(l.id)}
           class:futur={l.date > aujourd()}
@@ -1226,8 +1249,8 @@
           <td translate="no">{l.categorie}</td>
           {#if !reglages.memo_seconde_ligne}<td translate="no">{l.memo}</td>{/if}
           {#if debitCredit}
-            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
-            <td class="montant">{#if l.centimes >= 0}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant negatif">{#if l.centimes < 0}<span class="visuellement-cache">Débit</span>{" "}{l.montant.replace(/^-/, "")}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}<span class="visuellement-cache">Crédit</span>{" "}{l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}{/if}</td>
           {:else}
             <td class="montant" class:negatif={l.centimes < 0}>
               {l.montant}{#if l.devise_origine}{" "}<small>({l.devise_origine})</small>{/if}
@@ -1240,11 +1263,11 @@
   <div class="zone-liste" style:--hauteur-tete="{hauteurTete}px">
   {#snippet prevues()}
     <tbody class="prevues" aria-label="Échéances à venir">
-      <tr class="separateur"><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
-      {#each lignesPrevues as l (`${l.echeance_id}:${l.date}`)}
+      <tr class="separateur" aria-rowindex={rangPrevues}><td colspan={nbColonnes}>À venir dans les 60 jours <button class="lien" onclick={() => onaller("echeances")}>Échéancier →</button></td></tr>
+      {#each lignesPrevues as l, k (`${l.echeance_id}:${l.date}`)}
         {@const cle = `${l.echeance_id}:${l.date}`}
         {@const retard = l.en_retard && l.date < aujourd()}
-        <tr class="prevue" class:retard oncontextmenu={(e) => menuPrevue(e, l)}>
+        <tr class="prevue" class:retard aria-rowindex={rangPrevues + 1 + k} oncontextmenu={(e) => menuPrevue(e, l)}>
           <td class="col-pointage"><span class="horloge" title={retard ? "Échéance en retard" : "Échéance à venir"} aria-hidden="true">{retard ? "!" : "◷"}</span></td>
           <td class="date">{dateFr(l.date)}</td>
           <td class="tiers">
@@ -1258,8 +1281,8 @@
               <input class="montant ajuste" bind:value={saisieMontant.montant} aria-label="Montant réel" size="9" onkeydown={(e) => { if (e.key === "Enter") saisirPrevue(l); if (e.key === "Escape") saisieMontant = null; }} />
             </td>
           {:else if debitCredit}
-            <td class="montant negatif">{#if l.centimes < 0}{l.montant.replace(/^-/, "")}{/if}</td>
-            <td class="montant">{#if l.centimes >= 0}{l.montant}{/if}</td>
+            <td class="montant negatif">{#if l.centimes < 0}<span class="visuellement-cache">Débit</span>{" "}{l.montant.replace(/^-/, "")}{/if}</td>
+            <td class="montant">{#if l.centimes >= 0}<span class="visuellement-cache">Crédit</span>{" "}{l.montant}{/if}</td>
           {:else}
             <td class="montant" class:negatif={l.centimes < 0}>{l.montant}</td>
           {/if}
@@ -1281,10 +1304,32 @@
       {/each}
     </tbody>
   {/snippet}
-  <table class="registre" class:en-rappro={!!rappro} bind:this={tableau}>
+  <p class="visuellement-cache" role="status">{etatLu}</p>
+  <table
+    class="registre"
+    class:en-rappro={!!rappro}
+    bind:this={tableau}
+    role="grid"
+    aria-multiselectable="true"
+    aria-readonly="true"
+    aria-rowcount={1 + nbPrevues + lignes.length}
+    aria-activedescendant={ligneDesignee}
+    tabindex="0"
+    aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
+    onkeydown={toucheListe}
+    onfocus={focusListe}
+    onpointerdown={pointeurListe}
+    oncontextmenu={(e) => {
+      // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
+      if (e.target !== tableau || curseur < 0 || !lignes[curseur]) return;
+      const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
+      const r = corps.rows[curseur + decalage]?.getBoundingClientRect();
+      menuLigne({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r ? r.left + 40 : 0, clientY: r ? r.bottom : 0, target: e.target }, lignes[curseur], curseur);
+    }}
+  >
     <thead>
-      <tr>
-        <th class="col-pointage">
+      <tr aria-rowindex="1">
+        <th class="col-pointage" aria-sort={sensTri("etat")}>
           <span class="tete-pointage">
             {#if !lectureSeule}
               <button
@@ -1300,15 +1345,15 @@
             <button class="lien" onclick={() => trier("etat")} title="Trier par état de pointage">Pointé{fleche("etat")}</button>
           </span>
         </th>
-        <th><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
-        <th><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button>{#if reglages.memo_seconde_ligne}{" "}<small class="doux">et mémo</small>{/if}</th>
-        <th><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
+        <th aria-sort={sensTri("date")}><button class="lien" onclick={() => trier("date")}>Date{fleche("date")}</button></th>
+        <th aria-sort={sensTri("tiers")}><button class="lien" onclick={() => trier("tiers")}>Tiers{fleche("tiers")}</button>{#if reglages.memo_seconde_ligne}{" "}<small class="doux">et mémo</small>{/if}</th>
+        <th aria-sort={sensTri("categorie")}><button class="lien" onclick={() => trier("categorie")}>Catégorie{fleche("categorie")}</button></th>
         {#if !reglages.memo_seconde_ligne}<th>Mémo</th>{/if}
         {#if debitCredit}
-          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Débit{fleche("montant")}</button></th>
+          <th class="montant" aria-sort={sensTri("montant")}><button class="lien" onclick={() => trier("montant")}>Débit{fleche("montant")}</button></th>
           <th class="montant">Crédit</th>
         {:else}
-          <th class="montant"><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
+          <th class="montant" aria-sort={sensTri("montant")}><button class="lien" onclick={() => trier("montant")}>Montant{fleche("montant")}</button></th>
         {/if}
         <th class="montant">Solde</th>
         <th><span class="visuellement-cache">Actions</span></th>
@@ -1317,21 +1362,7 @@
     <!-- Plus récentes en haut : les échéances à venir passent au-dessus, la plus proche juste
          au-dessus de la dernière opération. -->
     {#if afficherPrevues && decroissant}{@render prevues()}{/if}
-    <tbody
-      bind:this={corps}
-      tabindex="0"
-      aria-label="Opérations : flèches pour se déplacer, Espace pour pointer, Entrée pour corriger dans le formulaire, Suppr pour supprimer"
-      onkeydown={toucheListe}
-      onfocus={focusListe}
-      onpointerdown={pointeurListe}
-      oncontextmenu={(e) => {
-        // Touche Menu ou Maj+F10 au clavier : menu de la ligne active, affiché sur elle.
-        if (e.target !== corps || curseur < 0 || !lignes[curseur]) return;
-        const decalage = fenetre ? (fenetre[0] > 0 ? 1 : 0) - fenetre[0] : 0;
-        const r = corps.rows[curseur + decalage]?.getBoundingClientRect();
-        menuLigne({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r ? r.left + 40 : 0, clientY: r ? r.bottom : 0, target: e.target }, lignes[curseur], curseur);
-      }}
-    >
+    <tbody bind:this={corps}>
       {#if fenetre && fenetre[0] > 0}<tr class="espace" aria-hidden="true"><td colspan={nbColonnes} style:height="{fenetre[0] * hauteurLigne}px"></td></tr>{/if}
       {#each visibles as l, j (l.id)}
         {@render ligne(l, (fenetre?.[0] ?? 0) + j)}
@@ -1388,7 +1419,7 @@
         <form class="boite-date" onsubmit={(e) => { e.preventDefault(); validerAllerDate(); }}>
           <label>Aller au
             <input bind:this={champAllerDate} bind:value={boiteDate.texte} placeholder="jj/mm/aaaa" size="10" autocomplete="off"
-              onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); boiteDate = null; corps?.focus({ preventScroll: true }); } }}
+              onkeydown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); boiteDate = null; tableau?.focus({ preventScroll: true }); } }}
               onblur={(e) => { if (!e.relatedTarget?.closest?.(".boite-date")) boiteDate = null; }} />
           </label>
           <button class="mini primaire" type="submit">Aller</button>
@@ -1623,8 +1654,8 @@
   tr.espace td { padding: 0; border: 0; }
   tbody tr.espace:hover { background: none; }
   tr.mesure { visibility: collapse; }
-  tbody:focus { outline: none; }
-  tbody:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
+  table.registre:focus { outline: none; }
+  table.registre:focus-visible tr.active { outline: 2px solid var(--encre-texte); outline-offset: -2px; }
   tr.active { background: color-mix(in srgb, var(--encre-texte) 12%, transparent); }
   tr.choisie { background: color-mix(in srgb, var(--encre-texte) 20%, transparent); }
   tbody tr, tbody td { cursor: default; user-select: none; }
