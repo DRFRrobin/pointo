@@ -13,10 +13,14 @@
 //! prend sa place, et Pointo se relance. Rien n'est écrit en dehors du dossier de l'exécutable, et
 //! seulement sur clic de l'utilisateur ; si ce dossier n'est pas modifiable, l'ancien exécutable
 //! reste en place.
+//!
+//! **Canaux** : Stable (par défaut) lit la dernière release normale ; Bêta lit la pré-version fixe
+//! `canal-beta`, tenue à jour par le workflow Release, puis le canal Stable si elle ne répond pas.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -33,6 +37,78 @@ pub fn brancher(app: &tauri::App) -> bool {
     app.handle()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .is_ok()
+}
+
+/// Versions proposées à ce PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Canal {
+    /// Versions déjà essayées en bêta, moins fréquentes.
+    #[default]
+    Stable,
+    /// Chaque version dès sa publication.
+    Beta,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct FichierCanal {
+    #[serde(default)]
+    canal: Canal,
+}
+
+/// Canal choisi dans Paramètres › Mises à jour, mémorisé sur ce PC (`maj.json`).
+pub struct EtatCanal {
+    chemin: Option<PathBuf>,
+    canal: Mutex<Canal>,
+}
+
+impl EtatCanal {
+    /// Fichier absent ou illisible : canal Stable.
+    pub fn nouveau(chemin: Option<PathBuf>) -> Self {
+        let canal = chemin
+            .as_deref()
+            .and_then(|c| std::fs::read_to_string(c).ok())
+            .and_then(|t| serde_json::from_str::<FichierCanal>(&t).ok())
+            .unwrap_or_default()
+            .canal;
+        Self {
+            chemin,
+            canal: Mutex::new(canal),
+        }
+    }
+
+    pub fn canal(&self) -> Canal {
+        self.canal.lock().map(|c| *c).unwrap_or_default()
+    }
+
+    fn definir(&self, canal: Canal) -> Result<(), String> {
+        if let Some(c) = &self.chemin {
+            if let Some(d) = c.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            let texte =
+                serde_json::to_string_pretty(&FichierCanal { canal }).map_err(|e| e.to_string())?;
+            std::fs::write(c, texte).map_err(|e| e.to_string())?;
+        }
+        if let Ok(mut c) = self.canal.lock() {
+            *c = canal;
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn canal_mise_a_jour(etat: tauri::State<'_, EtatCanal>) -> Canal {
+    etat.canal()
+}
+
+#[tauri::command(async)]
+pub fn regler_canal_mise_a_jour(
+    etat: tauri::State<'_, EtatCanal>,
+    canal: Canal,
+) -> Result<Canal, String> {
+    etat.definir(canal)?;
+    Ok(etat.canal())
 }
 
 /// Résultat d'une recherche de mise à jour, tel que l'interface l'affiche.
@@ -69,20 +145,63 @@ fn url_portable(endpoint: &str) -> Option<String> {
     Some(format!("{base}latest-portable.json"))
 }
 
+/// Adresse du canal Bêta, déduite de celle du canal Stable (`releases/latest/download/…`).
+fn url_beta(stable: &str) -> Option<String> {
+    let (depot, fichier) = stable.split_once("/releases/latest/download/")?;
+    Some(format!("{depot}/releases/download/canal-beta/{fichier}"))
+}
+
+/// Adresses à interroger, dans l'ordre : le plugin passe à la suivante si l'une ne répond pas.
+fn adresses(endpoint: &str, canal: Canal, portable: bool) -> Vec<String> {
+    let stable = if portable {
+        url_portable(endpoint)
+    } else {
+        Some(endpoint.to_owned())
+    };
+    let beta = stable
+        .as_deref()
+        .filter(|_| canal == Canal::Beta)
+        .and_then(url_beta);
+    beta.into_iter().chain(stable).collect()
+}
+
+/// Adresses de mise à jour de ce PC, d'après la configuration et le canal choisi.
+fn adresses_du_canal(app: &AppHandle, portable: bool) -> Result<Vec<tauri::Url>, String> {
+    let config = app.config().plugins.0.get("updater");
+    let liste: Vec<tauri::Url> = config
+        .and_then(|c| c.get("endpoints")?.get(0)?.as_str())
+        .map(|e| adresses(e, app.state::<EtatCanal>().canal(), portable))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|u| u.parse().ok())
+        .collect();
+    if liste.is_empty() {
+        return Err("Adresse de mise à jour introuvable.".into());
+    }
+    Ok(liste)
+}
+
+/// Cherche la mise à jour de la version installée. `Ok(None)` : à jour.
+async fn verifier_installee(
+    app: &AppHandle,
+) -> Result<Option<tauri_plugin_updater::Update>, String> {
+    app.updater_builder()
+        .endpoints(adresses_du_canal(app, false)?)
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Cherche la mise à jour de la version portable. `Ok(None)` : à jour.
 async fn verifier_portable(
     app: &AppHandle,
 ) -> Result<Option<tauri_plugin_updater::Update>, String> {
-    let config = app.config().plugins.0.get("updater").cloned();
-    let adresse = config
-        .as_ref()
-        .and_then(|c| c.get("endpoints")?.get(0)?.as_str().map(str::to_owned))
-        .and_then(|e| url_portable(&e))
-        .and_then(|u| u.parse::<tauri::Url>().ok())
-        .ok_or("Adresse de mise à jour de la version portable introuvable.")?;
     app.updater_builder()
         .target(CIBLE_PORTABLE)
-        .endpoints(vec![adresse])
+        .endpoints(adresses_du_canal(app, true)?)
         .map_err(|e| e.to_string())?
         .build()
         .map_err(|e| e.to_string())?
@@ -167,8 +286,7 @@ pub async fn verifier_mise_a_jour(app: AppHandle) -> Result<ResultatMaj, String>
             Err(_) => Ok(ResultatMaj::simple("portable")),
         };
     }
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    match updater.check().await.map_err(|e| e.to_string())? {
+    match verifier_installee(&app).await? {
         Some(maj) => Ok(ResultatMaj {
             statut: "disponible",
             version: Some(maj.version.clone()),
@@ -187,8 +305,7 @@ pub async fn installer_mise_a_jour(app: AppHandle) -> Result<(), String> {
     if !installee() {
         return installer_portable(&app).await;
     }
-    let updater = app.updater().map_err(|e| e.to_string())?;
-    let Some(maj) = updater.check().await.map_err(|e| e.to_string())? else {
+    let Some(maj) = verifier_installee(&app).await? else {
         return Err("Aucune mise à jour à installer.".into());
     };
     // Téléchargement d'abord (le fichier reste ouvert pendant ce temps), puis enregistrement
@@ -355,6 +472,43 @@ mod tests {
             Some("https://github.com/x/pointo/releases/latest/download/latest-portable.json")
         );
         assert_eq!(url_portable("https://exemple.fr/autre"), None);
+    }
+
+    #[test]
+    fn adresses_selon_le_canal() {
+        let stable = "https://github.com/x/pointo/releases/latest/download/latest.json";
+        assert_eq!(adresses(stable, Canal::Stable, false), [stable]);
+        // Bêta d'abord, puis Stable si le canal Bêta ne répond pas.
+        assert_eq!(
+            adresses(stable, Canal::Beta, false),
+            [
+                "https://github.com/x/pointo/releases/download/canal-beta/latest.json",
+                stable
+            ]
+        );
+        assert_eq!(
+            adresses(stable, Canal::Beta, true),
+            [
+                "https://github.com/x/pointo/releases/download/canal-beta/latest-portable.json",
+                "https://github.com/x/pointo/releases/latest/download/latest-portable.json"
+            ]
+        );
+        assert!(adresses("https://exemple.fr/autre", Canal::Beta, true).is_empty());
+    }
+
+    #[test]
+    fn canal_memorise_et_stable_par_defaut() {
+        let dossier = tempfile::tempdir().unwrap();
+        let chemin = dossier.path().join("maj.json");
+        let etat = EtatCanal::nouveau(Some(chemin.clone()));
+        assert_eq!(etat.canal(), Canal::Stable);
+        etat.definir(Canal::Beta).unwrap();
+        assert_eq!(
+            EtatCanal::nouveau(Some(chemin.clone())).canal(),
+            Canal::Beta
+        );
+        std::fs::write(&chemin, "abîmé").unwrap();
+        assert_eq!(EtatCanal::nouveau(Some(chemin)).canal(), Canal::Stable);
     }
 
     #[test]

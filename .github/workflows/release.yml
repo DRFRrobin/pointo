@@ -2,6 +2,8 @@
 # Se lance sur un tag `v*` (ex. v0.1.4), à la main depuis l'onglet Actions (workflow_dispatch),
 # ou automatiquement après chaque CI réussie sur `main` : le tag `v<version>`
 # est alors déduit de `Cargo.toml`, et rien n'est fait si une release portant ce tag existe déjà.
+# Chaque version part sur le canal BÊTA (pré-version GitHub). Le workflow « Promouvoir en stable »
+# (promouvoir.yml), lancé à la main, la propose ensuite à tout le monde, sans la reconstruire.
 # La mise à jour automatique est active quand les secrets de signature existent (docs/MISE_A_JOUR.md).
 # Les programmes sont signés pour Windows quand les secrets d'un service de signature existent
 # (docs/SIGNATURE_WINDOWS.md) ; sinon ils sont publiés non signés.
@@ -10,8 +12,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # Automatique sur `main` seulement APRÈS une CI réussie : une release signée part chez tous
-  # les utilisateurs, elle ne doit jamais contenir un code dont les tests ou clippy échouent.
+  # Automatique sur `main` seulement APRÈS une CI réussie : une release signée part chez
+  # les utilisateurs du canal Bêta, elle ne doit jamais contenir un code dont les tests ou clippy échouent.
   workflow_run:
     workflows: ["CI"]
     types: [completed]
@@ -91,6 +93,8 @@ jobs:
     needs: preparer
     if: needs.preparer.outputs.construire == 'true'
     runs-on: windows-latest
+    outputs:
+      maj_active: ${{ steps.maj.outputs.actif }}
     env:
       TAG: ${{ needs.preparer.outputs.tag }}
     steps:
@@ -252,8 +256,8 @@ jobs:
           releaseBody: ${{ env.NOTES }}
           # Brouillon le temps de joindre tous les fichiers ; l'étape finale la publie (sauf lancement manuel avec « publier » décoché).
           releaseDraft: true
-          # `/releases/latest/download/latest.json` ignore les pré-versions : avec la mise à jour automatique, la release est une version normale.
-          prerelease: ${{ steps.maj.outputs.actif != 'true' }}
+          # Bêta : `/releases/latest/download/latest.json` (canal Stable) ignore les pré-versions.
+          prerelease: true
 
       # tauri-action ne joint pas l'exécutable seul : on l'ajoute nous-mêmes à la release par son identifiant.
       - name: Joindre la version portable (pointo.exe)
@@ -319,4 +323,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
         run: |
-          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false -f make_latest=legacy
+          gh api --method PATCH "repos/${{ github.repository }}/releases/$env:RELEASE_ID" -F draft=false -F prerelease=true -f make_latest=false
+
+  canal-beta:
+    name: Proposer la version sur le canal Bêta
+    needs: [preparer, installateur-windows]
+    # Seulement si la release est publiée (pas en brouillon) et contient les fichiers de mise à jour.
+    if: needs.installateur-windows.outputs.maj_active == 'true' && github.event.inputs.publier != 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.preparer.outputs.commit }}
+          persist-credentials: false
+
+      - name: Mettre à jour le canal Bêta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.preparer.outputs.tag }}
+        run: outils/versions/canal-beta.sh "$TAG"
