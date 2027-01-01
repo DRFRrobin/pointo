@@ -1130,7 +1130,7 @@
   .boite { position: relative; }
   .boite .compte {
     position: absolute; top: -0.2rem; right: -0.3rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.2rem;
-    border-radius: 999px; background: var(--crayon); color: #fff; font-size: 0.68rem; font-weight: 700;
+    border-radius: 999px; background: var(--crayon); color: var(--surface); font-size: 0.68rem; font-weight: 700;
     line-height: 1.05rem; text-align: center; box-sizing: border-box;
   }
   header {
@@ -1257,7 +1257,7 @@
   .fichier-menu.ouvert { background: color-mix(in srgb, currentColor 18%, transparent); }
   .fichier-menu :global(svg:last-child) { opacity: 0.8; margin-left: -0.1rem; }
   .version {
-    opacity: 0.75;
+    opacity: 0.9;
     font: inherit;
     font-size: 0.8rem;
     margin-left: 0.15rem;
@@ -1285,7 +1285,7 @@
   }
   .chercher:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
   .texte-chercher { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chercher kbd { font: inherit; font-size: 0.75rem; opacity: 0.75; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
+  .chercher kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; }
   .colonne { min-width: 0; }
   .corps { display: block; }
   .corps.avec-barre { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }

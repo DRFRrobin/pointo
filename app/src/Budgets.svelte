@@ -330,7 +330,7 @@
   .jauge.depasse span { background: var(--crayon); }
   .jauge i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--texte-doux); }
   .etat { color: var(--texte-doux); }
-  .etat.bientot_atteint { color: color-mix(in srgb, #e08a00 75%, var(--texte)); }
+  .etat.bientot_atteint { color: color-mix(in srgb, #e08a00 65%, var(--texte)); }
   .etat.depasse { color: var(--crayon); }
   @media (max-width: 700px) { .progression { min-width: 6rem; } }
 </style>

@@ -1584,7 +1584,7 @@
   }
   tbody.prevues tr.prevue:hover { background-color: color-mix(in srgb, var(--encre) 6%, var(--fond-prevue)); }
   tbody.prevues tr.prevue td { color: var(--texte-doux); }
-  tbody.prevues tr.retard td { color: var(--crayon); }
+  tbody.prevues tr.retard td { color: color-mix(in srgb, var(--crayon) 90%, var(--texte)); }
   .prevues-masquees { font-size: 0.85rem; margin: 0.4rem 0.6rem; }
   tbody.prevues tr.separateur td { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); padding-top: 0.8rem; }
   .horloge { display: inline-grid; place-items: center; width: 1.35rem; font-weight: 700; }

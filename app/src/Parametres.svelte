@@ -464,7 +464,7 @@
     flex: none; font-size: 0.7rem; font-weight: 500; white-space: nowrap; padding: 0.05rem 0.45rem;
     border-radius: 999px; border: 1px solid var(--bordure); color: var(--texte-doux);
   }
-  .etat.ok { color: var(--succes); border-color: color-mix(in srgb, var(--succes) 45%, transparent); background: color-mix(in srgb, var(--succes) 10%, transparent); }
+  .etat.ok { color: color-mix(in srgb, var(--succes) 85%, var(--texte)); border-color: color-mix(in srgb, var(--succes) 45%, transparent); background: color-mix(in srgb, var(--succes) 10%, transparent); }
   .etat.alerte { color: var(--avertissement); border-color: color-mix(in srgb, var(--avertissement) 45%, transparent); background: color-mix(in srgb, var(--avertissement) 10%, transparent); }
   .etat.nouveau { color: var(--encre-texte); border-color: var(--encre-texte); }
 
