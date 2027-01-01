@@ -1,6 +1,6 @@
 //! Opérations du registre : lecture complète, saisie, modification, suppression, filtres (F-12 à F-16).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use pointo_core::date::Date;
 use pointo_core::operation::MontantOrigine;
@@ -582,6 +582,14 @@ fn comptes_des_operations(
     Ok(comptes)
 }
 
+/// Bilan d'un changement de catégorie ou de tiers en lot ([`Fichier::classer_operations`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Classement {
+    pub modifiees: usize,
+    /// Opérations qui ne peuvent pas recevoir le changement (virement, ventilation, titres).
+    pub ignorees: usize,
+}
+
 impl Fichier {
     /// Ajoute une opération (et sa ventilation) dans une transaction.
     pub fn ajouter_operation(&mut self, op: &Operation) -> ResultatStockage<OperationId> {
@@ -754,6 +762,56 @@ impl Fichier {
                 n += 1;
             }
             Ok(n)
+        })
+    }
+
+    /// Change la catégorie et / ou le tiers de plusieurs opérations (sélection du registre), en
+    /// **un seul** Ctrl+Z ; `None` laisse le champ tel quel. Virements, parts venues d'une
+    /// ventilation et mouvements de titres gardent les leurs, une opération ventilée garde ses
+    /// catégories. Une opération rapprochée à changer sans `confirme` refuse tout le lot.
+    pub fn classer_operations(
+        &mut self,
+        ids: &[OperationId],
+        categorie: Option<CategorieId>,
+        tiers: Option<&str>,
+        confirme: bool,
+    ) -> ResultatStockage<Classement> {
+        self.ecrire()?;
+        let tiers = tiers.map(str::trim).filter(|t| !t.is_empty());
+        self.en_un_lot(|f| {
+            let mut bilan = Classement::default();
+            let mut tiers_id = None;
+            let mut vues = HashSet::new();
+            for &id in ids {
+                if !vues.insert(id) {
+                    continue;
+                }
+                let avant = lire_operation(&f.connexion, id)?;
+                let fixe = avant.est_virement()
+                    || avant.ventilation_source.is_some()
+                    || crate::placements::mouvement_de(&f.connexion, id)?.is_some();
+                let categorie = categorie.filter(|_| avant.ventilation.is_empty());
+                if fixe || (categorie.is_none() && tiers.is_none()) {
+                    bilan.ignorees += 1;
+                    continue;
+                }
+                let mut op = avant.clone();
+                if categorie.is_some() {
+                    op.categorie_id = categorie;
+                }
+                if let Some(nom) = tiers {
+                    // Créé seulement si une opération au moins le reçoit.
+                    if tiers_id.is_none() {
+                        tiers_id = Some(f.tiers_ou_creer(nom)?);
+                    }
+                    op.tiers_id = tiers_id;
+                }
+                if op != avant {
+                    f.modifier_operation(&op, confirme)?;
+                    bilan.modifiees += 1;
+                }
+            }
+            Ok(bilan)
         })
     }
 

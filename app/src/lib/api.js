@@ -548,6 +548,14 @@ const factice = {
     factice.registre = factice.registre.filter((l) => !ids.includes(l.id));
     return ids.length;
   },
+  classer_operations: ({ ids, categorieId, tiers }) => {
+    const libelle = factice.liste_categories.find((c) => c.id === categorieId)?.libelle;
+    const choisies = factice.registre.filter((l) => ids.includes(l.id));
+    const fixes = choisies.filter((l) => l.virement).length;
+    factice.registre = factice.registre.map((l) =>
+      ids.includes(l.id) && !l.virement ? { ...l, categorie: libelle ?? l.categorie, tiers: tiers.trim() || l.tiers } : l);
+    return { modifiees: choisies.length - fixes, ignorees: fixes };
+  },
   suggestions_tiers: [],
   // Variantes regroupées comme le fait Pointo : « SOCIETE GENERALE » et « Societe generale »
   // ne font qu'une entrée, « Société Générale ».
@@ -987,6 +995,9 @@ export const enregistrerOperation = (operation, confirme = false) =>
   appeler("enregistrer_operation", { operation, confirme });
 export const supprimerOperation = (id, confirme = false) => appeler("supprimer_operation", { id, confirme });
 export const supprimerOperations = (ids, confirme = false) => appeler("supprimer_operations", { ids, confirme });
+/** Change la catégorie et / ou le tiers d'une sélection (null, "" : inchangé), en un seul Ctrl+Z. */
+export const classerOperations = (ids, { categorie_id = null, tiers = "" }, confirme = false) =>
+  appeler("classer_operations", { ids, categorieId: categorie_id, tiers, confirme });
 export const suggestionsTiers = (saisie, compte_id) => appeler("suggestions_tiers", { saisie, compteId: compte_id });
 export const tiersDuCompte = (compte_id) => appeler("tiers_du_compte", { compteId: compte_id });
 export const listeCategories = () => appeler("liste_categories");

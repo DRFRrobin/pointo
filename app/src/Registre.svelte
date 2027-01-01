@@ -12,7 +12,7 @@
   import { onDestroy, tick, untrack } from "svelte";
   import {
     listeComptes, registre, listeCategories,
-    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, choisirPhotos, lireTicket, reglagesIa,
+    genererPrelevementsCarte, aujourdHui, basculerPointage, pointerOperations, supprimerOperation, supprimerOperations, classerOperations, tiersDuCompte, choisirPhotos, lireTicket, reglagesIa,
     resumeComptes, previsionCompte, etatFichier, validerOccurrence, ignorerOccurrence,
     vueRapprochement, demarrerRapprochement, terminerRapprochement, abandonnerRapprochement,
   } from "./lib/api.js";
@@ -28,6 +28,8 @@
   import { contenuPiece, ouvrirPiece, enregistrerPieceSous, listePieces, arreterLectureTicket, imagePiece, tournerPiece } from "./lib/api.js";
   import VirementFormulaire from "./VirementFormulaire.svelte";
   import FormulaireSaisie from "./FormulaireSaisie.svelte";
+  import ChoixCategorie from "./ChoixCategorie.svelte";
+  import ChoixTiers from "./ChoixTiers.svelte";
   import Courbe from "./Courbe.svelte";
   import Icone from "./Icone.svelte";
   import Segments from "./Segments.svelte";
@@ -878,6 +880,53 @@
     }
   }
 
+  // Changer la catégorie ou le tiers de plusieurs lignes (constat G1) : un champ laissé vide ne
+  // change rien. Un seul Ctrl+Z rétablit tout.
+  let classement = $state(null); // null | { ids, rapprochees, categorie_id, tiers, confirme, erreur }
+  let boiteClassement = $state();
+  let caseClassement = $state();
+  let tiersClassement = $state.raw([]);
+  async function demanderClassement() {
+    const liste = visees();
+    if (liste.length < 2) return;
+    // Un virement garde son tiers et sa catégorie : rapproché, il n'a rien à confirmer.
+    const { ids } = resumeSuppression(liste);
+    const { rapprochees } = resumeSuppression(liste.filter((l) => !l.virement));
+    classement = { ids, rapprochees, categorie_id: null, tiers: "", confirme: false, erreur: "" };
+    tiersClassement = [];
+    tiersDuCompte(compteId).then((t) => (tiersClassement = t)).catch(() => {});
+    await tick();
+    boiteClassement?.showModal();
+  }
+  const confirmerClassement = sansDoublon(async () => {
+    const c = classement;
+    if (!c) return;
+    if (c.categorie_id == null && !c.tiers.trim()) {
+      c.erreur = "Choisissez une catégorie ou un tiers.";
+      return;
+    }
+    if (c.rapprochees && !c.confirme) {
+      c.erreur = "Cochez « Je confirme » pour modifier des opérations rapprochées.";
+      caseClassement?.focus();
+      return;
+    }
+    try {
+      const { modifiees: n, ignorees } = await classerOperations(c.ids, c, c.confirme);
+      boiteClassement?.close();
+      classement = null;
+      erreur = "";
+      if (!n) annoncer("Rien à changer dans ces opérations.", { genre: "info" });
+      else if (ignorees) confirmer(`Opérations modifiées : ${n}. Laissées telles quelles (virement, ventilation ou titres) : ${ignorees}.`);
+      else confirmer(`Opérations modifiées : ${n}.`);
+      await recharger();
+      onmodifie();
+      corps?.focus({ preventScroll: true });
+    } catch (e) {
+      if (classement) c.erreur = String(e);
+      else erreur = String(e);
+    }
+  });
+
   // --- Clic droit sur une ligne : les actions de la ligne (ou de la sélection) ----------------
   function menuLigne(e, l, i) {
     // Comme dans l'Explorateur : un clic droit hors de la sélection choisit cette ligne seule.
@@ -890,6 +939,7 @@
       return ouvrirMenu(e, [
         !lectureSeule && { libelle: "Pointer", icone: "coche", raccourci: "Espace", desactive: !pointables.length, action: () => appliquerPointage(liste, true) },
         !lectureSeule && { libelle: "Dépointer", desactive: !pointables.length, action: () => appliquerPointage(liste, false) },
+        !lectureSeule && { libelle: "Changer la catégorie ou le tiers…", icone: "crayon", action: demanderClassement },
         "-",
         { libelle: `Copier le total (${montantCourt(totalChoisi.centimes)})`, icone: "copier", action: () => copierTexte(montantCourt(totalChoisi.centimes)) },
         { libelle: "Désélectionner", raccourci: "Échap", action: () => { selection = new Set(); ligneFormulaire = null; } },
@@ -971,7 +1021,7 @@
 
   // Raccourcis de l'écran : Ctrl+N (nouvelle opération), Ctrl+F (rechercher).
   function raccourcis(e) {
-    if (edition !== null || virement || lot || dialogueRappro || suppression || fenetreTelephone) return;
+    if (edition !== null || virement || lot || dialogueRappro || suppression || classement || fenetreTelephone) return;
     // Début / Fin sur le registre, hors d'un champ et hors de la liste (qui les gère elle-même) :
     // tout en haut ou tout en bas, comme les boutons de la barre « Aller à ».
     if ((e.key === "Home" || e.key === "End") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
@@ -1167,6 +1217,7 @@
       <span class="total-choisi" title="Somme des montants des lignes sélectionnées">Total : <b class:negatif={totalChoisi.centimes < 0}>{montantCourt(totalChoisi.centimes)}</b></span>
       <button onclick={() => appliquerPointage(visees(), true)}>Pointer</button>
       <button onclick={() => appliquerPointage(visees(), false)}>Dépointer</button>
+      <button onclick={demanderClassement} title="Changer la catégorie ou le tiers des lignes sélectionnées">Catégorie ou tiers…</button>
       <button class="danger" onclick={demanderSuppression} title="Supprimer les lignes sélectionnées (Suppr)">Supprimer…</button>
       <button class="mini" onclick={() => { selection = new Set(); ligneFormulaire = null; }}>Désélectionner</button>
     </div>
@@ -1450,6 +1501,33 @@
     <div class="boutons">
       <button onclick={() => boiteSuppression?.close()}>Annuler</button>
       <button class="primaire danger-plein" onclick={confirmerSuppression}>Supprimer</button>
+    </div>
+  </dialog>
+{/if}
+
+{#if classement}
+  {@const c = classement}
+  <dialog class="boite-rappro" bind:this={boiteClassement} onclose={() => (classement = null)} aria-labelledby="titre-boite-classement">
+    <h3 id="titre-boite-classement">Modifier {c.ids.length} opérations</h3>
+    <p>Un champ laissé vide ne change rien. Les virements ne changent pas, et les opérations ventilées gardent leurs catégories.</p>
+    <div class="champs-ligne">
+      <label>Catégorie
+        <ChoixCategorie {categories} bind:value={c.categorie_id} vide="— inchangée —" placeholder="Inchangée" />
+      </label>
+      <label>Tiers
+        <ChoixTiers tiers={tiersClassement} bind:value={c.tiers} placeholder="Inchangé" ariaLabel="Tiers" />
+      </label>
+    </div>
+    {#if c.rapprochees}
+      <label class="confirme-rapproche" class:cochee={c.confirme}>
+        <input type="checkbox" bind:this={caseClassement} bind:checked={c.confirme} />
+        <span><strong>{c.rapprochees > 1 ? `${c.rapprochees} opérations rapprochées.` : "1 opération rapprochée."}</strong> Je confirme vouloir les modifier (montants et rapprochement ne changent pas).</span>
+      </label>
+    {/if}
+    {#if c.erreur}<p class="erreur" role="alert">{c.erreur}</p>{/if}
+    <div class="boutons">
+      <button onclick={() => boiteClassement?.close()}>Annuler</button>
+      <button class="primaire" onclick={confirmerClassement}>Modifier</button>
     </div>
   </dialog>
 {/if}
