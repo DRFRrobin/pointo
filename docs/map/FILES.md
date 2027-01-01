@@ -50,6 +50,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 ## app/web (Pointo en ligne, crate pointo-web)
 - `build.rs` liste `MODULES` et aiguillage généré, `POINTO_VERSION` · `src/lib.rs` fonctions exposées au navigateur (`appeler`, `charger`, `nouveau`, `exporter`, `piece`…) · `src/session.rs` équivalent de `Etat`.
 - `tauri/` et `macros/` : remplaçants vides de `tauri::command` et `tauri::State` · `construire.mjs` (`npm run moteur:web`, sortie `app/web/pkg`, non versionnée).
+- `src/bin/moteur_parcours.rs` (feature `parcours`) : moteur natif des parcours automatiques ; `app/parcours/` : parcours Playwright (`pointo.js`, `*.parcours.js`), voir son README.
 
 ## app (outillage)
 - `package.json` (scripts `dev`, `build`, `test`, `verifier`, `moteur:web`, `dev:web`, `build:web`), `vite.config.js` (mode `web` : service worker, manifeste), `index.html`.

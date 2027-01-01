@@ -14,6 +14,7 @@
 - Ajouter `## [x.y.z] - AAAA-MM-JJ` dans `CHANGELOG.md`, rédigé pour l'utilisateur (Ajouté / Modifié / Corrigé) ; `npm test` le vérifie.
 - Avant envoi : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test`, `cd app && npm test && npm run verifier`.
 - Suivre `.github/pull_request_template.md`.
+- Écran de saisie, d'import ou de rapprochement modifié : lancer les parcours Playwright (`app/parcours/README.md`).
 
 ## Interface
 - Nouvelle commande Tauri (`#[tauri::command(async)]`) : fonction dans le module du domaine + l'ajouter à `generate_handler!` (`main.rs`) + wrapper dans `api.js`. Paramètres en camelCase côté JS (`echeance_id` → `echeanceId`) : `npm run verifier` contrôle.
@@ -46,7 +47,7 @@
 - `echeances_dues` rend une occurrence par date passée : des dizaines de milliers pour de vieux rappels. Ne jamais l'envoyer telle quelle à un écran : une ligne par échéance, avec `nombre` (`traiter_dans`).
 - Fichiers en CRLF sur le poste Windows : un remplacement multi-lignes par `sed`/`perl` échoue sans rien dire ; normaliser les fins de ligne.
 - Instance unique (`fr.pointo.app`) : lancer une autre version pendant que Pointo est ouvert lui transmet le fichier et se ferme. Les réglages du PC sont communs aux deux.
-- `app/web` est hors du workspace : `cargo test`, `clippy` et `ci.yml` ne le compilent pas ; seul `site.yml` le construit. `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.
+- `app/web` est hors du workspace : `cargo test` et `clippy` ne le compilent pas ; `site.yml` le construit en WebAssembly, et le travail `parcours` de `ci.yml` en natif (feature `parcours`). `wasm-bindgen-cli` doit avoir la version du `Cargo.lock` de `app/web`.
 - Pointo en ligne : la date du jour est en UTC ; la taille du fichier est limitée par la mémoire de l'onglet.
 - Aperçu navigateur (`npm run dev`, sans Tauri) : `api.js` répond avec des données factices (`factice`) ; toute nouvelle commande utile à l'écran doit y avoir sa réponse factice pour les captures. Visite guidée à passer (« Passer »), navigateur en `fr-FR`.
 - Windows/WebView2 réserve le glisser-déposer HTML5 aux fichiers : déplacer des éléments à la souris doit se faire avec des événements pointeur, pas `draggable`.
