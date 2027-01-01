@@ -1,0 +1,13 @@
+{
+  "name": "pointo-parcours",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "moteur": "cargo build --manifest-path ../web/Cargo.toml --features parcours --bin moteur-parcours",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
