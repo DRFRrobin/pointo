@@ -270,7 +270,7 @@
                 </li>
               {/each}
             </ul>
-            {#if factures.length > 7}<p class="plus"><button class="lien" onclick={() => onaller("echeances")}>Et {factures.length - 7} autre(s)…</button></p>{/if}
+            {#if factures.length > 7}<p class="plus"><button class="lien" onclick={() => onaller("echeances")}>{factures.length - 7 > 1 ? `Et ${factures.length - 7} autres…` : `Et ${factures.length - 7} autre…`}</button></p>{/if}
           {:else}
             <p class="doux">Rien à payer ni à recevoir dans les deux semaines.</p>
           {/if}
@@ -394,7 +394,7 @@
                 </li>
               {/each}
             </ul>
-            {#if !toutVerifier && donnees.anomalies?.anomalies?.length > 10}<p class="plus"><button class="lien" onclick={() => (toutVerifier = true)}>Et {donnees.anomalies.anomalies.length - 10} autre(s)…</button></p>{/if}
+            {#if !toutVerifier && donnees.anomalies?.anomalies?.length > 10}<p class="plus"><button class="lien" onclick={() => (toutVerifier = true)}>{donnees.anomalies.anomalies.length - 10 > 1 ? `Et ${donnees.anomalies.anomalies.length - 10} autres…` : `Et ${donnees.anomalies.anomalies.length - 10} autre…`}</button></p>{/if}
           {:else}
             <p class="doux">Rien à signaler.</p>
           {/if}

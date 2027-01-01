@@ -66,7 +66,7 @@ pub enum ErreurStockage {
     #[error("erreur d'entrée / sortie : {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("ce compte contient {operations} opération(s) : fermez-le au lieu de le supprimer")]
+    #[error("ce compte contient {operations} opération{} : fermez-le au lieu de le supprimer", if *.operations > 1 { "s" } else { "" })]
     CompteNonVide { operations: i64 },
 
     #[error("le fichier « {0} » existe déjà")]

@@ -113,7 +113,7 @@
     action(async () => {
       const n = await terminerRapprochement(vue.en_cours.id, ajuster);
       confirmeAjustement = false;
-      annoncer(`Rapprochement terminé : ${n} opération(s) rapprochée(s).`);
+      annoncer(n > 1 ? `Rapprochement terminé : ${n} opérations rapprochées.` : `Rapprochement terminé : ${n} opération rapprochée.`);
       formulaire = { date: aujourdHui(), solde: "" };
     });
 
@@ -197,10 +197,10 @@
           <h3>Aide à la recherche de l'écart ({r.ecart} {symbole(vue.devise)})</h3>
           <ul>
             {#if suspectes.length}
-              <li>{suspectes.length} opération(s) ont un montant égal à l'écart ou à sa moitié (signe inversé) : repérées « écart ? » ci-dessous.</li>
+              <li>{suspectes.length > 1 ? `${suspectes.length} opérations ont un montant égal à l'écart ou à sa moitié (signe inversé) : repérées « écart ? » ci-dessous.` : `${suspectes.length} opération a un montant égal à l'écart ou à sa moitié (signe inversé) : repérée « écart ? » ci-dessous.`}</li>
             {/if}
             {#if doublons.length}
-              <li>{doublons.length} opération(s) ressemblent à un doublon (même montant et même tiers à quelques jours) : repérées « doublon ? ».</li>
+              <li>{doublons.length > 1 ? `${doublons.length} opérations ressemblent à un doublon (même montant et même tiers à quelques jours) : repérées « doublon ? ».` : `${doublons.length} opération ressemble à un doublon (même montant et même tiers à quelques jours) : repérée « doublon ? ».`}</li>
             {/if}
             {#if !suspectes.length && !doublons.length}
               <li>Aucune opération évidente. Vérifiez les opérations absentes du registre ou pointées par erreur.</li>

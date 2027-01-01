@@ -72,3 +72,28 @@ test("chaque dictionnaire est complet, et garde les morceaux variables de ses cl
     }
   }
 });
+
+test("aucun pluriel « (s) » dans les dictionnaires", () => {
+  for (const { code } of LANGUES) {
+    if (code === "fr") continue;
+    const textes = JSON.parse(readFileSync(new URL(`./langues/${code}.json`, import.meta.url), "utf8"));
+    for (const [cle, valeur] of Object.entries(textes))
+      assert.ok(!/\p{L}\((s|es|e|i|n|en|ies|nen|ën|ões)\)/u.test(cle + valeur), `${code} : « ${valeur} »`);
+  }
+});
+
+test("textes accordés, traduits par l'un ou l'autre motif", () => {
+  const de = preparer(JSON.parse(readFileSync(new URL("./langues/de.json", import.meta.url), "utf8")));
+  assert.equal(traduireAvec(de, "1 opération supprimée."), "1 Buchung gelöscht.");
+  assert.equal(traduireAvec(de, "3 opérations supprimées."), "3 Buchungen gelöscht.");
+  assert.equal(traduireAvec(de, "12 opérations, 2 sous-catégories : fusionnez pour le faire disparaître."), "12 Buchungen, 2 Unterkategorien: zusammenführen, um es verschwinden zu lassen.");
+  assert.equal(traduireAvec(de, "toutes les 2 semaines"), "alle 2 Wochen");
+});
+
+test("installateur : mêmes chaînes en français et en anglais", () => {
+  const cles = (f) => [...readFileSync(new URL(`../../src-tauri/installateur/${f}.nsh`, import.meta.url), "utf8").matchAll(/^LangString (\w+) \$\{LANG_(\w+)\} ".+"\r?$/gm)];
+  const [fr, en] = [cles("French"), cles("English")];
+  assert.ok(fr.length > 30);
+  assert.deepEqual(en.map((m) => m[1]), fr.map((m) => m[1]));
+  assert.ok(en.every((m) => m[2] === "ENGLISH"));
+});

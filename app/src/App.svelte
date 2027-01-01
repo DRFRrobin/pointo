@@ -981,8 +981,8 @@
 <div class="colonne">
 {#if echeancesInfo}
   <div class="bandeau" role="status" transition:slide={{ duration: duree(200) }}>
-    {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> opération(s) créée(s) par vos échéances.</span>{/if}
-    {#if echeancesInfo.nombre}<span><strong>{echeancesInfo.nombre}</strong> échéance(s) à valider.</span>{/if}
+    {#if echeancesInfo.creees}<span><strong>{echeancesInfo.creees}</strong> {echeancesInfo.creees > 1 ? "opérations créées par vos échéances." : "opération créée par vos échéances."}</span>{/if}
+    {#if echeancesInfo.nombre}<span><strong>{echeancesInfo.nombre}</strong> {echeancesInfo.nombre > 1 ? "échéances à valider." : "échéance à valider."}</span>{/if}
     <button onclick={() => { aller("echeances"); echeancesInfo = null; }}>Voir l'échéancier</button>
     <button onclick={() => (echeancesInfo = null)}>Fermer</button>
   </div>

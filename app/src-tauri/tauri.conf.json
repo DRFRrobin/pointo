@@ -81,9 +81,11 @@
         "headerImage": "installateur/nsis-entete.bmp",
         "sidebarImage": "installateur/nsis-cote.bmp",
         "languages": [
+          "English",
           "French"
         ],
         "customLanguageFiles": {
+          "English": "installateur/English.nsh",
           "French": "installateur/French.nsh"
         },
         "installerHooks": "installateur/hooks.nsh"

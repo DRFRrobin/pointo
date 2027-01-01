@@ -313,7 +313,11 @@
       const etaitEdition = enEdition;
       reinitialiser(date);
       chargerTiers();
-      onenregistre(`${etaitEdition ? "Opération modifiée" : "Opération enregistrée"}${resume ? ` (${resume})` : ""}.`, etaitEdition);
+      onenregistre(
+        etaitEdition ? (resume ? `Opération modifiée (${resume}).` : "Opération modifiée.")
+        : resume ? `Opération enregistrée (${resume}).` : "Opération enregistrée.",
+        etaitEdition,
+      );
       champDate?.focus();
       champDate?.select();
     } catch (e) {

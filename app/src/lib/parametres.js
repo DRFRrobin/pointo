@@ -99,7 +99,7 @@ export function chercherReglages(texte, index = INDEX_REGLAGES, traduire = null)
     .map((r) => {
       const libelle = normaliser(r.libelle);
       // Dans une autre langue, on cherche aussi dans les libellés traduits.
-      const traduits = traduire ? ` ${normaliser(traduire(r.libelle))} ${normaliser(traduire(r.detail ?? ""))} ${normaliser(traduire(titres[r.page] ?? ""))}` : "";
+      const traduits = traduire ? ` ${normaliser(traduire(r.libelle))} ${normaliser(traduire(r.detail ?? ""))} ${normaliser(traduire(titres[r.page] ?? ""))} ${normaliser(traduire(r.mots ?? ""))}` : "";
       const tout = `${libelle} ${normaliser(r.detail)} ${normaliser(titres[r.page])} ${normaliser(r.mots)}${traduits}`;
       if (!mots.every((m) => tout.includes(m))) return null;
       // Les correspondances dans le libellé passent en premier, puis les mots entiers.

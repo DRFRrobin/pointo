@@ -141,6 +141,13 @@
     agir(() => definirCategorieTiers(choix, id), "Catégorie par défaut enregistrée : elle sera proposée à la saisie.");
   }
 
+  /** « 12 opérations, 2 sous-catégories » : pourquoi l'élément ne peut pas être supprimé. */
+  function utilisation(x) {
+    const ops = x.usages > 1 ? `${x.usages} opérations` : `${x.usages} opération`;
+    const filles = vue === "categories" ? enfants(x.id).length : 0;
+    if (!filles) return ops;
+    return `${ops}, ${filles > 1 ? `${filles} sous-catégories` : `${filles} sous-catégorie`}`;
+  }
   const peutSupprimer = (x) => x.usages === 0 && (vue !== "categories" || !enfants(x.id).length);
   const supprimable = $derived(element && peutSupprimer(element));
 
@@ -286,7 +293,7 @@
           {#if supprimable}
             <button class="mini danger" onclick={supprimer}>Supprimer</button>
           {:else}
-            <small class="doux">{element.usages} opération(s){vue === "categories" && enfants(element.id).length ? `, ${enfants(element.id).length} sous-catégorie(s)` : ""} : fusionnez pour le faire disparaître.</small>
+            <small class="doux">{utilisation(element)} : fusionnez pour le faire disparaître.</small>
           {/if}
         </div>
       {/if}
