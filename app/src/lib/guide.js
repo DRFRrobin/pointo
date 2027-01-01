@@ -208,6 +208,8 @@ export const RUBRIQUES = [
     onglets: ["regles", "import"],
     texte: [
       "Une règle reconnaît un libellé bancaire ou un mémo (contient, commence par, est égal à, sans tenir compte des majuscules) et lui attribue un tiers et une catégorie. Elles s'appliquent à chaque import.",
+      "Une règle peut aussi porter sur un montant (de, à, sans tenir compte du signe) et sur un seul compte. Toutes ses conditions doivent être remplies ; le texte devient alors facultatif.",
+      "« Appliquer à l'historique… » montre les opérations déjà enregistrées que vos règles changeraient. Cochez celles à modifier ; un seul Ctrl+Z annule le tout. Les virements et les opérations ventilées ne sont pas concernés.",
     ],
   },
   {

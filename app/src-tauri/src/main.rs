@@ -457,6 +457,8 @@ fn main() {
             registre::liste_regles,
             registre::enregistrer_regle,
             registre::supprimer_regle,
+            registre::apercu_regles,
+            registre::appliquer_regles_historique,
             registre::liste_taux,
             registre::definir_taux,
             registre::supprimer_taux,

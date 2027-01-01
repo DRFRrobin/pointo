@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use pointo_core::regle::{premiere_regle, Regle};
+use pointo_core::regle::{premiere_regle, Regle, Sujet};
 use pointo_core::tiers::{regrouper_tiers, EmploiTiers, TiersPropose};
 use pointo_core::{
     CategorieId, CompteId, Montant, MoyenPaiement, NatureCategorie, RegleId, Tiers, TiersId,
@@ -662,7 +662,8 @@ impl Fichier {
 
     pub fn lister_regles(&self) -> ResultatStockage<Vec<Regle>> {
         let mut req = self.connexion.prepare(
-            "SELECT id, champ, operateur, valeur, categorie, tiers, priorite
+            "SELECT id, champ, operateur, valeur, categorie, tiers, priorite,
+                    montant_min, montant_max, compte
              FROM regle ORDER BY priorite, id",
         )?;
         let lignes = req.query_map([], |r| {
@@ -674,11 +675,16 @@ impl Fichier {
                 r.get::<_, Option<i64>>(4)?,
                 r.get::<_, Option<i64>>(5)?,
                 r.get::<_, i32>(6)?,
+                (
+                    r.get::<_, Option<i64>>(7)?,
+                    r.get::<_, Option<i64>>(8)?,
+                    r.get::<_, Option<i64>>(9)?,
+                ),
             ))
         })?;
         let mut regles = Vec::new();
         for l in lignes {
-            let (id, champ, operateur, valeur, cat, tiers, priorite) = l?;
+            let (id, champ, operateur, valeur, cat, tiers, priorite, (min, max, compte)) = l?;
             regles.push(Regle {
                 id: RegleId(id),
                 champ: depuis_texte(&champ)?,
@@ -687,6 +693,9 @@ impl Fichier {
                 categorie: cat.map(CategorieId),
                 tiers: tiers.map(TiersId),
                 priorite,
+                montant_min: min.map(Montant::centimes),
+                montant_max: max.map(Montant::centimes),
+                compte: compte.map(CompteId),
             });
         }
         Ok(regles)
@@ -697,15 +706,19 @@ impl Fichier {
         self.ecrire()?;
         Self::verifier_regle(regle)?;
         self.connexion.execute(
-            "INSERT INTO regle (champ, operateur, valeur, categorie, tiers, priorite)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO regle (champ, operateur, valeur, categorie, tiers, priorite,
+                                montant_min, montant_max, compte)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 vers_texte(&regle.champ)?,
                 vers_texte(&regle.operateur)?,
                 regle.valeur.trim(),
                 regle.categorie.map(|c| c.0),
                 regle.tiers.map(|t| t.0),
-                regle.priorite
+                regle.priorite,
+                regle.montant_min.map(Montant::en_centimes),
+                regle.montant_max.map(Montant::en_centimes),
+                regle.compte.map(|c| c.0)
             ],
         )?;
         Ok(RegleId(self.connexion.last_insert_rowid()))
@@ -715,7 +728,8 @@ impl Fichier {
         self.ecrire()?;
         Self::verifier_regle(regle)?;
         self.connexion.execute(
-            "UPDATE regle SET champ=?2, operateur=?3, valeur=?4, categorie=?5, tiers=?6, priorite=?7
+            "UPDATE regle SET champ=?2, operateur=?3, valeur=?4, categorie=?5, tiers=?6, priorite=?7,
+                              montant_min=?8, montant_max=?9, compte=?10
              WHERE id = ?1",
             params![
                 regle.id.0,
@@ -724,7 +738,10 @@ impl Fichier {
                 regle.valeur.trim(),
                 regle.categorie.map(|c| c.0),
                 regle.tiers.map(|t| t.0),
-                regle.priorite
+                regle.priorite,
+                regle.montant_min.map(Montant::en_centimes),
+                regle.montant_max.map(Montant::en_centimes),
+                regle.compte.map(|c| c.0)
             ],
         )?;
         Ok(())
@@ -738,9 +755,14 @@ impl Fichier {
     }
 
     fn verifier_regle(regle: &Regle) -> ResultatStockage<()> {
-        if regle.valeur.trim().is_empty() {
+        if !regle.a_une_condition() {
             return Err(ErreurStockage::DonneeInvalide(
-                "la règle n'a pas de texte à chercher".into(),
+                "la règle n'a pas de condition : indiquez un texte, un montant ou un compte".into(),
+            ));
+        }
+        if matches!((regle.montant_min, regle.montant_max), (Some(a), Some(b)) if a > b) {
+            return Err(ErreurStockage::DonneeInvalide(
+                "le montant minimum de la règle dépasse son maximum".into(),
             ));
         }
         if regle.categorie.is_none() && regle.tiers.is_none() {
@@ -751,14 +773,10 @@ impl Fichier {
         Ok(())
     }
 
-    /// Première règle qui s'applique à ce libellé / mémo (F-20).
-    pub fn appliquer_regles(
-        &self,
-        libelle: &str,
-        memo: &str,
-    ) -> ResultatStockage<Option<Affectation>> {
+    /// Première règle qui s'applique à cette opération (F-20).
+    pub fn appliquer_regles(&self, sujet: &Sujet<'_>) -> ResultatStockage<Option<Affectation>> {
         let regles = self.lister_regles()?;
-        Ok(premiere_regle(&regles, libelle, memo).map(|r| Affectation {
+        Ok(premiere_regle(&regles, sujet).map(|r| Affectation {
             categorie: r.categorie,
             tiers: r.tiers,
         }))

@@ -186,6 +186,9 @@ fn categorisation_par_regle_puis_par_historique() {
         categorie: Some(elec),
         tiers: Some(edf),
         priorite: 10,
+        montant_min: None,
+        montant_max: None,
+        compte: None,
     })
     .unwrap();
     // Historique : un ancien achat chez « Carrefour » rangé en Supermarché.
