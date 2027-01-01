@@ -43,3 +43,12 @@ jobs:
         with:
           name: pointo-portable-windows-x64
           path: target/release/pointo.exe
+
+      - name: Garder les installateurs (NSIS et MSI)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: pointo-installateurs-windows-x64
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+          if-no-files-found: error
