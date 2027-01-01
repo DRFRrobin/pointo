@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "Externe Überweisungsempfänger",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Wählen Sie den Überweisungsempfänger der Überweisung oder geben Sie den Namen ein.",
  "Virement de « {0} » à « {1} »": "Überweisung von „{0}“ an „{1}“",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Überweisung an eine Person, deren Konto nicht in Pointo ist: Wählen Sie sie im Reiter Überweisung unter „Externe Überweisungsempfänger“, beim ersten Mal „+ Neuer Überweisungsempfänger…“. Das Geld verlässt das Konto, die Zeile zeigt „Ihr Konto → die Person“ und zählt als Ausgabe in der Kategorie Ihrer Wahl. „Von“ erfasst eine erhaltene Überweisung. Die Liste verwalten Sie unter Kategorien und Empfänger, Reiter Überweisungsempfänger."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Überweisung an eine Person, deren Konto nicht in Pointo ist: Wählen Sie sie im Reiter Überweisung unter „Externe Überweisungsempfänger“, beim ersten Mal „+ Neuer Überweisungsempfänger…“. Das Geld verlässt das Konto, die Zeile zeigt „Ihr Konto → die Person“ und zählt als Ausgabe in der Kategorie Ihrer Wahl. „Von“ erfasst eine erhaltene Überweisung. Die Liste verwalten Sie unter Kategorien und Empfänger, Reiter Überweisungsempfänger.",
+ "Place occupée :": "Belegter Speicherplatz:",
+ "Limite par dossier": "Limit pro Ordner",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Darüber hinaus werden die ältesten nach der nächsten Sicherung gelöscht. Die 5 neuesten und die letzte eines früheren Tages bleiben immer erhalten, auch wenn das Limit überschritten ist. Diese Einstellung gilt für alle auf diesem PC geöffneten Dateien.",
+ "Limiter la place des sauvegardes": "Speicherplatz der Sicherungen begrenzen",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Bei der nächsten Sicherung gelöschte Sicherungen:",
+ "Elles ne pourront plus être restaurées.": "Sie können dann nicht mehr wiederhergestellt werden.",
+ "Appliquer la limite": "Limit anwenden",
+ "Aucune limite": "Kein Limit",
+ "Sauvegardes : aucune limite de place.": "Sicherungen: kein Speicherlimit.",
+ "Limite de place des sauvegardes enregistrée.": "Speicherlimit der Sicherungen gespeichert.",
+ "Copies de ce PC": "Kopien auf diesem PC",
+ "Dossier « Sauvegardes »": "Ordner „Sauvegardes“",
+ "1 copie": "1 Kopie",
+ "{0} copies": "{0} Kopien",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Der von den Sicherungen belegte Speicherplatz steht über der Liste. „Limit pro Ordner“ legt ein Maximum fest (anfangs keines): Die ältesten werden dann nach Ihrer Bestätigung gelöscht, aber nie die 5 neuesten oder die letzte eines früheren Tages."
 }

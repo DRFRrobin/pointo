@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "Externe ontvangers",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Kies de ontvanger van de overboeking of typ de naam.",
  "Virement de « {0} » à « {1} »": "Overboeking van “{0}” naar “{1}”",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Overboeking naar een persoon van wie de rekening niet in Pointo staat: kies die persoon in het tabblad Overboeking onder “Externe ontvangers”, of de eerste keer “+ Nieuwe ontvanger…”. Het geld verlaat de rekening, de regel toont “uw rekening → de persoon” en telt als uitgave, in de categorie van uw keuze. “Van” boekt een ontvangen overboeking. U beheert de lijst in Categorieën en begunstigden, tabblad Ontvangers."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Overboeking naar een persoon van wie de rekening niet in Pointo staat: kies die persoon in het tabblad Overboeking onder “Externe ontvangers”, of de eerste keer “+ Nieuwe ontvanger…”. Het geld verlaat de rekening, de regel toont “uw rekening → de persoon” en telt als uitgave, in de categorie van uw keuze. “Van” boekt een ontvangen overboeking. U beheert de lijst in Categorieën en begunstigden, tabblad Ontvangers.",
+ "Place occupée :": "Gebruikte ruimte:",
+ "Limite par dossier": "Limiet per map",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Daarboven worden de oudste na de volgende back-up verwijderd. De 5 recentste en de laatste van een eerdere dag blijven altijd bewaard, ook als de limiet wordt overschreden. Deze instelling geldt voor alle bestanden die op deze pc worden geopend.",
+ "Limiter la place des sauvegardes": "Ruimte van back-ups beperken",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Back-ups verwijderd bij de volgende back-up:",
+ "Elles ne pourront plus être restaurées.": "Ze kunnen dan niet meer worden hersteld.",
+ "Appliquer la limite": "Limiet toepassen",
+ "Aucune limite": "Geen limiet",
+ "Sauvegardes : aucune limite de place.": "Back-ups: geen ruimtelimiet.",
+ "Limite de place des sauvegardes enregistrée.": "Ruimtelimiet van back-ups opgeslagen.",
+ "Copies de ce PC": "Kopieën op deze pc",
+ "Dossier « Sauvegardes »": "Map ‘Sauvegardes’",
+ "1 copie": "1 kopie",
+ "{0} copies": "{0} kopieën",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "De ruimte die back-ups innemen staat boven de lijst. ‘Limiet per map’ stelt een maximum in (eerst geen): de oudste worden dan na uw bevestiging verwijderd, maar nooit de 5 recentste of de laatste van een eerdere dag."
 }

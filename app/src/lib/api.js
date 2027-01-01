@@ -817,6 +817,14 @@ const factice = {
     { chemin: "C:\\Comptes\\Sauvegardes\\a.pointo", date: "18/12/2026 09:12", taille_ko: 412, secours: false },
     { chemin: "C:\\Comptes\\Sauvegardes\\b.pointo", date: "17/12/2026 21:40", taille_ko: 410, secours: true },
   ],
+  place_sauvegardes: {
+    limite_mo: null,
+    dossiers: [
+      { chemin: "C:\\Comptes\\Sauvegardes", secours: false, nombre: 18, taille_ko: 1_480_000, a_retirer: 7, a_retirer_ko: 560_000 },
+      { chemin: "C:\\Users\\Moi\\AppData\\Roaming\\Pointo\\Sauvegardes\\Comptes-1a2b3c4d", secours: true, nombre: 18, taille_ko: 1_480_000, a_retirer: 7, a_retirer_ko: 560_000 },
+    ],
+  },
+  definir_limite_sauvegardes: null,
   liste_regles: [
     { id: 1, champ: "libelle", operateur: "contient", valeur: "CARREFOUR", categorie_id: 1, tiers: "Carrefour Market", priorite: 100 },
     { id: 2, champ: "libelle", operateur: "commence_par", valeur: "PRLV EDF", categorie_id: 4, tiers: "EDF", priorite: 100 },
@@ -1131,6 +1139,9 @@ export const exporterOperations = (compte_id, format, chemin, du, au) =>
   appeler("exporter_operations", { compteId: compte_id, format, chemin, du, au });
 export const exporterArchive = (chemin) => appeler("exporter_archive", { chemin });
 export const listeSauvegardes = () => appeler("liste_sauvegardes");
+// Place occupée dans chaque dossier, et ce que supprimerait la limite `essaiMo` (rien n'est supprimé).
+export const placeSauvegardes = (essaiMo = null) => appeler("place_sauvegardes", { essaiMo });
+export const definirLimiteSauvegardes = (limiteMo) => appeler("definir_limite_sauvegardes", { limiteMo });
 // `secret` : celui de la sauvegarde, quand elle date d'avant un changement de mot de passe.
 export const restaurerSauvegarde = (chemin, secret = null) => appeler("restaurer_sauvegarde", { chemin, secret });
 

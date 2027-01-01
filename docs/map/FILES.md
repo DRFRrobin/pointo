@@ -24,7 +24,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `importation.rs` profils CSV, analyse, lot · `releves.rs` dernier solde OFX · `rapprochements.rs` · `audit.rs` journal d'audit · `journal.rs` annuler/rétablir.
 - `echeances.rs` · `budgets.rs` · `prets.rs` · `placements.rs` · `abonnements.rs` propositions écartées · `rangement.rs` rubriques de comptes, tri, compte par défaut.
 - `brouillons.rs` boîte « À valider » · `discussions.rs` assistant · `exemples_ia.rs` · `cles_api.rs` clés IA et jeton MCP.
-- `sauvegarde.rs` sauvegardes horodatées · `verrou.rs` (F-03) · `recents.rs` · `export.rs` export complet · `demo.rs` fichier de démo · `reprise_money.rs` import .mny.
+- `sauvegarde.rs` sauvegardes horodatées, paliers (`elaguer`), limite de place (`hors_limite`) · `verrou.rs` (F-03) · `recents.rs` · `export.rs` export complet · `demo.rs` fichier de démo · `reprise_money.rs` import .mny.
 - `../examples/grosse_demo.rs` : génère un gros fichier fictif (`<chemin.pointo> [années]`) pour les essais de charge.
 - `tests_*.rs` : tests par étape (1a…1d), perf/bancs, risques de corruption, optimisations.
 

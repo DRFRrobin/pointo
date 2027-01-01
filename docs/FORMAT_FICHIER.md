@@ -64,8 +64,16 @@ virement, échéance, ventilation des opérations, chèques…) ne changent aucu
 
 ## Fichiers à côté du fichier de comptes
 
-- `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo` (10 conservées),
-  faites à la fermeture d'un fichier modifié, avant un import et avant une migration du format.
+- `Sauvegardes/` : copies horodatées `NomDuFichier_AAAA-MM-JJ_HH-MM-SS.pointo`, faites à la
+  fermeture d'un fichier modifié, avant un import, avant la première modification d'un assistant
+  et avant une migration du format. Chacune est une copie complète, pièces jointes comprises.
+  Sont gardées : les 10 plus récentes, la dernière de chaque jour sur 14 jours et la dernière de
+  chaque mois sur 6 mois. Les copies de fermeture et d'import vont aussi dans un
+  dossier de secours sur le PC (données de Pointo, `Sauvegardes/Nom-empreinte/`), avec la même
+  conservation.
+- Limite de place facultative (aucune au départ), réglée par PC et valable pour chaque dossier :
+  après une sauvegarde réussie, les plus anciennes en trop sont supprimées, jamais les 5 plus
+  récentes ni la plus récente d'un jour précédent.
 - `NomDuFichier.pointo.lock` : présent tant que le fichier est ouvert (un seul PC à la fois).
 
 ## Export complet

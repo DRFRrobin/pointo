@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "Destinatarios externos",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Elija el destinatario de la transferencia o escriba su nombre.",
  "Virement de « {0} » à « {1} »": "Transferencia de «{0}» a «{1}»",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferencia a una persona cuya cuenta no está en Pointo: en la pestaña Transferencia, elíjala en «Destinatarios externos», o «+ Nuevo destinatario…» la primera vez. El dinero sale de la cuenta, la línea muestra «su cuenta → la persona» y cuenta como gasto, en la categoría que elija. «Desde» registra una transferencia recibida. La lista se gestiona en Categorías y beneficiarios, pestaña Destinatarios."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferencia a una persona cuya cuenta no está en Pointo: en la pestaña Transferencia, elíjala en «Destinatarios externos», o «+ Nuevo destinatario…» la primera vez. El dinero sale de la cuenta, la línea muestra «su cuenta → la persona» y cuenta como gasto, en la categoría que elija. «Desde» registra una transferencia recibida. La lista se gestiona en Categorías y beneficiarios, pestaña Destinatarios.",
+ "Place occupée :": "Espacio ocupado:",
+ "Limite par dossier": "Límite por carpeta",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Por encima, las más antiguas se eliminan después de la siguiente copia de seguridad. Las 5 más recientes y la última de un día anterior se conservan siempre, aunque se supere el límite. Este ajuste vale para todos los archivos abiertos en este PC.",
+ "Limiter la place des sauvegardes": "Limitar el espacio de las copias de seguridad",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Copias eliminadas en la próxima copia de seguridad:",
+ "Elles ne pourront plus être restaurées.": "Ya no se podrán restaurar.",
+ "Appliquer la limite": "Aplicar el límite",
+ "Aucune limite": "Sin límite",
+ "Sauvegardes : aucune limite de place.": "Copias de seguridad: sin límite de espacio.",
+ "Limite de place des sauvegardes enregistrée.": "Límite de espacio de las copias guardado.",
+ "Copies de ce PC": "Copias de este PC",
+ "Dossier « Sauvegardes »": "Carpeta «Sauvegardes»",
+ "1 copie": "1 copia",
+ "{0} copies": "{0} copias",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "El espacio ocupado por las copias de seguridad se muestra encima de la lista. «Límite por carpeta» fija un máximo (ninguno al principio): las más antiguas se eliminan entonces, tras su confirmación, pero nunca las 5 más recientes ni la última de un día anterior."
 }

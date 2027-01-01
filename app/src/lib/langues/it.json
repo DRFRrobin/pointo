@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "Destinatari esterni",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Scegli il destinatario del bonifico o scrivine il nome.",
  "Virement de « {0} » à « {1} »": "Bonifico da «{0}» a «{1}»",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Bonifico a una persona il cui conto non è in Pointo: nella scheda Bonifico, sceglila in «Destinatari esterni», o «+ Nuovo destinatario…» la prima volta. Il denaro esce dal conto, la riga mostra «il tuo conto → la persona» e conta come spesa, nella categoria che scegli. «Da» registra un bonifico ricevuto. L'elenco si gestisce in Categorie e beneficiari, scheda Destinatari."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Bonifico a una persona il cui conto non è in Pointo: nella scheda Bonifico, sceglila in «Destinatari esterni», o «+ Nuovo destinatario…» la prima volta. Il denaro esce dal conto, la riga mostra «il tuo conto → la persona» e conta come spesa, nella categoria che scegli. «Da» registra un bonifico ricevuto. L'elenco si gestisce in Categorie e beneficiari, scheda Destinatari.",
+ "Place occupée :": "Spazio occupato:",
+ "Limite par dossier": "Limite per cartella",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Oltre, le più vecchie vengono eliminate dopo il backup successivo. I 5 più recenti e l'ultimo di un giorno precedente sono sempre conservati, anche se il limite è superato. Questa impostazione vale per tutti i file aperti su questo PC.",
+ "Limiter la place des sauvegardes": "Limitare lo spazio dei backup",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Backup eliminati al prossimo backup:",
+ "Elles ne pourront plus être restaurées.": "Non potranno più essere ripristinati.",
+ "Appliquer la limite": "Applica il limite",
+ "Aucune limite": "Nessun limite",
+ "Sauvegardes : aucune limite de place.": "Backup: nessun limite di spazio.",
+ "Limite de place des sauvegardes enregistrée.": "Limite di spazio dei backup salvato.",
+ "Copies de ce PC": "Copie di questo PC",
+ "Dossier « Sauvegardes »": "Cartella «Sauvegardes»",
+ "1 copie": "1 copia",
+ "{0} copies": "{0} copie",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Lo spazio occupato dai backup è indicato sopra l'elenco. «Limite per cartella» fissa un massimo (nessuno all'inizio): i più vecchi vengono allora eliminati, dopo la tua conferma, ma mai i 5 più recenti né l'ultimo di un giorno precedente."
 }

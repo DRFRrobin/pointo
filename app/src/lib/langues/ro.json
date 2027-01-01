@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "Destinatari externi",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Alegeți destinatarul transferului sau scrieți numele.",
  "Virement de « {0} » à « {1} »": "Transfer de la „{0}” la „{1}”",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer către o persoană al cărei cont nu este în Pointo: în fila Transfer, alegeți-o la „Destinatari externi”, sau „+ Destinatar nou…” prima dată. Banii ies din cont, linia arată „contul dvs. → persoana” și contează drept cheltuială, în categoria aleasă. „De la” înregistrează un transfer primit. Lista se gestionează în Categorii și beneficiari, fila Destinatari."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer către o persoană al cărei cont nu este în Pointo: în fila Transfer, alegeți-o la „Destinatari externi”, sau „+ Destinatar nou…” prima dată. Banii ies din cont, linia arată „contul dvs. → persoana” și contează drept cheltuială, în categoria aleasă. „De la” înregistrează un transfer primit. Lista se gestionează în Categorii și beneficiari, fila Destinatari.",
+ "Place occupée :": "Spațiu ocupat:",
+ "Limite par dossier": "Limită per dosar",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Peste această limită, cele mai vechi sunt șterse după următoarea copie de siguranță. Cele mai recente 5 și ultima dintr-o zi anterioară sunt păstrate întotdeauna, chiar dacă limita este depășită. Setarea se aplică tuturor fișierelor deschise pe acest PC.",
+ "Limiter la place des sauvegardes": "Limitarea spațiului copiilor de siguranță",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Copii șterse la următoarea copie de siguranță:",
+ "Elles ne pourront plus être restaurées.": "Nu vor mai putea fi restaurate.",
+ "Appliquer la limite": "Aplică limita",
+ "Aucune limite": "Fără limită",
+ "Sauvegardes : aucune limite de place.": "Copii de siguranță: fără limită de spațiu.",
+ "Limite de place des sauvegardes enregistrée.": "Limita de spațiu a copiilor a fost salvată.",
+ "Copies de ce PC": "Copii pe acest PC",
+ "Dossier « Sauvegardes »": "Dosarul „Sauvegardes”",
+ "1 copie": "1 copie",
+ "{0} copies": "{0} copii",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Spațiul ocupat de copiile de siguranță este afișat deasupra listei. „Limită per dosar” stabilește un maxim (niciunul la început): cele mai vechi sunt atunci șterse, după confirmarea dvs., dar niciodată cele mai recente 5 și nici ultima dintr-o zi anterioară."
 }

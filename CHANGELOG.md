@@ -7,6 +7,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+### Ajouté
+
+- **Place des sauvegardes** : Exports et sauvegardes affiche la place occupée dans le dossier « Sauvegardes » et dans les copies de ce PC. Vous pouvez fixer une limite par dossier (aucune au départ). Pointo annonce combien de sauvegardes seraient supprimées et demande confirmation ; les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées.
+
 ## [0.2.30] - 2026-12-22
 
 ### Sécurité

@@ -2463,5 +2463,21 @@
  "Bénéficiaires externes": "External beneficiaries",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Choose the transfer's beneficiary, or type their name.",
  "Virement de « {0} » à « {1} »": "Transfer from “{0}” to “{1}”",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab.",
+ "Place occupée :": "Space used:",
+ "Limite par dossier": "Limit per folder",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Beyond this, the oldest are deleted after the next backup. The 5 most recent and the last one from an earlier day are always kept, even if the limit is exceeded. This setting applies to all files opened on this PC.",
+ "Limiter la place des sauvegardes": "Limit backup space",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Backups deleted at the next backup:",
+ "Elles ne pourront plus être restaurées.": "They can no longer be restored.",
+ "Appliquer la limite": "Apply limit",
+ "Aucune limite": "No limit",
+ "Sauvegardes : aucune limite de place.": "Backups: no space limit.",
+ "Limite de place des sauvegardes enregistrée.": "Backup space limit saved.",
+ "Copies de ce PC": "Copies on this PC",
+ "Dossier « Sauvegardes »": "“Sauvegardes” folder",
+ "1 copie": "1 copy",
+ "{0} copies": "{0} copies",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "The space used by backups is shown above the list. “Limit per folder” sets a maximum (none at first): the oldest are then deleted, after you confirm, but never the 5 most recent nor the last one from an earlier day."
 }

@@ -7,6 +7,9 @@
 //! dernière de chaque jour sur [`JOURS_CONSERVES`] jours et la dernière de chaque mois sur
 //! [`MOIS_CONSERVES`] mois. Une erreur remarquée la semaine suivante a toujours une copie
 //! d'avant, même après beaucoup d'ouvertures et d'imports.
+//!
+//! En plus, si l'utilisateur a fixé une limite de place, [`hors_limite`] désigne les plus
+//! anciennes à retirer. Sans limite (le réglage de départ), seuls les paliers comptent.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -21,6 +24,9 @@ pub const NOMBRE_CONSERVEES: usize = 10;
 pub const JOURS_CONSERVES: i64 = 14;
 /// Mois pendant lesquels la dernière sauvegarde de chaque mois est gardée.
 pub const MOIS_CONSERVES: i64 = 6;
+
+/// Sauvegardes les plus récentes qu'une limite de place ne supprime jamais.
+pub const MINIMUM_SOUS_LIMITE: usize = 5;
 
 /// Extension d'une sauvegarde en cours d'écriture (renommée une fois complète).
 const EXTENSION_PARTIELLE: &str = "pointo-partiel";
@@ -152,6 +158,37 @@ pub fn elaguer(fichier: &Path, dossier: &Path, maintenant: DateTime) -> Resultat
     Ok(())
 }
 
+/// Sauvegardes à retirer pour que `liste` (la plus récente d'abord) tienne dans `limite`
+/// octets, les plus anciennes d'abord. Jamais désignées, même si la limite reste dépassée :
+/// les [`MINIMUM_SOUS_LIMITE`] plus récentes, et la plus récente d'un jour précédent (après
+/// une journée chargée, il reste toujours une copie d'avant).
+pub fn hors_limite(liste: &[Sauvegarde], limite: u64) -> Vec<&Sauvegarde> {
+    let jour = |s: &Sauvegarde| s.date.get(..10).map(str::to_owned);
+    let dernier_jour = liste.first().and_then(jour);
+    let veille = liste.iter().position(|s| jour(s) != dernier_jour);
+    let mut total: u64 = liste.iter().map(|s| s.taille).sum();
+    let mut retirees = Vec::new();
+    for (rang, s) in liste.iter().enumerate().skip(MINIMUM_SOUS_LIMITE).rev() {
+        if total <= limite {
+            break;
+        }
+        if Some(rang) != veille {
+            total -= s.taille;
+            retirees.push(s);
+        }
+    }
+    retirees
+}
+
+/// Applique la limite de place dans `dossier`. Comme pour l'élagage, un fichier tenu par un
+/// autre programme sera retiré la prochaine fois.
+fn appliquer_limite(fichier: &Path, dossier: &Path, limite: u64) -> ResultatStockage<()> {
+    for s in hors_limite(&lister_sauvegardes_dans(fichier, dossier)?, limite) {
+        let _ = std::fs::remove_file(&s.chemin);
+    }
+    Ok(())
+}
+
 /// Remplace `fichier` (fermé) par la `sauvegarde`. La sauvegarde est d'abord vérifiée
 /// (contrôle d'intégrité, avec `mot_de_passe`, son secret à elle) ; l'état actuel du fichier
 /// est lui-même sauvegardé avant d'être remplacé, **journal `-wal` compris** (lu avec
@@ -270,7 +307,7 @@ impl Fichier {
                 "un fichier en mémoire ne se sauvegarde pas".into(),
             ));
         };
-        copier(&self.connexion, chemin, dossier)
+        copier(&self.connexion, chemin, dossier, self.limite_sauvegardes)
     }
 
     /// Sauvegarde dans `Sauvegardes` et, au mieux, dans le second dossier s'il y en a un.
@@ -284,7 +321,7 @@ impl Fichier {
         let principale = self.sauvegarder(&dossier_sauvegardes(&chemin))?;
         if let Some(secours) = self.dossier_secours() {
             // Le second dossier est un filet en plus : son échec ne bloque rien.
-            let _ = copier(&self.connexion, &chemin, secours);
+            let _ = copier(&self.connexion, &chemin, secours, self.limite_sauvegardes);
         }
         Ok(principale)
     }
@@ -356,13 +393,15 @@ fn meme_fichier(a: &Path, b: &Path) -> bool {
 }
 
 /// Copie cohérente (`VACUUM INTO`) de la base ouverte sur `connexion` (le fichier `chemin`)
-/// dans `dossier`, puis élagage. La copie est écrite sous un nom provisoire et renommée une
+/// dans `dossier`, puis élagage et limite de place (jamais avant que la nouvelle copie soit
+/// complète). La copie est écrite sous un nom provisoire et renommée une
 /// fois complète : une sauvegarde interrompue (Windows qui s'éteint) n'est jamais prise
 /// pour une bonne.
 pub(crate) fn copier(
     connexion: &rusqlite::Connection,
     chemin: &Path,
     dossier: &Path,
+    limite: Option<u64>,
 ) -> ResultatStockage<PathBuf> {
     std::fs::create_dir_all(dossier)?;
     nettoyer_partielles(dossier);
@@ -376,6 +415,9 @@ pub(crate) fn copier(
     }
     std::fs::rename(&provisoire, &cible)?;
     elaguer(chemin, dossier, maintenant)?;
+    if let Some(limite) = limite {
+        appliquer_limite(chemin, dossier, limite)?;
+    }
     Ok(cible)
 }
 
@@ -493,6 +535,79 @@ mod tests {
             date_de_sauvegarde(pro, Path::new("/s/Comptes_Pro_2026-11-29_21-42-52.pointo"))
                 .is_some()
         );
+    }
+
+    fn liste(dates: &[&str]) -> Vec<Sauvegarde> {
+        dates
+            .iter()
+            .map(|d| Sauvegarde {
+                chemin: PathBuf::from(d),
+                date: format!("{d}:00:00"),
+                taille: 100,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn limite_de_place_les_plus_anciennes_d_abord() {
+        let l = liste(&[
+            "2026-11-29 20",
+            "2026-11-28 20",
+            "2026-11-27 20",
+            "2026-11-26 20",
+            "2026-11-25 20",
+            "2026-11-24 20",
+            "2026-10-31 20",
+            "2026-09-30 20",
+        ]);
+        let dates = |limite| -> Vec<String> {
+            hors_limite(&l, limite)
+                .iter()
+                .map(|s| s.date[..10].to_owned())
+                .collect()
+        };
+        assert!(dates(800).is_empty());
+        assert_eq!(dates(700), ["2026-09-30"]);
+        assert_eq!(dates(650), ["2026-09-30", "2026-10-31"]);
+        // Limite impossible à tenir : les 5 plus récentes restent.
+        assert_eq!(dates(1), ["2026-09-30", "2026-10-31", "2026-11-24"]);
+        assert!(hors_limite(&[], 0).is_empty());
+    }
+
+    #[test]
+    fn limite_de_place_garde_une_copie_d_un_jour_precedent() {
+        let l = liste(&[
+            "2026-11-29 20",
+            "2026-11-29 19",
+            "2026-11-29 18",
+            "2026-11-29 17",
+            "2026-11-29 16",
+            "2026-11-29 15",
+            "2026-11-28 20",
+            "2026-11-27 20",
+        ]);
+        let r: Vec<&str> = hors_limite(&l, 0).iter().map(|s| s.date.as_str()).collect();
+        assert_eq!(r, ["2026-11-27 20:00:00", "2026-11-29 15:00:00"]);
+    }
+
+    #[test]
+    fn limite_de_place_appliquee_a_la_sauvegarde_suivante() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("F.pointo");
+        let mut f = Fichier::creer(&p).unwrap();
+        let dossier = dossier_sauvegardes(&p);
+        for _ in 0..8 {
+            f.sauvegarder(&dossier).unwrap();
+        }
+        let voisin = dossier.join("F_Pro_2020-01-01_10-00-00.pointo");
+        std::fs::write(&voisin, b"x").unwrap();
+        f.definir_limite_sauvegardes(Some(1));
+        assert_eq!(lister_sauvegardes(&p).unwrap().len(), 8);
+        let derniere = f.sauvegarder(&dossier).unwrap();
+        // Les 5 plus récentes, plus une éventuelle copie de la veille (test lancé à minuit).
+        let n = lister_sauvegardes(&p).unwrap().len();
+        assert!((5..=6).contains(&n), "{n}");
+        assert!(derniere.exists() && voisin.exists());
     }
 
     #[test]
