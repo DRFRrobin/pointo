@@ -20,6 +20,14 @@ export function motifLibelle(libelle) {
   return mots.slice(0, 2).join(" ") || (libelle ?? "").trim();
 }
 
+/** Kio → « 412 Ko », « 35 Mo » ou « 1,4 Go ». */
+export function tailleLisible(ko) {
+  const n = Number(ko ?? 0);
+  if (n < 1024) return `${n} Ko`;
+  if (n < 1024 * 1000) return `${Math.round(n / 1024)} Mo`;
+  return `${(n / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go`;
+}
+
 /** Symbole usuel d'une devise, comme côté Rust (Devise::symbole) ; le code reste tel quel sinon. */
 export const symbole = (code) => ({ EUR: "€", USD: "$", GBP: "£", JPY: "¥" })[code] ?? code;
 

@@ -139,6 +139,8 @@ pub struct Fichier {
     endommage: bool,
     /// Second dossier où copier chaque sauvegarde (sur le PC, hors du dossier du fichier).
     secours: Option<PathBuf>,
+    /// Place maximale (octets) des sauvegardes dans chaque dossier ; `None` : sans limite.
+    limite_sauvegardes: Option<u64>,
     lecture_seule: bool,
     /// Vrai pendant [`Fichier::en_un_lot`] : les commandes imbriquées partagent le même lot.
     lot_ouvert: bool,
@@ -476,6 +478,7 @@ impl Fichier {
             verrou: None,
             endommage,
             secours: None,
+            limite_sauvegardes: None,
             lecture_seule: true,
             lot_ouvert: false,
             modifie: false,
@@ -516,6 +519,7 @@ impl Fichier {
             verrou,
             endommage: false,
             secours: None,
+            limite_sauvegardes: None,
             lecture_seule: false,
             lot_ouvert: false,
             modifie: false,
@@ -695,6 +699,13 @@ impl Fichier {
     /// Le second dossier de sauvegarde, s'il y en a un.
     pub fn dossier_secours(&self) -> Option<&Path> {
         self.secours.as_deref()
+    }
+
+    /// Place maximale, en octets, que les sauvegardes peuvent prendre dans **chacun** des deux
+    /// dossiers (`None` : sans limite). Appliquée après la prochaine sauvegarde réussie, voir
+    /// [`sauvegarde::hors_limite`] pour les copies jamais supprimées.
+    pub fn definir_limite_sauvegardes(&mut self, octets: Option<u64>) {
+        self.limite_sauvegardes = octets;
     }
 
     /// Dossiers où vont les sauvegardes de ce fichier : `Sauvegardes` puis le second dossier.

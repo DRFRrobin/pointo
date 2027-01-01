@@ -2657,5 +2657,21 @@
  "après {0} minutes": "tras {0} minutos",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "El archivo se guarda y luego se cierra. Lo que no se haya validado se pierde.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Sin efecto aquí: la contraseña está memorizada en este PC y el archivo se volvería a abrir sin pedir nada.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloqueado tras un tiempo sin actividad."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloqueado tras un tiempo sin actividad.",
+ "Place occupée :": "Espacio ocupado:",
+ "Limite par dossier": "Límite por carpeta",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Por encima, las más antiguas se eliminan después de la siguiente copia de seguridad. Las 5 más recientes y la última de un día anterior se conservan siempre, aunque se supere el límite. Este ajuste vale para todos los archivos abiertos en este PC.",
+ "Limiter la place des sauvegardes": "Limitar el espacio de las copias de seguridad",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Copias eliminadas en la próxima copia de seguridad:",
+ "Elles ne pourront plus être restaurées.": "Ya no se podrán restaurar.",
+ "Appliquer la limite": "Aplicar el límite",
+ "Aucune limite": "Sin límite",
+ "Sauvegardes : aucune limite de place.": "Copias de seguridad: sin límite de espacio.",
+ "Limite de place des sauvegardes enregistrée.": "Límite de espacio de las copias guardado.",
+ "Copies de ce PC": "Copias de este PC",
+ "Dossier « Sauvegardes »": "Carpeta «Sauvegardes»",
+ "1 copie": "1 copia",
+ "{0} copies": "{0} copias",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "El espacio ocupado por las copias de seguridad se muestra encima de la lista. «Límite por carpeta» fija un máximo (ninguno al principio): las más antiguas se eliminan entonces, tras su confirmación, pero nunca las 5 más recientes ni la última de un día anterior."
 }

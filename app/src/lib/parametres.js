@@ -92,7 +92,7 @@ export const INDEX_REGLAGES = [
   { libelle: "Rechercher une mise à jour", detail: "Version installée", page: "maj", ancre: "reglage-maj", mots: "version mise a jour nouvelle" },
   { libelle: "Journal des modifications", detail: "Ce qui a changé à chaque version", page: "journal", mots: "nouveautes changelog versions" },
   { libelle: "Copier le diagnostic", detail: "Journal d'erreurs à joindre à un signalement de bug", page: "diagnostic", ancre: "reglage-diagnostic", mots: "bug plantage erreur journal signaler probleme aide github" },
-  { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde csv excel xlsx qif ofx archive" },
+  { libelle: "Exports et sauvegardes", detail: "CSV, Excel, QIF, OFX, archive complète", page: "donnees", ancre: "reglage-exports", mots: "export sauvegarde place limite espace disque csv excel xlsx qif ofx archive" },
   { libelle: "Chiffrement du fichier", detail: "Mot de passe, fichier-clé", page: "donnees", ancre: "reglage-chiffrement", mots: "chiffrement mot de passe proteger fichier cle securite" },
   { libelle: "Ouvrir les fichiers .pointo", detail: "Association avec Windows (version portable)", page: "donnees", mots: "association double clic explorateur portable windows fichier" },
 ];

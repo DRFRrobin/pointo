@@ -2657,5 +2657,21 @@
  "après {0} minutes": "nach {0} Minuten",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Die Datei wird gespeichert und dann geschlossen. Eine nicht bestätigte Eingabe geht verloren.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Hier ohne Wirkung: Das Passwort ist auf diesem PC gespeichert, die Datei würde sich ohne Abfrage wieder öffnen.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo hat sie nach einer Zeit ohne Aktivität gesperrt."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo hat sie nach einer Zeit ohne Aktivität gesperrt.",
+ "Place occupée :": "Belegter Speicherplatz:",
+ "Limite par dossier": "Limit pro Ordner",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Darüber hinaus werden die ältesten nach der nächsten Sicherung gelöscht. Die 5 neuesten und die letzte eines früheren Tages bleiben immer erhalten, auch wenn das Limit überschritten ist. Diese Einstellung gilt für alle auf diesem PC geöffneten Dateien.",
+ "Limiter la place des sauvegardes": "Speicherplatz der Sicherungen begrenzen",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Bei der nächsten Sicherung gelöschte Sicherungen:",
+ "Elles ne pourront plus être restaurées.": "Sie können dann nicht mehr wiederhergestellt werden.",
+ "Appliquer la limite": "Limit anwenden",
+ "Aucune limite": "Kein Limit",
+ "Sauvegardes : aucune limite de place.": "Sicherungen: kein Speicherlimit.",
+ "Limite de place des sauvegardes enregistrée.": "Speicherlimit der Sicherungen gespeichert.",
+ "Copies de ce PC": "Kopien auf diesem PC",
+ "Dossier « Sauvegardes »": "Ordner „Sauvegardes“",
+ "1 copie": "1 Kopie",
+ "{0} copies": "{0} Kopien",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Der von den Sicherungen belegte Speicherplatz steht über der Liste. „Limit pro Ordner“ legt ein Maximum fest (anfangs keines): Die ältesten werden dann nach Ihrer Bestätigung gelöscht, aber nie die 5 neuesten oder die letzte eines früheren Tages."
 }

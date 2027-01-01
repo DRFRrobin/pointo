@@ -2657,5 +2657,21 @@
  "après {0} minutes": "after {0} minutes",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "The file is saved, then closed. An entry you have not confirmed is lost.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "No effect here: the password is remembered on this PC, so the file would reopen without asking.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo locked it after a period of inactivity."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo locked it after a period of inactivity.",
+ "Place occupée :": "Space used:",
+ "Limite par dossier": "Limit per folder",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Beyond this, the oldest are deleted after the next backup. The 5 most recent and the last one from an earlier day are always kept, even if the limit is exceeded. This setting applies to all files opened on this PC.",
+ "Limiter la place des sauvegardes": "Limit backup space",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Backups deleted at the next backup:",
+ "Elles ne pourront plus être restaurées.": "They can no longer be restored.",
+ "Appliquer la limite": "Apply limit",
+ "Aucune limite": "No limit",
+ "Sauvegardes : aucune limite de place.": "Backups: no space limit.",
+ "Limite de place des sauvegardes enregistrée.": "Backup space limit saved.",
+ "Copies de ce PC": "Copies on this PC",
+ "Dossier « Sauvegardes »": "“Sauvegardes” folder",
+ "1 copie": "1 copy",
+ "{0} copies": "{0} copies",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "The space used by backups is shown above the list. “Limit per folder” sets a maximum (none at first): the oldest are then deleted, after you confirm, but never the 5 most recent nor the last one from an earlier day."
 }

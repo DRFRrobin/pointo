@@ -16,7 +16,7 @@ Ajouter une migration : nouveau fichier `00NN_nom.sql` + l'enregistrer dans `mig
 - Sur le PC : réglages d'affichage en `localStorage` (`app/src/lib/reglages.svelte.js`) ; filtres du registre par compte (`filtresRegistre.js`) ; réglages IA/OCR/fenêtre/récents dans le dossier de données de l'app (modules Rust `ia.rs`, `ocr.rs`, `fenetre.rs`, `session.rs`). Mots de passe mémorisés : Gestionnaire d'identification Windows.
 
 ## Fichiers à côté du .pointo
-`Sauvegardes/` (10 copies horodatées) · `<nom>.pointo.lock` (verrou) · copies de conflit détectées (`copies_de_conflit`).
+`Sauvegardes/` (copies horodatées : 10 plus récentes + 1 par jour sur 14 jours + 1 par mois sur 6 mois ; limite de place facultative, `sauvegardes.json` dans les données de l'app ; même chose dans le dossier de secours du PC) · `<nom>.pointo.lock` (verrou) · copies de conflit détectées (`copies_de_conflit`).
 
 ## Formats d'entrée / sortie
 - Import : OFX/QFX, QIF, CSV (profil deviné/mémorisé), XLSX ; encodage UTF-8 sinon Windows-1252 (`pointo-import/src/formats/`). Money `.mny` (MSISAM/Jet 4, lecture seule).

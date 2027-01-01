@@ -2657,5 +2657,21 @@
  "après {0} minutes": "după {0} minute",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Fișierul este salvat, apoi închis. O introducere nevalidată se pierde.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Fără efect aici: parola este memorată pe acest PC, fișierul s-ar redeschide fără să ceară nimic.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo l-a blocat după o perioadă de inactivitate."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo l-a blocat după o perioadă de inactivitate.",
+ "Place occupée :": "Spațiu ocupat:",
+ "Limite par dossier": "Limită per dosar",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Peste această limită, cele mai vechi sunt șterse după următoarea copie de siguranță. Cele mai recente 5 și ultima dintr-o zi anterioară sunt păstrate întotdeauna, chiar dacă limita este depășită. Setarea se aplică tuturor fișierelor deschise pe acest PC.",
+ "Limiter la place des sauvegardes": "Limitarea spațiului copiilor de siguranță",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Copii șterse la următoarea copie de siguranță:",
+ "Elles ne pourront plus être restaurées.": "Nu vor mai putea fi restaurate.",
+ "Appliquer la limite": "Aplică limita",
+ "Aucune limite": "Fără limită",
+ "Sauvegardes : aucune limite de place.": "Copii de siguranță: fără limită de spațiu.",
+ "Limite de place des sauvegardes enregistrée.": "Limita de spațiu a copiilor a fost salvată.",
+ "Copies de ce PC": "Copii pe acest PC",
+ "Dossier « Sauvegardes »": "Dosarul „Sauvegardes”",
+ "1 copie": "1 copie",
+ "{0} copies": "{0} copii",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Spațiul ocupat de copiile de siguranță este afișat deasupra listei. „Limită per dosar” stabilește un maxim (niciunul la început): cele mai vechi sunt atunci șterse, după confirmarea dvs., dar niciodată cele mai recente 5 și nici ultima dintr-o zi anterioară."
 }

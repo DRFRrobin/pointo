@@ -2657,5 +2657,21 @@
  "après {0} minutes": "na {0} minuten",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Het bestand wordt opgeslagen en daarna gesloten. Niet-bevestigde invoer gaat verloren.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Geen effect hier: het wachtwoord is op deze pc onthouden, het bestand zou zonder vragen weer opengaan.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo heeft het na een tijd zonder activiteit vergrendeld."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo heeft het na een tijd zonder activiteit vergrendeld.",
+ "Place occupée :": "Gebruikte ruimte:",
+ "Limite par dossier": "Limiet per map",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Daarboven worden de oudste na de volgende back-up verwijderd. De 5 recentste en de laatste van een eerdere dag blijven altijd bewaard, ook als de limiet wordt overschreden. Deze instelling geldt voor alle bestanden die op deze pc worden geopend.",
+ "Limiter la place des sauvegardes": "Ruimte van back-ups beperken",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Back-ups verwijderd bij de volgende back-up:",
+ "Elles ne pourront plus être restaurées.": "Ze kunnen dan niet meer worden hersteld.",
+ "Appliquer la limite": "Limiet toepassen",
+ "Aucune limite": "Geen limiet",
+ "Sauvegardes : aucune limite de place.": "Back-ups: geen ruimtelimiet.",
+ "Limite de place des sauvegardes enregistrée.": "Ruimtelimiet van back-ups opgeslagen.",
+ "Copies de ce PC": "Kopieën op deze pc",
+ "Dossier « Sauvegardes »": "Map ‘Sauvegardes’",
+ "1 copie": "1 kopie",
+ "{0} copies": "{0} kopieën",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "De ruimte die back-ups innemen staat boven de lijst. ‘Limiet per map’ stelt een maximum in (eerst geen): de oudste worden dan na uw bevestiging verwijderd, maar nooit de 5 recentste of de laatste van een eerdere dag."
 }

@@ -496,6 +496,8 @@ fn main() {
             exports::exporter_operations,
             exports::exporter_archive,
             exports::liste_sauvegardes,
+            exports::place_sauvegardes,
+            exports::definir_limite_sauvegardes,
             exports::restaurer_sauvegarde,
             recapitulatif::recapitulatif,
             budgets::budgets,

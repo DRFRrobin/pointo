@@ -2657,5 +2657,21 @@
  "après {0} minutes": "dopo {0} minuti",
  "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Il file viene salvato e poi chiuso. Un inserimento non confermato va perso.",
  "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Nessun effetto qui: la password è memorizzata su questo PC e il file si riaprirebbe senza chiedere nulla.",
- "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloccato dopo un periodo di inattività."
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloccato dopo un periodo di inattività.",
+ "Place occupée :": "Spazio occupato:",
+ "Limite par dossier": "Limite per cartella",
+ "Au-delà, les plus anciennes sont supprimées après la sauvegarde suivante. Les 5 plus récentes et la dernière d'un jour précédent sont toujours gardées, même si la limite est dépassée. Ce réglage vaut pour tous les fichiers ouverts sur ce PC.": "Oltre, le più vecchie vengono eliminate dopo il backup successivo. I 5 più recenti e l'ultimo di un giorno precedente sono sempre conservati, anche se il limite è superato. Questa impostazione vale per tutti i file aperti su questo PC.",
+ "Limiter la place des sauvegardes": "Limitare lo spazio dei backup",
+ "Sauvegardes supprimées à la prochaine sauvegarde :": "Backup eliminati al prossimo backup:",
+ "Elles ne pourront plus être restaurées.": "Non potranno più essere ripristinati.",
+ "Appliquer la limite": "Applica il limite",
+ "Aucune limite": "Nessun limite",
+ "Sauvegardes : aucune limite de place.": "Backup: nessun limite di spazio.",
+ "Limite de place des sauvegardes enregistrée.": "Limite di spazio dei backup salvato.",
+ "Copies de ce PC": "Copie di questo PC",
+ "Dossier « Sauvegardes »": "Cartella «Sauvegardes»",
+ "1 copie": "1 copia",
+ "{0} copies": "{0} copie",
+ "{0} Go": "{0} GB",
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Lo spazio occupato dai backup è indicato sopra l'elenco. «Limite per cartella» fissa un massimo (nessuno all'inizio): i più vecchi vengono allora eliminati, dopo la tua conferma, ma mai i 5 più recenti né l'ultimo di un giorno precedente."
 }

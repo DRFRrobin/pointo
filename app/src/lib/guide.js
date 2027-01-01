@@ -229,6 +229,7 @@ export const RUBRIQUES = [
     texte: [
       "Exportez les opérations d'un compte en CSV, QIF, OFX ou Excel (XLSX), ou tout le fichier dans une archive.",
       "Les sauvegardes automatiques sont listées avec leur date ; « Restaurer » remplace le fichier actuel par une sauvegarde (la sauvegarde est vérifiée et l'état actuel est lui-même sauvegardé avant, pour pouvoir revenir en arrière).",
+      "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.",
     ],
   },
   {
