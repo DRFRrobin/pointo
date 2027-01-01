@@ -287,6 +287,194 @@ fn appels_acp(texte: &str) -> Option<Vec<AppelOutil>> {
     (!appels.is_empty()).then_some(appels)
 }
 
+/// Échanges (question et réponse) renvoyés en entier au modèle, avant la question en cours.
+const ECHANGES_GARDES: usize = 6;
+/// Taille totale (en octets de texte) de ces échanges : au-delà, les plus anciens sont résumés.
+const HISTORIQUE_MAX: usize = 48_000;
+/// Résultat d'outil d'un échange passé : au-delà, il est coupé (le modèle peut le redemander).
+const RESULTAT_ANCIEN_MAX: usize = 4_000;
+/// Résumé d'un échange ancien : début de la question et de la réponse, en caractères.
+const RESUME_QUESTION: usize = 200;
+const RESUME_REPONSE: usize = 400;
+/// Échanges cités dans le résumé, les plus récents d'abord.
+const RESUME_ECHANGES: usize = 30;
+
+fn debut(texte: &str, max: usize) -> String {
+    let t = texte.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= max {
+        return t;
+    }
+    t.chars().take(max).chain(['…']).collect()
+}
+
+fn taille(t: &Tour) -> usize {
+    match t {
+        Tour::Question { texte } => texte.len(),
+        Tour::Reponse { brut, .. } => brut.to_string().len(),
+        Tour::Resultats { resultats } => resultats.iter().map(|r| r.contenu.len()).sum(),
+    }
+}
+
+/// Ce qui est renvoyé au modèle d'une discussion : la question en cours en entier, les derniers
+/// échanges, et un résumé des plus anciens (fait sur place, sans demande de plus à l'IA). La
+/// discussion enregistrée reste complète. Le résultat ne dépend que de ce qui précède la
+/// question en cours : il ne change pas pendant les allers-retours d'outils.
+pub fn historique_envoye(historique: &[Tour]) -> Vec<Tour> {
+    let questions: Vec<usize> = historique
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| matches!(t, Tour::Question { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let Some((&en_cours, passees)) = questions.split_last() else {
+        return historique.to_vec();
+    };
+    let mut anciens = historique[..en_cours].to_vec();
+    for t in &mut anciens {
+        if let Tour::Resultats { resultats } = t {
+            for r in resultats {
+                if r.contenu.len() > RESULTAT_ANCIEN_MAX {
+                    let coupe: String = r.contenu.chars().take(RESULTAT_ANCIEN_MAX).collect();
+                    r.contenu = format!(
+                        "{coupe}… (résultat coupé par Pointo : rappelle l'outil au besoin)"
+                    );
+                }
+            }
+        }
+    }
+    // Premier tour gardé : on remonte échange par échange tant que les deux limites tiennent.
+    let mut debut_garde = en_cours;
+    let mut total = 0;
+    for &q in passees.iter().rev().take(ECHANGES_GARDES) {
+        total += anciens[q..debut_garde].iter().map(taille).sum::<usize>();
+        if total > HISTORIQUE_MAX {
+            break;
+        }
+        debut_garde = q;
+    }
+    let mut envoye = anciens.split_off(debut_garde);
+    envoye.extend_from_slice(&historique[en_cours..]);
+    let mut resumes: Vec<String> = Vec::new();
+    for t in &anciens {
+        match t {
+            Tour::Question { texte } => {
+                resumes.push(format!("- Utilisateur : {}", debut(texte, RESUME_QUESTION)));
+            }
+            Tour::Reponse { texte, appels, .. } if appels.is_empty() && !texte.is_empty() => {
+                if let Some(r) = resumes.last_mut() {
+                    r.push_str(&format!("\n  Assistant : {}", debut(texte, RESUME_REPONSE)));
+                }
+            }
+            _ => {}
+        }
+    }
+    if !resumes.is_empty() {
+        let garde = resumes.len().saturating_sub(RESUME_ECHANGES);
+        if let Some(Tour::Question { texte }) = envoye.first_mut() {
+            *texte = format!(
+                "(Résumé par Pointo du début de la discussion, dont le détail n'est plus transmis ; \
+                 revérifie les chiffres avec les outils :\n{}\nFin du résumé.)\n\n{texte}",
+                resumes[garde..].join("\n")
+            );
+        }
+    }
+    envoye
+}
+
+/// Retire la réflexion du modèle d'une réponse passée. L'API refuse ces blocs quand ce qui les
+/// précède a changé (historique résumé, date du jour, mode, compte ou modèle différent) ; ils ne
+/// servent qu'à la question en cours.
+fn sans_reflexion(brut: &Value) -> Value {
+    let mut brut = brut.clone();
+    if let Some(Value::Array(blocs)) = brut.get_mut("content") {
+        blocs.retain(|b| {
+            !matches!(
+                b.get("type").and_then(Value::as_str),
+                Some("thinking" | "redacted_thinking")
+            )
+        });
+        if blocs.is_empty() {
+            blocs.push(json!({"type": "text", "text": "(réponse vide)"}));
+        }
+    }
+    brut
+}
+
+/// Consommation d'une ou plusieurs demandes au modèle, en jetons.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub entree: u64,
+    pub sortie: u64,
+    /// Le service n'a pas donné ses chiffres : calculés d'après la longueur des textes.
+    #[serde(default)]
+    pub approximatif: bool,
+    /// Coût estimé en millionièmes de dollar, si le tarif du modèle est connu (clé Claude).
+    #[serde(default)]
+    pub cout_micro_usd: Option<u64>,
+}
+
+impl Usage {
+    pub fn ajouter(&mut self, u: &Usage) {
+        let vide = self.entree == 0 && self.sortie == 0;
+        self.cout_micro_usd = match (self.cout_micro_usd, u.cout_micro_usd) {
+            (Some(a), Some(b)) => Some(a + b),
+            (None, b) if vide => b,
+            _ => None,
+        };
+        self.entree += u.entree;
+        self.sortie += u.sortie;
+        self.approximatif |= u.approximatif;
+    }
+}
+
+/// Tarif public d'un modèle Claude, en dixièmes de dollar par million de jetons (entrée,
+/// sortie), relevé en décembre 2026. Modèle inconnu : `None`, aucun coût n'est affiché.
+fn tarif_claude(modele: &str, entree: u64) -> Option<(u64, u64)> {
+    Some(match modele.trim() {
+        "claude-fable-5-2" => (80, 400),
+        "claude-fable-5-1" | "claude-fable-5" => (100, 500),
+        "claude-opus-5-6" | "claude-opus-5-5" => (40, 200),
+        "claude-opus-5" | "claude-opus-4-8" | "claude-opus-4-7" | "claude-opus-4-6" => (50, 250),
+        "claude-sonnet-5-6" | "claude-sonnet-5-5" | "claude-sonnet-5" => (20, 100),
+        "claude-sonnet-4-6" => (30, 150),
+        "claude-haiku-5-5" if entree > 100_000 => (5, 25),
+        "claude-haiku-5-5" => (1, 5),
+        "claude-haiku-4-5" => (10, 50),
+        _ => return None,
+    })
+}
+
+/// Consommation d'une demande : celle que donne le service, sinon une estimation d'après la
+/// longueur des textes (environ 4 octets par jeton).
+pub fn usage_de(reglages: &ReglagesIa, requete: &RequeteHttp, corps: &str) -> Usage {
+    let v: Value = serde_json::from_str(corps).unwrap_or_default();
+    let n = |c: &str| v.pointer(&format!("/usage/{c}")).and_then(Value::as_u64);
+    let (entree, sortie) = if let ReglagesIa::Claude { .. } = reglages {
+        let cache = n("cache_creation_input_tokens").unwrap_or(0)
+            + n("cache_read_input_tokens").unwrap_or(0);
+        (n("input_tokens").map(|e| e + cache), n("output_tokens"))
+    } else {
+        (n("prompt_tokens"), n("completion_tokens"))
+    };
+    let approximatif = entree.is_none() || sortie.is_none();
+    let jetons = |octets: usize| (octets as u64).div_ceil(4);
+    let entree =
+        entree.unwrap_or_else(|| jetons(requete.corps.as_ref().map_or(0, |c| c.to_string().len())));
+    let sortie = sortie.unwrap_or_else(|| jetons(corps.len()));
+    let cout_micro_usd = match reglages {
+        ReglagesIa::Claude { modele } => {
+            tarif_claude(modele, entree).map(|(e, s)| (entree * e + sortie * s).div_ceil(10))
+        }
+        _ => None,
+    };
+    Usage {
+        entree,
+        sortie,
+        approximatif,
+        cout_micro_usd,
+    }
+}
+
 /// Requête du tour suivant : la conversation jusqu'ici et les outils.
 pub fn requete_assistant(
     reglages: &ReglagesIa,
@@ -296,6 +484,7 @@ pub fn requete_assistant(
     aujourd_hui: Date,
     mode: ModeActions,
 ) -> Result<RequeteHttp, ErreurIa> {
+    let historique = &historique_envoye(historique)[..];
     match reglages {
         ReglagesIa::Desactivee => Err(ErreurIa::Desactivee),
         ReglagesIa::LmStudio { .. } | ReglagesIa::Compatible { .. } => {
@@ -336,10 +525,17 @@ pub fn requete_assistant(
         }
         ReglagesIa::Claude { modele } => {
             let mut messages = Vec::new();
-            for t in historique {
+            let en_cours = historique
+                .iter()
+                .rposition(|t| matches!(t, Tour::Question { .. }))
+                .unwrap_or(0);
+            for (i, t) in historique.iter().enumerate() {
                 match t {
                     Tour::Question { texte } => {
                         messages.push(json!({"role": "user", "content": texte}));
+                    }
+                    Tour::Reponse { brut, .. } if i < en_cours => {
+                        messages.push(sans_reflexion(brut));
                     }
                     Tour::Reponse { brut, .. } => messages.push(brut.clone()),
                     Tour::Resultats { resultats } => messages.push(json!({
@@ -604,6 +800,121 @@ mod tests {
             description: "Total".into(),
             schema: json!({"type": "object", "properties": {"texte": {"type": "string"}}}),
         }]
+    }
+
+    fn echange(i: usize, resultat: &str) -> Vec<Tour> {
+        let bloc = json!([
+            {"type": "thinking", "thinking": "", "signature": "s"},
+            {"type": "text", "text": format!("réponse {i}")}
+        ]);
+        vec![
+            Tour::Question {
+                texte: format!("question {i}"),
+            },
+            Tour::Reponse {
+                texte: String::new(),
+                appels: vec![AppelOutil {
+                    id: format!("a{i}"),
+                    nom: "total_operations".into(),
+                    arguments: json!({}),
+                }],
+                brut: json!({"role": "assistant", "content": [
+                    {"type": "tool_use", "id": format!("a{i}"), "name": "total_operations", "input": {}}
+                ]}),
+            },
+            Tour::Resultats {
+                resultats: vec![ResultatAppel {
+                    id: format!("a{i}"),
+                    contenu: resultat.into(),
+                    erreur: false,
+                }],
+            },
+            Tour::Reponse {
+                texte: format!("réponse {i}"),
+                appels: vec![],
+                brut: json!({"role": "assistant", "content": bloc}),
+            },
+        ]
+    }
+
+    #[test]
+    fn historique_court_inchange_et_long_resume() {
+        let court: Vec<Tour> = (0..3).flat_map(|i| echange(i, "{}")).collect();
+        assert_eq!(historique_envoye(&court), court);
+
+        // 10 échanges : la question en cours, 6 en entier, 3 résumés.
+        let long: Vec<Tour> = (0..10).flat_map(|i| echange(i, "{}")).collect();
+        let e = historique_envoye(&long);
+        assert_eq!(e.len(), 7 * 4);
+        let Tour::Question { texte } = &e[0] else {
+            panic!()
+        };
+        assert!(texte.contains("question 0") && texte.contains("réponse 2"));
+        assert!(texte.ends_with("question 3"), "{texte}");
+        // Le même début pendant les allers-retours d'outils de la question en cours.
+        assert_eq!(historique_envoye(&long[..37])[..], e[..25]);
+    }
+
+    #[test]
+    fn historique_volumineux_coupe() {
+        let gros = "é".repeat(30_000);
+        let h: Vec<Tour> = (0..10).flat_map(|i| echange(i, &gros)).collect();
+        let e = historique_envoye(&h);
+        // La question en cours garde son résultat entier, les anciens sont coupés.
+        let Tour::Resultats { resultats } = &e[e.len() - 2] else {
+            panic!()
+        };
+        assert_eq!(resultats[0].contenu, gros);
+        let anciens: usize = e[..e.len() - 4].iter().map(taille).sum();
+        assert!(anciens < HISTORIQUE_MAX + 10_000, "{anciens}");
+    }
+
+    #[test]
+    fn claude_reflexion_gardee_pour_la_question_en_cours_seulement() {
+        let r = ReglagesIa::Claude {
+            modele: "claude-opus-5-6".into(),
+        };
+        let h: Vec<Tour> = (0..2).flat_map(|i| echange(i, "{}")).collect();
+        let req =
+            requete_assistant(&r, Some("k"), &h, &outils(), jour(), ModeActions::Manuel).unwrap();
+        let m = &req.corps.unwrap()["messages"];
+        assert_eq!(m[3]["content"][0]["type"], "text");
+        assert_eq!(m[7]["content"][0]["type"], "thinking");
+    }
+
+    #[test]
+    fn usage_donne_ou_estime() {
+        let req = RequeteHttp {
+            methode: "POST",
+            url: String::new(),
+            entetes: vec![],
+            corps: Some(json!("abcdef")),
+        };
+        let claude = ReglagesIa::Claude {
+            modele: "claude-opus-5-6".into(),
+        };
+        let mut u = usage_de(
+            &claude,
+            &req,
+            r#"{"usage":{"input_tokens":1000,"output_tokens":100,"cache_read_input_tokens":0}}"#,
+        );
+        // 1000 × 4 $ + 100 × 20 $ par million.
+        assert_eq!((u.entree, u.sortie, u.approximatif), (1000, 100, false));
+        assert_eq!(u.cout_micro_usd, Some(6000));
+        u.ajouter(&u.clone());
+        assert_eq!((u.entree, u.cout_micro_usd), (2000, Some(12_000)));
+        let local = ReglagesIa::LmStudio {
+            adresse: ADRESSE_LM_STUDIO.into(),
+            modele: "qwen".into(),
+        };
+        let v = usage_de(
+            &local,
+            &req,
+            r#"{"usage":{"prompt_tokens":7,"completion_tokens":3}}"#,
+        );
+        assert_eq!((v.entree, v.sortie, v.cout_micro_usd), (7, 3, None));
+        let v = usage_de(&local, &req, "12345678");
+        assert_eq!((v.entree, v.sortie, v.approximatif), (2, 2, true));
     }
 
     #[test]

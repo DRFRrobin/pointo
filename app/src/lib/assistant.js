@@ -130,3 +130,31 @@ export function etatModification(messages, index) {
   const suite = messages.slice(index).flatMap((x) => x.actions ?? []);
   return suite.some((a) => a.statut === "appliquee") ? "bloque" : "possible";
 }
+
+const nombre = (n) => n.toLocaleString("fr-FR").replace(/\s/g, " ");
+
+/** Coût en dollars d'un nombre de millionièmes : « 0,06 », arrondi au centime supérieur. */
+const dollars = (micro) => (Math.ceil(micro / 10_000) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2 }).replace(/\s/g, " ");
+
+/** « ≈ 12 400 jetons · 0,06 $ » : consommation d'une réponse de l'IA (coût si le tarif est connu). */
+export function texteUsage(u) {
+  const jetons = nombre(u.entree + u.sortie);
+  return u.cout_micro_usd == null ? `≈ ${jetons} jetons` : `≈ ${jetons} jetons, ${dollars(u.cout_micro_usd)} $`;
+}
+
+/** Détail au survol. */
+export const detailUsage = (u) =>
+  `Usage estimé de l'IA : ${nombre(u.entree)} jetons envoyés, ${nombre(u.sortie)} reçus. Lecture des pièces jointes et titre non compris.`;
+
+/** Total d'une discussion ; `null` s'il y a moins de deux réponses mesurées. Le coût n'est donné
+ *  que si celui de chaque réponse est connu. */
+export function usageTotal(messages) {
+  const us = messages.map((m) => m.usage).filter(Boolean);
+  if (us.length < 2) return null;
+  const somme = (f) => us.reduce((t, u) => t + f(u), 0);
+  return {
+    entree: somme((u) => u.entree),
+    sortie: somme((u) => u.sortie),
+    cout_micro_usd: us.some((u) => u.cout_micro_usd == null) ? null : somme((u) => u.cout_micro_usd),
+  };
+}
