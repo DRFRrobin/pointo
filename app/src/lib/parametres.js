@@ -13,7 +13,7 @@ export const PAGES_PARAMETRES = [
   {
     id: "registre", titre: "Registre", icone: "registre", stockage: "Enregistré sur ce PC",
     intro: "Présentation des opérations dans le registre de chaque compte.",
-    retablir: ["colonnes", "memo_seconde_ligne", "prevision_registre"],
+    retablir: ["colonnes", "memo_seconde_ligne", "prevision_registre", "prevues_registre", "prevision_fenetre_basse", "prevues_fenetre_basse"],
   },
   {
     id: "ia", titre: "Intelligence artificielle", icone: "etincelle", separateur: true,

@@ -52,6 +52,9 @@ const DEFAUT = {
   taille: 100, theme: "systeme", accent: "#1d3bd1", animations: true, densite: "compacte",
   // Registre : colonnes Débit / Crédit, mémo en seconde ligne, courbe de prévision dépliée.
   colonnes: "debit_credit", memo_seconde_ligne: true, prevision_registre: true,
+  // Échéances à venir dépliées ; sur une fenêtre basse, la courbe et les échéances ont leur propre
+  // état, repliées d'origine pour laisser la place aux opérations.
+  prevues_registre: true, prevision_fenetre_basse: false, prevues_fenetre_basse: false,
   // Accueil : dépenses du mois en anneau ou en barre.
   forme_depenses: "anneau",
   // Barre latérale : « complete » (comptes et soldes) ou « icones » (réduite).

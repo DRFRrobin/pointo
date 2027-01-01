@@ -25,6 +25,15 @@ export function indexPourDate(lignes, date, tri = "date", decroissant = false) {
   return meilleur;
 }
 
+/**
+ * Fenêtre trop basse pour montrer à la fois la courbe, les échéances à venir et assez
+ * d'opérations : les deux premières sont alors repliées d'origine. `taille` : taille du texte en
+ * % (un texte agrandi prend autant de place qu'une fenêtre plus basse).
+ */
+export function fenetreBasse(hauteur, taille = 100) {
+  return hauteur > 0 && hauteur < 9 * taille;
+}
+
 /** Nombre de lignes et total (centimes, débits négatifs) des lignes sélectionnées. */
 export function totalSelection(lignes, ids) {
   let n = 0;
