@@ -32,5 +32,5 @@ Dépendances : core ← store ← (mcp, import utilise core) ← app. `cargo tes
 - Ressources adaptées au PC (`ressources.rs`, `memoire.rs`).
 - Commandes Tauri en `#[tauri::command(async)]` : les traitements longs ne figent pas la fenêtre.
 - Pointo en ligne sans serveur : moteur dans le navigateur, service worker « cache d'abord » (hors connexion ; une nouvelle version s'applique au 2e chargement). Sans IA, OCR, import, Money, téléphone, MCP, fichier-clé ni sauvegardes.
-- Site et Pointo en ligne publiés par `site.yml` à chaque changement de `site/`, `app/` ou `crates/` sur `main`.
+- Site et Pointo en ligne publiés par `site.yml` après chaque CI réussie sur `main`.
 - Releases auto quand la version de `Cargo.toml` change sur `main` (`.github/workflows/release.yml`).
