@@ -2463,5 +2463,12 @@
  "Bénéficiaires externes": "Destinatari esterni",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Scegli il destinatario del bonifico o scrivine il nome.",
  "Virement de « {0} » à « {1} »": "Bonifico da «{0}» a «{1}»",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Bonifico a una persona il cui conto non è in Pointo: nella scheda Bonifico, sceglila in «Destinatari esterni», o «+ Nuovo destinatario…» la prima volta. Il denaro esce dal conto, la riga mostra «il tuo conto → la persona» e conta come spesa, nella categoria che scegli. «Da» registra un bonifico ricevuto. L'elenco si gestisce in Categorie e beneficiari, scheda Destinatari."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Bonifico a una persona il cui conto non è in Pointo: nella scheda Bonifico, sceglila in «Destinatari esterni», o «+ Nuovo destinatario…» la prima volta. Il denaro esce dal conto, la riga mostra «il tuo conto → la persona» e conta come spesa, nella categoria che scegli. «Da» registra un bonifico ricevuto. L'elenco si gestisce in Categorie e beneficiari, scheda Destinatari.",
+ "Verrouillage automatique": "Blocco automatico",
+ "Redemander le mot de passe sans activité": "Richiedi di nuovo la password in caso di inattività",
+ "après 1 minute": "dopo 1 minuto",
+ "après {0} minutes": "dopo {0} minuti",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Il file viene salvato e poi chiuso. Un inserimento non confermato va perso.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Nessun effetto qui: la password è memorizzata su questo PC e il file si riaprirebbe senza chiedere nulla.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloccato dopo un periodo di inattività."
 }

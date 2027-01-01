@@ -2463,5 +2463,12 @@
  "Bénéficiaires externes": "Externe Überweisungsempfänger",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Wählen Sie den Überweisungsempfänger der Überweisung oder geben Sie den Namen ein.",
  "Virement de « {0} » à « {1} »": "Überweisung von „{0}“ an „{1}“",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Überweisung an eine Person, deren Konto nicht in Pointo ist: Wählen Sie sie im Reiter Überweisung unter „Externe Überweisungsempfänger“, beim ersten Mal „+ Neuer Überweisungsempfänger…“. Das Geld verlässt das Konto, die Zeile zeigt „Ihr Konto → die Person“ und zählt als Ausgabe in der Kategorie Ihrer Wahl. „Von“ erfasst eine erhaltene Überweisung. Die Liste verwalten Sie unter Kategorien und Empfänger, Reiter Überweisungsempfänger."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Überweisung an eine Person, deren Konto nicht in Pointo ist: Wählen Sie sie im Reiter Überweisung unter „Externe Überweisungsempfänger“, beim ersten Mal „+ Neuer Überweisungsempfänger…“. Das Geld verlässt das Konto, die Zeile zeigt „Ihr Konto → die Person“ und zählt als Ausgabe in der Kategorie Ihrer Wahl. „Von“ erfasst eine erhaltene Überweisung. Die Liste verwalten Sie unter Kategorien und Empfänger, Reiter Überweisungsempfänger.",
+ "Verrouillage automatique": "Automatische Sperre",
+ "Redemander le mot de passe sans activité": "Passwort bei Inaktivität erneut abfragen",
+ "après 1 minute": "nach 1 Minute",
+ "après {0} minutes": "nach {0} Minuten",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Die Datei wird gespeichert und dann geschlossen. Eine nicht bestätigte Eingabe geht verloren.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Hier ohne Wirkung: Das Passwort ist auf diesem PC gespeichert, die Datei würde sich ohne Abfrage wieder öffnen.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo hat sie nach einer Zeit ohne Aktivität gesperrt."
 }

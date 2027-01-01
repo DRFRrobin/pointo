@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import SaisieSecret from "./SaisieSecret.svelte";
   import { METHODES, methode, verifierSaisie } from "./lib/chiffrement.js";
+  import { reglages, appliquer as appliquerReglages } from "./lib/reglages.svelte.js";
+  import { DELAIS_VERROUILLAGE, delaiValide } from "./lib/verrouillage.js";
   import { etatChiffrement, definirChiffrement } from "./lib/api.js";
 
   let { onmodifie = () => {} } = $props();
@@ -72,6 +74,23 @@
       {/if}
     </p>
   </div>
+
+  {#if etat.chiffre}
+    <div class="carte">
+      <h3>Verrouillage automatique</h3>
+      {#if etat.memorise}
+        <p class="doux">Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.</p>
+      {:else}
+        <label class="case">
+          Redemander le mot de passe sans activité
+          <select value={delaiValide(reglages.verrouillage)} onchange={(e) => { reglages.verrouillage = Number(e.currentTarget.value); appliquerReglages(); }}>
+            {#each DELAIS_VERROUILLAGE as d}<option value={d}>{d === 0 ? "Jamais" : d === 1 ? "après 1 minute" : `après ${d} minutes`}</option>{/each}
+          </select>
+        </label>
+        <p class="doux">Le fichier est enregistré puis fermé. Une saisie non validée est perdue.</p>
+      {/if}
+    </div>
+  {/if}
 
   {#if etat.demo}
     <p class="doux">Le fichier de démonstration ne se chiffre pas : créez ou ouvrez votre propre fichier.</p>

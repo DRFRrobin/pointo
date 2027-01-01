@@ -2463,5 +2463,12 @@
  "Bénéficiaires externes": "Destinatários externos",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Escolha o destinatário da transferência ou escreva o nome.",
  "Virement de « {0} » à « {1} »": "Transferência de «{0}» para «{1}»",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferência para uma pessoa cuja conta não está no Pointo: no separador Transferência, escolha-a em «Destinatários externos», ou «+ Novo destinatário…» na primeira vez. O dinheiro sai da conta, a linha mostra «a sua conta → a pessoa» e conta como despesa, na categoria que escolher. «De» regista uma transferência recebida. A lista gere-se em Categorias e beneficiários, separador Destinatários."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transferência para uma pessoa cuja conta não está no Pointo: no separador Transferência, escolha-a em «Destinatários externos», ou «+ Novo destinatário…» na primeira vez. O dinheiro sai da conta, a linha mostra «a sua conta → a pessoa» e conta como despesa, na categoria que escolher. «De» regista uma transferência recebida. A lista gere-se em Categorias e beneficiários, separador Destinatários.",
+ "Verrouillage automatique": "Bloqueio automático",
+ "Redemander le mot de passe sans activité": "Voltar a pedir a palavra-passe sem atividade",
+ "après 1 minute": "após 1 minuto",
+ "après {0} minutes": "após {0} minutos",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "O ficheiro é guardado e depois fechado. Uma introdução não validada perde-se.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Sem efeito aqui: a palavra-passe está memorizada neste PC e o ficheiro voltaria a abrir sem pedir nada.",
+ "Pointo l'a verrouillé après un moment sans activité.": "O Pointo bloqueou-o após um período sem atividade."
 }

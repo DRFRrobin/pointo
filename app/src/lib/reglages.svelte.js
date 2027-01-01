@@ -4,6 +4,7 @@
 
 import { noelActif } from "./noel.js";
 import { versionWeb } from "./web.js";
+import { DELAI_VERROUILLAGE } from "./verrouillage.js";
 
 const CLE = "pointo.reglages";
 
@@ -62,6 +63,8 @@ const DEFAUT = {
   // Langue de l'interface (lib/langues) : null jusqu'au premier lancement, où l'on reprend celle
   // de Windows si Pointo la parle (sinon le français).
   langue: null,
+  // Fichier protégé : minutes sans activité avant de redemander le mot de passe (0 = jamais).
+  verrouillage: DELAI_VERROUILLAGE,
 };
 
 function lire() {

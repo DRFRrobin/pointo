@@ -2463,5 +2463,12 @@
  "Bénéficiaires externes": "External beneficiaries",
  "Choisissez le bénéficiaire du virement, ou tapez son nom.": "Choose the transfer's beneficiary, or type their name.",
  "Virement de « {0} » à « {1} »": "Transfer from “{0}” to “{1}”",
- "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab."
+ "Virement vers une personne dont le compte n'est pas dans Pointo : dans l'onglet Virement, choisissez-la sous « Bénéficiaires externes », ou « + Nouveau bénéficiaire… » la première fois. L'argent sort du compte, la ligne affiche « votre compte → la personne » et compte comme une dépense, dans la catégorie de votre choix. « Depuis » inscrit un virement reçu. La liste se gère dans Catégories et tiers, onglet Bénéficiaires.": "Transfer to a person whose account is not in Pointo: in the Transfer tab, choose them under “External beneficiaries”, or “+ New beneficiary…” the first time. The money leaves the account, the line shows “your account → the person” and counts as an expense, in the category of your choice. “From” records a transfer received. Manage the list in Categories and payees, Beneficiaries tab.",
+ "Verrouillage automatique": "Automatic lock",
+ "Redemander le mot de passe sans activité": "Ask for the password again when inactive",
+ "après 1 minute": "after 1 minute",
+ "après {0} minutes": "after {0} minutes",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "The file is saved, then closed. An entry you have not confirmed is lost.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "No effect here: the password is remembered on this PC, so the file would reopen without asking.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo locked it after a period of inactivity."
 }
