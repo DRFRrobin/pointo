@@ -2650,5 +2650,12 @@
  "{0} échéances demain": "{0} scadențe mâine",
  "{0} échéances le {1}": "{0} scadențe pe {1}",
  "Ouvrez Pointo pour voir le détail.": "Deschideți Pointo pentru detalii.",
- "et {0} de plus": "și încă {0}"
+ "et {0} de plus": "și încă {0}",
+ "Verrouillage automatique": "Blocare automată",
+ "Redemander le mot de passe sans activité": "Cere din nou parola în caz de inactivitate",
+ "après 1 minute": "după 1 minut",
+ "après {0} minutes": "după {0} minute",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Fișierul este salvat, apoi închis. O introducere nevalidată se pierde.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Fără efect aici: parola este memorată pe acest PC, fișierul s-ar redeschide fără să ceară nimic.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo l-a blocat după o perioadă de inactivitate."
 }

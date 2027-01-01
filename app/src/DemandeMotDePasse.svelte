@@ -4,7 +4,7 @@
   import SaisieSecret from "./SaisieSecret.svelte";
   import { ouvrirFichier } from "./lib/api.js";
 
-  let { chemin, forcer = false, onouvert = () => {}, onannuler = () => {} } = $props();
+  let { chemin, forcer = false, verrouille = false, onouvert = () => {}, onannuler = () => {} } = $props();
 
   let secret = $state({ mot_de_passe: "", fichier_cle: null });
   let avecCle = $state(false);
@@ -31,6 +31,7 @@
   <div class="boite carte" role="dialog" aria-modal="true" aria-labelledby="titre-mdp">
   <form class="formulaire" onsubmit={ouvrir}>
     <h3 id="titre-mdp">🔒 « {nom} » est protégé</h3>
+    {#if verrouille}<p class="doux">Pointo l'a verrouillé après un moment sans activité.</p>{/if}
     <p class="doux">Saisissez son mot de passe{avecCle ? " et choisissez son fichier-clé" : ""}.</p>
     <SaisieSecret bind:secret {avecCle} autofocus />
     {#if versionWeb}

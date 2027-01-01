@@ -2650,5 +2650,12 @@
  "{0} échéances demain": "{0} Fälligkeiten morgen",
  "{0} échéances le {1}": "{0} Fälligkeiten am {1}",
  "Ouvrez Pointo pour voir le détail.": "Öffnen Sie Pointo, um die Details zu sehen.",
- "et {0} de plus": "und {0} weitere"
+ "et {0} de plus": "und {0} weitere",
+ "Verrouillage automatique": "Automatische Sperre",
+ "Redemander le mot de passe sans activité": "Passwort bei Inaktivität erneut abfragen",
+ "après 1 minute": "nach 1 Minute",
+ "après {0} minutes": "nach {0} Minuten",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Die Datei wird gespeichert und dann geschlossen. Eine nicht bestätigte Eingabe geht verloren.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Hier ohne Wirkung: Das Passwort ist auf diesem PC gespeichert, die Datei würde sich ohne Abfrage wieder öffnen.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo hat sie nach einer Zeit ohne Aktivität gesperrt."
 }

@@ -2650,5 +2650,12 @@
  "{0} échéances demain": "{0} scadenze domani",
  "{0} échéances le {1}": "{0} scadenze il {1}",
  "Ouvrez Pointo pour voir le détail.": "Aprite Pointo per vedere i dettagli.",
- "et {0} de plus": "e altre {0}"
+ "et {0} de plus": "e altre {0}",
+ "Verrouillage automatique": "Blocco automatico",
+ "Redemander le mot de passe sans activité": "Richiedi di nuovo la password in caso di inattività",
+ "après 1 minute": "dopo 1 minuto",
+ "après {0} minutes": "dopo {0} minuti",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Il file viene salvato e poi chiuso. Un inserimento non confermato va perso.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Nessun effetto qui: la password è memorizzata su questo PC e il file si riaprirebbe senza chiedere nulla.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo lo ha bloccato dopo un periodo di inattività."
 }

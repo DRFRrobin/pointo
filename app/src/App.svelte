@@ -1,8 +1,10 @@
 <script>
   import { onMount } from "svelte";
   import { reprendre as reprendreEnvoiTelephone } from "./lib/telephone.svelte.js";
-  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, echeancesAVenir, planifierRappels, etatFichier, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
+  import { resumeComptes, definirTriComptes, actualiserTauxBce, version, demarragePret, verifierMiseAJour, installerMiseAJour, rechercherMajModuleOcr, mettreAJourModuleOcr, traiterEcheances, echeancesAVenir, planifierRappels, etatFichier, etatChiffrement, fermerFichier, enregistrerFichier, enregistrerCopie, choisirCopieFichier, enregistrerEtQuitter, ecouterFermeturePourMaj, ecouterVerrouPerdu, ouvrirFichier, erreurLancement, ouvertureEnCours, ecouterOuvertureExterne, etatAnnuler, annuler, refaire, listeBrouillons, ecouterBrouillons, fichierProtegeEnAttente, etatRessources, ecouterRessources } from "./lib/api.js";
   import { erreurProtege } from "./lib/chiffrement.js";
+  import { suiviInactivite } from "./lib/verrouillage.js";
+  import { chargement } from "./lib/chargement.svelte.js";
   import AValider from "./AValider.svelte";
   import ActionsMcp from "./ActionsMcp.svelte";
   import Bienvenue from "./Bienvenue.svelte";
@@ -830,6 +832,48 @@
     historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null });
   }
 
+  // Fichier protégé laissé ouvert : fermé après le délai choisi dans Gérer › Chiffrement, puis le
+  // mot de passe est redemandé. Pas en ligne (fermer le fichier demande d'abord de le télécharger),
+  // ni si le mot de passe est mémorisé sur ce PC : le fichier se rouvrirait sans rien demander.
+  let verrouille = $state(false);
+  let verrouillageEnCours = false;
+  const inactivite = suiviInactivite(() => reglages.verrouillage);
+
+  async function verrouiller() {
+    if (verrouillageEnCours || !fichier?.ouvert || fichier.demo || chargement.taches.length) return;
+    verrouillageEnCours = true;
+    try {
+      const e = await etatChiffrement();
+      if (!e.chiffre || e.memorise) return inactivite.repartir();
+      const chemin = fichier.chemin;
+      await fermer();
+      paletteOuverte = guideOuvert = visiteOuverte = raccourcisOuverts = false;
+      verrouille = true;
+      protegeExterne = chemin;
+      inactivite.repartir();
+    } catch {
+      // Fichier occupé un instant : nouvel essai à la vérification suivante.
+    } finally {
+      verrouillageEnCours = false;
+    }
+  }
+
+  onMount(() => {
+    if (versionWeb) return;
+    const gestes = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"];
+    // En capture : un geste arrêté par un écran compte aussi. Un geste qui arrive trop tard (PC
+    // sorti de veille) verrouille au lieu de prolonger.
+    const geste = () => {
+      if (!inactivite.activite()) verrouiller();
+    };
+    for (const g of gestes) window.addEventListener(g, geste, { capture: true, passive: true });
+    const minuterie = setInterval(() => inactivite.ecoule() && verrouiller(), 5000);
+    return () => {
+      for (const g of gestes) window.removeEventListener(g, geste, { capture: true });
+      clearInterval(minuterie);
+    };
+  });
+
   async function reprendreVerrou() {
     erreur = "";
     const chemin = fichier.chemin;
@@ -850,7 +894,7 @@
 </script>
 
 {#if protegeExterne}
-  <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} onouvert={(e) => { protegeExterne = null; protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; }} />
+  <DemandeMotDePasse chemin={protegeExterne} forcer={protegeForcer} {verrouille} onouvert={(e) => { protegeExterne = null; verrouille = false; inactivite.repartir(); protegeForcer = false; erreurOuverture = ""; fichier = e; onglet = "accueil"; params = null; historique = nouvelHistorique({ onglet: "accueil", compte: null, params: null }); modifie(); }} onannuler={() => { protegeExterne = null; protegeForcer = false; verrouille = false; }} />
 {/if}
 
 <svelte:window bind:innerWidth={largeur} onkeydown={clavier} onclick={preparerRetour} onpopstate={gesteRetour} onpointerdown={clicAilleurs} onmouseup={boutonSouris} oncontextmenu={menuGeneral} />

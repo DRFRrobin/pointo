@@ -2650,5 +2650,12 @@
  "{0} échéances demain": "{0} vervaldata morgen",
  "{0} échéances le {1}": "{0} vervaldata op {1}",
  "Ouvrez Pointo pour voir le détail.": "Open Pointo om de details te zien.",
- "et {0} de plus": "en nog {0}"
+ "et {0} de plus": "en nog {0}",
+ "Verrouillage automatique": "Automatische vergrendeling",
+ "Redemander le mot de passe sans activité": "Wachtwoord opnieuw vragen bij inactiviteit",
+ "après 1 minute": "na 1 minuut",
+ "après {0} minutes": "na {0} minuten",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "Het bestand wordt opgeslagen en daarna gesloten. Niet-bevestigde invoer gaat verloren.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "Geen effect hier: het wachtwoord is op deze pc onthouden, het bestand zou zonder vragen weer opengaan.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo heeft het na een tijd zonder activiteit vergrendeld."
 }

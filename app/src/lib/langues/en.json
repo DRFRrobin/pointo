@@ -2650,5 +2650,12 @@
  "{0} échéances demain": "{0} due tomorrow",
  "{0} échéances le {1}": "{0} due on {1}",
  "Ouvrez Pointo pour voir le détail.": "Open Pointo to see the details.",
- "et {0} de plus": "and {0} more"
+ "et {0} de plus": "and {0} more",
+ "Verrouillage automatique": "Automatic lock",
+ "Redemander le mot de passe sans activité": "Ask for the password again when inactive",
+ "après 1 minute": "after 1 minute",
+ "après {0} minutes": "after {0} minutes",
+ "Le fichier est enregistré puis fermé. Une saisie non validée est perdue.": "The file is saved, then closed. An entry you have not confirmed is lost.",
+ "Sans effet ici : le mot de passe est mémorisé sur ce PC, le fichier se rouvrirait sans rien demander.": "No effect here: the password is remembered on this PC, so the file would reopen without asking.",
+ "Pointo l'a verrouillé après un moment sans activité.": "Pointo locked it after a period of inactivity."
 }
