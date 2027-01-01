@@ -2673,5 +2673,9 @@
  "1 copie": "1 kopie",
  "{0} copies": "{0} kopieën",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "De ruimte die back-ups innemen staat boven de lijst. ‘Limiet per map’ stelt een maximum in (eerst geen): de oudste worden dan na uw bevestiging verwijderd, maar nooit de 5 recentste of de laatste van een eerdere dag."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "De ruimte die back-ups innemen staat boven de lijst. ‘Limiet per map’ stelt een maximum in (eerst geen): de oudste worden dan na uw bevestiging verwijderd, maar nooit de 5 recentste of de laatste van een eerdere dag.",
+ "≈ {0} jetons": "≈ {0} tokens",
+ "≈ {0} jetons, {1} $": "≈ {0} tokens, {1} $",
+ "Cette discussion : {0}": "Dit gesprek: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Geschat AI-gebruik: {0} tokens verzonden, {1} ontvangen. Lezen van bijlagen en titel niet inbegrepen."
 }

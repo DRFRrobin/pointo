@@ -8,7 +8,7 @@
 //!   OpenRouter… en ligne (`{racine}/chat/completions`, `{racine}/models`), avec une clé
 //!   envoyée en `Authorization: Bearer`. Si le service refuse le schéma JSON strict, la
 //!   requête est rejouée sans lui ([`sans_schema_strict`]).
-//! - **Claude** : API Messages d'Anthropic (`/v1/messages`, `/v1/models/{modele}`). La photo
+//! - **Claude** : API Messages d'Anthropic (`/v1/messages`, `/v1/models`). La photo
 //!   est envoyée à Anthropic ; la clé vient du gestionnaire d'identifiants de Windows.
 //!
 //! Les montants transitent en **centimes entiers** (pas de nombres à virgule), et la réponse
@@ -23,8 +23,9 @@ use crate::{ArticleExtrait, ErreurIa, ReglagesIa, Service, TicketExtrait};
 
 /// Adresse par défaut de LM Studio.
 pub const ADRESSE_LM_STUDIO: &str = "http://localhost:1234";
-/// Modèle Claude proposé par défaut.
-pub const MODELE_CLAUDE: &str = "claude-opus-5-5";
+/// Modèle Claude utilisé tant qu'aucun n'est choisi. « Tester la connexion » propose le dernier
+/// Opus de la liste d'Anthropic : un nouveau modèle ne demande pas de version de Pointo.
+pub const MODELE_CLAUDE: &str = "claude-opus-5-6";
 pub(crate) const API_ANTHROPIC: &str = "https://api.anthropic.com";
 const VERSION_ANTHROPIC: &str = "2026-10-21";
 /// Sur un refus de sécurité, l'API rejoue la requête sur un modèle de repli (côté serveur).
@@ -689,8 +690,7 @@ pub(crate) fn consigne_json(consigne: &str, schema: &Value) -> String {
     )
 }
 
-/// Requête « Tester la connexion » : liste des modèles (LM Studio et services compatibles) ou
-/// fiche du modèle (Claude).
+/// Requête « Tester la connexion » : liste des modèles du fournisseur.
 ///
 /// Pour LM Studio, l'API native (`/api/v0/models`) dit en plus quels modèles lisent les images
 /// (`type: "vlm"`) et lesquels sont chargés ; si elle manque (ancienne version), l'application
@@ -728,9 +728,9 @@ pub fn requete_test(reglages: &ReglagesIa, cle: Option<&str>) -> Result<RequeteH
                 corps: None,
             })
         }
-        ReglagesIa::Claude { modele } => Ok(RequeteHttp {
+        ReglagesIa::Claude { .. } => Ok(RequeteHttp {
             methode: "GET",
-            url: format!("{API_ANTHROPIC}/v1/models/{modele}"),
+            url: format!("{API_ANTHROPIC}/v1/models?limit=1000"),
             entetes: entetes_anthropic(cle)?,
             corps: None,
         }),
@@ -1003,12 +1003,86 @@ pub fn lire_reponse_test(
             };
             Ok(resultat_liste(service, modele, &v))
         }
-        ReglagesIa::Claude { modele } => Ok(ResultatTest {
-            message: format!("Connexion à Claude réussie ({modele})."),
-            modeles: Vec::new(),
-            modele_propose: None,
-        }),
+        ReglagesIa::Claude { modele } => {
+            let v: Value = serde_json::from_str(corps)
+                .map_err(|e| ErreurIa::ReponseInvalide(e.to_string()))?;
+            Ok(resultat_claude(modele, &v))
+        }
         ReglagesIa::AgentAcp { modele } => resultat_test_acp(modele, corps),
+    }
+}
+
+/// « Tester la connexion » de Claude : les modèles ouverts à cette clé, du plus récent au plus
+/// ancien. Le modèle choisi est gardé ; sans choix, ou s'il a été retiré, le dernier Opus est
+/// proposé.
+fn resultat_claude(modele: &str, v: &Value) -> ResultatTest {
+    let mut liste: Vec<&Value> = v
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    // Dates ISO 8601 : l'ordre du texte est celui du temps.
+    let date = |m: &Value| {
+        m.get("created_at")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    liste.sort_by_key(|m| std::cmp::Reverse(date(m)));
+    let modeles: Vec<ModeleDisponible> = liste
+        .iter()
+        .filter_map(|m| {
+            Some(ModeleDisponible {
+                id: m.get("id")?.as_str()?.to_owned(),
+                vision: m
+                    .pointer("/capabilities/image_input/supported")
+                    .and_then(Value::as_bool),
+                charge: None,
+            })
+        })
+        .collect();
+    let modele = modele.trim();
+    // Un nom court (« claude-haiku-4-5 ») désigne le modèle daté de la liste.
+    let connu = modeles.iter().any(|m| {
+        m.id.strip_prefix(modele).is_some_and(|r| {
+            r.is_empty() || (r.len() == 9 && r.starts_with('-') && r[1..].parse::<u32>().is_ok())
+        })
+    });
+    let dernier = modeles
+        .iter()
+        .find(|m| m.id.starts_with("claude-opus-"))
+        .or(modeles.first())
+        .map(|m| m.id.clone());
+    let (message, modele_propose) = match dernier {
+        None => ("Connexion à Claude réussie.".to_owned(), None),
+        Some(d) if modele.is_empty() => (
+            format!("Connexion à Claude réussie. Modèle proposé : {d}."),
+            Some(d),
+        ),
+        Some(d) if !connu => (
+            format!(
+                "Connexion à Claude réussie, mais le modèle « {modele} » n'est plus proposé. \
+                 Modèle conseillé : {d}."
+            ),
+            Some(d),
+        ),
+        Some(d) if modele.starts_with("claude-opus-") && d != modele => (
+            format!(
+                "Connexion à Claude réussie ({modele}). Un modèle plus récent est dans la \
+                 liste : {d}."
+            ),
+            Some(modele.to_owned()),
+        ),
+        Some(_) => (
+            format!("Connexion à Claude réussie ({modele})."),
+            Some(modele.to_owned()),
+        ),
+    };
+    ResultatTest {
+        message,
+        modeles,
+        modele_propose,
     }
 }
 
@@ -1564,7 +1638,7 @@ mod tests {
             .entetes
             .contains(&("anthropic-version".into(), "2026-10-21".into())));
         let corps = r.corps.unwrap();
-        assert_eq!(corps["model"], "claude-opus-5-5");
+        assert_eq!(corps["model"], MODELE_CLAUDE);
         assert_eq!(corps["fallbacks"], "default");
         assert_eq!(corps["output_config"]["format"]["type"], "json_schema");
         assert_eq!(
@@ -1726,7 +1800,30 @@ mod tests {
         assert_eq!(t.modele_propose.as_deref(), Some("qwen2.5-vl-7b"));
 
         let r = requete_test(&claude(), Some("k")).unwrap();
-        assert_eq!(r.url, "https://api.anthropic.com/v1/models/claude-opus-5-5");
+        assert_eq!(r.url, "https://api.anthropic.com/v1/models?limit=1000");
+        let liste = r#"{"data":[
+            {"id":"claude-opus-5-5","created_at":"2026-08-01T00:00:00Z"},
+            {"id":"claude-haiku-4-5-20251001","created_at":"2025-10-01T00:00:00Z"},
+            {"id":"claude-sonnet-9","created_at":"2028-02-01T00:00:00Z"},
+            {"id":"claude-opus-9","created_at":"2028-01-01T00:00:00Z",
+             "capabilities":{"image_input":{"supported":true}}}]}"#;
+        let test = |modele: &str| {
+            let r = ReglagesIa::Claude {
+                modele: modele.into(),
+            };
+            lire_reponse_test(&r, 200, liste).unwrap()
+        };
+        let t = test("");
+        assert_eq!(t.modele_propose.as_deref(), Some("claude-opus-9"));
+        assert_eq!(t.modeles[1].vision, Some(true));
+        let t = test("claude-opus-5-5");
+        assert_eq!(t.modele_propose.as_deref(), Some("claude-opus-5-5"));
+        assert!(t.message.contains("plus récent") && t.message.contains("claude-opus-9"));
+        let t = test("claude-haiku-4-5");
+        assert_eq!(t.modele_propose.as_deref(), Some("claude-haiku-4-5"));
+        let t = test("claude-opus-4");
+        assert!(t.message.contains("n'est plus proposé"), "{}", t.message);
+        assert_eq!(t.modele_propose.as_deref(), Some("claude-opus-9"));
         let refus = r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#;
         let e = lire_reponse_test(&claude(), 401, refus)
             .unwrap_err()

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MODES, libelleMode, quand, filtrerDiscussions, etatModification } from "./assistant.js";
+import { MODES, libelleMode, quand, filtrerDiscussions, etatModification, texteUsage, usageTotal } from "./assistant.js";
 
 test("trois modes, « À confirmer » par défaut", () => {
   assert.deepEqual(MODES.map(([m]) => m), ["manuel", "automatique", "desactive"]);
@@ -131,4 +131,14 @@ test("modifier un message envoyé : possible, bloqué par une modification appli
   // Discussion enregistrée avant « Modifier » (pas de point de reprise), ou message disparu.
   assert.equal(etatModification([msg(null)], 0), "impossible");
   assert.equal(etatModification([], 3), "impossible");
+});
+
+test("usage de l'IA : jetons, coût si connu, total de la discussion", () => {
+  const a = { entree: 12000, sortie: 400, cout_micro_usd: 56000 };
+  const b = { entree: 100, sortie: 10, cout_micro_usd: null };
+  assert.equal(texteUsage(a), "≈ 12 400 jetons, 0,06 $");
+  assert.equal(texteUsage(b), "≈ 110 jetons");
+  assert.equal(usageTotal([{ usage: a }, { usage: null }]), null);
+  assert.equal(usageTotal([{ usage: a }, { usage: a }]).cout_micro_usd, 112000);
+  assert.equal(usageTotal([{ usage: a }, { usage: b }]).cout_micro_usd, null);
 });

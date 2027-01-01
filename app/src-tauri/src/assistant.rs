@@ -23,8 +23,8 @@ use std::task::{Poll, Waker};
 use pointo_core::date::{self, Date};
 use pointo_core::OperationId;
 use pointo_ia::assistant::{
-    lire_reponse_assistant, requete_assistant, DefinitionOutil, ModeActions, ResultatAppel, Tour,
-    TOURS_MAX,
+    lire_reponse_assistant, requete_assistant, usage_de, DefinitionOutil, ModeActions,
+    ResultatAppel, Tour, Usage, TOURS_MAX,
 };
 use pointo_ia::client::RequeteHttp;
 use pointo_ia::ReglagesIa;
@@ -215,6 +215,9 @@ pub struct Message {
     /// boutons sous la réponse ; absent des discussions enregistrées avant elles.
     #[serde(default)]
     pub choix: Vec<String>,
+    /// Consommation de la réponse (absente des discussions enregistrées avant elle).
+    #[serde(default)]
+    pub usage: Option<Usage>,
 }
 
 #[derive(Debug, Default)]
@@ -496,6 +499,8 @@ pub struct ReponseAssistant {
     pub outils: Vec<String>,
     pub brouillon_ajoute: bool,
     pub choix: Vec<String>,
+    /// Total de toutes les demandes faites au modèle pour cette question.
+    pub usage: Usage,
 }
 
 /// Outil propre à l'écran de discussion : des réponses toutes prêtes, en boutons.
@@ -583,10 +588,14 @@ where
     // Une réponse vide (par exemple des appels d'outils écrits en texte, retirés mais
     // illisibles) est redemandée une fois.
     let mut relancee = false;
+    let mut usage = Usage::default();
     for _ in 0..=TOURS_MAX {
         let requete = requete_assistant(reglages, cle, &historique, &outils_def, aujourd_hui, mode)
             .map_err(msg)?;
-        let (statut, corps) = envoyer(requete).await?;
+        let (statut, corps) = envoyer(requete.clone()).await?;
+        if (200..300).contains(&statut) {
+            usage.ajouter(&usage_de(reglages, &requete, &corps));
+        }
         let tour = lire_reponse_assistant(reglages, statut, &corps).map_err(msg)?;
         let Tour::Reponse { texte, appels, .. } = &tour else {
             return Err("réponse inattendue du modèle".into());
@@ -609,6 +618,7 @@ where
                 outils,
                 brouillon_ajoute,
                 choix,
+                usage,
             });
         }
         let mut resultats = Vec::new();
@@ -983,6 +993,7 @@ where
                 actions: faites,
                 historique_avant: Some(historique_avant),
                 choix: r.choix,
+                usage: Some(r.usage),
             }
         }
         // Le modèle n'a pas conclu, mais des modifications ont pu être faites : elles restent
@@ -1002,6 +1013,7 @@ where
             brouillon_ajoute: false,
             historique_avant: None,
             choix: Vec::new(),
+            usage: None,
             actions: faites
                 .into_iter()
                 .map(|mut a| {
@@ -1944,6 +1956,7 @@ mod tests {
             actions: Vec::new(),
             historique_avant: None,
             choix: Vec::new(),
+            usage: None,
         };
         let mut piege = message(ticket(r"\\inconnu\x\a.jpg", r"\\inconnu\x\a.jpg"));
         let compte = f.lister_comptes().unwrap()[0].id.0;
@@ -3148,6 +3161,7 @@ Pour identifier vos plus grosses dépenses individuelles, je cherche les opérat
                 actions: Vec::new(),
                 historique_avant: None,
                 choix: Vec::new(),
+                usage: None,
             }],
         };
         c.nettoyer();

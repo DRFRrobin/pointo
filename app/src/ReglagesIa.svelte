@@ -16,7 +16,9 @@
   // `onetat` reçoit l'état à afficher dans la navigation des Paramètres : { texte, type }.
   let { onetat = () => {} } = $props();
 
-  const MODELE_CLAUDE = "claude-opus-5-5";
+  // Utilisé tant qu'aucun modèle n'est choisi (identique à pointo-ia, MODELE_CLAUDE) :
+  // « Tester la connexion » propose le dernier Opus de la liste d'Anthropic.
+  const MODELE_CLAUDE = "claude-opus-5-6";
 
   // Une ligne par fournisseur : ce qui est gratuit, et ce qui part sur Internet.
   const GROUPES = [
@@ -59,7 +61,7 @@
     groq: { adresse: "https://api.groq.com/openai/v1", modele: "meta-llama/llama-4-scout-17b-16e-instruct" },
     openrouter: { adresse: "https://openrouter.ai/api/v1", modele: "openrouter/free" },
     autre: { adresse: "", modele: "" },
-    claude: { adresse: "", modele: MODELE_CLAUDE },
+    claude: { adresse: "", modele: "" },
     agent_acp: { adresse: "", modele: "" },
   };
   // Où obtenir la clé ; `requise` : sans elle, rien ne part.
@@ -313,14 +315,15 @@
   /** Teste une IA ; renvoie le message affiché. `proposer` : prendre le modèle conseillé par le test. */
   async function testerUne(id, proposer = true) {
     try {
-      const r = await testerIa(reglagesDe(id));
+      const reglages = reglagesDe(id);
+      // Aucun modèle Claude choisi : le test propose le plus récent.
+      if (id === "claude" && !(modeles[id] ?? "").trim()) reglages.modele = "";
+      const r = await testerIa(reglages);
       testes[id] = { ok: true, texte: r.message };
-      if (id !== "claude") {
-        trouves[id] = r.modeles;
-        if (r.modele_propose && (proposer || !(modeles[id] ?? "").trim())) {
-          modeles[id] = r.modele_propose;
-          if (id === choix) saisieManuelle = false;
-        }
+      trouves[id] = r.modeles;
+      if (r.modele_propose && (proposer || !(modeles[id] ?? "").trim())) {
+        modeles[id] = r.modele_propose;
+        if (id === choix) saisieManuelle = false;
       }
       return { ok: true, texte: r.message };
     } catch (e) {
@@ -517,7 +520,7 @@
       {:else}
         <label>Modèle
           <input bind:value={modeles[choix]}
-            placeholder={DEFAUTS[choix].modele || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : choix === "agent_acp" ? "vide : modèle par défaut de l'agent" : "identifiant du modèle")} />
+            placeholder={DEFAUTS[choix].modele || (choix === "claude" ? MODELE_CLAUDE : "") || (LOCAUX.includes(choix) ? "cliquez sur « Tester la connexion »" : choix === "agent_acp" ? "vide : modèle par défaut de l'agent" : "identifiant du modèle")} />
         </label>
       {/if}
       {#if CLES[choix] && fichierOuvert}

@@ -2673,5 +2673,9 @@
  "1 copie": "1 copy",
  "{0} copies": "{0} copies",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "The space used by backups is shown above the list. “Limit per folder” sets a maximum (none at first): the oldest are then deleted, after you confirm, but never the 5 most recent nor the last one from an earlier day."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "The space used by backups is shown above the list. “Limit per folder” sets a maximum (none at first): the oldest are then deleted, after you confirm, but never the 5 most recent nor the last one from an earlier day.",
+ "≈ {0} jetons": "≈ {0} tokens",
+ "≈ {0} jetons, {1} $": "≈ {0} tokens, {1} $",
+ "Cette discussion : {0}": "This conversation: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Estimated AI usage: {0} tokens sent, {1} received. Reading attachments and the title are not included."
 }

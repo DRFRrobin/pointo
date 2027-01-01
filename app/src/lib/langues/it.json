@@ -2673,5 +2673,9 @@
  "1 copie": "1 copia",
  "{0} copies": "{0} copie",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Lo spazio occupato dai backup è indicato sopra l'elenco. «Limite per cartella» fissa un massimo (nessuno all'inizio): i più vecchi vengono allora eliminati, dopo la tua conferma, ma mai i 5 più recenti né l'ultimo di un giorno precedente."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Lo spazio occupato dai backup è indicato sopra l'elenco. «Limite per cartella» fissa un massimo (nessuno all'inizio): i più vecchi vengono allora eliminati, dopo la tua conferma, ma mai i 5 più recenti né l'ultimo di un giorno precedente.",
+ "≈ {0} jetons": "≈ {0} token",
+ "≈ {0} jetons, {1} $": "≈ {0} token, {1} $",
+ "Cette discussion : {0}": "Questa conversazione: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Uso stimato dell'IA: {0} token inviati, {1} ricevuti. Lettura degli allegati e titolo esclusi."
 }

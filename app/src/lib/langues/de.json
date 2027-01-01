@@ -2673,5 +2673,9 @@
  "1 copie": "1 Kopie",
  "{0} copies": "{0} Kopien",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Der von den Sicherungen belegte Speicherplatz steht über der Liste. „Limit pro Ordner“ legt ein Maximum fest (anfangs keines): Die ältesten werden dann nach Ihrer Bestätigung gelöscht, aber nie die 5 neuesten oder die letzte eines früheren Tages."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Der von den Sicherungen belegte Speicherplatz steht über der Liste. „Limit pro Ordner“ legt ein Maximum fest (anfangs keines): Die ältesten werden dann nach Ihrer Bestätigung gelöscht, aber nie die 5 neuesten oder die letzte eines früheren Tages.",
+ "≈ {0} jetons": "≈ {0} Token",
+ "≈ {0} jetons, {1} $": "≈ {0} Token, {1} $",
+ "Cette discussion : {0}": "Diese Unterhaltung: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Geschätzte KI-Nutzung: {0} Token gesendet, {1} empfangen. Lesen der Anhänge und Titel nicht enthalten."
 }

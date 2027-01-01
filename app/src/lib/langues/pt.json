@@ -2673,5 +2673,9 @@
  "1 copie": "1 cópia",
  "{0} copies": "{0} cópias",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "O espaço ocupado pelas cópias de segurança é mostrado acima da lista. «Limite por pasta» fixa um máximo (nenhum no início): as mais antigas são então eliminadas, após a sua confirmação, mas nunca as 5 mais recentes nem a última de um dia anterior."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "O espaço ocupado pelas cópias de segurança é mostrado acima da lista. «Limite por pasta» fixa um máximo (nenhum no início): as mais antigas são então eliminadas, após a sua confirmação, mas nunca as 5 mais recentes nem a última de um dia anterior.",
+ "≈ {0} jetons": "≈ {0} tokens",
+ "≈ {0} jetons, {1} $": "≈ {0} tokens, {1} $",
+ "Cette discussion : {0}": "Esta conversa: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Uso estimado da IA: {0} tokens enviados, {1} recebidos. Leitura dos anexos e título não incluídos."
 }

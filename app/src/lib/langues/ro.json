@@ -2673,5 +2673,9 @@
  "1 copie": "1 copie",
  "{0} copies": "{0} copii",
  "{0} Go": "{0} GB",
- "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Spațiul ocupat de copiile de siguranță este afișat deasupra listei. „Limită per dosar” stabilește un maxim (niciunul la început): cele mai vechi sunt atunci șterse, după confirmarea dvs., dar niciodată cele mai recente 5 și nici ultima dintr-o zi anterioară."
+ "La place occupée par les sauvegardes est affichée au-dessus de la liste. « Limite par dossier » fixe un maximum (aucun au départ) : les plus anciennes sont alors supprimées, après votre confirmation, mais jamais les 5 plus récentes ni la dernière d'un jour précédent.": "Spațiul ocupat de copiile de siguranță este afișat deasupra listei. „Limită per dosar” stabilește un maxim (niciunul la început): cele mai vechi sunt atunci șterse, după confirmarea dvs., dar niciodată cele mai recente 5 și nici ultima dintr-o zi anterioară.",
+ "≈ {0} jetons": "≈ {0} tokeni",
+ "≈ {0} jetons, {1} $": "≈ {0} tokeni, {1} $",
+ "Cette discussion : {0}": "Această conversație: {0}",
+ "Usage estimé de l'IA : {0} jetons envoyés, {1} reçus. Lecture des pièces jointes et titre non compris.": "Utilizare estimată a IA: {0} tokeni trimiși, {1} primiți. Citirea atașamentelor și titlul nu sunt incluse."
 }
