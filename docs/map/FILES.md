@@ -39,7 +39,7 @@ Interface Svelte (`app/src`) : voir UI.md. Schéma de base : DATA.md.
 - `pointo-telephone/src` : `lib.rs` code, HKDF · `chiffrement.rs` AES-GCM · `photo.rs` vérification JPEG/PNG · `file.rs` file `tickets-recus` · `qr.rs` QR SVG.
 
 ## app/src-tauri (crate pointo-app)
-- `tauri.conf.json` (id `fr.pointo.app`, associations de fichiers, bundles), `capabilities/` (`default.json` fenêtre principale, `demarrage.json` écran de démarrage), `build.rs`, `installateur/` (NSIS `hooks.nsh`, `French.nsh`, images BMP + générateur).
+- `tauri.conf.json` (id `fr.pointo.app`, associations de fichiers, bundles), `capabilities/` (`default.json` fenêtre principale, `demarrage.json` écran de démarrage), `build.rs`, `installateur/` (NSIS `hooks.nsh`, `French.nsh` et `English.nsh` (mêmes chaînes ; l'anglais sert aux autres langues de Windows), images BMP + générateur).
 - `src/main.rs` : modules, `generate_handler!` (toutes les commandes), démarrage, `--mcp`.
 - `lecture.rs` : lecture d'un fichier choisi avec taille maximale, `chemin_reseau`.
 - Session et fichier : `session.rs` (`Etat`, `Session`) · `nouveau_fichier.rs` assistant de création · `chiffrement.rs` protection · `association.rs`, `icone_fichiers.rs` .pointo dans Windows.

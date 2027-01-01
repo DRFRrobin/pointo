@@ -266,7 +266,7 @@
       reglesProposees = [];
       onmodifie();
     } catch (e) {
-      reglesMessage = `${n ? `${pluriel(n, "règle")} ${n > 1 ? "créées" : "créée"}, puis ` : ""}erreur : ${e}`;
+      reglesMessage = n > 1 ? `${n} règles créées, puis erreur : ${e}` : n ? `${n} règle créée, puis erreur : ${e}` : `Erreur : ${e}`;
     }
   }
 
@@ -372,7 +372,7 @@
           <select bind:value={compteOfx}>
             {#each apercu.comptes_ofx as c}
               <option value={c.id}>
-                {c.id} · {c.nb_lignes} opération(s){c.solde ? ` · solde ${c.solde}` : ""}{c.date_solde ? ` au ${c.date_solde}` : ""}
+                {c.id} · {c.nb_lignes > 1 ? `${c.nb_lignes} opérations` : `${c.nb_lignes} opération`}{c.solde ? ` · solde ${c.solde}` : ""}{c.date_solde ? ` au ${c.date_solde}` : ""}
               </option>
             {/each}
           </select>

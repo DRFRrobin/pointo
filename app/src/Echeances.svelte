@@ -99,7 +99,7 @@
   let abonnements = $state(null); // abonnements détectés (3.5)
 
   const JOURS_SEMAINE = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
-  const PERIODES = { jours: "jour(s)", semaines: "semaine(s)", mois: "mois" };
+  const PERIODES = { jours: ["jour", "jours"], semaines: ["semaine", "semaines"], mois: ["mois", "mois"] };
 
   async function charger() {
     try {
@@ -226,7 +226,10 @@
   const libelleJour = (j) =>
     typeof j === "string" ? (j === "dernier_du_mois" ? "dernier jour du mois" : "même jour que le début")
     : "fixe" in j ? `le ${j.fixe}` : `${j.nieme_jour_semaine.rang === 5 ? "dernier" : j.nieme_jour_semaine.rang + "e"} ${j.nieme_jour_semaine.jour}`;
-  const libelleFreq = (f) => `tous les ${f.intervalle === 1 ? "" : f.intervalle + " "}${PERIODES[f.periode]}`;
+  const libelleFreq = ({ intervalle: n, periode }) =>
+    periode === "jours" ? (n > 1 ? `tous les ${n} jours` : "tous les jours")
+    : periode === "semaines" ? (n > 1 ? `toutes les ${n} semaines` : "toutes les semaines")
+    : n > 1 ? `tous les ${n} mois` : "tous les mois";
 </script>
 
 <div class="entete-page">
@@ -280,7 +283,7 @@
             class:choisi={jour.date === jourChoisi}
             class:passe={jour.date < auj}
             role="gridcell"
-            aria-label="{dateFr(jour.date)} : {jour.items.length} échéance(s)"
+            aria-label="{dateFr(jour.date)} : {jour.items.length > 1 ? `${jour.items.length} échéances` : `${jour.items.length} échéance`}"
             onclick={() => (jourChoisi = jour.date)}
           >
             <span class="num">{Number(jour.date.slice(8))}</span>
@@ -369,7 +372,7 @@
       <div class="champ">Tous les
         <span class="paire">
           <input type="number" min="1" style="width:4rem" bind:value={formulaire.frequence.intervalle} aria-label="Intervalle" />
-          <select bind:value={formulaire.frequence.periode} aria-label="Période">{#each Object.entries(PERIODES) as [k, v]}<option value={k}>{v}</option>{/each}</select>
+          <select bind:value={formulaire.frequence.periode} aria-label="Période">{#each Object.entries(PERIODES) as [k, v]}<option value={k}>{v[formulaire.frequence.intervalle > 1 ? 1 : 0]}</option>{/each}</select>
         </span>
       </div>
       {#if formulaire.frequence.periode === "mois"}

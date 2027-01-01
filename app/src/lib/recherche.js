@@ -9,7 +9,9 @@ export function noter(entree, recherche, traduire = (x) => x) {
   if (!cherches.length) return 1;
   const libelle = normal(`${entree.libelle} ${traduire(entree.libelle)}`);
   const duLibelle = mots(libelle);
-  const annexes = normal(`${entree.mots ?? ""} ${entree.detail ?? ""} ${entree.groupe ?? ""}`);
+  // Mots-clés et détail aussi dans la langue de l'interface (« budget », « rent »…).
+  const aCote = [entree.mots, entree.detail, entree.groupe].filter(Boolean);
+  const annexes = normal([...aCote, ...aCote.map(traduire)].join(" "));
   const desAnnexes = mots(annexes);
   let note = libelle.startsWith(cherches.join(" ")) ? 50 : 0;
   for (const m of cherches) {

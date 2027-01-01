@@ -3,7 +3,7 @@
 ; Ce fichier est inclus par le modèle de Tauri juste après MUI2.nsh et avant ses propres réglages
 ; de l'interface : les `!define MUI_*` ci-dessous habillent donc l'assistant (images dans
 ; tauri.conf.json, bundle > windows > nsis > headerImage et sidebarImage). Les textes viennent de
-; French.nsh (chaînes `pointo*`), lu plus tard : ils peuvent utiliser ${PRODUCTNAME} et ${VERSION}.
+; English.nsh et French.nsh (chaînes `pointo*`), lus plus tard : ils peuvent utiliser ${PRODUCTNAME} et ${VERSION}.
 
 ; Bandeau des pages intérieures : image à droite, le titre et le sous-titre restent à gauche.
 !define MUI_HEADERIMAGE_RIGHT

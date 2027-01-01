@@ -368,7 +368,7 @@
       confirmeAjustement = false;
       await recharger();
       onmodifie();
-      annoncer(`Rapprochement terminé : ${n} opération(s) rapprochée(s).`);
+      annoncer(n > 1 ? `Rapprochement terminé : ${n} opérations rapprochées.` : `Rapprochement terminé : ${n} opération rapprochée.`);
     } catch (e) {
       erreur = String(e);
     }
@@ -786,7 +786,9 @@
       await recharger();
       onmodifie();
       if (liste.length > 1) {
-        if (n) confirmer(`${n} opération${n > 1 ? "s" : ""} ${pointe ? "pointée" : "dépointée"}${n > 1 ? "s" : ""}.`);
+        if (n) confirmer(pointe
+          ? n > 1 ? `${n} opérations pointées.` : `${n} opération pointée.`
+          : n > 1 ? `${n} opérations dépointées.` : `${n} opération dépointée.`);
         else annoncer(`Rien à changer : ces opérations sont déjà ${pointe ? "pointées" : "dépointées"} ou rapprochées.`, { genre: "info" });
       }
     } catch (e) {
@@ -858,7 +860,7 @@
     const s = suppression;
     if (!s) return;
     if (s.rapprochees && !s.confirme) {
-      s.erreur = `Cochez « Je confirme » pour supprimer ${s.rapprochees > 1 ? "les opérations rapprochées" : "l'opération rapprochée"}.`;
+      s.erreur = s.rapprochees > 1 ? "Cochez « Je confirme » pour supprimer les opérations rapprochées." : "Cochez « Je confirme » pour supprimer l'opération rapprochée.";
       caseSuppression?.focus();
       return;
     }
@@ -869,7 +871,7 @@
       selection = new Set();
       ligneFormulaire = null;
       erreur = "";
-      confirmer(`${n} opération${n > 1 ? "s" : ""} supprimée${n > 1 ? "s" : ""}.`);
+      confirmer(n > 1 ? `${n} opérations supprimées.` : `${n} opération supprimée.`);
       await recharger();
       onmodifie();
       corps?.focus({ preventScroll: true });
@@ -1018,7 +1020,7 @@
     const [a, m] = aujourdHui().split("-").map(Number);
     try {
       const n = await genererPrelevementsCarte(a, m);
-      info = n ? `${n} prélèvement(s) de carte généré(s).` : "Rien à prélever pour ce mois (ou déjà généré).";
+      info = n > 1 ? `${n} prélèvements de carte générés.` : n ? `${n} prélèvement de carte généré.` : "Rien à prélever pour ce mois (ou déjà généré).";
       await recharger();
       onmodifie();
     } catch (e) {
@@ -1216,7 +1218,7 @@
                 class="trombone"
                 tabindex="-1"
                 onclick={(e) => voirPieces(e, l)}
-                title={l.pdf ? "Afficher le PDF joint" : `Voir la pièce jointe${l.pieces > 1 ? ` (${l.pieces} en tout)` : ""}`}
+                title={l.pdf ? "Afficher le PDF joint" : l.pieces > 1 ? `Voir la pièce jointe (${l.pieces} en tout)` : "Voir la pièce jointe"}
                 aria-label={l.pdf ? "Afficher le PDF joint" : "Voir la pièce jointe"}
               ><Icone nom="trombone" taille="0.95em" />{#if l.pieces > 1}<small>{l.pieces}</small>{/if}</button>{/if}</span>
             {#if reglages.memo_seconde_ligne && l.memo}<small class="memo" translate="no">{l.memo}</small>{/if}

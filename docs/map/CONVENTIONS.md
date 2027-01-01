@@ -28,7 +28,7 @@
 - Fonction impossible dans Pointo en ligne : l'ajouter à `lib/enLigne.js` (écran, page, rubrique) ou la masquer avec `versionWeb` ; jamais de bouton qui échoue.
 - Enregistrement d'un formulaire : l'envelopper dans `sansDoublon` (`lib/garde.js`).
 - Nouveau `src/lib/*.test.js` : l'ajouter à la liste du script `test` de `app/package.json` (pas de glob).
-- Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `node scripts/extraire-textes.mjs --manquants en` liste les manques. Données utilisateur : `translate="no"`.
+- Textes : écrits en français dans les composants ; traductions dans `src/lib/langues/*.json` (clé = texte français, variables `{0}`) ; `npm run verifier` (donc la CI) échoue si un texte n'est pas traduit dans les 7 langues, `node scripts/extraire-textes.mjs --manquants en` liste les manques. Pluriel : deux phrases entières (`n > 1 ? `${n} opérations…` : `${n} opération…``), jamais « (s) ». Mots-clés de Ctrl+K (`mots`) : à traduire aussi. Données utilisateur : `translate="no"`.
 - Libellés et boutons non sélectionnables ; données (tableaux, montants, champs) sélectionnables.
 - Le bandeau bleu du haut doit rester visible et utilisable même avec une modale (`bandeauModal.js`). Fenêtre minimale 640 px de large.
 - Menus contextuels maison (le menu du navigateur est remplacé) : actions identiques à celles des menus.

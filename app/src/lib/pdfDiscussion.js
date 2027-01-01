@@ -641,6 +641,7 @@ function dessinerRectangleArrondi(page, x, y, l, h, r, options) {
 
 // --- Entrée ---------------------------------------------------------------------------------------
 
+// traduction: ignorer (les versions traduites sont dans partageDiscussion.js)
 const TEXTES_FR = {
   sousTitre: "Discussion avec l'assistant",
   vous: "Vous",
@@ -656,6 +657,7 @@ const TEXTES_FR = {
   page: (i, n) => `Page ${i} sur ${n}`,
   date: (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d ?? "") ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d ?? ""),
 };
+// traduction: reprendre
 
 /**
  * Compose le PDF d'une discussion.

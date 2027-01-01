@@ -55,7 +55,7 @@
       const chemin = await choisirEnregistrement("Exporter les opérations", `${compte?.nom ?? "Compte"}.${ext}`, libelle, ext);
       if (!chemin) return;
       const n = await exporterOperations(compteId, format, chemin, du, au);
-      annoncer(`${n} opération(s) exportée(s) dans ${chemin}`);
+      annoncer(n > 1 ? `${n} opérations exportées dans ${chemin}` : `${n} opération exportée dans ${chemin}`);
     } catch (e) {
       erreur = String(e);
     }

@@ -87,6 +87,11 @@ pub fn est_action(nom: &str) -> bool {
     ACTIONS.iter().any(|(n, _)| *n == nom)
 }
 
+/// « 1 opération classée », « 3 opérations classées ».
+fn accorder(n: usize, singulier: &str, pluriel: &str) -> String {
+    format!("{n} {}", if n > 1 { pluriel } else { singulier })
+}
+
 fn schema(nom: &str) -> Value {
     let date = json!({"type": "string", "description": "AAAA-MM-JJ"});
     match nom {
@@ -1249,13 +1254,13 @@ pub fn appliquer(
                 }
             }
             let message = format!(
-                "{} opération(s) classée(s) en {}",
-                apres.len(),
+                "{} en {}",
+                accorder(apres.len(), "opération classée", "opérations classées"),
                 ctx.categorie(*categorie_id)
             );
             f.tracer_action(
                 "IA : changer la catégorie",
-                &format!("{} opération(s)", apres.len()),
+                &accorder(apres.len(), "opération", "opérations"),
                 en_json(&avant).as_deref(),
                 en_json(&apres).as_deref(),
             )?;
@@ -1505,7 +1510,7 @@ pub fn annuler(f: &mut Fichier, annulation: &Annulation) -> Result<String, Strin
                 }
                 f.tracer_action(
                     "IA : annulation",
-                    &format!("{} opération(s) restaurée(s)", avant.len()),
+                    &accorder(avant.len(), "opération restaurée", "opérations restaurées"),
                     en_json(apres).as_deref(),
                     en_json(avant).as_deref(),
                 )?;

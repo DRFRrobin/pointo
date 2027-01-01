@@ -100,7 +100,7 @@
           <progress max="1" value={telephone.progression} aria-label="Fichier en cours de réception"></progress>
         {/if}
         <p class="compteur">
-          <strong>{vue.recues}</strong> ticket{vue.recues > 1 ? "s" : ""} reçu{vue.recues > 1 ? "s" : ""}{#if vue.refusees}, {vue.refusees} refusé{vue.refusees > 1 ? "s" : ""} (illisible ou d'un autre appareil){/if}
+          <strong>{vue.recues}</strong> {vue.recues > 1 ? "tickets reçus" : "ticket reçu"}{#if vue.refusees}{vue.refusees > 1 ? `, ${vue.refusees} refusés (illisibles ou d'un autre appareil)` : `, ${vue.refusees} refusé (illisible ou d'un autre appareil)`}{/if}
         </p>
         {#if telephone.erreur}<p class="alerte">{telephone.erreur}</p>{/if}
       </div>
