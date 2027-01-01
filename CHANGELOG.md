@@ -7,6 +7,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), numérotation
 
 _Chaque pull request incrémente la version de patch (depuis la 0.2.0, qui a suivi la 0.1.100 : 0.2.1, 0.2.2…) et ajoute ici sa section datée (`## [x.y.z] - AAAA-MM-JJ`) : elle sert de description à la release et s'affiche dans Paramètres › Journal des modifications. `npm test` (lancé par la CI) le vérifie._
 
+## [0.2.31] - 2027-01-01
+
+### Modifié
+
+- **Notes de version** : elles n'indiquent plus que Pointo est « non utilisable au quotidien ». Elles rappellent de garder une sauvegarde de vos données, comme la page d'accueil du projet.
+- **Composants** : mise à jour de composants internes signalés par les contrôles de sécurité. Ils ne servent pas dans Pointo pour Windows, qui n'était pas exposé.
+
 ## [0.2.30] - 2026-12-22
 
 ### Sécurité

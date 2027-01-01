@@ -123,7 +123,7 @@ jobs:
           }
           $texte = ($notes -join "`n").Trim()
           if (-not $texte) { $texte = "_Pas de notes de version dans CHANGELOG.md pour $version._" }
-          $texte += "`n`n---`n`n**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement. **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Version de développement, non utilisable au quotidien."
+          $texte += "`n`n---`n`n**Installateur Windows non signé** (MSI ou NSIS) : Windows affichera un avertissement SmartScreen au premier lancement. **Version portable** : ``pointo.exe`` seul, sans installation ; elle demande WebView2, déjà présent sur Windows 10 et 11 à jour. Pointo est encore jeune : gardez une sauvegarde de vos données."
           "NOTES<<EOF_NOTES`n$texte`nEOF_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # Mise à jour automatique : active seulement si les secrets TAURI_SIGNING_PRIVATE_KEY et
