@@ -20,6 +20,7 @@
   import { versionWeb } from "./lib/web.js";
   import { demander } from "./lib/compteActif.svelte.js";
   import Icone from "./Icone.svelte";
+  import Objectifs from "./Objectifs.svelte";
   import Segments from "./Segments.svelte";
   import MontantAnime from "./MontantAnime.svelte";
 
@@ -372,6 +373,8 @@
           {:else}
             <p class="doux">Tous les budgets sont dans les clous ce mois-ci.</p>
           {/if}
+        {:else if m.id === "objectifs"}
+          <Objectifs apercu {lectureSeule} {rafraichir} {onaller} />
         {:else if m.id === "verifier"}
           <div class="tete"><h3 id="module-verifier">Points à vérifier</h3></div>
           {#if donnees.anomalies?.anomalies?.length || enRetard}

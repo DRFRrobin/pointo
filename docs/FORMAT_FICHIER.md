@@ -47,6 +47,7 @@ sont chiffrées avec la même clé que le fichier au moment de la sauvegarde.
 | `brouillon` | Boîte « À valider » : opérations proposées par un assistant (serveur MCP), en attente ; `ventilation` en JSON. |
 | `exemple_ia` | Lectures de tickets corrigées par l'utilisateur (JSON), renvoyées à l'IA comme exemples ; 50 au plus. |
 | `budget` | Budgets par catégorie de dépense et par devise : `montant` en centimes positifs, `periode` (`mensuel` ou `annuel`), `report` (1 : reste d'un mois reporté sur le suivant, depuis janvier). |
+| `objectif_epargne` | Objectifs d'épargne : `nom`, `compte_id` (un seul objectif par compte, supprimé avec lui), `montant` à atteindre en centimes, `date_cible`. La progression est le solde actuel du compte. |
 | `pret` | Tableau d'amortissement d'un compte de prêt (`compte_id`) : `capital` en centimes, `taux_pb` en points de base (3 % = 300), `duree_mois`, `assurance_mode` (`aucune`, `taux` en points de base par an sur le capital, `mensuelle` en centimes par mois) et `assurance_valeur`, `premiere_echeance`, `compte_payeur` (compte d'où partent les mensualités, ou NULL), `inscription_auto` (1 : Pointo inscrit chaque échéance à sa date, en une opération ventilée sur `compte_payeur` : intérêts, assurance, capital vers le compte de prêt), `generees` (échéances déjà inscrites ou déjà dans les comptes). |
 | `titre` | Titre de placement : `nom`, `isin` (facultatif, 12 caractères). |
 | `cours_titre` | Cours saisis à la main : `titre_id`, `date`, `prix` (centimes pour une part), un par jour. |

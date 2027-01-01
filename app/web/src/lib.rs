@@ -49,6 +49,9 @@ mod lecture;
 #[path = "../../src-tauri/src/navigation.rs"]
 mod navigation;
 #[allow(dead_code, unused_imports)]
+#[path = "../../src-tauri/src/objectifs.rs"]
+mod objectifs;
+#[allow(dead_code, unused_imports)]
 #[path = "../../src-tauri/src/placements.rs"]
 mod placements;
 #[allow(dead_code, unused_imports)]

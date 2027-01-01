@@ -159,6 +159,7 @@ export const RUBRIQUES = [
       "La jauge passe à l'orange à 80 % du budget et au rouge au-delà. Le trait vertical montre la part du mois déjà écoulée. Cliquez sur un montant dépensé pour voir les opérations du mois.",
       "« par an » : un budget annuel (vacances, impôts, cadeaux) se suit sur l'année civile, de janvier à la fin du mois affiché. « reporter » (budget mensuel) : ce qui reste d'un mois s'ajoute au suivant et un dépassement s'en retire ; le report repart de zéro en janvier. « Bilan » montre l'année mois par mois.",
       "L'Accueil rappelle les budgets du mois à surveiller : dépassés, bientôt atteints, ou dépensés plus vite que le mois ne s'écoule (15 points d'avance ou plus, par exemple 50 % du budget le 10 du mois).",
+      "Objectifs d'épargne : en haut de l'écran Budgets, « Nouvel objectif » fixe un montant à atteindre sur un compte, à une date. La progression suit le solde actuel du compte, et Pointo calcule combien mettre de côté chaque mois. L'Accueil la rappelle.",
     ],
   },
   {

@@ -19,6 +19,7 @@ const MODULES: &[&str] = &[
     "echeances",
     "fiches",
     "navigation",
+    "objectifs",
     "placements",
     "prets",
     "prevision",
