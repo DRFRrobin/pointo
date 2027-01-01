@@ -2,7 +2,7 @@
 // autre programme. Les menus, la recherche, les Paramètres et le guide consultent cette liste ; on
 // ne montre pas un bouton qui ne peut pas marcher. Fonctions pures, testées par enLigne.test.js.
 const ECRANS = ["assistant", "import", "exports", "chiffrement"];
-const PAGES = ["ia", "assistants", "tickets", "ressources", "maj", "donnees"];
+const PAGES = ["ia", "assistants", "tickets", "ressources", "rappels", "maj", "donnees"];
 const RUBRIQUES = ["assistant", "ia", "mcp", "import", "exports", "chiffrement", "plusieurs-pc"];
 // Le coffre de Windows et les fichiers-clés ne sont pas accessibles à une page web.
 const METHODES = ["mot_de_passe_memorise", "fichier_cle", "mot_de_passe_et_fichier_cle"];

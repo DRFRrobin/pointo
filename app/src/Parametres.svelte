@@ -11,6 +11,7 @@
   import { chercherReglages, pagesVisibles, reglagesVisibles } from "./lib/parametres.js";
   import { SEULEMENT_WINDOWS, LIEN_WINDOWS } from "./lib/enLigne.js";
   import { versionWeb } from "./lib/web.js";
+  import ReglagesRappels from "./ReglagesRappels.svelte";
   import Installation from "./Installation.svelte";
   import brutJournal from "../../CHANGELOG.md?raw";
   import Icone from "./Icone.svelte";
@@ -26,7 +27,7 @@
   import { changerLangue, langueCourante, t } from "./lib/traduction.js";
 
   let {
-    onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true,
+    onfermer = () => {}, retour = "Retour", demande = null, fichierOuvert = true, fichierProtege = false,
     version = "", onchercher = () => {}, onaller = () => {},
   } = $props();
 
@@ -44,6 +45,10 @@
     reglages.prevision_registre;
     reglages.barre;
     reglages.noel;
+    reglages.rappels;
+    reglages.rappels_jours;
+    reglages.rappels_heure;
+    reglages.rappels_details;
     appliquer();
   });
 
@@ -354,6 +359,8 @@
             </label>
           </div>
         </section>
+      {:else if page === "rappels"}
+        <ReglagesRappels protege={fichierProtege} />
       {:else if page === "ia"}
         <ReglagesIa onetat={(e) => (etats.ia = e)} />
         <ReglagesAssistant />

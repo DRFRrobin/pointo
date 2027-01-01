@@ -26,7 +26,9 @@ pointo-mcp.workspace = true
 pointo-ocr.workspace = true
 pointo-money.workspace = true
 pointo-telephone.workspace = true
-jiff.workspace = true
+# Fuseaux horaires embarqués sous Windows, qui n'en fournit pas la base : sans eux, l'heure du PC
+# serait lue en UTC (rappels d'échéances et date du jour décalés).
+jiff = { workspace = true, features = ["tzdb-bundle-platform"] }
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
@@ -54,6 +56,8 @@ sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 keyring = { version = "3", features = ["windows-native"] }
 # Icône des fichiers .pointo (installation MSI) : registre de Windows.
 winreg = "0.56"
+# Rappels d'échéances : notifications programmées de Windows (même version que Tauri, rien en plus).
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
 
 [dev-dependencies]
 tempfile.workspace = true

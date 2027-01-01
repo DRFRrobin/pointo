@@ -39,6 +39,7 @@ mod placements;
 mod prets;
 mod prevision;
 mod rangement;
+mod rappels;
 mod rapports;
 mod rapprochement;
 mod recapitulatif;
@@ -538,6 +539,9 @@ fn main() {
             echeances::valider_occurrence,
             echeances::ignorer_occurrence,
             echeances::echeances_a_venir,
+            rappels::planifier_rappels,
+            rappels::rappels_autorises,
+            rappels::essayer_rappel,
             maj::verifier_mise_a_jour,
             maj::installer_mise_a_jour,
             import::apercu_fichier,

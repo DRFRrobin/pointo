@@ -1073,7 +1073,12 @@ export const traiterEcheances = () => appeler("traiter_echeances");
 export const validerOccurrence = (echeance_id, date, montant = null) =>
   appeler("valider_occurrence", { echeanceId: echeance_id, date, montant });
 export const ignorerOccurrence = (echeance_id, date) => appeler("ignorer_occurrence", { echeanceId: echeance_id, date });
-export const echeancesAVenir = (jours = null) => appeler("echeances_a_venir", { jours });
+export const echeancesAVenir = (jours = null, avecAujourdHui = false) => appeler("echeances_a_venir", { jours, avecAujourdHui });
+// Rappels dans Windows (application seulement) : voir lib/rappels.js.
+export const planifierRappels = ({ actif, chemin = null, jours = 1, heure = 9, rappels = [] }) =>
+  dansTauri ? appeler("planifier_rappels", { actif, chemin, jours, heure, rappels }) : Promise.resolve(0);
+export const rappelsAutorises = () => (dansTauri ? appeler("rappels_autorises") : Promise.resolve(true));
+export const essayerRappel = (titre, corps) => (dansTauri ? appeler("essayer_rappel", { titre, corps }) : Promise.resolve());
 
 // --- Pointage et rapprochement (étape 1c) ---
 export const basculerPointage = (id) => appeler("basculer_pointage", { id });
